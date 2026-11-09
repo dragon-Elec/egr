@@ -1,53 +1,46 @@
-//! Storage layer: SQLite (chunks + FTS5/BM25) + mmap-able flat vector file.
+//! Storage layer: SQLite (chunks + FTS5/BM25) + one atomic artifact
+//! `vectors.bin` (EGR2: header + scales + rowid map + int8 rows).
 //!
-//! Design (validated against AFT source analysis, 2026-11-09):
-//! - vectors live in a flat `vectors.bin` (header + count*dim u8, row-aligned)
-//!   mmap'd at query time; kernel page cache does all memory management.
-//! - chunk text/path/mtime live in SQLite; only the top-k winners are resolved
-//!   to text after the vector scan. FTS5 gives us BM25 with zero extra deps.
-//! - per-dim int8 calibration scales are stored in the header, not the DB —
-//!   they are meaningless without the vector file they belong to.
+//! Layout (all little-endian):
+//!   [0..4)    magic "EGR2"
+//!   [4..8)    dim   u32
+//!   [8..12)   count u32
+//!   [12..28)  reserved (zero)
+//!   [28..)    scales: dim * f32        (per-dim max-abs calibration)
+//!   then      rowids: count * i64 LE   (explicit row -> chunks.rowid map)
+//!   then      rows:   count * dim * u8 (two's-complement int8, symmetric;
+//!                                        decode = byte as i8 / 127 * scale)
+//!
+//! The rowid map lives INSIDE this file so DB and vectors can never drift
+//! apart as two sidecar files could (REVIEW.md B2/N8).
 
 use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
-use std::io::{Seek, SeekFrom, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Vector file header (little-endian):
-///   magic:      [u8;4]  "EGR1"
-///   dim:        u32
-///   count:      u32
-///   reserved:   [u8;16]
-///   scales:     dim * f32   (per-dim max-abs calibration, fp32)
-///   vectors:    count * dim * u8   (row i starts at offset 40 + dim*4 + i*dim)
-pub const HEADER_MAGIC: &[u8; 4] = b"EGR1";
-pub const HEADER_RESERVED: usize = 16;
-pub const HEADER_FIXED: usize = 4 + 4 + 4 + HEADER_RESERVED; // 28
-pub const HEADER_SCALES_OFF: usize = 28;
+pub const MAGIC: &[u8; 4] = b"EGR2";
+pub const HEADER_FIXED: usize = 28;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoreMeta {
     pub dim: u32,
     pub count: u32,
-    pub model_id: String, // model identity that produced these vectors
 }
 
 pub struct Store {
     pub db: Connection,
-    pub dir: PathBuf,
     pub vec_path: PathBuf,
 }
 
 impl Store {
-    /// Open or create the store under `<root>/egr/`.
     pub fn open(root: &Path, model_id: &str, dim: u32) -> Result<Self> {
         let dir = root.join("egr");
         std::fs::create_dir_all(&dir)?;
-        let db_path = dir.join("index.db");
         let vec_path = dir.join("vectors.bin");
-        let db = Connection::open(&db_path)?;
+        let db = Connection::open(dir.join("index.db"))?;
         Self::init(&db, model_id, dim)?;
-        Ok(Self { db, dir, vec_path })
+        Ok(Self { db, vec_path })
     }
 
     fn init(db: &Connection, model_id: &str, dim: u32) -> Result<()> {
@@ -58,173 +51,237 @@ impl Store {
                  key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS chunks(
                  id INTEGER PRIMARY KEY,
-                 path TEXT NOT NULL,           -- absolute path
-                 start_line INTEGER NOT NULL,   -- 1-based, inclusive
+                 path TEXT NOT NULL,
+                 start_line INTEGER NOT NULL,
                  end_line INTEGER NOT NULL,
                  mtime INTEGER NOT NULL,
                  size INTEGER NOT NULL,
-                 hash TEXT NOT NULL);           -- blake3 of chunk content
+                 hash TEXT NOT NULL);
              CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
                  body, tokenize='porter unicode61');
              CREATE INDEX IF NOT EXISTS idx_chunks_path ON chunks(path);",
         )?;
-        // Model swap => incompatible vectors: refuse rather than silently mix.
-        let existing_model: Option<String> = db
-            .query_row("SELECT value FROM meta WHERE key='model'", [], |r| {
-                r.get(0)
-            })
-            .map(Some)
-            .or_else(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => Ok(None),
-                e => Err(e),
-            })?;
-        let existing_dim: Option<u32> = db
-            .query_row("SELECT value FROM meta WHERE key='dim'", [], |r| {
+        let get = |key: &str| -> Result<Option<String>> {
+            match db.query_row("SELECT value FROM meta WHERE key=?1", [key], |r| {
                 r.get::<_, String>(0)
-            })
-            .map(|s| s.parse().ok())
-            .or_else(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => Ok(None),
-                e => Err(e),
-            })?;
-        match (existing_model.as_deref(), existing_dim) {
-            (None, _) => {
+            }) {
+                Ok(v) => Ok(Some(v)),
+                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+                Err(e) => Err(e.into()),
+            }
+        };
+        match (get("model")?, get("dim")?) {
+            (None, _) | (_, None) => {
                 db.execute(
                     "INSERT INTO meta(key,value) VALUES ('model',?1),('dim',?2)",
                     rusqlite::params![model_id, dim.to_string()],
                 )?;
             }
-            (Some(m), Some(d)) if m == model_id && d == dim => {}
-            (Some(m), Some(d)) => {
-                bail!(
-                    "index built with model '{m}' dim {d}; refusing to mix with '{model_id}' dim {dim}. \
-                     Run `egr index --force` against the same root to rebuild."
-                )
-            }
-            _ => bail!("corrupt meta table: model/dim mismatch"),
+            (Some(m), Some(d)) if m == model_id && d == dim.to_string() => {}
+            (Some(m), Some(d)) => bail!(
+                "index built with model '{m}' dim {d}; refusing to mix with '{model_id}' dim {dim}. \
+                 Run `egr index --force` against the same root to rebuild."
+            ),
         }
         Ok(())
     }
 
-    /// Append chunk rows (transactional). `fts_bodies` parallel to chunks.
-    /// Returns the assigned chunk ids.
-    pub fn insert_chunks(&mut self, rows: &[ChunkRow]) -> Result<Vec<i64>> {
-        let tx = self.db.transaction()?;
-        let mut ids = Vec::with_capacity(rows.len());
-        let mut ins = tx.prepare(
-            "INSERT INTO chunks(path,start_line,end_line,mtime,size,hash)
-             VALUES (?1,?2,?3,?4,?5,?6)")?;
-        let mut fts = tx.prepare(
-            "INSERT INTO chunks_fts(rowid, body) VALUES (?1, ?2)")?;
-        for r in rows {
-            ins.execute(rusqlite::params![
-                r.path, r.start_line, r.end_line, r.mtime, r.size, r.hash
-            ])?;
-            let id = tx.last_insert_rowid();
-            ids.push(id);
-            fts.execute(rusqlite::params![id, r.body])?;
-        }
-        drop(ins);
-        drop(fts);
-        tx.commit()?;
-        Ok(ids)
+    /// Incremental skip check. Correct for multi-chunk files (REVIEW.md B3):
+    /// one file = one row check, never query_row over many.
+    pub fn file_unchanged(&self, path: &str, size: i64, mtime: i64) -> Result<bool> {
+        let n: i64 = self.db.query_row(
+            "SELECT count(*) FROM chunks WHERE path=?1 AND size=?2 AND mtime=?3",
+            rusqlite::params![path, size, mtime],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
     }
 
-    /// Delete all chunks for a path (re-index and drop). Returns rows removed.
+    /// Atomic per-file replace: delete + insert in ONE transaction (N8).
+    pub fn replace_file(
+        &mut self,
+        path: &str,
+        size: i64,
+        mtime: i64,
+        rows: &[ChunkRow],
+    ) -> Result<()> {
+        let tx = self.db.transaction()?;
+        {
+            let mut ids = tx.prepare("SELECT id FROM chunks WHERE path=?1")?;
+            let mut del_f = tx.prepare("DELETE FROM chunks_fts WHERE rowid=?1")?;
+            let mut it = ids.query(rusqlite::params![path])?;
+            let mut dead: Vec<i64> = Vec::new();
+            while let Some(r) = it.next()? {
+                dead.push(r.get(0)?);
+            }
+            drop(it);
+            drop(ids);
+            let mut del_c = tx.prepare("DELETE FROM chunks WHERE path=?1")?;
+            del_c.execute(rusqlite::params![path])?;
+            drop(del_c);
+            for id in dead {
+                del_f.execute(rusqlite::params![id])?;
+            }
+            drop(del_f);
+        }
+        if !rows.is_empty() {
+            let mut ins_c = tx.prepare(
+                "INSERT INTO chunks(path,start_line,end_line,mtime,size,hash)
+                 VALUES (?1,?2,?3,?4,?5,?6)",
+            )?;
+            let mut ins_f = tx.prepare("INSERT INTO chunks_fts(rowid, body) VALUES (?1,?2)")?;
+            for r in rows {
+                ins_c.execute(rusqlite::params![
+                    r.path, r.start_line, r.end_line, mtime, size, r.hash
+                ])?;
+                let id = tx.last_insert_rowid();
+                ins_f.execute(rusqlite::params![id, r.body])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Prune indexed files that no longer exist under `prefix`. Returns rows
+    /// removed. Errors propagate (never silent).
+    pub fn prune_missing_under(&mut self, prefix: &str) -> Result<usize> {
+        let paths: Vec<String> = {
+            let mut stmt = self.db.prepare("SELECT DISTINCT path FROM chunks WHERE path LIKE ?1")?;
+            let rows: Vec<rusqlite::Result<String>> = stmt
+                .query_map([format!("{prefix}%")], |r| r.get(0))?
+                .collect();
+            rows.into_iter().collect::<Result<_, _>>()?
+        };
+        let mut removed = 0;
+        for p in paths {
+            if !Path::new(&p).exists() {
+                removed += self.delete_path(&p)?;
+            }
+        }
+        Ok(removed)
+    }
+
     pub fn delete_path(&mut self, path: &str) -> Result<usize> {
         let tx = self.db.transaction()?;
-        let n = {
-            let mut ids = tx.prepare("SELECT id FROM chunks WHERE path=?1")?;
-            let rows: Vec<i64> = {
-                let mut it = ids.query(rusqlite::params![path])?;
-                let mut v = Vec::new();
-                while let Some(row) = it.next()? {
-                    v.push(row.get(0)?);
-                }
-                v
-            };
-            drop(ids);
-            let mut del = tx.prepare("DELETE FROM chunks WHERE path=?1")?;
-            del.execute(rusqlite::params![path])?;
-            drop(del);
-            let mut ftsdel = tx.prepare("DELETE FROM chunks_fts WHERE rowid=?1")?;
-            let rows_len = rows.len();
-            for id in rows {
-                ftsdel.execute(rusqlite::params![id])?;
-            }
-            rows_len
+        let dead: Vec<i64> = {
+            let mut stmt = tx.prepare("SELECT id FROM chunks WHERE path=?1")?;
+            let rows: Vec<rusqlite::Result<i64>> = stmt
+                .query_map(rusqlite::params![path], |r| r.get(0))?
+                .collect();
+            drop(stmt);
+            rows.into_iter().collect::<rusqlite::Result<Vec<i64>>>()?
         };
+        let n = {
+            let mut del_c = tx.prepare("DELETE FROM chunks WHERE path=?1")?;
+            let n = del_c.execute(rusqlite::params![path])?;
+            drop(del_c);
+            n
+        };
+        {
+            let mut del_f = tx.prepare("DELETE FROM chunks_fts WHERE rowid=?1")?;
+            for id in dead {
+                del_f.execute(rusqlite::params![id])?;
+            }
+        }
         tx.commit()?;
         Ok(n)
     }
 
-    pub fn count(&self) -> Result<u64> {
-        Ok(self
-            .db
-            .query_row("SELECT count(*) FROM chunks", [], |r| r.get::<_, i64>(0))?
-            as u64)
+    pub fn drop_all(&mut self) -> Result<usize> {
+        let n = self.count()? as usize;
+        self.db.execute("DELETE FROM chunks", [])?;
+        self.db.execute("DELETE FROM chunks_fts", [])?;
+        Ok(n)
     }
 
-    /// Resolve chunk ids (post-scan) to display rows.
-    pub fn resolve(&self, ids: &[i64]) -> Result<Vec<ResolvedChunk>> {
+    pub fn count(&self) -> Result<u64> {
+        Ok(self.db.query_row("SELECT count(*) FROM chunks", [], |r| r.get::<_, i64>(0))? as u64)
+    }
+
+    pub fn all_chunk_bodies(&self) -> Result<Vec<(i64, String)>> {
+        let mut stmt = self.db.prepare(
+            "SELECT c.id, f.body FROM chunks_fts f
+             JOIN chunks c ON c.id = f.rowid ORDER BY c.id",
+        )?;
+        let rows: Vec<rusqlite::Result<(i64, String)>> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect();
+        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    pub fn ids_under_prefix(&self, prefix: &str) -> Result<Vec<i64>> {
+        let mut stmt = self.db.prepare("SELECT id FROM chunks WHERE path LIKE ?1")?;
+        let rows: Vec<rusqlite::Result<i64>> = stmt
+            .query_map([format!("{prefix}%")], |r| r.get(0))?
+            .collect();
+        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    /// Resolve ids to (id, path, start_line). Errors propagate (M2).
+    pub fn resolve(&self, ids: &[i64]) -> Result<Vec<(i64, String, u32)>> {
         let mut out = Vec::with_capacity(ids.len());
         let mut stmt = self.db.prepare_cached(
-            "SELECT id, path, start_line, end_line FROM chunks WHERE id=?1")?;
+            "SELECT id, path, start_line FROM chunks WHERE id=?1",
+        )?;
         for &id in ids {
-            let r = stmt.query_row(rusqlite::params![id], |row| {
-                Ok(ResolvedChunk {
-                    id: row.get(0)?,
-                    path: row.get(1)?,
-                    start_line: row.get(2)?,
-                    end_line: row.get(3)?,
+            let r = stmt
+                .query_row(rusqlite::params![id], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, u32>(2)?))
                 })
-            });
-            if let Ok(rc) = r {
-                out.push(rc);
-            }
+                .with_context(|| format!("chunk {id} vanished from DB — index inconsistent; rerun `egr index`"))?;
+            out.push(r);
         }
         Ok(out)
     }
 
     pub fn chunk_body(&self, id: i64) -> Result<String> {
-        // Body lives only in FTS (content=''); pull via FTS rowid.
         Ok(self.db.query_row(
             "SELECT body FROM chunks_fts WHERE rowid=?1",
             rusqlite::params![id],
             |r| r.get(0),
-        )?)
+        )
+        .with_context(|| format!("chunk {id} body missing — index inconsistent; rerun `egr index`"))?)
     }
 }
 
+#[derive(Clone)]
 pub struct ChunkRow {
     pub path: String,
     pub start_line: u32,
     pub end_line: u32,
-    pub mtime: i64,
-    pub size: i64,
     pub hash: String,
     pub body: String,
 }
 
-pub struct ResolvedChunk {
-    pub id: i64,
-    pub path: String,
-    pub start_line: u32,
-    pub end_line: u32,
+// ---------------------------------------------------------------------------
+// vectors.bin (EGR2) — one atomic artifact: header+rowids+rows
+// ---------------------------------------------------------------------------
+
+pub fn scales_bytes(dim: u32) -> usize {
+    (dim as usize) * 4
+}
+fn rowids_bytes(count: u32) -> usize {
+    (count as usize) * 8
+}
+pub fn data_offset(dim: u32, count: u32) -> usize {
+    HEADER_FIXED + scales_bytes(dim) + rowids_bytes(count)
+}
+/// Offset of row `index` within the mmap (public: search uses it).
+pub fn row_offset(dim: u32, count: u32, index: u32) -> usize {
+    data_offset(dim, count) + (index as usize) * (dim as usize)
 }
 
-// ---------------------------------------------------------------------------
-// Vector file: header + scales + rows
-// ---------------------------------------------------------------------------
-
-/// Write a fresh vector file for `vectors` (f32 rows), int8-quantized with
-/// per-dim calibration. Rewrites the whole file (v1: full rebuild semantics).
+/// Full, atomic write: vectors + rowid map in one file.
+/// `rowids[i]` is the DB chunk id for vector row i. Caller guarantees
+/// rows.len() == rowids.len().
 pub fn write_vectors(
     path: &Path,
     dim: u32,
     rows: &[Vec<f32>],
-    model_id: &str,
+    rowids: &[i64],
+    _model_id: &str,
 ) -> Result<()> {
+    anyhow::ensure!(rows.len() == rowids.len(), "rows/rowids length mismatch");
     let n = rows.len() as u32;
     let mut scales = vec![0f32; dim as usize];
     for r in rows {
@@ -232,65 +289,73 @@ pub fn write_vectors(
             scales[i] = scales[i].max(v.abs());
         }
     }
-    // avoid div-by-zero on dead dims
     for s in scales.iter_mut() {
         if *s == 0.0 {
             *s = 1.0;
         }
     }
-    let mut buf: Vec<u8> = Vec::with_capacity(scales_bytes(dim) + (n as usize) * (dim as usize));
-    buf.extend_from_slice(HEADER_MAGIC);
+    let mut buf: Vec<u8> = Vec::with_capacity(
+        HEADER_FIXED + scales_bytes(dim) + rowids_bytes(n) + (n as usize) * (dim as usize),
+    );
+    buf.extend_from_slice(MAGIC);
     buf.extend_from_slice(&dim.to_le_bytes());
     buf.extend_from_slice(&n.to_le_bytes());
-    buf.extend_from_slice(&[0u8; HEADER_RESERVED]);
+    buf.extend_from_slice(&[0u8; HEADER_FIXED - 12]);
     for s in &scales {
         buf.extend_from_slice(&s.to_le_bytes());
     }
+    for id in rowids {
+        buf.extend_from_slice(&id.to_le_bytes());
+    }
     for r in rows {
         for i in 0..dim as usize {
-            let s = scales[i];
-            let v = (r[i] / s).clamp(-1.0, 1.0);
-            // symmetric int8: [-127,127]
+            let v = (r[i] / scales[i]).clamp(-1.0, 1.0);
+            // symmetric int8, two's complement (decode: byte as i8 / 127 * scale)
             let q = (v * 127.0).round() as i8;
             buf.push(q as u8);
         }
     }
-    // atomicity: write temp then rename
-    let tmp = path.with_extension("bin.tmp");
+    let tmp = path.with_extension("tmp");
     {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(&buf)?;
         f.sync_all()?;
     }
     std::fs::rename(&tmp, path)?;
-    // model identity sidecar in DB, but keep file self-describing too:
-    // magic,dim,count + scales are enough; model id enforced via DB meta.
-    let _ = model_id;
     Ok(())
 }
 
-pub fn scales_bytes(dim: u32) -> usize {
-    (dim as usize) * 4
-}
-
-pub fn data_offset(dim: u32, index: u32) -> usize {
-    HEADER_FIXED + scales_bytes(dim) + (index as usize) * (dim as usize)
-}
-
+/// Header-only read. Note: cannot detect truncation beyond header; use
+/// `validate()` for the full check before any scanning (N1).
 pub fn read_meta(path: &Path) -> Result<StoreMeta> {
     use std::io::Read;
     let mut f = std::fs::File::open(path)?;
     let mut hdr = [0u8; HEADER_FIXED];
     f.read_exact(&mut hdr)?;
-    if &hdr[0..4] != HEADER_MAGIC {
+    if &hdr[0..4] != MAGIC {
         bail!("not an egr vector file (bad magic)");
     }
-    let dim = u32::from_le_bytes(hdr[4..8].try_into()?);
-    let count = u32::from_le_bytes(hdr[8..12].try_into()?);
-    let _ = Seek::seek(&mut f, SeekFrom::Start(0)); // silence unused import
     Ok(StoreMeta {
-        dim,
-        count,
-        model_id: String::new(), // authoritative copy lives in DB meta
+        dim: u32::from_le_bytes(hdr[4..8].try_into()?),
+        count: u32::from_le_bytes(hdr[8..12].try_into()?),
     })
+}
+
+/// Full structural validation (N1): magic, dim sanity, and exact file size
+/// for (header + scales + rowids + rows). Any mismatch = error with a
+/// rebuild instruction, never a panic in scan.
+pub fn validate(path: &Path) -> Result<StoreMeta> {
+    let meta = read_meta(path)?;
+    if meta.dim == 0 || meta.dim > 4096 {
+        bail!("vector file dim {} out of sane range — file corrupt; rerun `egr index`", meta.dim);
+    }
+    let size = std::fs::metadata(path)?.len() as usize;
+    let expect = data_offset(meta.dim, meta.count) + (meta.count as usize) * (meta.dim as usize);
+    if size != expect {
+        bail!(
+            "vector file truncated/corrupt: {size} bytes, header claims {expect} — \
+             killed write or full disk; rerun `egr index` to rebuild"
+        );
+    }
+    Ok(meta)
 }

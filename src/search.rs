@@ -1,47 +1,83 @@
-//! Hybrid search: mmap'd int8 vector scan (exact, brute-force) + SQLite FTS5
-//! BM25, reciprocal-rank fusion. The scan reads vectors.bin directly — the
-//! kernel page cache is the only "index in RAM", evictable under pressure.
+//! Vector scan over the EGR2 artifact (mmap'd) + RRF fusion.
+//!
+//! Quantization contract (mirrors store::write_vectors):
+//!   encode: q = round((v/scale).clamp(-1,1) * 127) as i8
+//!   decode: v = (byte as i8) as f32 / 127 * scale
+//! A sign or scale error here inverts retrieval *silently* — regression
+//! tests assert signed roundtrip (REVIEW.md B1).
+//!
+//! Bounds: `open` validates exact file size before any slicing (N1) —
+//! scan can never panic on truncated files, it errors at open.
 
-use crate::store::{read_meta, scales_bytes, HEADER_FIXED};
+use crate::store::{row_offset, scales_bytes, validate, HEADER_FIXED};
 use anyhow::Result;
 use memmap2::Mmap;
 use std::path::Path;
-
-
 
 pub struct VectorIndex {
     mmap: Mmap,
     pub dim: u32,
     pub count: u32,
+    rowids_off: usize,
+}
+
+impl std::fmt::Debug for VectorIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VectorIndex")
+            .field("dim", &self.dim)
+            .field("count", &self.count)
+            .finish()
+    }
 }
 
 impl VectorIndex {
     pub fn open(path: &Path) -> Result<Self> {
+        let meta = validate(path)?;
         let f = std::fs::File::open(path)?;
         let mmap = unsafe { Mmap::map(&f)? };
-        let meta = read_meta(path)?;
         Ok(Self {
             mmap,
             dim: meta.dim,
             count: meta.count,
+            rowids_off: HEADER_FIXED + scales_bytes(meta.dim),
         })
     }
 
-    /// Exact cosine scan of every row against `query` (f32, dim-matched).
-    /// Returns (row_index, score) top-k, best first.
-    pub fn scan(&self, query: &[f32], top_k: usize) -> Vec<(u32, f32)> {
-        let dim = self.dim as usize;
-        assert_eq!(query.len(), dim, "query dim mismatch");
-        let scales_off = HEADER_FIXED;
-        let scales: Vec<f32> = self.mmap[scales_off..scales_off + scales_bytes(self.dim)]
+    /// Row i -> DB chunk id (explicit map inside the file; never arithmetic — B2).
+    pub fn rowid(&self, row: u32) -> Result<i64> {
+        anyhow::ensure!(row < self.count, "row {row} out of range");
+        let off = self.rowids_off + (row as usize) * 8;
+        let b = &self.mmap[off..off + 8];
+        Ok(i64::from_le_bytes(b.try_into().unwrap()))
+    }
+
+    fn scales(&self) -> Vec<f32> {
+        self.mmap[HEADER_FIXED..HEADER_FIXED + scales_bytes(self.dim)]
             .chunks_exact(4)
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect();
-        let base = HEADER_FIXED + scales_bytes(self.dim);
-        // dequantize query to int8-space and do integer dot products:
-        // score = sum(q8[i]*v8[i]) / (127*127) / |q| / |v|
-        // v1 keeps it simple: float dot on dequantized rows (fast enough at
-        // our scale; SIMD-integer kernel is a milestone-3 optimization).
+            .collect()
+    }
+
+    /// Dequantized row (diagnostics + regression tests).
+    pub fn dequant_row(&self, row: u32) -> Result<Vec<f32>> {
+        anyhow::ensure!(row < self.count, "row {row} out of range");
+        let dim = self.dim as usize;
+        let scales = self.scales();
+        let base = row_offset(self.dim, self.count, row);
+        let bytes = &self.mmap[base..base + dim];
+        Ok((0..dim)
+            .map(|i| (bytes[i] as i8) as f32 / 127.0 * scales[i])
+            .collect())
+    }
+
+    /// Exact cosine scan. O(n) top-k selection + O(k log k) final sort —
+    /// never a full O(n log n) sort (REVIEW.md §8). Results carry the DB
+    /// chunk id (resolved via the in-file rowid map).
+    pub fn scan(&self, query: &[f32], top_k: usize) -> Result<Vec<(i64, f32)>> {
+        let dim = self.dim as usize;
+        anyhow::ensure!(query.len() == dim, "query dim {} != index dim {}", query.len(), dim);
+        let scales = self.scales();
+        let base = row_offset(self.dim, self.count, 0);
         let mut scored: Vec<(u32, f32)> = Vec::with_capacity(self.count as usize);
         for row in 0..self.count {
             let off = base + (row as usize) * dim;
@@ -49,7 +85,8 @@ impl VectorIndex {
             let mut dot = 0f32;
             let mut vn = 0f32;
             for i in 0..dim {
-                let v = (bytes[i] as f32 - 127.5) / 127.5 * scales[i];
+                // two's-complement decode, symmetric int8 (B1)
+                let v = (bytes[i] as i8) as f32 / 127.0 * scales[i];
                 dot += query[i] * v;
                 vn += v * v;
             }
@@ -57,14 +94,30 @@ impl VectorIndex {
                 scored.push((row, dot / vn.sqrt()));
             }
         }
-        scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        scored.truncate(top_k);
-        scored
+        let k = top_k.min(scored.len());
+        if k == 0 {
+            return Ok(Vec::new());
+        }
+        scored.select_nth_unstable_by(k - 1, |a, b| {
+            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        scored.truncate(k);
+        scored.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.0.cmp(&b.0)) // deterministic tie-break (RRF note)
+        });
+        let mut out = Vec::with_capacity(k);
+        for (row, s) in scored {
+            out.push((self.rowid(row)?, s));
+        }
+        Ok(out)
     }
 }
 
-/// Reciprocal-rank fusion of two ranked id lists.
-/// `k=60` is the standard RRF constant — ranks matter, raw scores don't.
+/// Reciprocal-rank fusion. Ranks only; k=60 standard. Tie-break by id so
+/// ordering is deterministic by construction (reviewer's checked-clean
+/// made contractual).
 pub fn rrf(a: &[(i64, f32)], b: &[(i64, f32)], top_k: usize) -> Vec<(i64, f32)> {
     let mut score: std::collections::HashMap<i64, f32> = std::collections::HashMap::new();
     const K: f32 = 60.0;
@@ -75,7 +128,11 @@ pub fn rrf(a: &[(i64, f32)], b: &[(i64, f32)], top_k: usize) -> Vec<(i64, f32)> 
         *score.entry(*id).or_insert(0.0) += 1.0 / (K + rank as f32 + 1.0);
     }
     let mut out: Vec<(i64, f32)> = score.into_iter().collect();
-    out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by(|x, y| {
+        y.1.partial_cmp(&x.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(x.0.cmp(&y.0))
+    });
     out.truncate(top_k);
     out
 }
@@ -85,25 +142,68 @@ mod tests {
     use super::*;
     use crate::store::write_vectors;
 
+    fn tmpdir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("egr-test-{tag}"));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// B1 regression: signed values decode with correct sign and magnitude.
+    /// The old biased-unsigned decode turned -1.0 into +0.0118 and 0.0
+    /// into -1.0, and the one-hot test stayed green through it.
     #[test]
-    fn roundtrip_scan() {
-        let dir = std::env::temp_dir().join("egr-test-vec");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    fn quantization_roundtrip_signed() {
+        let dir = tmpdir("signed");
         let path = dir.join("vectors.bin");
-        let dim = 16u32;
-        let rows: Vec<Vec<f32>> = (0..8)
-            .map(|i| {
-                let mut v = vec![0f32; dim as usize];
-                v[i as usize] = 1.0;
-                v
-            })
-            .collect();
-        write_vectors(&path, dim, &rows, "test").unwrap();
+        let dim = 8u32;
+        let v0 = vec![1.0, -1.0, 0.5, -0.25, 0.75, -0.125, 0.0625, -0.0625];
+        let v1 = vec![-1.0, 1.0, -0.5, 0.25, -0.75, 0.125, -0.0625, 0.0625];
+        let rows = vec![v0.clone(), v1.clone()];
+        write_vectors(&path, dim, &rows, &[101, 202], "test").unwrap();
         let idx = VectorIndex::open(&path).unwrap();
-        let mut q = vec![0f32; dim as usize];
-        q[3] = 1.0;
-        let top = idx.scan(&q, 3);
-        assert_eq!(top[0].0, 3);
+        for (i, want) in rows.iter().enumerate() {
+            let got = idx.dequant_row(i as u32).unwrap();
+            for (g, w) in got.iter().zip(want.iter()) {
+                assert!((g - w).abs() <= 1.0 / 127.0 + 1e-6, "row {i}: {got:?} vs {want:?}");
+            }
+        }
+        assert_eq!(idx.rowid(0).unwrap(), 101);
+        assert_eq!(idx.rowid(1).unwrap(), 202);
+        let top = idx.scan(&v0, 2).unwrap();
+        assert_eq!(top[0].0, 101, "query=v0 must rank row0 first: {top:?}");
+        let top = idx.scan(&v1, 2).unwrap();
+        assert_eq!(top[0].0, 202, "query=v1 must rank row1 first: {top:?}");
+    }
+
+    /// N1 regression: truncated file must error at open, not panic in scan.
+    #[test]
+    fn truncated_file_errors_not_panics() {
+        let dir = tmpdir("trunc");
+        let path = dir.join("vectors.bin");
+        let dim = 64u32;
+        let rows: Vec<Vec<f32>> = (0..4).map(|_| vec![0.25f32; dim as usize]).collect();
+        write_vectors(&path, dim, &rows, &[1, 2, 3, 4], "test").unwrap();
+        // truncate to 38 bytes
+        let full = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &full[..38]).unwrap();
+        let r = VectorIndex::open(&path);
+        assert!(r.is_err(), "open must fail on truncated file");
+        let msg = r.unwrap_err().to_string();
+        assert!(msg.contains("truncated") || msg.contains("corrupt"), "msg: {msg}");
+    }
+
+    /// B2 regression: rowids need not be dense or start at 1.
+    #[test]
+    fn sparse_rowids_map_correctly() {
+        let dir = tmpdir("sparse");
+        let path = dir.join("vectors.bin");
+        let dim = 4u32;
+        let rows = vec![vec![1.0, 0.0, 0.0, 0.0], vec![0.0, 1.0, 0.0, 0.0]];
+        // rowids with a gap — like after a delete
+        write_vectors(&path, dim, &rows, &[7, 42], "test").unwrap();
+        let idx = VectorIndex::open(&path).unwrap();
+        let top = idx.scan(&[0.0, 1.0, 0.0, 0.0], 1).unwrap();
+        assert_eq!(top[0].0, 42, "second row must map to rowid 42: {top:?}");
     }
 }

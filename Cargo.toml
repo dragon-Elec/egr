@@ -1,7 +1,7 @@
 [package]
 name = "semq"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "Semantic grep: hybrid BM25+vector code/doc search over any text on disk"
 
 [dependencies]

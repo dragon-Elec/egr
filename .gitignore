@@ -1,3 +1,6 @@
 /target
 egr/
-models/
+models/*
+!models/embeddinggemma-2/
+models/embeddinggemma-2/*
+!models/embeddinggemma-2/SHA256SUMS

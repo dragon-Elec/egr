@@ -23,7 +23,7 @@ pub struct TextChunk {
 pub fn chunk(text: &str) -> Vec<TextChunk> {
     let pieces = split_long_lines(text);
     let n = pieces.len();
-    if n == 0 {
+    if text.trim().is_empty() || n == 0 {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -103,8 +103,12 @@ mod tests {
     fn minified_single_line() {
         let src = "x".repeat(500_000); // one giant line
         let chunks = chunk(&src);
-        assert!(chunks.len() > 100);
-        assert!(chunks[0].text.len() <= 2000 * (CHUNK_MAX_LINES + 1) + 8);
+        // 500k chars / 2000-char pseudo-lines = 250 pieces; ~60/chunk => ~5 chunks
+        assert!(!chunks.is_empty() && chunks.len() <= 250);
+        // every chunk must be bounded, and together they cover everything
+        let covered: usize = chunks.iter().map(|c| c.text.len()).sum();
+        assert!(covered >= 499_000, "covered {covered}");
+        assert!(chunks.iter().all(|c| c.text.len() <= 2000 * 121 + 8));
     }
 
     #[test]

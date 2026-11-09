@@ -18,7 +18,13 @@ Distinguishing properties vs existing code-search tools:
    single-line JavaScript bundle) — no syntax-tree parsing anywhere.
 2. Works on **any path** (`/tmp`, extracted archives), not only project
    roots.
-3. Runs on **low-end hardware** (design target: 2-core CPU, 8GB DDR3).
+3. Runs on **low-end hardware** (design target: 2-core CPU, 8GB DDR3 —
+   a 5th-gen Intel Core i3). **CPU floor: AVX2** — the prebuilt static
+   ONNX Runtime linked by `ort` (pyke 1.31) requires it and SIGILLs
+   below. The DDR3-era target has it (5th-gen = Broadwell; AVX2 arrived
+   gen 4). Pre-Haswell CPUs are out of scope; supporting them would need
+   a custom no-AVX2 ORT build, a conscious decision this spec does not
+   make.
 4. **No background process** — a short-lived CLI binary; all state on
    disk.
 
@@ -130,9 +136,21 @@ pub trait Embedder: Send + Sync {
   is **not semantic** — in v1, retrieval quality is BM25-driven.
 - v2 will ship a real model behind the same trait (no call-site
   changes):
-  - Model: EmbeddingGemma-2, text component only, ONNX int8
-    (group-wise quantized) export — 314 MB, third-party-measured
-    0.9997 minimum cosine vs fp32 outputs.
+  - Model: EmbeddingGemma-2, ONNX int8 (group-wise quantized) export from
+    `onnx-community/embeddinggemma-2-ONNX` — 314 MB, third-party-measured
+    0.9997 minimum cosine vs fp32 outputs. **The export is the full
+    multimodal graph** (audio/vision towers included but unused; ~90 MB
+    of the 314 MB is towers we never execute). Accepted cost: no
+    text-only export exists for this model, and the graph runs text-only
+    by feeding zero-length `[0, 512]` tensors to the three multimodal
+    inputs — **verified live**: `sentence_embedding` output is `[1,
+    768]`, L2 norm exactly 1.000000. The audio/image inputs are
+    MANDATORY graph inputs; omitting them fails the run.
+  - **The graph pools for us**: it exposes a `sentence_embedding`
+    output (masked mean-pooled + L2-normalized, 768-dim). Do NOT
+    re-pool `last_hidden_state` manually — the graph's own pooling is
+    definitionally correct for gemma's training recipe, and manual
+    pooling here would be a duplicate (and divergent) code path.
   - Runtime: ONNX Runtime via the `ort` crate, in-process. Rejected
     with reasons (audit these, don't re-litigate without new evidence):
     `fastembed` (curated model-zoo lag), `burn-onnx` (models baked at
@@ -150,6 +168,15 @@ pub trait Embedder: Send + Sync {
     the model card).
 - Registry rows are config data (model id, onnx path, dims, prefix
   templates). Adding a model must not require code changes.
+- **model_id must incorporate the artifact hash** (e.g.
+  `gemma-2-q8:<sha256-prefix-of-onnx_data>`), so two different
+  downloads of "the same" model cannot silently mix vectors in one
+  index. Same protection class as EGR2's in-file rowid map, applied to
+  model identity. The swap gate keys on this string; a hand-written
+  label is not sufficient.
+- Artifact integrity: `models/<name>/SHA256SUMS` pins every downloaded
+  file; the loader verifies before first session and refuses mismatches
+  (a 313 MB third-party download is not auditable by size alone).
 
 ## 6. Retrieval algorithm
 

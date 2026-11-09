@@ -555,35 +555,46 @@ pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
     let batch = batch.clamp(1, VecBatch::MAX);
     let dim = emb.dim() as usize;
 
-    // Pass 1: scales + rowids.
+    // Pass 1: embed once, collect scales + rowids, spill fp32 rows to disk.
+    // The spill kills the second embed (old pass 2 re-ran inference just to
+    // re-quantize): peak RSS stays O(page*dim); disk holds the corpus-sized
+    // fp32 copy (256 B/chunk at dim 64 — trivial next to SQLite).
+    let spill = st.vec_path.with_extension("spill");
     let mut scales = vec![0f32; dim];
     let mut rowids: Vec<i64> = Vec::new();
     let mut offset = 0usize;
-    loop {
-        let page = st.chunk_page_with_path(offset, batch)?;
-        if page.is_empty() {
-            break;
-        }
-        let texts: Vec<String> = page
-            .iter()
-            .map(|(_, path, body)| chunk_input(emb, path, body))
-            .collect();
-        let vecs = emb.embed_batch(&texts)?;
-        anyhow::ensure!(
-            vecs.len() == page.len(),
-            "embedder returned {} vectors for {} texts",
-            vecs.len(),
-            page.len()
-        );
-        for (v, (id, _, _)) in vecs.iter().zip(page.iter()) {
-            rowids.push(*id);
-            for i in 0..dim {
-                if v[i].abs() > scales[i] {
-                    scales[i] = v[i].abs();
+    {
+        let mut sf = std::fs::File::create(&spill)?;
+        loop {
+            let page = st.chunk_page_with_path(offset, batch)?;
+            if page.is_empty() {
+                break;
+            }
+            let texts: Vec<String> = page
+                .iter()
+                .map(|(_, path, body)| chunk_input(emb, path, body))
+                .collect();
+            let vecs = emb.embed_batch(&texts)?;
+            anyhow::ensure!(
+                vecs.len() == page.len(),
+                "embedder returned {} vectors for {} texts",
+                vecs.len(),
+                page.len()
+            );
+            let mut buf = Vec::with_capacity(page.len() * dim * 4);
+            for (v, (id, _, _)) in vecs.iter().zip(page.iter()) {
+                rowids.push(*id);
+                for i in 0..dim {
+                    if v[i].abs() > scales[i] {
+                        scales[i] = v[i].abs();
+                    }
+                    buf.extend_from_slice(&v[i].to_le_bytes());
                 }
             }
+            sf.write_all(&buf)?;
+            offset += page.len();
         }
-        offset += page.len();
+        sf.sync_all()?;
     }
     for s in scales.iter_mut() {
         if *s == 0.0 {
@@ -608,33 +619,26 @@ pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
         }
         f.sync_all()?;
     }
-    // Pass 2: re-embed pages, quantize, append rows.
+    // Pass 2: quantize from the spill — NO second inference.
     {
         let mut f = std::fs::OpenOptions::new().append(true).open(&tmp)?;
-        let mut offset = 0usize;
-        loop {
-            let page = st.chunk_page_with_path(offset, batch)?;
-            if page.is_empty() {
-                break;
+        let mut sf = std::fs::File::open(&spill)?;
+        let mut row = vec![0u8; dim * 4];
+        for _ in 0..n {
+            std::io::Read::read_exact(&mut sf, &mut row)?;
+            let mut qrow = Vec::with_capacity(dim);
+            for i in 0..dim {
+                let b = [row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]];
+                let v = f32::from_le_bytes(b);
+                let qv = (v / scales[i]).clamp(-1.0, 1.0);
+                qrow.push(((qv * 127.0).round() as i8) as u8);
             }
-            let texts: Vec<String> = page
-                .iter()
-                .map(|(_, path, body)| chunk_input(emb, path, body))
-                .collect();
-            let vecs = emb.embed_batch(&texts)?;
-            anyhow::ensure!(vecs.len() == page.len(), "embedder count mismatch");
-            for v in &vecs {
-                for i in 0..dim {
-                    let qv = (v[i] / scales[i]).clamp(-1.0, 1.0);
-                    let q = (qv * 127.0).round() as i8;
-                    f.write_all(&[q as u8])?;
-                }
-            }
-            offset += page.len();
+            f.write_all(&qrow)?;
         }
         f.sync_all()?;
     }
     std::fs::rename(&tmp, &st.vec_path)?;
+    let _ = std::fs::remove_file(&spill);
     Ok(())
 }
 

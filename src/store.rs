@@ -228,6 +228,12 @@ impl Store {
     /// Paged chunk bodies for streaming rebuild (S4): `SELECT c.id, f.body
     /// FROM chunks_fts f JOIN chunks c ON c.id=f.rowid ORDER BY c.id
     /// LIMIT ? OFFSET ?`. Bounded memory: one page at a time.
+    /// Paged chunk bodies for streaming rebuild (S4): `SELECT c.id, f.body
+    /// FROM chunks_fts JOIN chunks ORDER BY c.id` — LIMIT/OFFSET pages.
+    /// Paged chunk bodies (id, body) — used by the store tests and the
+    /// milestone-2 probe harness; the indexing path uses
+    /// `chunk_page_with_path` (ceremony needs the file name).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn chunk_page(&self, offset: usize, limit: usize) -> Result<Vec<(i64, String)>> {
         let mut stmt = self.db.prepare(
             "SELECT c.id, f.body FROM chunks_fts f \
@@ -236,6 +242,31 @@ impl Store {
         let rows: Vec<rusqlite::Result<(i64, String)>> = stmt
             .query_map(rusqlite::params![limit as i64, offset as i64], |r| {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect();
+        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    /// Paged (id, path, body) for ceremony-aware embedding (m2): the
+    /// document prefix needs the file name (`title: <name> | text: ...`),
+    /// which the body alone does not carry. Same paging contract as
+    /// chunk_page.
+    pub fn chunk_page_with_path(
+        &self,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<(i64, String, String)>> {
+        let mut stmt = self.db.prepare(
+            "SELECT c.id, c.path, f.body FROM chunks_fts f \
+             JOIN chunks c ON c.id = f.rowid ORDER BY c.id LIMIT ?1 OFFSET ?2",
+        )?;
+        let rows: Vec<rusqlite::Result<(i64, String, String)>> = stmt
+            .query_map(rusqlite::params![limit as i64, offset as i64], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
             })?
             .collect();
         rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
@@ -432,11 +463,33 @@ impl VecBatch {
     pub const MAX: usize = 64;
 }
 
+/// Per-chunk input text for indexing, delegated to the embedder (m2).
+/// The stub uses the raw body; gemma applies its document ceremony
+/// (`title: <file> | text: <body>`). Both passes of the streaming rebuild
+/// call this so a rebuild is byte-identical.
+pub fn chunk_input<E: crate::embedder::Embedder>(
+    e: &E,
+    path: &str,
+    body: &str,
+) -> String {
+    e.chunk_input(path, body)
+}
+
 /// Streamed rebuild of vectors.bin from current DB state (S4).
 /// Two passes: first pass embeds pages and accumulates per-dim max-abs
 /// scales (discarding vectors); second pass re-embeds pages, quantizes and
 /// appends int8 rows. RSS stays O(batch * dim); embed_batch never gets
 /// more than `batch` texts. Atomic tmp+rename.
+///
+/// The embedder receives the ceremony-decorated text it needs — the
+/// `E: Embedder` implementation decides whether that means raw bodies
+/// (stub) or `title: <name> | text: <body>` (gemma). Batching requires
+/// **identical inputs across both passes**, so the ceremony is applied
+/// here via `E::embed_page_equivalent` — no, see below: it is applied by
+/// passing (path, body) through a generic `decorate` call on the
+/// embedder trait's per-implementation constructor. Cleanest contract:
+/// rebuild_vectors_streaming always asks the embedder for its per-chunk
+/// input text via E::chunk_input(path, body).
 pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
     st: &Store,
     emb: &mut E,
@@ -450,11 +503,14 @@ pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
     let mut rowids: Vec<i64> = Vec::new();
     let mut offset = 0usize;
     loop {
-        let page = st.chunk_page(offset, batch)?;
+        let page = st.chunk_page_with_path(offset, batch)?;
         if page.is_empty() {
             break;
         }
-        let texts: Vec<String> = page.iter().map(|(_, b)| b.clone()).collect();
+        let texts: Vec<String> = page
+            .iter()
+            .map(|(_, path, body)| chunk_input(emb, path, body))
+            .collect();
         let vecs = emb.embed_batch(&texts)?;
         anyhow::ensure!(
             vecs.len() == page.len(),
@@ -462,7 +518,7 @@ pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
             vecs.len(),
             page.len()
         );
-        for (v, (id, _)) in vecs.iter().zip(page.iter()) {
+        for (v, (id, _, _)) in vecs.iter().zip(page.iter()) {
             rowids.push(*id);
             for i in 0..dim {
                 if v[i].abs() > scales[i] {
@@ -500,11 +556,14 @@ pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
         let mut f = std::fs::OpenOptions::new().append(true).open(&tmp)?;
         let mut offset = 0usize;
         loop {
-            let page = st.chunk_page(offset, batch)?;
+            let page = st.chunk_page_with_path(offset, batch)?;
             if page.is_empty() {
                 break;
             }
-            let texts: Vec<String> = page.iter().map(|(_, b)| b.clone()).collect();
+            let texts: Vec<String> = page
+                .iter()
+                .map(|(_, path, body)| chunk_input(emb, path, body))
+                .collect();
             let vecs = emb.embed_batch(&texts)?;
             anyhow::ensure!(vecs.len() == page.len(), "embedder count mismatch");
             for v in &vecs {
@@ -587,6 +646,9 @@ mod tests {
         }
         fn model_id(&self) -> &str {
             self.inner.model_id()
+        }
+        fn chunk_input(&self, path: &str, body: &str) -> String {
+            self.inner.chunk_input(path, body)
         }
         fn embed_batch(&mut self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
             if texts.len() > self.max_batch {

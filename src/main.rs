@@ -57,7 +57,6 @@ enum Cmd {
     },
 }
 
-const STUB_DIM: u32 = 256;
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Per-command outcome telemetry. §2.5: no silent successes; every skip
@@ -187,7 +186,7 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
         }
     }
 
-    let mut emb = embedder::StubEmbedder::new(STUB_DIM);
+    let mut emb = embedder::build_embedder()?;
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let t0 = std::time::Instant::now();
 
@@ -270,7 +269,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
     if k != k_in {
         eprintln!("warning: k clamped {k_in} -> {k}");
     }
-    let mut emb = embedder::StubEmbedder::new(STUB_DIM);
+    let mut emb = embedder::build_embedder()?;
     let st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let db_count = st.count()?;
     if db_count == 0 {
@@ -286,7 +285,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
         );
     }
 
-    let qvec = emb.embed_batch(&[query.to_string()])?[0].clone();
+    let qvec = emb.embed_batch(&[emb.query_input(query)])?[0].clone();
     let vi = search::VectorIndex::open(&st.vec_path)?;
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
@@ -396,7 +395,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
 }
 
 fn cmd_status(root: &Path) -> Result<()> {
-    let emb = embedder::StubEmbedder::new(STUB_DIM);
+    let emb = embedder::build_embedder()?;
     let st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let total = st.count()?;
     let paths: Vec<(String, i64)> = {
@@ -429,7 +428,7 @@ fn cmd_status(root: &Path) -> Result<()> {
 }
 
 fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
-    let emb = embedder::StubEmbedder::new(STUB_DIM);
+    let emb = embedder::build_embedder()?;
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     if all {
         let n = st.drop_all()?;

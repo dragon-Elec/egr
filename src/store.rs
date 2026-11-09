@@ -14,13 +14,13 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// Vector file header (little-endian):
-///   magic:      [u8;4]  "SMQ1"
+///   magic:      [u8;4]  "EGR1"
 ///   dim:        u32
 ///   count:      u32
 ///   reserved:   [u8;16]
 ///   scales:     dim * f32   (per-dim max-abs calibration, fp32)
 ///   vectors:    count * dim * u8   (row i starts at offset 40 + dim*4 + i*dim)
-pub const HEADER_MAGIC: &[u8; 4] = b"SMQ1";
+pub const HEADER_MAGIC: &[u8; 4] = b"EGR1";
 pub const HEADER_RESERVED: usize = 16;
 pub const HEADER_FIXED: usize = 4 + 4 + 4 + HEADER_RESERVED; // 28
 pub const HEADER_SCALES_OFF: usize = 28;
@@ -39,9 +39,9 @@ pub struct Store {
 }
 
 impl Store {
-    /// Open or create the store under `<root>/semq/`.
+    /// Open or create the store under `<root>/egr/`.
     pub fn open(root: &Path, model_id: &str, dim: u32) -> Result<Self> {
-        let dir = root.join("semq");
+        let dir = root.join("egr");
         std::fs::create_dir_all(&dir)?;
         let db_path = dir.join("index.db");
         let vec_path = dir.join("vectors.bin");
@@ -98,7 +98,7 @@ impl Store {
             (Some(m), Some(d)) => {
                 bail!(
                     "index built with model '{m}' dim {d}; refusing to mix with '{model_id}' dim {dim}. \
-                     Run `semq index --force` against the same root to rebuild."
+                     Run `egr index --force` against the same root to rebuild."
                 )
             }
             _ => bail!("corrupt meta table: model/dim mismatch"),
@@ -283,7 +283,7 @@ pub fn read_meta(path: &Path) -> Result<StoreMeta> {
     let mut hdr = [0u8; HEADER_FIXED];
     f.read_exact(&mut hdr)?;
     if &hdr[0..4] != HEADER_MAGIC {
-        bail!("not a semq vector file (bad magic)");
+        bail!("not an egr vector file (bad magic)");
     }
     let dim = u32::from_le_bytes(hdr[4..8].try_into()?);
     let count = u32::from_le_bytes(hdr[8..12].try_into()?);

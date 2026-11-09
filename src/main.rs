@@ -1,4 +1,4 @@
-//! semq — semantic grep for anything text-shaped.
+//! egr — embedding grep: semantic search for anything text-shaped.
 //! Storage: SQLite (chunks + FTS5 BM25) + mmap'd flat int8 vector file.
 
 mod chunker;
@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 #[derive(Parser)]
-#[command(name = "semq", version, about = "semantic grep: hybrid BM25+vector search")]
+#[command(name = "egr", version, about = "embedding grep: hybrid BM25+vector semantic search")]
 struct Cli {
-    /// Index root (default: current dir). Chunks live in <root>/semq/.
+    /// Index root (default: current dir). Chunks live in <root>/egr/.
     #[arg(long, global = true)]
     root: Option<PathBuf>,
 
@@ -84,15 +84,15 @@ fn is_indexable(p: &Path) -> bool {
             }
         }
     }
-    // reject semq's own dir and common noise dirs
+    // reject egr's own dir and common noise dirs
     !p.components().any(|c| {
-        matches!(c.as_os_str().to_str(), Some("semq") | Some(".git") | Some("target"))
+        matches!(c.as_os_str().to_str(), Some("egr") | Some(".git") | Some("target"))
     })
 }
 
 fn cmd_index(root: &Path, target: &Path, force: bool) -> Result<()> {
     if force {
-        let dir = root.join("semq");
+        let dir = root.join("egr");
         if dir.exists() {
             std::fs::remove_dir_all(&dir).context("force wipe")?;
         }
@@ -119,7 +119,7 @@ fn cmd_index(root: &Path, target: &Path, force: bool) -> Result<()> {
             }
         }
     }
-    files.retain(|f| !f.starts_with(root.join("semq")));
+    files.retain(|f| !f.starts_with(root.join("egr")));
 
     // 2. hash files, diff vs DB
     let mut new_chunks: Vec<store::ChunkRow> = Vec::new();
@@ -207,7 +207,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k: usize, sho
     let mut emb = embedder::StubEmbedder::new(STUB_DIM);
     let st = store::Store::open(root, emb.model_id(), emb.dim())?;
     if st.count()? == 0 {
-        bail!("index empty — run `semq index <path>` first");
+        bail!("index empty — run `egr index <path>` first");
     }
     let qvec = emb.embed_batch(&[query.to_string()])?[0].clone();
 

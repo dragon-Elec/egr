@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn roundtrip_scan() {
-        let dir = std::env::temp_dir().join("semq-test-vec");
+        let dir = std::env::temp_dir().join("egr-test-vec");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("vectors.bin");

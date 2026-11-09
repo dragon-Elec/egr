@@ -1,8 +1,8 @@
 [package]
-name = "semq"
+name = "egr"
 version = "0.1.0"
 edition = "2024"
-description = "Semantic grep: hybrid BM25+vector code/doc search over any text on disk"
+description = "embedding grep: hybrid BM25+vector semantic search over any text on disk"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

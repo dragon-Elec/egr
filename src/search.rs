@@ -120,6 +120,59 @@ impl VectorIndex {
         }
         Ok(out)
     }
+
+    /// Scope-aware scan (T3/T7): skip out-of-scope rows BEFORE scoring, so
+    /// scoped search is O(in-scope) instead of O(n). `allowed` is the set of
+    /// DB chunk ids in scope.
+    pub fn scan_scoped(
+        &self,
+        query: &[f32],
+        top_k: usize,
+        allowed: &std::collections::HashSet<i64>,
+    ) -> Result<Vec<(i64, f32)>> {
+        let dim = self.dim as usize;
+        anyhow::ensure!(query.len() == dim, "query dim {} != index dim {}", query.len(), dim);
+        let scales = self.scales();
+        let base = row_offset(self.dim, self.count, 0);
+        let mut scored: Vec<(u32, f32)> = Vec::new();
+        for row in 0..self.count {
+            // T3: check membership before any dot product / allocation.
+            let rid = self.rowid(row)?;
+            if !allowed.contains(&rid) {
+                continue;
+            }
+            let off = base + (row as usize) * dim;
+            let bytes = &self.mmap[off..off + dim];
+            let mut dot = 0f32;
+            let mut vn = 0f32;
+            for i in 0..dim {
+                let v = (bytes[i] as i8) as f32 / 127.0 * scales[i];
+                dot += query[i] * v;
+                vn += v * v;
+            }
+            if vn > 0.0 {
+                scored.push((row, dot / vn.sqrt()));
+            }
+        }
+        let k = top_k.min(scored.len());
+        if k == 0 {
+            return Ok(Vec::new());
+        }
+        scored.select_nth_unstable_by(k - 1, |a, b| {
+            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        scored.truncate(k);
+        scored.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.0.cmp(&b.0))
+        });
+        let mut out = Vec::with_capacity(k);
+        for (row, s) in scored {
+            out.push((self.rowid(row)?, s));
+        }
+        Ok(out)
+    }
 }
 
 /// Reciprocal-rank fusion. Ranks only; k=60 standard. Tie-break by id so
@@ -181,6 +234,25 @@ mod tests {
         assert_eq!(top[0].0, 101, "query=v0 must rank row0 first: {top:?}");
         let top = idx.scan(&v1, 2).unwrap();
         assert_eq!(top[0].0, 202, "query=v1 must rank row1 first: {top:?}");
+    }
+
+    #[test]
+    fn scan_scoped_only_returns_allowed() {
+        let dir = tmpdir("scopedscore");
+        let path = dir.join("vectors.bin");
+        let dim = 4u32;
+        let rows = vec![
+            vec![1.0, 0.0, 0.0, 0.0],
+            vec![0.0, 1.0, 0.0, 0.0],
+            vec![0.0, 0.0, 1.0, 0.0],
+        ];
+        write_vectors(&path, dim, &rows, &[10, 20, 30], "test").unwrap();
+        let idx = VectorIndex::open(&path).unwrap();
+        let mut allowed = std::collections::HashSet::new();
+        allowed.insert(20);
+        let res = idx.scan_scoped(&[0.0, 1.0, 0.0, 0.0], 5, &allowed).unwrap();
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].0, 20);
     }
 
     /// N1 regression: truncated file must error at open, not panic in scan.

@@ -59,7 +59,12 @@ impl Store {
                  hash TEXT NOT NULL);
              CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
                  body, tokenize='porter unicode61');
-             CREATE INDEX IF NOT EXISTS idx_chunks_path ON chunks(path);",
+              CREATE INDEX IF NOT EXISTS idx_chunks_path ON chunks(path);
+              CREATE TABLE IF NOT EXISTS files(
+                  path TEXT PRIMARY KEY,
+                  size INTEGER NOT NULL,
+                  mtime INTEGER NOT NULL,
+                  hash TEXT NOT NULL);"
         )?;
         let get = |key: &str| -> Result<Option<String>> {
             match db.query_row("SELECT value FROM meta WHERE key=?1", [key], |r| {
@@ -88,10 +93,12 @@ impl Store {
 
     /// Incremental skip check. Correct for multi-chunk files (REVIEW.md B3):
     /// one file = one row check, never query_row over many.
-    pub fn file_unchanged(&self, path: &str, size: i64, mtime: i64) -> Result<bool> {
+    /// Incremental skip check (R1): compare (path,size,mtime,hash) against the
+    /// `files` table. No row (or any mismatch) => changed.
+    pub fn file_unchanged(&self, path: &str, size: i64, mtime: i64, hash: &str) -> Result<bool> {
         let n: i64 = self.db.query_row(
-            "SELECT count(*) FROM chunks WHERE path=?1 AND size=?2 AND mtime=?3",
-            rusqlite::params![path, size, mtime],
+            "SELECT count(*) FROM files WHERE path=?1 AND size=?2 AND mtime=?3 AND hash=?4",
+            rusqlite::params![path, size, mtime, hash],
             |r| r.get(0),
         )?;
         Ok(n > 0)
@@ -103,6 +110,7 @@ impl Store {
         path: &str,
         size: i64,
         mtime: i64,
+        file_hash: &str,
         rows: &[ChunkRow],
     ) -> Result<()> {
         let tx = self.db.transaction()?;
@@ -138,6 +146,12 @@ impl Store {
                 ins_f.execute(rusqlite::params![id, r.body])?;
             }
         }
+        // R1: upsert the file-level hash so skip decisions catch same-size edits.
+        tx.execute(
+            "INSERT INTO files(path,size,mtime,hash) VALUES (?1,?2,?3,?4)
+             ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime, hash=excluded.hash",
+            rusqlite::params![path, size, mtime, file_hash],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -189,6 +203,7 @@ impl Store {
                 del_f.execute(rusqlite::params![id])?;
             }
         }
+        tx.execute("DELETE FROM files WHERE path=?1", rusqlite::params![path])?;
         tx.commit()?;
         Ok(n)
     }
@@ -200,6 +215,7 @@ impl Store {
         let tx = self.db.transaction()?;
         tx.execute("DELETE FROM chunks", [])?;
         tx.execute("DELETE FROM chunks_fts", [])?;
+        tx.execute("DELETE FROM files", [])?;
         tx.commit()?;
         let _ = self.db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
         Ok(n)
@@ -207,17 +223,6 @@ impl Store {
 
     pub fn count(&self) -> Result<u64> {
         Ok(self.db.query_row("SELECT count(*) FROM chunks", [], |r| r.get::<_, i64>(0))? as u64)
-    }
-
-    pub fn all_chunk_bodies(&self) -> Result<Vec<(i64, String)>> {
-        let mut stmt = self.db.prepare(
-            "SELECT c.id, f.body FROM chunks_fts f
-             JOIN chunks c ON c.id = f.rowid ORDER BY c.id",
-        )?;
-        let rows: Vec<rusqlite::Result<(i64, String)>> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect();
-        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     }
 
     /// Paged chunk bodies for streaming rebuild (S4): `SELECT c.id, f.body
@@ -610,7 +615,7 @@ mod tests {
                 body: format!("body {i}"),
             })
             .collect();
-        st.replace_file("f.txt", 10, 1, &rows).unwrap();
+        st.replace_file("f.txt", 10, 1, "hash", &rows).unwrap();
 
         rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
         assert!(emb.max_batch <= 64, "max batch {}", emb.max_batch);
@@ -672,8 +677,8 @@ mod tests {
                 body: format!("body {i}"),
             })
             .collect();
-        st.replace_file("a.txt", 10, 1, &a_rows).unwrap();
-        st.replace_file("b.txt", 10, 1, &b_rows).unwrap();
+        st.replace_file("a.txt", 10, 1, "ha", &a_rows).unwrap();
+        st.replace_file("b.txt", 10, 1, "hb", &b_rows).unwrap();
         rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
         // drop a.txt
         st.delete_path("a.txt").unwrap();
@@ -681,5 +686,24 @@ mod tests {
         let vi = crate::search::VectorIndex::open(&st.vec_path).unwrap();
         assert_eq!(vi.count as usize, st.count().unwrap() as usize);
         assert_eq!(vi.count, 25);
+    }
+
+    #[test]
+    fn file_unchanged_detects_hash_change() {
+        let dir = std::env::temp_dir().join("egr-test-filehash");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.db
+            .execute(
+                "INSERT INTO files(path,size,mtime,hash) VALUES ('p',10,1,'h')",
+                [],
+            )
+            .unwrap();
+        assert!(st.file_unchanged("p", 10, 1, "h").unwrap());
+        assert!(!st.file_unchanged("p", 10, 1, "h2").unwrap());
+        assert!(!st.file_unchanged("p", 11, 1, "h").unwrap());
+        assert!(!st.file_unchanged("p", 10, 2, "h").unwrap());
+        assert!(!st.file_unchanged("q", 10, 1, "h").unwrap());
     }
 }

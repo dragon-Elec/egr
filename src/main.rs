@@ -37,7 +37,7 @@ enum Cmd {
     Search {
         /// Natural-language query.
         query: String,
-        /// Restrict results to this subpath.
+        /// Restrict results to this subpath (resolved against --root).
         #[arg(long)]
         path: Option<String>,
         /// Top-k results (clamped 1..=100).
@@ -94,11 +94,12 @@ fn canonical(p: &Path) -> Result<PathBuf> {
 }
 
 fn is_noise_dir(p: &Path) -> bool {
-    // NOTE: never exclude by the tool's own name (S1) — a directory named
-    // `egr` must be indexable (that includes this repo). The index dir
-    // itself is excluded by exact path prefix in cmd_index.
+    // S1: never exclude by the tool's own name. T2: `target` is no longer
+    // excluded by component name (that wrongly dropped any dir named target);
+    // only the walk root's own `target/` is excluded, by exact prefix below.
+    // `.git` stays component-based (reviewer agrees it is rarely content).
     p.components()
-        .any(|c| matches!(c.as_os_str().to_str(), Some(".git") | Some("target")))
+        .any(|c| matches!(c.as_os_str().to_str(), Some(".git")))
 }
 
 /// Index-dir exclusion by exact path prefix (S1): only the real index
@@ -111,17 +112,31 @@ fn under_index_dir(root: &Path, p: &Path) -> bool {
 
 /// Collect files under target (or the single file itself). Errors from the
 /// walk are counted, not swallowed.
-fn collect_files(target: &Path, stats: &mut FileStats) -> Result<Vec<PathBuf>> {
+fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Vec<PathBuf>> {
+    let _ = root;
     let mut files = Vec::new();
     if target.is_file() {
         stats.seen += 1;
         files.push(target.to_path_buf());
         return Ok(files);
     }
+    // T2: exclude only the walk root's own `target/` dir (exact prefix),
+    // never a nested or unrelated `target/` directory.
+    let target_target = target.join("target");
+    // S1/T1-adjacent: the index dir <root>/egr is excluded by exact
+    // prefix at WALK time so stats.seen never counts index artifacts
+    // (retain-after-walk double-count was the "N of N+2 files" telemetry
+    // anomaly).
+    let index_dir = root.join("egr");
     let mut walk_errors = 0usize;
     for entry in WalkDir::new(target)
         .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !is_noise_dir(e.path()))
+        .filter_entry(|e| {
+            e.depth() == 0
+                || (!is_noise_dir(e.path())
+                    && !e.path().starts_with(&target_target)
+                    && !e.path().starts_with(&index_dir))
+        })
     {
         match entry {
             Ok(e) => {
@@ -147,8 +162,15 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
     }
 
     let mut stats = FileStats::default();
-    let mut files = collect_files(&target, &mut stats)?;
-    files.retain(|f| !is_noise_dir(f) && !under_index_dir(root, f));
+    let mut files = collect_files(root, &target, &mut stats)?;
+    // belt-and-suspenders: walk already excluded these; keep the retain as
+    // a second line of defense for direct-file targets without inflating
+    // `seen` (walk is the single source of truth for counting).
+    files.retain(|f| {
+        !is_noise_dir(f)
+            && !under_index_dir(root, f)
+            && !f.starts_with(&target.join("target"))
+    });
 
     if force {
         let dir = root.join("egr");
@@ -185,12 +207,14 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
             stats.non_utf8 += 1;
             continue;
         };
+        // R1: hash the (already in-memory) file content for the skip decision.
+        let file_hash = blake3::hash(text.as_bytes()).to_hex().to_string();
         let fmtime = meta
             .modified()?
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs() as i64;
         let fpath = f.display().to_string();
-        if st.file_unchanged(&fpath, meta.len() as i64, fmtime)? {
+        if st.file_unchanged(&fpath, meta.len() as i64, fmtime, &file_hash)? {
             stats.unchanged += 1;
             continue;
         }
@@ -206,7 +230,7 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
                 body: c.text.clone(),
             })
             .collect();
-        st.replace_file(&rpath, meta.len() as i64, fmtime, &rows)?;
+        st.replace_file(&rpath, meta.len() as i64, fmtime, &file_hash, &rows)?;
         stats.updated += 1;
     }
 
@@ -258,16 +282,29 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
     let vi = search::VectorIndex::open(&st.vec_path)?;
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
+    // T6: resolve --path against --root (root.join for relative paths).
     // S8: a vanished --path scopes to empty (with a warning), never an error.
     let scope: Option<String> = match path_filter {
-        Some(p) => match std::fs::canonicalize(Path::new(p)) {
-            Ok(abs) => Some(abs.display().to_string()),
-            Err(_) => {
-                eprintln!("warning: --path {p} not accessible — returning no results");
-                println!("no results");
-                return Ok(());
+        Some(p) => {
+            let cand = if Path::new(p).is_absolute() {
+                Path::new(p).to_path_buf()
+            } else {
+                root.join(p)
+            };
+            // normalize components (drop ./ etc.)
+            let mut norm = PathBuf::new();
+            for c in cand.components() {
+                norm.push(c);
             }
-        },
+            match std::fs::canonicalize(&norm) {
+                Ok(abs) => Some(abs.display().to_string()),
+                Err(_) => {
+                    eprintln!("warning: --path {p} not accessible — returning no results");
+                    println!("no results");
+                    return Ok(());
+                }
+            }
+        }
         None => None,
     };
     let allowed: Option<std::collections::HashSet<i64>> = match &scope {
@@ -275,15 +312,10 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
         None => None,
     };
 
-    // S3: scope goes INSIDE both legs. Vector leg: scan collects the top-k
-    // in-scope rows only (predicate per-row). FTS leg: scope in the WHERE.
+    // T3/T7: scope-aware scan (O(in-scope)) instead of full scan+filter.
     let fetch = (k * 4).min(vec_meta.count as usize).max(1);
     let vec_hits: Vec<(i64, f32)> = match &allowed {
-        Some(set) => vi.scan(&qvec, vec_meta.count as usize)?
-            .into_iter()
-            .filter(|(id, _)| set.contains(id))
-            .take(fetch)
-            .collect(),
+        Some(set) => vi.scan_scoped(&qvec, fetch, set)?,
         None => vi.scan(&qvec, fetch)?,
     };
 
@@ -396,13 +428,34 @@ fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
         store::write_vectors(&st.vec_path, emb.dim(), &[], &[], emb.model_id())?;
         println!("dropped {n} chunks (all)");
     } else if let Some(p) = path {
-        // S8/R5: drop must work on a vanished path — match against the
-        // stored index paths, not the filesystem. Canonicalize when the
-        // path still exists so relative args line up with stored abs paths.
-        let qpath = std::fs::canonicalize(Path::new(p))
-            .map(|a| a.display().to_string())
-            .unwrap_or_else(|_| p.to_string());
-        let matches = st.match_indexed_paths(&qpath)?;
+        // T4/R5: drop on a vanished (possibly relative) path. Build
+        // candidate absolute strings in order and use the first that matches
+        // stored index paths.
+        let mut candidates: Vec<String> = Vec::new();
+        if let Ok(abs) = std::fs::canonicalize(Path::new(p)) {
+            candidates.push(abs.display().to_string());
+        }
+        // root-relative normalized candidate
+        let cand = if Path::new(p).is_absolute() {
+            Path::new(p).to_path_buf()
+        } else {
+            root.join(p)
+        };
+        let mut norm = PathBuf::new();
+        for c in cand.components() {
+            norm.push(c);
+        }
+        candidates.push(norm.display().to_string());
+        candidates.push(p.to_string());
+        candidates.dedup();
+        let mut matches: Vec<String> = Vec::new();
+        for c in &candidates {
+            let m = st.match_indexed_paths(c)?;
+            if !m.is_empty() {
+                matches = m;
+                break;
+            }
+        }
         if matches.is_empty() {
             bail!("not indexed: {p}");
         }

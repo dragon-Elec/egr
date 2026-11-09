@@ -142,13 +142,19 @@ impl Store {
         Ok(())
     }
 
-    /// Prune indexed files that no longer exist under `prefix`. Returns rows
-    /// removed. Errors propagate (never silent).
-    pub fn prune_missing_under(&mut self, prefix: &str) -> Result<usize> {
+    /// Prune indexed files that no longer exist under `dir` (S2: exact
+    /// directory scope — `dir` prunes under `dir` but never under `dirz`).
+    /// Returns rows removed. Errors propagate (never silent).
+    pub fn prune_missing_under(&mut self, dir: &str) -> Result<usize> {
         let paths: Vec<String> = {
-            let mut stmt = self.db.prepare("SELECT DISTINCT path FROM chunks WHERE path LIKE ?1")?;
+            let mut stmt = self.db.prepare(
+                "SELECT DISTINCT path FROM chunks WHERE path = ?1 OR path LIKE ?2 ESCAPE '~'",
+            )?;
             let rows: Vec<rusqlite::Result<String>> = stmt
-                .query_map([format!("{prefix}%")], |r| r.get(0))?
+                .query_map(
+                    rusqlite::params![dir, format!("{}{}", escape_like(dir), "/%")],
+                    |r| r.get(0),
+                )?
                 .collect();
             rows.into_iter().collect::<Result<_, _>>()?
         };
@@ -188,9 +194,14 @@ impl Store {
     }
 
     pub fn drop_all(&mut self) -> Result<usize> {
+        // S10: one transaction — a crash between the two DELETEs must not
+        // leave chunks empty and FTS populated.
         let n = self.count()? as usize;
-        self.db.execute("DELETE FROM chunks", [])?;
-        self.db.execute("DELETE FROM chunks_fts", [])?;
+        let tx = self.db.transaction()?;
+        tx.execute("DELETE FROM chunks", [])?;
+        tx.execute("DELETE FROM chunks_fts", [])?;
+        tx.commit()?;
+        let _ = self.db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
         Ok(n)
     }
 
@@ -209,10 +220,50 @@ impl Store {
         rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     }
 
-    pub fn ids_under_prefix(&self, prefix: &str) -> Result<Vec<i64>> {
-        let mut stmt = self.db.prepare("SELECT id FROM chunks WHERE path LIKE ?1")?;
+    /// Paged chunk bodies for streaming rebuild (S4): `SELECT c.id, f.body
+    /// FROM chunks_fts f JOIN chunks c ON c.id=f.rowid ORDER BY c.id
+    /// LIMIT ? OFFSET ?`. Bounded memory: one page at a time.
+    pub fn chunk_page(&self, offset: usize, limit: usize) -> Result<Vec<(i64, String)>> {
+        let mut stmt = self.db.prepare(
+            "SELECT c.id, f.body FROM chunks_fts f \
+             JOIN chunks c ON c.id = f.rowid ORDER BY c.id LIMIT ?1 OFFSET ?2",
+        )?;
+        let rows: Vec<rusqlite::Result<(i64, String)>> = stmt
+            .query_map(rusqlite::params![limit as i64, offset as i64], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect();
+        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    /// Chunk ids whose path is exactly `scope` (a file) or under
+    /// `scope/` (a directory). S2: separator-aware, escaped, never
+    /// `LIKE 'x%'` matching `xyz/...`.
+    pub fn ids_under_scope(&self, scope: &str) -> Result<Vec<i64>> {
+        let mut stmt = self.db.prepare(
+            "SELECT id FROM chunks WHERE path = ?1 OR path LIKE ?2 ESCAPE '~'",
+        )?;
         let rows: Vec<rusqlite::Result<i64>> = stmt
-            .query_map([format!("{prefix}%")], |r| r.get(0))?
+            .query_map(
+                rusqlite::params![scope, format!("{}{}", escape_like(scope), "/%")],
+                |r| r.get(0),
+            )?
+            .collect();
+        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+    }
+
+    /// All DISTINCT stored paths equal to `p` or under `p/` — for drop on
+    /// a possibly-vanished path (S8/R5): resolution is against stored
+    /// paths, not the filesystem.
+    pub fn match_indexed_paths(&self, p: &str) -> Result<Vec<String>> {
+        let mut stmt = self.db.prepare(
+            "SELECT DISTINCT path FROM chunks WHERE path = ?1 OR path LIKE ?2 ESCAPE '~'",
+        )?;
+        let rows: Vec<rusqlite::Result<String>> = stmt
+            .query_map(
+                rusqlite::params![p, format!("{}{}", escape_like(p), "/%")],
+                |r| r.get(0),
+            )?
             .collect();
         rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     }
@@ -244,7 +295,12 @@ impl Store {
     }
 }
 
-#[derive(Clone)]
+/// Escape LIKE wildcards for use with `ESCAPE '~'` (R4/S2): `_` and `%`
+/// are literal, `~` itself escaped.
+pub fn escape_like(s: &str) -> String {
+    s.replace('~', "~~").replace('%', "~%").replace('_', "~_")
+}
+
 pub struct ChunkRow {
     pub path: String,
     pub start_line: u32,
@@ -358,4 +414,272 @@ pub fn validate(path: &Path) -> Result<StoreMeta> {
         );
     }
     Ok(meta)
+}
+
+// ---------------------------------------------------------------------------
+// Streaming rebuild (S4) + row-copy drop rebuild (S7)
+// ---------------------------------------------------------------------------
+
+/// Batch-size constant for embedding during rebuild (S4): embed_batch must
+/// never receive more than this many texts in one call.
+pub struct VecBatch;
+impl VecBatch {
+    pub const MAX: usize = 64;
+}
+
+/// Streamed rebuild of vectors.bin from current DB state (S4).
+/// Two passes: first pass embeds pages and accumulates per-dim max-abs
+/// scales (discarding vectors); second pass re-embeds pages, quantizes and
+/// appends int8 rows. RSS stays O(batch * dim); embed_batch never gets
+/// more than `batch` texts. Atomic tmp+rename.
+pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
+    st: &Store,
+    emb: &mut E,
+    batch: usize,
+) -> Result<()> {
+    let batch = batch.clamp(1, VecBatch::MAX);
+    let dim = emb.dim() as usize;
+
+    // Pass 1: scales + rowids.
+    let mut scales = vec![0f32; dim];
+    let mut rowids: Vec<i64> = Vec::new();
+    let mut offset = 0usize;
+    loop {
+        let page = st.chunk_page(offset, batch)?;
+        if page.is_empty() {
+            break;
+        }
+        let texts: Vec<String> = page.iter().map(|(_, b)| b.clone()).collect();
+        let vecs = emb.embed_batch(&texts)?;
+        anyhow::ensure!(
+            vecs.len() == page.len(),
+            "embedder returned {} vectors for {} texts",
+            vecs.len(),
+            page.len()
+        );
+        for (v, (id, _)) in vecs.iter().zip(page.iter()) {
+            rowids.push(*id);
+            for i in 0..dim {
+                if v[i].abs() > scales[i] {
+                    scales[i] = v[i].abs();
+                }
+            }
+        }
+        offset += page.len();
+    }
+    for s in scales.iter_mut() {
+        if *s == 0.0 {
+            *s = 1.0;
+        }
+    }
+    let n = rowids.len() as u32;
+
+    // Write header + scales + rowids first.
+    let tmp = st.vec_path.with_extension("tmp");
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(MAGIC)?;
+        f.write_all(&(dim as u32).to_le_bytes())?;
+        f.write_all(&n.to_le_bytes())?;
+        f.write_all(&[0u8; HEADER_FIXED - 12])?;
+        for s in &scales {
+            f.write_all(&s.to_le_bytes())?;
+        }
+        for id in &rowids {
+            f.write_all(&id.to_le_bytes())?;
+        }
+        f.sync_all()?;
+    }
+    // Pass 2: re-embed pages, quantize, append rows.
+    {
+        let mut f = std::fs::OpenOptions::new().append(true).open(&tmp)?;
+        let mut offset = 0usize;
+        loop {
+            let page = st.chunk_page(offset, batch)?;
+            if page.is_empty() {
+                break;
+            }
+            let texts: Vec<String> = page.iter().map(|(_, b)| b.clone()).collect();
+            let vecs = emb.embed_batch(&texts)?;
+            anyhow::ensure!(vecs.len() == page.len(), "embedder count mismatch");
+            for v in &vecs {
+                for i in 0..dim {
+                    let qv = (v[i] / scales[i]).clamp(-1.0, 1.0);
+                    let q = (qv * 127.0).round() as i8;
+                    f.write_all(&[q as u8])?;
+                }
+            }
+            offset += page.len();
+        }
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, &st.vec_path)?;
+    Ok(())
+}
+
+/// Rewrite vectors.bin after a drop WITHOUT re-embedding (S7): copy
+/// surviving rows from the CURRENT vectors.bin using its in-file rowid map.
+/// No embedder call. Scales/dim preserved.
+pub fn rebuild_vectors_from_db(st: &Store) -> Result<()> {
+    let vi = crate::search::VectorIndex::open(&st.vec_path)?;
+    let dim = vi.dim;
+    let old_count = vi.count;
+    let scales = vi.scales();
+
+    // surviving chunk ids in DB
+    let mut stmt = st.db.prepare("SELECT id FROM chunks")?;
+    let ids: Vec<i64> = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let surviving: std::collections::HashSet<i64> = ids.into_iter().collect();
+
+    let mut new_rowids: Vec<i64> = Vec::new();
+    let mut new_rows: Vec<Vec<u8>> = Vec::new();
+    for row in 0..old_count {
+        let rid = vi.rowid(row)?;
+        if surviving.contains(&rid) {
+            new_rowids.push(rid);
+            new_rows.push(vi.raw_row(row)?.to_vec());
+        }
+    }
+
+    let n = new_rowids.len() as u32;
+    let tmp = st.vec_path.with_extension("tmp");
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(MAGIC)?;
+        f.write_all(&dim.to_le_bytes())?;
+        f.write_all(&n.to_le_bytes())?;
+        f.write_all(&[0u8; HEADER_FIXED - 12])?;
+        for s in &scales {
+            f.write_all(&s.to_le_bytes())?;
+        }
+        for id in &new_rowids {
+            f.write_all(&id.to_le_bytes())?;
+        }
+        for r in &new_rows {
+            f.write_all(r)?;
+        }
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, &st.vec_path)?;
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::embedder::{Embedder, StubEmbedder};
+
+
+    struct CountingEmb {
+        inner: StubEmbedder,
+        max_batch: usize,
+    }
+
+    impl Embedder for CountingEmb {
+        fn dim(&self) -> u32 {
+            self.inner.dim()
+        }
+        fn model_id(&self) -> &str {
+            self.inner.model_id()
+        }
+        fn embed_batch(&mut self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+            if texts.len() > self.max_batch {
+                self.max_batch = texts.len();
+            }
+            self.inner.embed_batch(texts)
+        }
+    }
+
+    #[test]
+    fn streaming_rebuild_bounded_and_matches_write_vectors() {
+        let dir = std::env::temp_dir().join("egr-test-stream");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut emb = CountingEmb {
+            inner: StubEmbedder::new(8),
+            max_batch: 0,
+        };
+        let mut st = Store::open(&dir, emb.model_id(), 8).unwrap();
+        let rows: Vec<ChunkRow> = (0..200)
+            .map(|i| ChunkRow {
+                path: "f.txt".into(),
+                start_line: i as u32,
+                end_line: i as u32,
+                hash: format!("h{i}"),
+                body: format!("body {i}"),
+            })
+            .collect();
+        st.replace_file("f.txt", 10, 1, &rows).unwrap();
+
+        rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
+        assert!(emb.max_batch <= 64, "max batch {}", emb.max_batch);
+
+        // Compare against write_vectors using the same vectors.
+        let mut all_vecs: Vec<Vec<f32>> = Vec::new();
+        let mut all_ids: Vec<i64> = Vec::new();
+        let mut off = 0usize;
+        loop {
+            let page = st.chunk_page(off, 64).unwrap();
+            if page.is_empty() {
+                break;
+            }
+            let texts: Vec<String> = page.iter().map(|(_, b)| b.clone()).collect();
+            let vs = emb.inner.embed_batch(&texts).unwrap();
+            all_vecs.extend(vs);
+            for (id, _) in &page {
+                all_ids.push(*id);
+            }
+            off += page.len();
+        }
+        let other = dir.join("other.bin");
+        write_vectors(&other, 8, &all_vecs, &all_ids, emb.model_id()).unwrap();
+        assert_eq!(
+            std::fs::read(&st.vec_path).unwrap(),
+            std::fs::read(&other).unwrap()
+        );
+
+        let vi = crate::search::VectorIndex::open(&st.vec_path).unwrap();
+        assert_eq!(vi.count, 200);
+    }
+
+    #[test]
+    fn row_copy_drop_rebuild() {
+        let dir = std::env::temp_dir().join("egr-test-dropcopy");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut emb = CountingEmb {
+            inner: StubEmbedder::new(8),
+            max_batch: 0,
+        };
+        let mut st = Store::open(&dir, emb.model_id(), 8).unwrap();
+        // two files
+        let a_rows: Vec<ChunkRow> = (0..25)
+            .map(|i| ChunkRow {
+                path: "a.txt".into(),
+                start_line: i as u32,
+                end_line: i as u32,
+                hash: format!("h{i}"),
+                body: format!("body {i}"),
+            })
+            .collect();
+        let b_rows: Vec<ChunkRow> = (25..50)
+            .map(|i| ChunkRow {
+                path: "b.txt".into(),
+                start_line: i as u32,
+                end_line: i as u32,
+                hash: format!("h{i}"),
+                body: format!("body {i}"),
+            })
+            .collect();
+        st.replace_file("a.txt", 10, 1, &a_rows).unwrap();
+        st.replace_file("b.txt", 10, 1, &b_rows).unwrap();
+        rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
+        // drop a.txt
+        st.delete_path("a.txt").unwrap();
+        rebuild_vectors_from_db(&st).unwrap();
+        let vi = crate::search::VectorIndex::open(&st.vec_path).unwrap();
+        assert_eq!(vi.count as usize, st.count().unwrap() as usize);
+        assert_eq!(vi.count, 25);
+    }
 }

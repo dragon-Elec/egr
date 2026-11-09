@@ -94,8 +94,19 @@ fn canonical(p: &Path) -> Result<PathBuf> {
 }
 
 fn is_noise_dir(p: &Path) -> bool {
+    // NOTE: never exclude by the tool's own name (S1) — a directory named
+    // `egr` must be indexable (that includes this repo). The index dir
+    // itself is excluded by exact path prefix in cmd_index.
     p.components()
-        .any(|c| matches!(c.as_os_str().to_str(), Some("egr") | Some(".git") | Some("target")))
+        .any(|c| matches!(c.as_os_str().to_str(), Some(".git") | Some("target")))
+}
+
+/// Index-dir exclusion by exact path prefix (S1): only the real index
+/// directory <root>/egr is excluded, never a user dir that happens to be
+/// named egr.
+fn under_index_dir(root: &Path, p: &Path) -> bool {
+    let idx = root.join("egr");
+    p.starts_with(&idx)
 }
 
 /// Collect files under target (or the single file itself). Errors from the
@@ -137,18 +148,7 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
 
     let mut stats = FileStats::default();
     let mut files = collect_files(&target, &mut stats)?;
-    files.retain(|f| !is_noise_dir(f));
-    // count what collect_files already decided to skip loudly
-    for f in &files {
-        let Ok(meta) = std::fs::metadata(f) else {
-            stats.failed += 1;
-            continue;
-        };
-        if meta.len() > MAX_FILE_BYTES {
-            stats.too_big += 1;
-        }
-    }
-    let over_count = stats.too_big;
+    files.retain(|f| !is_noise_dir(f) && !under_index_dir(root, f));
 
     if force {
         let dir = root.join("egr");
@@ -161,7 +161,6 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let t0 = std::time::Instant::now();
 
-    let mut new_chunks: Vec<store::ChunkRow> = Vec::new();
     for f in &files {
         let Ok(meta) = std::fs::metadata(f) else {
             stats.failed += 1;
@@ -169,7 +168,6 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
         };
         if meta.len() > MAX_FILE_BYTES {
             stats.too_big += 1;
-            let _ = over_count;
             continue;
         }
         // binary sniff: NUL in first 8KB => skip (counted)
@@ -196,36 +194,31 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
             stats.unchanged += 1;
             continue;
         }
-        let pathbuf = f.clone();
+        let rpath = f.display().to_string();
         let chunks = chunker::chunk(&text);
         let rows: Vec<store::ChunkRow> = chunks
             .iter()
             .map(|c| store::ChunkRow {
-                path: pathbuf.display().to_string(),
+                path: rpath.clone(),
                 start_line: c.start_line,
                 end_line: c.end_line,
                 hash: blake3::hash(c.text.as_bytes()).to_hex().to_string(),
                 body: c.text.clone(),
             })
             .collect();
-        for r in &rows {
-            new_chunks.push(r.clone());
-        }
-        let rpath = pathbuf.display().to_string();
         st.replace_file(&rpath, meta.len() as i64, fmtime, &rows)?;
         stats.updated += 1;
     }
 
     // prune vanished files under this target's scope
     stats.pruned = st.prune_missing_under(&target.display().to_string())?;
-
-    // rebuild vector file from current DB state (full-rebuild semantics, v1)
-    let bodies: Vec<(i64, String)> = st.all_chunk_bodies()?;
-    let mut texts: Vec<String> = bodies.iter().map(|(_, b)| b.clone()).collect();
-    let vecs = emb.embed_batch(&texts)?;
-    texts.clear();
-    let rowids: Vec<i64> = bodies.iter().map(|(id, _)| *id).collect();
-    store::write_vectors(&st.vec_path, emb.dim(), &vecs, &rowids, emb.model_id())?;
+    // rebuild vector file from current DB state — STREAMED (S4):
+    // bounded batches, no all-bodies/all-texts/all-vecs triple copy.
+    store::rebuild_vectors_streaming(
+        &st,
+        &mut emb,
+        store::VecBatch::MAX,
+    )?;
 
     eprintln!(
         "indexed: {} of {} files | {} | {} chunks | {:.1}s | model={}",
@@ -265,39 +258,82 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
     let vi = search::VectorIndex::open(&st.vec_path)?;
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
-    let allowed: Option<std::collections::HashSet<i64>> = match path_filter {
-        Some(p) => {
-            let abs = canonical(Path::new(p))?.display().to_string();
-            let ids = st.ids_under_prefix(&abs)?;
-            if ids.is_empty() {
+    // S8: a vanished --path scopes to empty (with a warning), never an error.
+    let scope: Option<String> = match path_filter {
+        Some(p) => match std::fs::canonicalize(Path::new(p)) {
+            Ok(abs) => Some(abs.display().to_string()),
+            Err(_) => {
+                eprintln!("warning: --path {p} not accessible — returning no results");
                 println!("no results");
                 return Ok(());
             }
-            Some(ids.into_iter().collect())
-        }
+        },
+        None => None,
+    };
+    let allowed: Option<std::collections::HashSet<i64>> = match &scope {
+        Some(abs) => Some(st.ids_under_scope(abs)?.into_iter().collect()),
         None => None,
     };
 
-    let mut vec_hits = vi.scan(&qvec, (k * 4).min(vec_meta.count as usize))?;
-    vec_hits.retain(|(id, _)| allowed.as_ref().map_or(true, |s| s.contains(id)));
+    // S3: scope goes INSIDE both legs. Vector leg: scan collects the top-k
+    // in-scope rows only (predicate per-row). FTS leg: scope in the WHERE.
+    let fetch = (k * 4).min(vec_meta.count as usize).max(1);
+    let vec_hits: Vec<(i64, f32)> = match &allowed {
+        Some(set) => vi.scan(&qvec, vec_meta.count as usize)?
+            .into_iter()
+            .filter(|(id, _)| set.contains(id))
+            .take(fetch)
+            .collect(),
+        None => vi.scan(&qvec, fetch)?,
+    };
 
     let mut fts_hits: Vec<(i64, f32)> = Vec::new();
     {
-        let mut stmt = st.db.prepare(
-            "SELECT c.id, bm25(chunks_fts) FROM chunks_fts
-             JOIN chunks c ON c.id = chunks_fts.rowid
-             WHERE chunks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
-        )?;
+        // S2+S3+R4: scope in the WHERE clause. Dir-exact-or-child via
+        // `path = ?2 OR path LIKE ?3 ESCAPE '~'` with ?3 = escaped(scope)+"/%".
+        let (sql, params_dyn): (String, Vec<Box<dyn rusqlite::ToSql>>) = match &scope {
+            Some(abs) => {
+                let sql = String::from(
+                    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts \
+                     JOIN chunks c ON c.id = chunks_fts.rowid \
+                     WHERE chunks_fts MATCH ?1 \
+                     AND (c.path = ?2 OR c.path LIKE ?3 ESCAPE '~') \
+                     ORDER BY rank LIMIT ?4",
+                );
+                (
+                    sql,
+                    vec![
+                        Box::new(query.to_string()),
+                        Box::new(abs.clone()),
+                        Box::new(format!("{}{}", store::escape_like(abs), "/%")),
+                        Box::new((k * 4) as i64),
+                    ],
+                )
+            }
+            None => (
+                String::from(
+                    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts \
+                     JOIN chunks c ON c.id = chunks_fts.rowid \
+                     WHERE chunks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
+                ),
+                vec![
+                    Box::new(query.to_string()),
+                    Box::new((k * 4) as i64),
+                ],
+            ),
+        };
+        let mut stmt = st.db.prepare(&sql)?;
+        let param_refs: Vec<&dyn rusqlite::ToSql> =
+            params_dyn.iter().map(|b| b.as_ref()).collect();
         let rows: Vec<rusqlite::Result<(i64, f32)>> = stmt
-            .query_map(rusqlite::params![query, (k * 4) as i64], |r| {
-                Ok((r.get::<_, i64>(0)?, -r.get::<_, f32>(1)?))
+            .query_map(param_refs.as_slice(), |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, f32>(1)?))
             })?
             .collect();
         for row in rows {
             fts_hits.push(row?); // propagate SQL errors (M1)
         }
     }
-    fts_hits.retain(|(id, _)| allowed.as_ref().map_or(true, |s| s.contains(id)));
 
     let fused = search::rrf(&vec_hits, &fts_hits, k);
     if fused.is_empty() {
@@ -320,7 +356,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
 }
 
 fn cmd_status(root: &Path) -> Result<()> {
-    let mut emb = embedder::StubEmbedder::new(STUB_DIM);
+    let emb = embedder::StubEmbedder::new(STUB_DIM);
     let st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let total = st.count()?;
     let paths: Vec<(String, i64)> = {
@@ -353,25 +389,34 @@ fn cmd_status(root: &Path) -> Result<()> {
 }
 
 fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
-    let mut emb = embedder::StubEmbedder::new(STUB_DIM);
+    let emb = embedder::StubEmbedder::new(STUB_DIM);
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     if all {
         let n = st.drop_all()?;
         store::write_vectors(&st.vec_path, emb.dim(), &[], &[], emb.model_id())?;
         println!("dropped {n} chunks (all)");
     } else if let Some(p) = path {
-        let abs = canonical(Path::new(p))?.display().to_string();
-        let n = st.delete_path(&abs)?;
-        if n == 0 {
-            bail!("not indexed: {abs}");
+        // S8/R5: drop must work on a vanished path — match against the
+        // stored index paths, not the filesystem. Canonicalize when the
+        // path still exists so relative args line up with stored abs paths.
+        let qpath = std::fs::canonicalize(Path::new(p))
+            .map(|a| a.display().to_string())
+            .unwrap_or_else(|_| p.to_string());
+        let matches = st.match_indexed_paths(&qpath)?;
+        if matches.is_empty() {
+            bail!("not indexed: {p}");
         }
-        println!("dropped {n} chunks from {abs}");
-        let bodies = st.all_chunk_bodies()?;
-        let mut texts: Vec<String> = bodies.iter().map(|(_, b)| b.clone()).collect();
-        let vecs = emb.embed_batch(&texts)?;
-        texts.clear();
-        let rowids: Vec<i64> = bodies.iter().map(|(id, _)| *id).collect();
-        store::write_vectors(&st.vec_path, emb.dim(), &vecs, &rowids, emb.model_id())?;
+        let mut n = 0usize;
+        for m in &matches {
+            n += st.delete_path(m)?;
+        }
+        if n == 0 {
+            bail!("not indexed: {p}");
+        }
+        println!("dropped {n} chunks from {} path(s)", matches.len());
+        // S7: rewrite vectors WITHOUT re-embedding — EGR2 rowid map makes
+        // the vector file derivable from the DB alone.
+        store::rebuild_vectors_from_db(&st)?;
     } else {
         bail!("specify a path or --all");
     }

@@ -51,11 +51,18 @@ impl VectorIndex {
         Ok(i64::from_le_bytes(b.try_into().unwrap()))
     }
 
-    fn scales(&self) -> Vec<f32> {
+    pub fn scales(&self) -> Vec<f32> {
         self.mmap[HEADER_FIXED..HEADER_FIXED + scales_bytes(self.dim)]
             .chunks_exact(4)
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
             .collect()
+    }
+
+    /// Raw int8 row bytes for row `row` (S7 drop rebuild).
+    pub fn raw_row(&self, row: u32) -> Result<&[u8]> {
+        anyhow::ensure!(row < self.count, "row {row} out of range");
+        let base = row_offset(self.dim, self.count, row);
+        Ok(&self.mmap[base..base + self.dim as usize])
     }
 
     /// Dequantized row (diagnostics + regression tests).

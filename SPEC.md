@@ -55,39 +55,62 @@ evidence, not preference.
 
 ```
 <root>/egr/
-├── index.db       SQLite: chunk metadata + FTS5 full-text index
-└── vectors.bin    flat file:
-                    [0..4)    magic "EGR1"
+├── index.db       SQLite: chunk metadata + FTS5 full-text index + files table
+└── vectors.bin    flat file (EGR2):
+                    [0..4)    magic "EGR2"
                     [4..8)    dim   u32 LE
                     [8..12)   count u32 LE
                     [12..28)  reserved 16 bytes (zero)
                     [28..)    per-dim f32 calibration scales (dim entries)
+                    then      count × i64 LE rowid map (explicit row → chunks.rowid)
                     then      count rows × dim bytes (int8, symmetric)
 ```
 
-- Vector quantization: symmetric int8 per dimension. Calibration scale
-  per dim = max |value| observed at write time; stored in the header —
-  they are meaningless separated from the file they calibrate. Dead
-  dims (scale 0) are stored with scale 1.0.
-- Row order == `chunks.rowid` ascending. v1 invariant; deletions force a
-  full vector-file rebuild (accepted gap, §9).
-- Writes are atomic: temp file + `rename(2)`.
-- SQLite: `chunks` (metadata: path, line range, mtime, size, content
-  hash) and `chunks_fts` (FTS5, tokenizer `porter unicode61`,
-  **contentful** — body text is stored in the FTS table itself and
-  nowhere else). Note: FTS5 with `content=''` (contentless) returns NULL
-  from body selects — that mode is a known trap and is deliberately not
-  used.
+- The rowid map lives **inside** vectors.bin: DB and vectors are one
+  atomic artifact and cannot drift as two files could. Rows need not be
+  dense (`drop` removes rows by rewriting surviving bytes; rowids keep
+  gaps).
+- Vector quantization: symmetric int8 per dimension, two's complement
+  (encode `round((v/scale).clamp(-1,1)*127) as i8`; decode
+  `byte as i8 / 127 * scale`). Calibration scale per dim = max |value|
+  observed at write time; stored in the header — meaningless separated
+  from the file they calibrate. Dead dims (scale 0) stored as 1.0.
+- Storage-quant error budget is separate from model-quant fidelity:
+  int8-per-dim cosine error ≤ ~1/127 per dim by construction; do not
+  quote the ONNX model's 0.9997 (that is the *model weights'*
+  quantization) as a storage-fidelity figure.
+- Writes are atomic: temp file + `rename(2)`. Structural validation at
+  open (`validate()`): magic, sane dim, exact file-size match — a
+  truncated/corrupt file errors with a rebuild instruction, never a
+  panic.
+- SQLite: `chunks` (path, line range, mtime, size, chunk hash),
+  `chunks_fts` (FTS5, `porter unicode61`, **contentful** — body text
+  lives in the FTS table and nowhere else; `content=''` is a known
+  NULL-body trap, deliberately not used), and `files`
+  (`path PRIMARY KEY, size, mtime, hash`) — the per-file content-hash
+  row powering the incremental skip.
+- Rebuild strategies (both preserve EGR2 semantics byte-identically):
+  - `index`: **streaming two-pass rebuild** — pages of ≤64 chunks
+    (`VecBatch::MAX`, the constant that bounds RSS; do not "simplify"
+    it back to load-everything), pass 1 accumulates per-dim max-abs,
+    pass 2 quantizes + writes. Never holds corpus-sized state.
+  - `drop`: **row-copy rewrite** — surviving rows copied through the
+    rowid map, no model call. O(n·dim) file I/O, independent of model.
 
 ## 4. Chunking (v1: deliberately naive)
 
-- Split text into lines. Any line longer than 2000 chars (minified
-  files) is hard-split into ≤2000-char pseudo-lines on UTF-8 char
-  boundaries so line accounting stays consistent.
+- Split text into lines. Any line longer than 2000 **chars** (not
+  bytes — CJK/emoji minified lines) is hard-split into ≤2000-char
+  pseudo-lines on UTF-8 char boundaries so line accounting stays
+  consistent.
 - Accumulate ~60 lines per chunk; when closing a chunk, prefer to end
   on a closing-brace line (`}`, `});`, `…};`) if one occurs within 120
   lines of the target end.
-- Whitespace-only input yields zero chunks.
+- Whitespace-only spans never produce chunks.
+- **Piece size is capped at 2000 chars; whole-chunk size is bounded
+  only by `MAX_PIECE_CHARS × CHUNK_MAX_LINES` (~242k chars) and is not
+  independently capped.** Milestone 2 adds a whole-chunk cap for the
+  model's token budget.
 - **No AST, no language detection.** This is the property that makes
   minified bundles work; do not "fix" it with tree-sitter.
 
@@ -131,7 +154,17 @@ pub trait Embedder: Send + Sync {
 ## 6. Retrieval algorithm
 
 1. Vector leg: mmap scan, cosine over dequantized rows → top 4k.
-2. Lexical leg: FTS5 `bm25()` (lower = better, negate) → top 4k.
+   Scoped (`--path`) variant checks row membership **before** the dot
+   product (no scoring/allocation for out-of-scope rows) but traversal
+   is still O(n) rowid lookups; a sorted-rowid jump index is deferred
+   to milestone 2.
+2. Lexical leg: FTS5 `bm25()` (lower = better, negate) → top 4k;
+   `--path` scope is a WHERE-clause predicate, applied inside both
+   legs (never after candidate fetch — a post-filter starves fusion
+   when out-of-scope matches crowd out in-scope ones). Scope matching:
+   `path = ?1 OR path LIKE escaped(?1)||'/%' ESCAPE '~'` — separator-
+   aware (never `x` matching `xyz`), wildcards escaped (never `a_b`
+   matching `axb`).
 3. Fusion: reciprocal-rank fusion (RRF — score each item by
    Σ 1/(60 + rank), ranks only, raw scores ignored) → top k.
 4. Output: rank, fused score, path, start line; `--show` prints first
@@ -140,8 +173,12 @@ pub trait Embedder: Send + Sync {
 ## 7. CLI surface (agent-safe by design)
 
 ```
-egr index <path> [--force]     incremental: skip files whose (path,size,mtime,blake3) match
-egr search <query> [-k N] [--path P] [--show]
+egr index <path> [--force]     incremental: skip files whose (path,size,mtime,blake3)
+                                all match the files table — content-hash wins over
+                                (size,mtime): a same-size edit with a restored mtime
+                                re-indexes. An mtime-only change re-chunks (the
+                                tuple is a conjunction); correct, mildly wasteful.
+egr search <query> [--k N] [--path P] [--show]
 egr status
 egr drop <path> | --all
 ```
@@ -149,8 +186,20 @@ egr drop <path> | --all
 - k clamps to 1..=100 with a warning.
 - Hard limits: 32 MB per file; files containing NUL in the first 8KB
   are treated binary and skipped.
-- Walk excludes the index's own directory, `.git`, `target`.
-- Index root defaults to cwd; state lives under `<root>/egr/`.
+- Walk excludes: the index dir `<root>/egr` (exact prefix), `.git`
+  (component), and `target/` **only at the walk root** (a nested
+  `target/` is user content and is indexed). The `--root` flag is
+  canonicalized once at startup; every path comparison (walk
+  exclusion, `--path` scope, `drop` candidates) operates on absolute
+  paths — relative-vs-absolute form mismatch was a three-round bug
+  class, now killed at the boundary.
+- `--path` resolves against `--root` (not process CWD); a vanished
+  `--path` warns and returns `no results` (exit 0), never errors.
+- `drop` resolves its argument against stored index paths
+  (canonicalize → root-joined → raw), so it works on files already
+  deleted from disk; a path that was never indexed errors loudly.
+- Index root defaults to cwd; state lives under `<root>/egr/` and is
+  derived state — never committed to version control.
 
 ## 8. Sizing (why this is enough)
 
@@ -160,16 +209,25 @@ egr drop <path> | --all
 
 ## 9. Known gaps (milestone 1, pre-declared)
 
-1. Vector file is fully rebuilt on every `index` run (re-embeds all DB
-   chunk bodies). Milestone 2: cache embeddings by chunk hash; append
-   with hole reuse.
-2. No .gitignore parsing (hardcoded 3-dir exclusion only).
-3. `search --path` is SQL `LIKE '%…%'` — substring, not glob.
+1. Vector rebuild on `index` is streaming but still full-rebuild
+   semantics (all chunks re-embedded, two passes). Milestone 2: cache
+   embeddings by chunk hash; append with hole reuse; single-pass.
+2. No .gitignore parsing (index-dir/.git/root-target exclusions only).
+3. Scoped vector traversal is O(n) in rowid lookups (arithmetic
+   skipped, §6.1); sorted-rowid jump index deferred.
 4. `resolve()` runs one query per result id (N ≤ 100; acceptable).
 5. No watch mode (staleness handled by per-run incremental diff).
 6. No MCP server yet (planned: stdio MCP with the same verb surface).
 7. FTS5 query errors on queries containing unescaped syntax (e.g. a
    query that is only `"`) are not wrapped into friendly output.
+8. Whole-chunk size not independently capped (§4); milestone 2 with
+   the real model's token budget.
+9. EGR2 `open` validates structure but not rowid semantics (ascending,
+   unique, > 0) — the map is the last line of defense against DB/vector
+   drift and should assert them (r5 S9, accepted, unscheduled).
+10. `drop --all` and history: committed index artifacts in early git
+    history (absolute /tmp paths) must be scrubbed with git filter-repo
+    before any public release.
 
 ## 10. Probe harness (gates milestone 2)
 

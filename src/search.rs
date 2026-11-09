@@ -167,14 +167,29 @@ impl VectorIndex {
 /// Reciprocal-rank fusion. Ranks only; k=60 standard. Tie-break by id so
 /// ordering is deterministic by construction (reviewer's checked-clean
 /// made contractual).
-pub fn rrf(a: &[(i64, f32)], b: &[(i64, f32)], top_k: usize) -> Vec<(i64, f32)> {
+/// Reciprocal rank fusion. `weights` scales each leg's contribution:
+/// a leg with weight 0 cannot enter the result at all. Weights matter
+/// because an over-fetching lexical leg on a small corpus returns a hit
+/// for almost any query, and equal-weight RRF then ranks BM25 junk above
+/// a genuine vector match sitting at rank 15.
+pub fn rrf_weighted(
+    vec_hits: &[(i64, f32)],
+    lex_hits: &[(i64, f32)],
+    top_k: usize,
+    vec_weight: f32,
+    lex_weight: f32,
+) -> Vec<(i64, f32)> {
     let mut score: std::collections::HashMap<i64, f32> = std::collections::HashMap::new();
     const K: f32 = 60.0;
-    for (rank, (id, _)) in a.iter().enumerate() {
-        *score.entry(*id).or_insert(0.0) += 1.0 / (K + rank as f32 + 1.0);
+    for (rank, (id, _)) in vec_hits.iter().enumerate() {
+        if vec_weight > 0.0 {
+            *score.entry(*id).or_insert(0.0) += vec_weight / (K + rank as f32 + 1.0);
+        }
     }
-    for (rank, (id, _)) in b.iter().enumerate() {
-        *score.entry(*id).or_insert(0.0) += 1.0 / (K + rank as f32 + 1.0);
+    for (rank, (id, _)) in lex_hits.iter().enumerate() {
+        if lex_weight > 0.0 {
+            *score.entry(*id).or_insert(0.0) += lex_weight / (K + rank as f32 + 1.0);
+        }
     }
     let mut out: Vec<(i64, f32)> = score.into_iter().collect();
     out.sort_by(|x, y| {
@@ -185,6 +200,7 @@ pub fn rrf(a: &[(i64, f32)], b: &[(i64, f32)], top_k: usize) -> Vec<(i64, f32)> 
     out.truncate(top_k);
     out
 }
+
 
 #[cfg(test)]
 mod tests {

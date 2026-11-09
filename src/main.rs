@@ -378,7 +378,21 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
         }
     }
 
-    let fused = search::rrf(&vec_hits, &fts_hits, k);
+    // Fusion weights are config values (SPEC §5/§6); these env overrides are
+    // the pre-config-file diagnostics used by the probe harness ablations.
+    // An over-fetching lexical leg on a small corpus returns a hit for almost
+    // any query, so equal-weight RRF can rank BM25 noise above a genuine
+    // vector match — the weight is what keeps the vector leg authoritative.
+    let weight = |name: &str, default: f32| -> f32 {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(default)
+            .clamp(0.0, 4.0)
+    };
+    let vec_w = weight("EGR_VECTOR_WEIGHT", 1.0);
+    let lex_w = weight("EGR_LEXICAL_WEIGHT", 1.0);
+    let fused = search::rrf_weighted(&vec_hits, &fts_hits, k, vec_w, lex_w);
     if fused.is_empty() {
         println!("no results");
         return Ok(());

@@ -135,11 +135,25 @@ pub struct GemmaEmbedder {
     /// downloads of "the same" model can never mix vectors in one index.
     model_id: String,
     dim: u32,
+    /// Matryoshka truncation length actually used (128/256/512/768).
+    mrl_dim: usize,
+    /// Task instruction for queries (embeddinggemma prompt set).
+    query_task: String,
+    /// Include the parent directory in the document title.
+    doc_title_parent: bool,
     /// Attention-unit budget (AFT local_embed.rs): batch × max_len² caps
     /// transient attention memory. 4M units ≈ ≤2.5GB peak at 512 tokens;
     /// our 2048-token cap would allow (2048² × 1 = 4.19M) per single row,
     /// so batches of long chunks split to single rows automatically.
     max_attention_units: usize,
+}
+
+/// EGR_ATTENTION_UNITS override for the probe harness; default 1_000_000.
+fn env_attention_units() -> usize {
+    std::env::var("EGR_ATTENTION_UNITS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1_000_000)
 }
 
 impl GemmaEmbedder {
@@ -150,7 +164,11 @@ impl GemmaEmbedder {
     pub fn open_in(dir: &std::path::Path) -> Result<Self> {
         use tokenizers::Tokenizer;
 
-        const MAX_ATTENTION_UNITS: usize = 4_000_000;
+        // Attention is O(L²) per row; the budget caps RSS from the fp32
+        // score buffers ORT keeps per batch. 1M units ≈ ≤2 long chunks per
+        // batch → peak RSS ~0.9–1 GB instead of 2.2 GB (measured), for a few
+        // percent of throughput. AFT's 4M default assumes ~400-token chunks.
+        let max_attention_units = env_attention_units();
 
         let onnx = dir.join("model_quantized.onnx");
         let onnx_data = dir.join("model_quantized.onnx_data");
@@ -175,11 +193,14 @@ impl GemmaEmbedder {
         // at 8, arena shrinkage off for query-sized runs (CLI process: each
         // run exits; RSS lifetime is seconds).
         let env = ort::init().build().map_err(|e| anyhow::anyhow!("ort env: {e}"))?;
-        let threads = (std::thread::available_parallelism()
-            .map(|p| p.get())
-            .unwrap_or(1)
-            .div_ceil(2))
-            .clamp(1, 8);
+        let threads = match std::env::var("EGR_THREADS").ok().and_then(|v| v.parse::<usize>().ok()) {
+            Some(n) => n.clamp(1, 32),
+            None => (std::thread::available_parallelism()
+                .map(|p| p.get())
+                .unwrap_or(1)
+                .div_ceil(2))
+            .clamp(1, 8),
+        };
         let mut sb = ort::session::Session::builder(&env)
             .map_err(|e| anyhow::anyhow!("session builder: {e}"))?
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
@@ -201,13 +222,38 @@ impl GemmaEmbedder {
             }))
             .map_err(|e| anyhow::anyhow!("set truncation: {e}"))?;
 
+        // MRL dim is a config value (SPEC §5); EGR_MRL_DIM is the
+        // pre-config-file override used by probe-harness ablations. Only
+        // trained sizes are accepted — an arbitrary prefix is not a
+        // supported Matryoshka point.
+        let mrl_dim = match std::env::var("EGR_MRL_DIM") {
+            Ok(v) => {
+                let d: usize = v.parse().with_context(|| format!("EGR_MRL_DIM={v:?}"))?;
+                anyhow::ensure!(
+                    matches!(d, 128 | 256 | 512 | 768),
+                    "EGR_MRL_DIM must be one of 128/256/512/768, got {d}"
+                );
+                d
+            }
+            Err(_) => GEMMA_MRL_DIM,
+        };
+
         Ok(Self {
             env,
             session,
             tokenizer,
             model_id,
-            dim: GEMMA_MRL_DIM as u32,
-            max_attention_units: MAX_ATTENTION_UNITS,
+            dim: mrl_dim as u32,
+            mrl_dim,
+            // Ceremony knobs: config values in the TOML tier; env overrides
+            // are the probe-harness ablation surface.
+            query_task: std::env::var("EGR_QUERY_TASK")
+                .unwrap_or_else(|_| "code retrieval".to_string()),
+            doc_title_parent: matches!(
+                std::env::var("EGR_DOC_TITLE").as_deref(),
+                Ok("parent")
+            ),
+            max_attention_units,
         })
     }
 
@@ -224,6 +270,21 @@ impl GemmaEmbedder {
             .max()
             .unwrap_or(1)
             .max(1);
+
+        // §9.8 telemetry: a chunk that hit the token cap has lost its tail.
+        // The chunker's whole-chunk cap should make this impossible for
+        // ordinary text; if it fires, it is visible (no silent truncation,
+        // §2.5).
+        let truncated = encodings
+            .iter()
+            .filter(|e| e.get_ids().len() >= GEMMA_MAX_TOKENS)
+            .count();
+        if truncated > 0 {
+            eprintln!(
+                "warning: {truncated} chunk(s) hit the {GEMMA_MAX_TOKENS}-token limit and \
+                 were truncated (SPEC §9.8) — consider smaller chunks"
+            );
+        }
 
         let mut ids = vec![0i64; batch * max_len];
         let mut mask = vec![0i64; batch * max_len];
@@ -267,7 +328,7 @@ impl GemmaEmbedder {
         let mut out = Vec::with_capacity(batch);
         for row in 0..batch {
             let base = row * GEMMA_FULL_DIM;
-            let mut v: Vec<f32> = data[base..base + GEMMA_MRL_DIM].to_vec();
+            let mut v: Vec<f32> = data[base..base + self.mrl_dim].to_vec();
             let norm: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
             if norm > 0.0 {
                 for x in &mut v {
@@ -288,14 +349,26 @@ impl Embedder for GemmaEmbedder {
         &self.model_id
     }
     fn chunk_input(&self, path: &str, body: &str) -> String {
-        let name = std::path::Path::new(path)
+        let p = std::path::Path::new(path);
+        let name = p
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(path);
-        format!("title: {name} | text: {body}")
+        // The card's document prompt is `title: {title or filename} | text:`.
+        // A bare basename throws away directory context (pops/k8s.yaml` vs
+        // `data/alerts.yaml`); `parent` keeps the last two components.
+        let title = if self.doc_title_parent {
+            match (p.parent().and_then(|d| d.file_name()).and_then(|s| s.to_str()), p.file_name().and_then(|s| s.to_str())) {
+                (Some(dir), Some(file)) => format!("{dir}/{file}"),
+                _ => name.to_string(),
+            }
+        } else {
+            name.to_string()
+        };
+        format!("title: {title} | text: {body}")
     }
     fn query_input(&self, query: &str) -> String {
-        format!("task: code retrieval | query: {query}")
+        format!("task: {} | query: {query}", self.query_task)
     }
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         if texts.is_empty() {

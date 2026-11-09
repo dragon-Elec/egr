@@ -1,0 +1,12 @@
+2026-11-09T09:14:02.113Z INFO  http.server listening addr=127.0.0.1:3773
+2026-11-09T09:14:05.882Z INFO  index.loaded chunks=4123 dim=256 model=gemma-2-q8
+2026-11-09T09:15:10.441Z DEBUG search.query text="oauth callback" k=10 took=41ms hits=10
+2026-11-09T09:15:11.002Z WARN  model.vram budget exceeded requested=1024MB available=512MB
+2026-11-09T09:16:44.221Z ERROR backend.spawn failed attempt=1 err="connection refused"
+2026-11-09T09:16:45.223Z INFO  backend.spawn retry attempt=2 delay=1000ms
+2026-11-09T09:16:46.834Z INFO  backend.spawn retry attempt=3 delay=2000ms ok=true
+2026-11-09T09:22:01.552Z WARN  worker.pool saturated queue_depth=812
+2026-11-09T09:22:02.881Z ERROR request.timeout path=/v1/search elapsed=30000ms
+2026-11-09T09:22:03.020Z INFO  worker.recycle closed=64 idle=0
+2026-11-09T09:25:12.664Z ERROR process.killed signal=SIGKILL reason=oom
+2026-11-09T09:30:09.442Z INFO  backup.done bytes=431099904 duration=7.8s

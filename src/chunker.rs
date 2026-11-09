@@ -14,6 +14,12 @@
 pub const CHUNK_TARGET_LINES: usize = 60;
 pub const CHUNK_MAX_LINES: usize = 120;
 const MAX_PIECE_CHARS: usize = 2000;
+/// Whole-chunk cap in CHARS (~1000 tokens of ordinary code). The model
+/// truncates at 2048 tokens; before this cap a 12 KB single-line bundle
+/// became ONE chunk and everything past the truncation point was never
+/// embedded — silently, with the chunk still indexed (r8 §9.8). Pieces
+/// are split on line boundaries so a cap boundary never cuts a line.
+pub const CHUNK_MAX_CHARS: usize = 4000;
 
 #[derive(Debug, Clone)]
 pub struct TextChunk {
@@ -43,24 +49,36 @@ pub fn chunk(text: &str) -> Vec<TextChunk> {
             }
         }
         let mut body = String::new();
+        let mut body_chars = 0usize;
         let mut last_real = 0usize;
-        for p in &pieces[start..=end] {
+        let mut actual_end = start;
+        for i in start..=end {
+            let p = pieces[i];
+            let p_chars = p.chars().count();
+            // §9.8: hard whole-chunk cap. Flush before overflow; the piece
+            // that did not fit starts the next chunk (pieces are ≤2000
+            // chars, so at least one always fits).
+            if !body.is_empty() && body_chars + p_chars + 1 > CHUNK_MAX_CHARS {
+                break;
+            }
             body.push_str(p);
             body.push('\n');
+            body_chars += p_chars + 1;
             if !p.trim().is_empty() {
                 last_real = body.len();
             }
+            actual_end = i;
         }
         body.truncate(last_real);
         // N3: drop whitespace-only chunks entirely
         if !body.trim().is_empty() {
             out.push(TextChunk {
                 start_line: (start + 1) as u32,
-                end_line: (end + 1) as u32,
+                end_line: (actual_end + 1) as u32,
                 text: body,
             });
         }
-        start = end + 1;
+        start = actual_end + 1;
     }
     out
 }
@@ -150,5 +168,28 @@ mod tests {
     fn empty() {
         assert!(chunk("").is_empty());
         assert!(chunk("   \n\t\n").is_empty());
+    }
+
+    /// §9.8 regression: a 12 KB single-line bundle must become several
+    /// chunks, each under the whole-chunk cap, with essentially all text
+    /// retained — previously it was ONE chunk and the tail was silently
+    /// dropped by the tokenizer's 2048-token truncation.
+    #[test]
+    fn whole_chunk_cap_keeps_tail_content() {
+        let src = "function f(){return 1}".repeat(600); // 12,000 chars, 1 line
+        let chunks = chunk(&src);
+        assert!(chunks.len() >= 3, "expected several chunks, got {}", chunks.len());
+        for c in &chunks {
+            assert!(
+                c.text.chars().count() <= CHUNK_MAX_CHARS,
+                "chunk of {} chars exceeds cap {CHUNK_MAX_CHARS}",
+                c.text.chars().count()
+            );
+        }
+        let covered: usize = chunks.iter().map(|c| c.text.chars().count()).sum();
+        assert!(covered as f64 >= src.chars().count() as f64 * 0.99, "covered {covered}");
+        // every chunk maps to the single physical line's pseudo-pieces
+        // (pseudo-line numbers are the split piece index — §4 known gap)
+        assert!(chunks.iter().all(|c| c.start_line >= 1 && c.end_line >= c.start_line));
     }
 }

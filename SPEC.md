@@ -153,18 +153,19 @@ pub trait Embedder: Send + Sync {
 
 ## 6. Retrieval algorithm
 
-1. Vector leg: mmap scan, cosine over dequantized rows → top 4k.
-   Scoped (`--path`) variant checks row membership **before** the dot
-   product (no scoring/allocation for out-of-scope rows) but traversal
-   is still O(n) rowid lookups; a sorted-rowid jump index is deferred
-   to milestone 2.
-2. Lexical leg: FTS5 `bm25()` (lower = better, negate) → top 4k;
-   `--path` scope is a WHERE-clause predicate, applied inside both
-   legs (never after candidate fetch — a post-filter starves fusion
-   when out-of-scope matches crowd out in-scope ones). Scope matching:
-   `path = ?1 OR path LIKE escaped(?1)||'/%' ESCAPE '~'` — separator-
-   aware (never `x` matching `xyz`), wildcards escaped (never `a_b`
-   matching `axb`).
+1. Vector leg: mmap scan, cosine over dequantized rows → top 4k
+   candidates (4 × the requested k, not a fixed 4000 — the multiplier
+   scales with the request). Scoped (`--path`) variant checks row
+   membership **before** the dot product (no scoring/allocation for
+   out-of-scope rows) but traversal is still O(n) rowid lookups; a
+   sorted-rowid jump index is deferred to milestone 2.
+2. Lexical leg: FTS5 `bm25()` (lower = better, negate) → top 4k
+   candidates (same 4×k rule); `--path` scope is a WHERE-clause
+   predicate, applied inside both legs (never after candidate fetch —
+   a post-filter starves fusion when out-of-scope matches crowd out
+   in-scope ones). Scope matching: `path = ?1 OR path LIKE
+   escaped(?1)||'/%' ESCAPE '~'` — separator-aware (never `x` matching
+   `xyz`), wildcards escaped (never `a_b` matching `axb`).
 3. Fusion: reciprocal-rank fusion (RRF — score each item by
    Σ 1/(60 + rank), ranks only, raw scores ignored) → top k.
 4. Output: rank, fused score, path, start line; `--show` prints first
@@ -219,7 +220,9 @@ egr drop <path> | --all
 5. No watch mode (staleness handled by per-run incremental diff).
 6. No MCP server yet (planned: stdio MCP with the same verb surface).
 7. FTS5 query errors on queries containing unescaped syntax (e.g. a
-   query that is only `"`) are not wrapped into friendly output.
+   query that is only `"`): errors propagate with exit 1 and full
+   cause chain, but surface raw SQLite text (`fts5: syntax error near
+   "AND"`); a friendly rewrite is not done.
 8. Whole-chunk size not independently capped (§4); milestone 2 with
    the real model's token budget.
 9. EGR2 `open` validates structure but not rowid semantics (ascending,
@@ -262,12 +265,19 @@ not regress.
    checked before reading? does `drop --all` clean WAL sidecars?
    does `--force` handle a half-deleted index dir?)
 2. Are §9 gaps accurately stated — any gap *not* listed?
-3. Storage: does the vector file written by `store::write_vectors`
-   match the §3 byte layout exactly (offsets, LE, scales)?
-4. Is row order == rowid order actually guaranteed on every path
-   (rebuild after deletion, drop --all, force)?
+3. Storage: does the vector file written by `rebuild_vectors_streaming`
+   (index path) and `rebuild_vectors_from_db` (drop path) match the §3
+   byte layout exactly (offsets, LE, scales)? Note: `store::write_vectors`
+   no longer writes the index — it survives only for the empty-file case
+   (`drop --all`).
+4. EGR2 rowid map: does every row have a map entry, and are rowids
+   unique and > 0 across every write path? (There is deliberately **no**
+   row-order invariant — the map exists precisely so deletions can leave
+   gaps; do not "fix" the code to restore density. This is also §9.9's
+   open validation gap: `open` does not yet assert uniqueness/>0.)
 5. Chunker: do the §4 invariants hold on adversarial input (empty
-   file, only whitespace, 500k-char line, CRLF, no trailing newline)?
+   file, only whitespace, 500k-char line, CJK long lines, no trailing
+   newline)?
 6. CLI: does an unknown flag hard-error? Does k=0 / k=100000 behave
    per §7?
 7. Anything in the code that contradicts this spec is a finding;

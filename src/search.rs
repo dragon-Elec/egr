@@ -65,7 +65,12 @@ impl VectorIndex {
         Ok(&self.mmap[base..base + self.dim as usize])
     }
 
-    /// Dequantized row (diagnostics + regression tests).
+    /// Dequantized row (diagnostics + regression tests). Only caller is
+    /// the B1 signed-decode regression test — `#[cfg(test)]` so the d1
+    /// dead-code warning cannot invite its deletion (REVIEW-r5 U5):
+    /// deleting this silently defangs the test for the worst bug in the
+    /// series.
+    #[cfg(test)]
     pub fn dequant_row(&self, row: u32) -> Result<Vec<f32>> {
         anyhow::ensure!(row < self.count, "row {row} out of range");
         let dim = self.dim as usize;
@@ -81,12 +86,31 @@ impl VectorIndex {
     /// never a full O(n log n) sort (REVIEW.md §8). Results carry the DB
     /// chunk id (resolved via the in-file rowid map).
     pub fn scan(&self, query: &[f32], top_k: usize) -> Result<Vec<(i64, f32)>> {
+        self.scan_inner(query, top_k, None)
+    }
+
+    /// Shared scoring core for scan/scan_scoped — one loop, no drift (U1).
+    /// `allowed == None` scores every row.
+    fn scan_inner(
+        &self,
+        query: &[f32],
+        top_k: usize,
+        allowed: Option<&std::collections::HashSet<i64>>,
+    ) -> Result<Vec<(i64, f32)>> {
         let dim = self.dim as usize;
         anyhow::ensure!(query.len() == dim, "query dim {} != index dim {}", query.len(), dim);
         let scales = self.scales();
         let base = row_offset(self.dim, self.count, 0);
         let mut scored: Vec<(u32, f32)> = Vec::with_capacity(self.count as usize);
         for row in 0..self.count {
+            // U1: membership check skips the dot product for out-of-scope
+            // rows; traversal itself stays O(n) in rowid lookups.
+            if let Some(allowed) = allowed {
+                let rid = self.rowid(row)?;
+                if !allowed.contains(&rid) {
+                    continue;
+                }
+            }
             let off = base + (row as usize) * dim;
             let bytes = &self.mmap[off..off + dim];
             let mut dot = 0f32;
@@ -121,58 +145,23 @@ impl VectorIndex {
         Ok(out)
     }
 
-    /// Scope-aware scan (T3/T7): skip out-of-scope rows BEFORE scoring, so
-    /// scoped search is O(in-scope) instead of O(n). `allowed` is the set of
-    /// DB chunk ids in scope.
+    /// Scope-aware scan (T3/T7): skip out-of-scope rows BEFORE scoring —
+    /// avoids the dot product + allocation per out-of-scope row (U1:
+    /// traversal is still O(n) in rowid lookups, NOT O(in-scope); the
+    /// sorted-rowid jump index is deferred to milestone 2). `allowed` is
+    /// the set of DB chunk ids in scope.
     pub fn scan_scoped(
         &self,
         query: &[f32],
         top_k: usize,
         allowed: &std::collections::HashSet<i64>,
     ) -> Result<Vec<(i64, f32)>> {
-        let dim = self.dim as usize;
-        anyhow::ensure!(query.len() == dim, "query dim {} != index dim {}", query.len(), dim);
-        let scales = self.scales();
-        let base = row_offset(self.dim, self.count, 0);
-        let mut scored: Vec<(u32, f32)> = Vec::new();
-        for row in 0..self.count {
-            // T3: check membership before any dot product / allocation.
-            let rid = self.rowid(row)?;
-            if !allowed.contains(&rid) {
-                continue;
-            }
-            let off = base + (row as usize) * dim;
-            let bytes = &self.mmap[off..off + dim];
-            let mut dot = 0f32;
-            let mut vn = 0f32;
-            for i in 0..dim {
-                let v = (bytes[i] as i8) as f32 / 127.0 * scales[i];
-                dot += query[i] * v;
-                vn += v * v;
-            }
-            if vn > 0.0 {
-                scored.push((row, dot / vn.sqrt()));
-            }
-        }
-        let k = top_k.min(scored.len());
-        if k == 0 {
-            return Ok(Vec::new());
-        }
-        scored.select_nth_unstable_by(k - 1, |a, b| {
-            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
-        });
-        scored.truncate(k);
-        scored.sort_by(|a, b| {
-            b.1.partial_cmp(&a.1)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.0.cmp(&b.0))
-        });
-        let mut out = Vec::with_capacity(k);
-        for (row, s) in scored {
-            out.push((self.rowid(row)?, s));
-        }
-        Ok(out)
+        // U1: traversal is O(n) rowid lookups; only the dot product is
+        // skipped for out-of-scope rows. NOT O(in-scope) — see the sorted
+        // rowid index in the milestone-2 plan for that.
+        self.scan_inner(query, top_k, Some(allowed))
     }
+
 }
 
 /// Reciprocal-rank fusion. Ranks only; k=60 standard. Tie-break by id so

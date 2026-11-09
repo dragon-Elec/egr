@@ -76,10 +76,18 @@ struct FileStats {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    // U2/U3: canonicalize the root ONCE, at the boundary. Every path
+    // comparison in the codebase (walk exclusion, scope, drop candidates,
+    // prune prefix) is form-sensitive; a relative --root produced the
+    // "N of N+2" anomaly under `--root .` because `./egr` vs absolute
+    // walk paths never matched. One canonicalization kills the class
+    // (r3 S2, r4 T4, r5 U2).
     let root = match cli.root.clone() {
         Some(r) => r,
         None => std::env::current_dir()?,
-    };
+    }
+    .canonicalize()
+    .with_context(|| "--root not accessible")?;
     match cli.cmd {
         Cmd::Index { path, force } => cmd_index(&root, &path, force),
         Cmd::Search { query, path, k, show } => cmd_search(&root, &query, path.as_deref(), k, show),

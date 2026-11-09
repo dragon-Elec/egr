@@ -1,0 +1,40 @@
+semantic	swapping a temporary ticket for permanent keys	auth_server.rs
+semantic	keeping a session alive without asking the person to sign in again	auth_server.rs
+semantic	the control users press to hand off authentication to another service	login_page.ts
+semantic	chopping an overgrown record into safe segments keeping symbols intact	chunker.rs
+semantic	why measuring by raw octets is wrong for foreign alphabets	chunker.rs
+semantic	linking stored coordinates to their originating records	store.rs
+semantic	how do complementary orderings of answers cooperate	hybrid_search.rs
+semantic	shrinking a numeric list while its separations stay meaningful	embeddings.md
+semantic	where to start when the site is failing	runbook.md
+semantic	after uploading, how do we know the change took effect	deploy.sh
+semantic	what keeps ailing pods from being sent traffic until they answer	k8s.yaml
+semantic	things i need to restock in the pantry	shopping.txt
+semantic	baking instructions for a sweet dessert	recipe.md
+semantic	numbers showing processor load over time	metrics.csv
+semantic	record of a meltdown with clocks on every line	app.log
+semantic	pulling headlines and anchors from a remote site	scraper.py
+semantic	where selected items persist between visits	bundle.min.js
+semantic	preventing a burst of keystrokes from spamming the other machine	bundle.min.js
+semantic	repeating a failed network call with increasing pause	bundle.min.js|lib/retry.rs
+semantic	how is the amount of everything added up	bundle.min.js
+lexical	access_token refresh_token	auth_server.rs
+lexical	token_endpoint grant_type	auth_server.rs
+lexical	maxUnavailable maxSurge	k8s.yaml
+lexical	livenessProbe healthz	k8s.yaml
+lexical	kubectl rollout status	deploy.sh
+lexical	docker push registry.example.com	deploy.sh
+lexical	reciprocal rank fusion	hybrid_search.rs
+lexical	HashMap total_cmp	hybrid_search.rs
+lexical	is_char_boundary	chunker.rs
+lexical	max_chars	chunker.rs
+lexical	EGR2 calibration scales	store.rs
+lexical	Matryoshka leading coordinates	embeddings.md
+lexical	BeautifulSoup html.parser	scraper.py
+lexical	localStorage basket	bundle.min.js
+lexical	dark chocolate bar	shopping.txt
+lexical	180 C 35 minutes	recipe.md
+lexical	rss_mb latency_ms	metrics.csv
+lexical	queue depth saturated	app.log
+lexical	on-call incident severity	runbook.md
+lexical	signin onclick	login_page.ts

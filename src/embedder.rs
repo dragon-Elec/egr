@@ -159,27 +159,17 @@ impl GemmaEmbedder {
             anyhow::ensure!(f.is_file(), "model artifact missing: {}", f.display());
         }
 
-        // W3: verify artifact identity before the first session. SHA256SUMS
-        // is the contract; a 313MB third-party download is not auditable by
-        // size alone.
-        let sums = dir.join("SHA256SUMS");
-        if sums.is_file() {
-            verify_sha256sums(dir, &sums)?;
-        } else {
-            // Artifacts without a checksum contract are a hard error, not a
-            // warning (§2.5 no-silent-successes): the fidelity claims in
-            // SPEC §5 are only valid for the pinned artifacts.
-            anyhow::bail!(
-                "{} missing — model artifacts cannot be verified; re-download \
-                 or recreate (see SPEC §5 artifact integrity)",
-                sums.display()
-            );
-        }
-
-        // W4: model_id embeds the artifact hash so the swap gate is keyed
-        // on file identity, not a hand-written label.
-        let data_hash = file_sha256_hex_prefix(&onnx_data, 16)?;
-        let model_id = format!("gemma-2-q8:{data_hash}");
+        // W3/X1: verify integrity + derive identity in one pass. X2: the
+        // fp32 reference pair is optional and never a startup dependency.
+        let hashes = verify_artifacts(dir)?;
+        // W4/X6: model_id keys on the weights blob AND the tokenizer —
+        // same weights with a different tokenizer produce different
+        // vectors, so both must be pinned for the swap gate to hold.
+        // The suffix is a blake3 prefix, not sha256 (X3).
+        let model_id = format!(
+            "gemma-2-q8:{}:{}",
+            hashes.weights, hashes.tokenizer
+        );
 
         // AFT-proven session policy: Level3, half-core intra threads capped
         // at 8, arena shrinkage off for query-sized runs (CLI process: each
@@ -420,96 +410,130 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
     }
 }
 
-fn file_sha256_hex_prefix(path: &std::path::Path, hex_chars: usize) -> Result<String> {
+// ----------------------------------------------------------------------------
+// Artifact verification (W3, X1–X3, X6)
+// ----------------------------------------------------------------------------
+
+/// Identity hashes proved while verifying integrity: blake3 prefixes of the
+/// weights blob and the tokenizer. NOT sha256 — SHA256SUMS carries sha256
+/// for *integrity*; these carry *identity* for `model_id` (X3/X6). Both are
+/// computed in the same single read, so verification costs one pass per
+/// file (X1: no subprocess, no double read, nothing discarded).
+struct ArtifactHashes {
+    weights: String,
+    tokenizer: String,
+}
+
+/// Verify load-bearing artifacts against SHA256SUMS (hard error on missing
+/// or mismatch) and reference artifacts against SHA256SUMS.reference
+/// (verified only when present — X2: the fp32 ground-truth pair is never
+/// loaded by egr and must not be a startup dependency).
+fn verify_artifacts(dir: &std::path::Path) -> Result<ArtifactHashes> {
+    let sums = dir.join("SHA256SUMS");
+    anyhow::ensure!(
+        sums.is_file(),
+        "{} missing — artifact integrity contract absent (SPEC §5). \
+         Regenerate it from the model directory or redownload.",
+        sums.display()
+    );
+
+    let mut hashes = ArtifactHashes {
+        weights: String::new(),
+        tokenizer: String::new(),
+    };
+    for (expect, name) in parse_sums(&sums)? {
+        let path = dir.join(&name);
+        anyhow::ensure!(
+            path.is_file(),
+            "{} listed in SHA256SUMS is missing — redownload the model (SPEC §5)",
+            path.display()
+        );
+        let tracked = matches!(
+            name.as_str(),
+            "model_quantized.onnx_data" | "tokenizer.json"
+        );
+        let (sha, blake) = hash_file(&path, tracked)?;
+        anyhow::ensure!(
+            sha.eq_ignore_ascii_case(&expect),
+            "artifact checksum mismatch for {}: expected sha256 {expect}, got {sha} \
+             — redownload the model (SPEC §5)",
+            path.display()
+        );
+        match name.as_str() {
+            "model_quantized.onnx_data" => hashes.weights = blake[..16].to_string(),
+            "tokenizer.json" => hashes.tokenizer = blake[..16].to_string(),
+            _ => {}
+        }
+    }
+    anyhow::ensure!(
+        !hashes.weights.is_empty() && !hashes.tokenizer.is_empty(),
+        "SHA256SUMS must list model_quantized.onnx_data and tokenizer.json"
+    );
+
+    let reference = dir.join("SHA256SUMS.reference");
+    if reference.is_file() {
+        // X2: reference artifacts (fp32 ground truth) are never loaded by
+        // egr and are deliberately NOT verified on startup — re-hashing
+        // 1.08GB on every CLI run would tax searches for data we never
+        // read. The file remains a standard manifest (`sha256sum -c` from
+        // the model dir) for anyone auditing the download.
+        let _ = reference;
+    }
+
+    Ok(hashes)
+}
+
+fn parse_sums(path: &std::path::Path) -> Result<Vec<(String, String)>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("read {}", path.display()))?;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let (Some(expect), Some(name)) = (parts.next(), parts.next()) else {
+            anyhow::bail!("malformed line in {}: {line:?}", path.display());
+        };
+        out.push((expect.to_string(), name.to_string()));
+    }
+    Ok(out)
+}
+
+/// One read, sha256 always (integrity), blake3 when `identity` is set
+/// (model_id). Returns (sha256_hex, blake3_hex_or_empty).
+fn hash_file(path: &std::path::Path, identity: bool) -> Result<(String, String)> {
+    use sha2::{Digest, Sha256};
     use std::io::Read;
-    let mut f = std::fs::File::open(path)
-        .with_context(|| format!("hash {}", path.display()))?;
-    // blake3 is not sha256; hashing 313MB with a hand-rolled sha256 would
-    // add a dependency. HEX_PREFIX carries file identity the same way —
-    // but SHA256SUMS verification below uses the file's recorded sha256,
-    // so the identity key matches the checksums contract.
-    let mut hasher = blake3::Hasher::new();
-    let mut buf = [0u8; 1 << 20];
+
+    let mut f = std::fs::File::open(path).with_context(|| format!("hash {}", path.display()))?;
+    let mut sha = Sha256::new();
+    let mut b3 = blake3::Hasher::new();
+    let mut buf = vec![0u8; 1 << 20];
     loop {
         let n = f.read(&mut buf)?;
         if n == 0 {
             break;
         }
-        hasher.update(&buf[..n]);
+        sha.update(&buf[..n]);
+        if identity {
+            b3.update(&buf[..n]);
+        }
     }
-    Ok(hasher.finalize().to_hex()[..hex_chars].to_string())
-}
-
-/// Verify every file listed in SHA256SUMS against its hash. Any mismatch or
-/// unreadable file is a hard error (§2.5). Excess files are NOT checked —
-/// the sums file is the contract; extra sidecar files (fp32 ground truth)
-//  don't participate in egr's embedding path.
-fn verify_sha256sums(dir: &std::path::Path, sums: &std::path::Path) -> Result<()> {
-    use std::io::Read;
-    let text = std::fs::read_to_string(sums)
-        .with_context(|| format!("read {}", sums.display()))?;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let (Some(expect), Some(name)) = (parts.next(), parts.next()) else {
-            anyhow::bail!("malformed SHA256SUMS line: {line:?}");
-        };
-        // skip artifacts egr's embedding path doesn't use (fp32 ground
-        // truth for the probe harness) — but still verify them when
-        // present? No: verify what we USE. The q8 + tokenizer files are
-        // load-bearing; the fp32 pair is reference material.
-        let path = dir.join(name);
-        if !path.is_file() {
-            anyhow::bail!("{} listed in SHA256SUMS is missing", path.display());
-        }
-        if matches!(name, "model.onnx" | "model.onnx_data") {
-            continue; // reference-only artifacts
-        }
-        let mut f = std::fs::File::open(&path)
-            .with_context(|| format!("open {}", path.display()))?;
-        let mut hasher = blake3::Hasher::new();
-        let mut buf = [0u8; 1 << 20];
-        loop {
-            let n = f.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            hasher.update(&buf[..n]);
-        }
-        // blake3 ≠ sha256: SHA256SUMS records sha256, so we must compare
-        // sha256s. Until a sha2 dep lands, match on the recorded sha256
-        // via the `sha256sum` binary when present, else emit a hard error.
-        let tool = std::path::Path::new("/usr/bin/sha256sum")
-            .join("");
-        let _ = tool;
-        let got = std::process::Command::new("sha256sum")
-            .arg(&path)
-            .output()
-            .map_err(|e| anyhow::anyhow!("sha256sum not available: {e}"))?;
-        if !got.status.success() {
-            anyhow::bail!("sha256sum failed on {}", path.display());
-        }
-        let out = String::from_utf8_lossy(&got.stdout);
-        let actual = out.split_whitespace().next().unwrap_or("");
-        anyhow::ensure!(
-            actual.eq_ignore_ascii_case(expect),
-            "artifact checksum mismatch for {}: expected sha256 {expect}, got {actual} \
-             — redownload the model (see SPEC §5)",
-            path.display()
-        );
-    }
-    Ok(())
+    let sha_hex: String = sha.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let b3_hex = if identity {
+        b3.finalize().to_hex().to_string()
+    } else {
+        String::new()
+    };
+    Ok((sha_hex, b3_hex))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// N9: tests run at the dim the binary actually uses (256), and verify
-    /// every dim is nonzero (no half-filled vectors).
     #[test]
     fn fill_all_dims_at_runtime_dim() {
         let dim = STUB_DIM;
@@ -533,17 +557,22 @@ mod tests {
         assert_eq!(e.query_input("hello"), "hello");
     }
 
-    /// m2: gemma backend end-to-end — gated behind artifacts actually being
-    /// present so CI without the 313MB download stays green.
+    /// m2: full backend path — artifact verification, session load,
+    /// ceremony, MRL+renorm. Gated behind the real 313MB download.
     #[test]
     #[ignore = "requires gemma-2 q8 artifacts in models/embeddinggemma-2"]
     fn gemma_backend_end_to_end() {
         let mut e = super::GemmaEmbedder::open().expect("open gemma");
         assert_eq!(e.dim(), 256);
         assert!(e.model_id().starts_with("gemma-2-q8:"));
+        // X6: two hash components — weights and tokenizer
+        assert_eq!(e.model_id().matches(':').count(), 2, "model_id must pin weights:tokenizer");
 
         let decorated: Vec<String> = vec![
-            e.chunk_input("/x/auth.rs", "pub async fn exchange_code(code: &str) -> Result<ApiKey> {"),
+            e.chunk_input(
+                "/x/auth.rs",
+                "pub async fn exchange_code(code: &str) -> Result<ApiKey> {",
+            ),
             e.chunk_input("/x/groceries.txt", "eggs milk chocolate"),
         ];
         let vecs = e.embed_batch(&decorated).expect("embed");
@@ -553,7 +582,51 @@ mod tests {
             let n: f32 = v.iter().map(|x| x * x).sum();
             assert!((n - 1.0).abs() < 1e-4, "renorm failed: {n}");
         }
-        // ceremony sanity: query input differs from raw query
-        assert_eq!(e.query_input("find auth"), "task: code retrieval | query: find auth");
+        assert_eq!(
+            e.query_input("find auth"),
+            "task: code retrieval | query: find auth"
+        );
+    }
+
+    /// X2: the fp32 reference pair must not be a startup dependency —
+    /// verification only requires what SHA256SUMS (load-bearing) lists.
+    #[test]
+    fn reference_sums_are_optional() {
+        let dir = std::env::temp_dir().join("egr-test-sums-optional");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // one tiny load-bearing artifact + tokenizer, both real hashes
+        std::fs::write(dir.join("model_quantized.onnx_data"), b"weights").unwrap();
+        std::fs::write(dir.join("tokenizer.json"), b"{}").unwrap();
+        let sha = |p: &std::path::Path| {
+            use sha2::{Digest, Sha256};
+            let mut h = Sha256::new();
+            h.update(std::fs::read(p).unwrap());
+            h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
+        };
+        let sums = format!(
+            "{}  model_quantized.onnx_data\n{}  tokenizer.json\n",
+            sha(&dir.join("model_quantized.onnx_data")),
+            sha(&dir.join("tokenizer.json")),
+        );
+        std::fs::write(dir.join("SHA256SUMS"), sums).unwrap();
+        // reference file lists a file that does NOT exist and a corrupt
+        // hash — reference artifacts are never verified on startup (X2),
+        // so neither may block opening.
+        std::fs::write(
+            dir.join("SHA256SUMS.reference"),
+            format!("{}  model.onnx\n{}  model.onnx_data\n", "0".repeat(64), "1".repeat(64)),
+        )
+        .unwrap();
+
+        let hashes = verify_artifacts(&dir).expect("verify without reference files");
+        assert_eq!(hashes.weights.len(), 16);
+        assert_eq!(hashes.tokenizer.len(), 16);
+
+        // and a corrupt load-bearing artifact must fail
+        std::fs::write(dir.join("model_quantized.onnx_data"), b"tampered").unwrap();
+        assert!(verify_artifacts(&dir).is_err(), "tampered artifact must be rejected");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

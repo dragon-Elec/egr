@@ -1,0 +1,7 @@
+groups:
+- name: availability
+  rules:
+  - alert: HighErrorRate
+    expr: rate(http_errors_total[5m]) > 0.05
+    for: 10m
+    labels: { severity: page }

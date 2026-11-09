@@ -1,0 +1,3 @@
+2026-11-09T10:10:02Z WARN worker pool saturated, queue depth 812
+2026-11-09T10:10:03Z ERROR request timed out after 30000ms path=/v1/search
+2026-11-09T10:10:07Z INFO recycle idle connections

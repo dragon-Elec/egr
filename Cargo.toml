@@ -10,6 +10,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }   # bundled SQLite + FTS
 memmap2 = "0.9"
 serde = { version = "1", features = ["derive"] }
 blake3 = "1"
+sha2 = "0.10"
 walkdir = "2"
 anyhow = "1"
 # milestone 2 — real embedder. ort: default-features off would kill std

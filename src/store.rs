@@ -43,6 +43,37 @@ impl Store {
         Ok(Self { db, vec_path })
     }
 
+    /// Open an EXISTING index without a backend (X4): `status` and `drop`
+    /// need the stored model_id/dim — inference is not their job, and
+    /// loading a 300 MB model to print a chunk count is the opposite of
+    /// predictable. `None` when the root has never been indexed. Does not
+    /// create tables or write meta (read path only).
+    pub fn open_existing(root: &Path) -> Result<Option<Self>> {
+        let dir = root.join("egr");
+        let db_path = dir.join("index.db");
+        if !db_path.is_file() {
+            return Ok(None);
+        }
+        let db = Connection::open(&db_path)?;
+        Ok(Some(Self {
+            db,
+            vec_path: dir.join("vectors.bin"),
+        }))
+    }
+
+    /// Stored (model_id, dim) from `meta`. Hard error when absent: an index
+    /// database without meta is corrupt, not fresh.
+    pub fn stored_backend(&self) -> Result<(String, String)> {
+        let read = |key: &str| -> Result<String> {
+            self.db
+                .query_row("SELECT value FROM meta WHERE key=?1", [key], |r| {
+                    r.get::<_, String>(0)
+                })
+                .with_context(|| format!("index meta missing '{key}' (corrupt index?)"))
+        };
+        Ok((read("model")?, read("dim")?))
+    }
+
     fn init(db: &Connection, model_id: &str, dim: u32) -> Result<()> {
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
@@ -333,6 +364,32 @@ impl Store {
 
 /// Escape LIKE wildcards for use with `ESCAPE '~'` (R4/S2): `_` and `%`
 /// are literal, `~` itself escaped.
+/// Turn a raw user query into a well-formed FTS5 MATCH expression (§9.7).
+/// Splits on anything that is not alphanumeric, quotes every token (so
+/// keywords like AND/OR/NOT/NEAR cannot leak through as syntax), and
+/// joins with an implicit AND. `html.parser`, `on-call` and
+/// `registry.example.com` all become safe token lists instead of syntax
+/// errors. Returns an empty string when the query has no word characters
+/// (callers skip the lexical leg).
+pub fn fts_query(raw: &str) -> String {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for c in raw.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out.iter()
+        .map(|t| format!("\"{t}\""))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub fn escape_like(s: &str) -> String {
     s.replace('~', "~~").replace('%', "~%").replace('_', "~_")
 }
@@ -767,5 +824,23 @@ mod tests {
         assert!(!st.file_unchanged("p", 11, 1, "h").unwrap());
         assert!(!st.file_unchanged("p", 10, 2, "h").unwrap());
         assert!(!st.file_unchanged("q", 10, 1, "h").unwrap());
+    }
+
+    #[test]
+    fn fts_query_sanitizes_punctuation() {
+        // §9.7: punctuation must never reach FTS5 as syntax.
+        assert_eq!(fts_query("html.parser"), "\"html\" \"parser\"");
+        assert_eq!(fts_query("on-call"), "\"on\" \"call\"");
+        assert_eq!(
+            fts_query("registry.example.com"),
+            "\"registry\" \"example\" \"com\""
+        );
+        // FTS5 keywords are neutralised by quoting
+        assert_eq!(fts_query("AND OR NOT"), "\"AND\" \"OR\" \"NOT\"");
+        assert_eq!(fts_query("NEAR(a b)"), "\"NEAR\" \"a\" \"b\"");
+        assert_eq!(fts_query("access_token"), "\"access_token\"");
+        // no word characters → no lexical leg
+        assert_eq!(fts_query("..."), "");
+        assert_eq!(fts_query("   "), "");
     }
 }

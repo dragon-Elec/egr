@@ -127,25 +127,32 @@ pub trait Embedder: Send + Sync {
     fn dim(&self) -> u32;
     fn model_id(&self) -> &str;   // persisted in DB meta; swap gate key
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
+    // Ceremony lives in the backend, not the call sites: the streaming
+    // rebuild calls chunk_input in BOTH passes so rebuilds are
+    // byte-identical, and search calls query_input before embedding.
+    fn chunk_input(&self, path: &str, body: &str) -> String;
+    fn query_input(&self, query: &str) -> String;
 }
 ```
 
 - v1 ships `StubEmbedder`: blake3-hash-seeded deterministic unit
   vectors. Purpose: exercise the full pipeline (dim, batching,
   normalization, quantization, scan) with zero model dependencies. It
-  is **not semantic** — in v1, retrieval quality is BM25-driven.
-- v2 will ship a real model behind the same trait (no call-site
-  changes):
+  is **not semantic** — with the stub, retrieval quality is BM25-driven.
+- v2 (shipped, commit `b803459`) puts a real model behind the same
+  trait:
   - Model: EmbeddingGemma-2, ONNX int8 (group-wise quantized) export from
     `onnx-community/embeddinggemma-2-ONNX` — 314 MB, third-party-measured
-    0.9997 minimum cosine vs fp32 outputs. **The export is the full
-    multimodal graph** (audio/vision towers included but unused; ~90 MB
-    of the 314 MB is towers we never execute). Accepted cost: no
-    text-only export exists for this model, and the graph runs text-only
-    by feeding zero-length `[0, 512]` tensors to the three multimodal
-    inputs — **verified live**: `sentence_embedding` output is `[1,
-    768]`, L2 norm exactly 1.000000. The audio/image inputs are
-    MANDATORY graph inputs; omitting them fails the run.
+    0.9997 minimum cosine vs fp32 outputs (locally probed: 0.999911
+    worst-case on our corpus, 7/7 ranking agreement). **The export is
+    the full multimodal graph**: audio/vision towers are present in the
+    artifact, never executed, and fed zero-length `[0, 512]` tensors
+    (verified live: `sentence_embedding` `[1, 768]`, L2 norm exactly
+    1.000000). There is no text-only export for this model. Accepted
+    cost, stated plainly: ~90–100 MB of the 314 MB artifact is tower
+    weights egr never runs, and all 314 MB must be resident because ORT
+    loads one session for the whole graph. The three multimodal inputs
+    are MANDATORY graph inputs; omitting them fails the run.
   - **The graph pools for us**: it exposes a `sentence_embedding`
     output (masked mean-pooled + L2-normalized, 768-dim). Do NOT
     re-pool `last_hidden_state` manually — the graph's own pooling is
@@ -166,17 +173,30 @@ pub trait Embedder: Send + Sync {
     - documents: `title: {filename} | text: {chunk}`
   - Precision: fp32 activations; **never fp16** (NaNs; documented by
     the model card).
+  - Tokenizer: the model's `tokenizer.json` via the `tokenizers` crate
+    (same crate/version and load pattern as the AFT reference).
+    **Truncation is ours to set**: gemma's config ships an unbounded
+    `model_max_length`, so the loader forces `max_length = 2048`. A
+    whole-chunk cap (gap §9.8) keeps real chunks far below that; the
+    truncation is a safety net, and silently truncated chunks are a
+    known telemetry gap.
 - Registry rows are config data (model id, onnx path, dims, prefix
   templates). Adding a model must not require code changes.
-- **model_id must incorporate the artifact hash** (e.g.
-  `gemma-2-q8:<sha256-prefix-of-onnx_data>`), so two different
-  downloads of "the same" model cannot silently mix vectors in one
-  index. Same protection class as EGR2's in-file rowid map, applied to
-  model identity. The swap gate keys on this string; a hand-written
-  label is not sufficient.
-- Artifact integrity: `models/<name>/SHA256SUMS` pins every downloaded
-  file; the loader verifies before first session and refuses mismatches
-  (a 313 MB third-party download is not auditable by size alone).
+- **model_id must incorporate the artifact identity** —
+  `gemma-2-q8:<weights-hash>:<tokenizer-hash>` (blake3 prefixes,
+  computed in the same single read that verifies integrity). Weights
+  alone are insufficient: the same weights with a different tokenizer
+  produce different vectors for the same text. Same protection class
+  as EGR2's in-file rowid map, applied to model identity. The swap
+  gate keys on this string; a hand-written label is not sufficient.
+- Artifact integrity: `models/<name>/SHA256SUMS` pins every load-bearing
+  file and the loader verifies it (sha256, one read per file, no
+  subprocess) before the first session, refusing mismatches — a 313 MB
+  third-party download is not auditable by size alone.
+  `SHA256SUMS.reference` lists optional artifacts (the fp32
+  ground-truth pair) and is **never verified on startup**: those files
+  are not read by egr, and requiring 1.08 GB of dead weight would make
+  the documented q8-only download list fail to start.
 
 ## 6. Retrieval algorithm
 
@@ -246,12 +266,17 @@ egr drop <path> | --all
 4. `resolve()` runs one query per result id (N ≤ 100; acceptable).
 5. No watch mode (staleness handled by per-run incremental diff).
 6. No MCP server yet (planned: stdio MCP with the same verb surface).
-7. FTS5 query errors on queries containing unescaped syntax (e.g. a
-   query that is only `"`): errors propagate with exit 1 and full
-   cause chain, but surface raw SQLite text (`fts5: syntax error near
-   "AND"`); a friendly rewrite is not done.
-8. Whole-chunk size not independently capped (§4); milestone 2 with
-   the real model's token budget.
+7. FTS5 query surface (fixed in r8): raw queries are now split into
+   alphanumeric tokens, quoted, and ANDed (`html.parser` →
+   `"html" "parser"`), so punctuation can no longer reach FTS5 as
+   syntax and keywords like `AND` cannot leak. Remaining limits:
+   no phrase search, no boolean operators, no column filters — every
+   query is an AND of quoted terms. A query with no word characters
+   skips the lexical leg entirely (vector leg still answers).
+8. Whole-chunk size not independently capped (§4); the tokenizer's
+   forced truncation (2048 tokens) bounds inference cost but drops an
+   oversized chunk's tail **silently** — a truncated-chunk telemetry
+   count is owed with the cap (r8).
 9. EGR2 `open` validates structure but not rowid semantics (ascending,
    unique, > 0) — the map is the last line of defense against DB/vector
    drift and should assert them (r5 S9, accepted, unscheduled).
@@ -259,17 +284,45 @@ egr drop <path> | --all
     history (absolute /tmp paths) must be scrubbed with git filter-repo
     before any public release.
 
-## 10. Probe harness (gates milestone 2)
+## 10. Probe harness (the milestone-2 model gate)
 
-Build a reproducible corpus: a directory containing (a) a large
-minified single-line JS file, (b) normal multi-file source, (c) prose.
-Ground truth: a fixed list of ~40 natural-language queries, each with
-the file (+ line range when unambiguous) that must be found.
+Run it: `probe/run.sh` (release binary; ~80 s for both backends).
+Corpus is committed and self-contained (`probe/corpus/`, 39 files): a
+single-line 12 KB minified bundle, source files, ops configs and
+scripts, prose docs, CSV/TSV/log data. Ground truth is
+`probe/queries.tsv`: 40 queries, 20 semantic and 20 lexical, each with
+the file that must appear in the top 10 (a row may accept several
+equally-correct answers, joined by `|`).
 
-PASS bar: real model must beat the stub (effectively BM25-only) by
-≥15 recall@10 points on the semantic half of the query set (queries
-whose answer contains none of the query's tokens). Lexical half must
-not regress.
+The script enforces ground-truth honesty before measuring: every
+semantic query must share **no qualifying token** (≥3 chars, common
+stopwords excluded) with its answer file, checked case-insensitively
+against the indexed text; every lexical query must literally contain
+all of its tokens. A violation aborts the run — the semantic half
+cannot silently become a lexical test.
+
+PASS bar: gemma must beat the stub (hash vectors + BM25, effectively
+lexical) by ≥15 recall@10 points on the semantic half; lexical half
+must not regress.
+
+**Measured 2026-11-09, release binary, k=10:**
+
+| backend | semantic recall@10 | lexical recall@10 |
+|---|---|---|
+| stub | 8/20 (40.0%) | 20/20 (100%) |
+| gemma-2-q8 | 17/20 (85.0%) | 20/20 (100%) |
+
+Delta: **+45 points** ({bar 15}). Lexical: +0.0. PASS.
+
+Honest caveats: (a) the corpus is ~45 chunks, so top-10 contains
+~22% of the corpus by chance — the gate is the *delta*, not absolute
+recall; (b) three gemma semantic misses remain, all real model limits
+rather than harness artefacts: "after uploading, how do we know the
+change took effect" (deploy.sh), "what keeps ailing pods from being
+sent traffic until they answer" (k8s.yaml), "preventing a burst of
+keystrokes from spamming the other machine" (bundle.min.js); (c) one
+semantic row accepts two answers because `lib/retry.rs` implements the
+same behaviour as the bundled helper and is the better hit.
 
 ## 11. Rejected-alternatives ledger
 

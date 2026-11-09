@@ -327,7 +327,11 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
     };
 
     let mut fts_hits: Vec<(i64, f32)> = Vec::new();
-    {
+    // §9.7: sanitize into quoted tokens so punctuation cannot become FTS5
+    // syntax. A query with no word characters skips the lexical leg rather
+    // than erroring.
+    let fts_match = store::fts_query(query);
+    if !fts_match.is_empty() {
         // S2+S3+R4: scope in the WHERE clause. Dir-exact-or-child via
         // `path = ?2 OR path LIKE ?3 ESCAPE '~'` with ?3 = escaped(scope)+"/%".
         let (sql, params_dyn): (String, Vec<Box<dyn rusqlite::ToSql>>) = match &scope {
@@ -342,7 +346,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
                 (
                     sql,
                     vec![
-                        Box::new(query.to_string()),
+                        Box::new(fts_match.clone()),
                         Box::new(abs.clone()),
                         Box::new(format!("{}{}", store::escape_like(abs), "/%")),
                         Box::new((k * 4) as i64),
@@ -356,7 +360,7 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
                      WHERE chunks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
                 ),
                 vec![
-                    Box::new(query.to_string()),
+                    Box::new(fts_match.clone()),
                     Box::new((k * 4) as i64),
                 ],
             ),
@@ -395,8 +399,14 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
 }
 
 fn cmd_status(root: &Path) -> Result<()> {
-    let emb = embedder::build_embedder()?;
-    let st = store::Store::open(root, emb.model_id(), emb.dim())?;
+    // X4: no embedder. Model identity and dim live in meta; status only
+    // reports what the index already knows.
+    let Some(st) = store::Store::open_existing(root)? else {
+        println!("root: {}", root.display());
+        println!("not indexed — run `egr index <path>`");
+        return Ok(());
+    };
+    let (model, dim) = st.stored_backend()?;
     let total = st.count()?;
     let paths: Vec<(String, i64)> = {
         let mut stmt = st.db.prepare("SELECT path, count(*) FROM chunks GROUP BY path ORDER BY path")?;
@@ -406,7 +416,7 @@ fn cmd_status(root: &Path) -> Result<()> {
         rows.into_iter().collect::<Result<_, _>>()?
     };
     println!("root: {}", root.display());
-    println!("model: {} (dim {})", emb.model_id(), emb.dim());
+    println!("model: {model} (dim {dim})");
     println!("chunks: {total} across {} paths", paths.len());
     match store::read_meta(&st.vec_path) {
         Ok(m) if m.count as u64 == total => {
@@ -428,11 +438,16 @@ fn cmd_status(root: &Path) -> Result<()> {
 }
 
 fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
-    let emb = embedder::build_embedder()?;
-    let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
+    // X4: dropping never embeds — the EGR2 rowid map makes the vector file
+    // derivable from the DB, so no model load is needed for either mode.
+    let Some(mut st) = store::Store::open_existing(root)? else {
+        bail!("not indexed: {}", root.display());
+    };
+    let (model, dim) = st.stored_backend()?;
+    let dim: u32 = dim.parse().with_context(|| format!("corrupt index dim {dim:?}"))?;
     if all {
         let n = st.drop_all()?;
-        store::write_vectors(&st.vec_path, emb.dim(), &[], &[], emb.model_id())?;
+        store::write_vectors(&st.vec_path, dim, &[], &[], &model)?;
         println!("dropped {n} chunks (all)");
     } else if let Some(p) = path {
         // T4/R5: drop on a vanished (possibly relative) path. Build

@@ -99,6 +99,14 @@ recall() {
 read -r S_HIT S_TOT L_HIT L_TOT < <(recall stub stub)
 read -r G_HIT G_TOT GL_HIT GL_TOT < <(recall gemma gemma)
 
+# Optional third backend (f2llm) — run when EGR_PROBE_F2LLM=1 or when its
+# artifacts are present and the caller asks for the full table.
+F_HIT=0; F_TOT=0; FL_HIT=0; FL_TOT=0; HAVE_F=0
+if [ "${EGR_PROBE_F2LLM:-0}" = "1" ]; then
+    HAVE_F=1
+    read -r F_HIT F_TOT FL_HIT FL_TOT < <(recall f2llm f2llm)
+fi
+
 pct() { awk -v h="$1" -v t="$2" 'BEGIN { printf (t ? "%.1f" : "0.0"), (t ? 100*h/t : 0) }'; }
 
 S_PCT=$(pct "$S_HIT" "$S_TOT"); G_PCT=$(pct "$G_HIT" "$G_TOT")
@@ -110,6 +118,10 @@ printf 'corpus: %s files, k=%s\n' "$(find "$HERE/corpus" -type f | wc -l)" "$K"
 printf '%-8s %-22s %-22s\n' "backend" "semantic recall@$K" "lexical recall@$K"
 printf '%-8s %-22s %-22s\n' "stub" "$S_HIT/$S_TOT (${S_PCT}%)" "$L_HIT/$L_TOT (${SL_PCT}%)"
 printf '%-8s %-22s %-22s\n' "gemma" "$G_HIT/$G_TOT (${G_PCT}%)" "$GL_HIT/$GL_TOT (${GL_PCT}%)"
+if [ "$HAVE_F" = "1" ]; then
+    F_PCT=$(pct "$F_HIT" "$F_TOT"); FL_PCT=$(pct "$FL_HIT" "$FL_TOT")
+    printf '%-8s %-22s %-22s\n' "f2llm" "$F_HIT/$F_TOT (${F_PCT}%)" "$FL_HIT/$FL_TOT (${FL_PCT}%)"
+fi
 echo
 echo "semantic delta: ${DELTA} points (bar: >= 15)"
 echo "lexical delta:  $(awk -v g="$GL_PCT" -v s="$SL_PCT" 'BEGIN { printf "%+.1f", g-s }') points (bar: >= 0)"

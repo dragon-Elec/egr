@@ -75,11 +75,15 @@ pub fn chunk(text: &str) -> Vec<TextChunk> {
                 break;
             }
             body.push_str(p);
-            body.push('\n');
             body_chars += p_chars + 1;
+            // Record the end of the real content BEFORE the separator: the
+            // later `truncate(last_real)` drops trailing blank lines, and a
+            // piece at exactly the cap must not keep its trailing newline
+            // (that would make the chunk cap+1 chars).
             if !p.trim().is_empty() {
                 last_real = body.len();
             }
+            body.push('\n');
             actual_end = i;
         }
         body.truncate(last_real);
@@ -191,11 +195,12 @@ mod tests {
     fn whole_chunk_cap_keeps_tail_content() {
         let src = "function f(){return 1}".repeat(600); // 12,000 chars, 1 line
         let chunks = chunk(&src);
+        let cap = chunk_max_chars();
         assert!(chunks.len() >= 3, "expected several chunks, got {}", chunks.len());
         for c in &chunks {
             assert!(
-                c.text.chars().count() <= CHUNK_MAX_CHARS,
-                "chunk of {} chars exceeds cap {CHUNK_MAX_CHARS}",
+                c.text.chars().count() <= cap,
+                "chunk of {} chars exceeds cap {cap}",
                 c.text.chars().count()
             );
         }

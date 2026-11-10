@@ -515,6 +515,7 @@ fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
 // module refs
 mod chunker;
 mod embedder;
+mod f2llm;
 mod search;
 mod store;
 

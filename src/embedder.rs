@@ -416,6 +416,7 @@ impl Embedder for GemmaEmbedder {
 pub enum ActiveEmbedder {
     Stub(StubEmbedder),
     Gemma(GemmaEmbedder),
+    F2llm(crate::f2llm::F2llmEmbedder),
 }
 
 impl Embedder for ActiveEmbedder {
@@ -423,30 +424,35 @@ impl Embedder for ActiveEmbedder {
         match self {
             ActiveEmbedder::Stub(e) => e.dim(),
             ActiveEmbedder::Gemma(e) => e.dim(),
+            ActiveEmbedder::F2llm(e) => e.dim(),
         }
     }
     fn model_id(&self) -> &str {
         match self {
             ActiveEmbedder::Stub(e) => e.model_id(),
             ActiveEmbedder::Gemma(e) => e.model_id(),
+            ActiveEmbedder::F2llm(e) => e.model_id(),
         }
     }
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         match self {
             ActiveEmbedder::Stub(e) => e.embed_batch(texts),
             ActiveEmbedder::Gemma(e) => e.embed_batch(texts),
+            ActiveEmbedder::F2llm(e) => e.embed_batch(texts),
         }
     }
     fn chunk_input(&self, path: &str, body: &str) -> String {
         match self {
             ActiveEmbedder::Stub(e) => e.chunk_input(path, body),
             ActiveEmbedder::Gemma(e) => e.chunk_input(path, body),
+            ActiveEmbedder::F2llm(e) => e.chunk_input(path, body),
         }
     }
     fn query_input(&self, query: &str) -> String {
         match self {
             ActiveEmbedder::Stub(e) => e.query_input(query),
             ActiveEmbedder::Gemma(e) => e.query_input(query),
+            ActiveEmbedder::F2llm(e) => e.query_input(query),
         }
     }
 }
@@ -454,6 +460,14 @@ impl Embedder for ActiveEmbedder {
 /// The single constructor every command uses (R7: no inline backend
 /// construction at call sites). Backend choice is made exactly once per
 /// process and the model_id/dim flow into the swap gate from here.
+/// Model directory for the F2LLM backend (EGR_F2LLM_DIR overrides).
+pub fn f2llm_dir() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("EGR_F2LLM_DIR") {
+        return dir.into();
+    }
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/f2llm80")
+}
+
 pub fn build_embedder() -> Result<ActiveEmbedder> {
     match std::env::var("EGR_EMBEDDER").as_deref() {
         Ok("stub") => {
@@ -464,21 +478,39 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
             eprintln!("embedder: gemma-2-q8 (EGR_EMBEDDER override)");
             Ok(ActiveEmbedder::Gemma(GemmaEmbedder::open()?))
         }
+        Ok("f2llm") => {
+            eprintln!("embedder: f2llm-80m-q8 (EGR_EMBEDDER override)");
+            Ok(ActiveEmbedder::F2llm(crate::f2llm::F2llmEmbedder::open_in(
+                &f2llm_dir(),
+            )?))
+        }
         Ok(other) => anyhow::bail!(
-            "EGR_EMBEDDER must be 'stub' or 'gemma', got '{other}'"
+            "EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'"
         ),
         Err(_) => {
-            // auto: gemma when its artifacts exist, stub otherwise
+            // auto: prefer F2LLM (smaller + faster) when present, then gemma,
+            // then stub. Every branch prints the choice (§2.5: no silent
+            // backend selection).
+            let f2 = f2llm_dir();
+            if f2.join("model_int8.onnx").is_file() && f2.join("tokenizer.json").is_file() {
+                eprintln!("embedder: f2llm-80m-q8 (auto: {} )", f2.display());
+                return Ok(ActiveEmbedder::F2llm(crate::f2llm::F2llmEmbedder::open_in(&f2)?));
+            }
             let dir = model_dir();
             if dir.join("model_quantized.onnx").is_file()
                 && dir.join("model_quantized.onnx_data").is_file()
                 && dir.join("tokenizer.json").is_file()
             {
+                eprintln!("embedder: gemma-2-q8 (auto: {} )", dir.display());
                 Ok(ActiveEmbedder::Gemma(GemmaEmbedder::open()?))
             } else {
-                eprintln!("embedder: stub (no gemma artifacts in {})", dir.display());
+                eprintln!(
+                    "embedder: stub (auto: no f2llm artifacts in {} and no gemma artifacts in {})",
+                    f2.display(),
+                    dir.display()
+                );
                 Ok(ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)))
-        }
+            }
         }
     }
 }
@@ -495,6 +527,22 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
 struct ArtifactHashes {
     weights: String,
     tokenizer: String,
+}
+
+/// Derive a swap-gate identity for a self-contained artifact directory:
+/// `<family>-<quant>:<sha256-16>` of the ONNX file plus the tokenizer.
+/// Both are hashed in one read each; this is the F2LLM path, where the
+/// weights blob is a single `.onnx` file (no external data sidecar).
+pub fn model_id_for(dir: &std::path::Path, onnx: &std::path::Path) -> Result<String> {
+    let tok_path = dir.join("tokenizer.json");
+    let (w_sha, w_b3) = hash_file(onnx, true)?;
+    let (_t_sha, t_b3) = hash_file(&tok_path, true)?;
+    let _ = w_sha;
+    Ok(format!(
+        "f2llm-80m-q8:{}:{}",
+        &w_b3[..16],
+        &t_b3[..16]
+    ))
 }
 
 /// Verify load-bearing artifacts against SHA256SUMS (hard error on missing

@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(name = "egr", version, about = "embedding grep: hybrid BM25+vector semantic search")]
 struct Cli {
-    /// Index root (default: current dir). Chunks live in <root>/egr/.
+    /// Index root (default: for `index`, the target itself; otherwise the cwd).
+    /// Chunks live in <root>/egr/.
     #[arg(long, global = true)]
     root: Option<PathBuf>,
 
@@ -86,6 +87,14 @@ struct FileStats {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    // --quiet is implemented by setting one env var that `status_line()`
+    // checks, so there is a single definition of "quiet" and the MCP layer
+    // can get the same behaviour without argv (EGR_QUIET=1).
+    if cli.quiet {
+        // SAFETY: single-threaded at this point, before any embedder or
+        // walker thread exists.
+        unsafe { std::env::set_var("EGR_QUIET", "1") };
+    }
     // U2/U3: canonicalize the root ONCE, at the boundary. Every path
     // comparison in the codebase (walk exclusion, scope, drop candidates,
     // prune prefix) is form-sensitive; a relative --root produced the

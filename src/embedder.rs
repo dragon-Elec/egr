@@ -460,6 +460,16 @@ impl Embedder for ActiveEmbedder {
 /// The single constructor every command uses (R7: no inline backend
 /// construction at call sites). Backend choice is made exactly once per
 /// process and the model_id/dim flow into the swap gate from here.
+/// Print a status line unless --quiet was passed. `EGR_QUIET=1` mirrors the
+/// flag for callers that cannot pass argv (MCP, scripts); both are checked
+/// here so there is exactly one place that decides what "quiet" means.
+pub fn status_line(msg: &str) {
+    if std::env::var_os("EGR_QUIET").is_some() || std::env::var_os("EGR_MCP_QUIET").is_some() {
+        return;
+    }
+    eprintln!("{msg}");
+}
+
 /// Model directory for the F2LLM backend (EGR_F2LLM_DIR overrides).
 pub fn f2llm_dir() -> std::path::PathBuf {
     if let Ok(dir) = std::env::var("EGR_F2LLM_DIR") {
@@ -471,15 +481,15 @@ pub fn f2llm_dir() -> std::path::PathBuf {
 pub fn build_embedder() -> Result<ActiveEmbedder> {
     match std::env::var("EGR_EMBEDDER").as_deref() {
         Ok("stub") => {
-            eprintln!("embedder: stub (EGR_EMBEDDER override)");
+            status_line("embedder: stub (EGR_EMBEDDER override)");
             Ok(ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)))
         }
         Ok("gemma") => {
-            eprintln!("embedder: gemma-2-q8 (EGR_EMBEDDER override)");
+            status_line("embedder: gemma-2-q8 (EGR_EMBEDDER override)");
             Ok(ActiveEmbedder::Gemma(GemmaEmbedder::open()?))
         }
         Ok("f2llm") => {
-            eprintln!("embedder: f2llm-80m-q8 (EGR_EMBEDDER override)");
+            status_line("embedder: f2llm-80m-q8 (EGR_EMBEDDER override)");
             Ok(ActiveEmbedder::F2llm(crate::f2llm::F2llmEmbedder::open_in(
                 &f2llm_dir(),
             )?))
@@ -493,7 +503,7 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
             // backend selection).
             let f2 = f2llm_dir();
             if f2.join("model_int8.onnx").is_file() && f2.join("tokenizer.json").is_file() {
-                eprintln!("embedder: f2llm-80m-q8 (auto: {} )", f2.display());
+                status_line(&format!("embedder: f2llm-80m-q8 ({})", f2.display()));
                 return Ok(ActiveEmbedder::F2llm(crate::f2llm::F2llmEmbedder::open_in(&f2)?));
             }
             let dir = model_dir();
@@ -501,14 +511,14 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
                 && dir.join("model_quantized.onnx_data").is_file()
                 && dir.join("tokenizer.json").is_file()
             {
-                eprintln!("embedder: gemma-2-q8 (auto: {} )", dir.display());
+                status_line(&format!("embedder: gemma-2-q8 ({})", dir.display()));
                 Ok(ActiveEmbedder::Gemma(GemmaEmbedder::open()?))
             } else {
-                eprintln!(
-                    "embedder: stub (auto: no f2llm artifacts in {} and no gemma artifacts in {})",
+                status_line(&format!(
+                    "embedder: stub (no artifacts: {} , {})",
                     f2.display(),
                     dir.display()
-                );
+                ));
                 Ok(ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)))
             }
         }

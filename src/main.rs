@@ -517,13 +517,18 @@ fn cmd_search(
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{\"rank\":{},\"score\":{:.6},\"path\":{},\"line\":{}}}",
+                "{{\"rank\":{},\"score\":{:.6},\"path\":{},\"line\":{}",
                 rank + 1,
                 score,
                 json_str(&rc.1),
                 rc.2
             ));
-            let _ = id;
+            if show {
+                let body = st.chunk_body(id)?;
+                out.push_str(",\"body\":");
+                out.push_str(&json_str(&body));
+            }
+            out.push('}');
         }
         out.push_str("]}");
         println!("{out}");

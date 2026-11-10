@@ -547,13 +547,33 @@ pub fn chunk_input<E: crate::embedder::Embedder>(
 /// embedder trait's per-implementation constructor. Cleanest contract:
 /// rebuild_vectors_streaming always asks the embedder for its per-chunk
 /// input text via E::chunk_input(path, body).
+/// Convenience wrapper kept for the tests and for any caller that does not
+/// want progress reporting. Production (`cmd_index`) uses
+/// [`rebuild_vectors_streaming_with_progress`].
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
     st: &Store,
     emb: &mut E,
     batch: usize,
 ) -> Result<()> {
+    rebuild_vectors_streaming_with_progress(st, emb, batch, None)
+}
+
+/// Same as [`rebuild_vectors_streaming`], but reports progress.
+///
+/// `progress` receives `(done_chunks, total_chunks)`; `total` is the DB chunk
+/// count at start, so the caller can render a percentage and an ETA. A long
+/// index used to be a silent black box for minutes — this is the hook that
+/// makes it visible without threading a UI dependency into the store.
+pub fn rebuild_vectors_streaming_with_progress<E: crate::embedder::Embedder>(
+    st: &Store,
+    emb: &mut E,
+    batch: usize,
+    mut progress: Option<&mut dyn FnMut(usize, usize)>,
+) -> Result<()> {
     let batch = batch.clamp(1, VecBatch::MAX);
     let dim = emb.dim() as usize;
+    let total = st.count()? as usize;
 
     // Pass 1: embed once, collect scales + rowids, spill fp32 rows to disk.
     // The spill kills the second embed (old pass 2 re-ran inference just to
@@ -593,6 +613,9 @@ pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
             }
             sf.write_all(&buf)?;
             offset += page.len();
+            if let Some(cb) = progress.as_mut() {
+                cb(offset, total);
+            }
         }
         sf.sync_all()?;
     }

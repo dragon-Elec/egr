@@ -384,6 +384,14 @@ fn cmd_index(
     let mut emb = embedder::build_embedder()?;
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let t0 = std::time::Instant::now();
+    // Phase 1 progress: walking + chunking + storing. Separately reported from
+    // phase 2 (embedding) because they fail differently and take different
+    // times. Suppressed under --json/--quiet/non-tty.
+    let show_progress = !json
+        && std::env::var_os("EGR_QUIET").is_none()
+        && std::io::IsTerminal::is_terminal(&std::io::stderr());
+    let total_files = files.len();
+    let mut done_files = 0usize;
 
     for f in &files {
         let Ok(meta) = std::fs::metadata(f) else {
@@ -434,17 +442,80 @@ fn cmd_index(
             .collect();
         st.replace_file(&rpath, meta.len() as i64, fmtime, &file_hash, &rows)?;
         stats.updated += 1;
+        done_files += 1;
+        if show_progress {
+            eprint!(
+                "\r  scanning {done_files}/{total_files} files ({} chunks)      ",
+                st.count().unwrap_or(0)
+            );
+            let _ = std::io::Write::flush(&mut std::io::stderr());
+        }
+    }
+    if show_progress {
+        eprintln!(
+            "\r  scanning {total_files}/{total_files} files — {} changed, {} new      ",
+            stats.unchanged, stats.updated
+        );
     }
 
     // prune vanished files under this target's scope
     stats.pruned = st.prune_missing_under(&target.display().to_string())?;
     // rebuild vector file from current DB state — STREAMED (S4):
     // bounded batches, no all-bodies/all-texts/all-vecs triple copy.
-    store::rebuild_vectors_streaming(
+    //
+    // Progress: an index of a real tree is minutes of silence otherwise, and
+    // `indexed: N of M` only appears at the very end — which reads as a hang.
+    // Suppressed under --json (stdout must stay one object) and --quiet.
+    let show_progress = !json
+        && std::env::var_os("EGR_QUIET").is_none()
+        && std::io::IsTerminal::is_terminal(&std::io::stderr());
+    let t_vec = std::time::Instant::now();
+    let mut last_print = std::time::Instant::now();
+    let mut progress_cb = |done: usize, total: usize| {
+        // Throttle: one line per second, or every completed chunk when the
+        // run is short. Printing per batch on a slow model would spam.
+        if last_print.elapsed().as_millis() < 1000 && done < total {
+            return;
+        }
+        last_print = std::time::Instant::now();
+        let pct = if total == 0 {
+            100.0
+        } else {
+            (done as f64 / total as f64 * 100.0).min(100.0)
+        };
+        let elapsed = t_vec.elapsed().as_secs_f64();
+        // ETA is only meaningful once something has actually finished.
+        let eta = if done > 0 && done < total {
+            let per = elapsed / done as f64;
+            let left = (total - done) as f64 * per;
+            format!(" eta {left:.0}s")
+        } else {
+            String::new()
+        };
+        eprint!(
+            "\r  embedding {done}/{total} chunks ({pct:.0}%){eta}      "
+        );
+        let _ = std::io::Write::flush(&mut std::io::stderr());
+    };
+    let cb: Option<&mut dyn FnMut(usize, usize)> = if show_progress {
+        Some(&mut progress_cb)
+    } else {
+        None
+    };
+    store::rebuild_vectors_streaming_with_progress(
         &st,
         &mut emb,
         store::VecBatch::MAX,
+        cb,
     )?;
+    if show_progress {
+        eprintln!(
+            "\r  embedding done: {} chunks in {:.1}s{}",
+            st.count()?,
+            t_vec.elapsed().as_secs_f32(),
+            " ".repeat(12)
+        );
+    }
 
     if json {
         println!(

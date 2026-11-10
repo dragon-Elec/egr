@@ -381,6 +381,16 @@ fn cmd_search(
     if k != k_in {
         eprintln!("warning: k clamped {k_in} -> {k}");
     }
+    // A read must never create state. `Store::open` does create_dir_all, so a
+    // mistyped or not-yet-indexed root used to leave an empty `<root>/egr/`
+    // behind — after which `status` claimed `indexed: true` with 0 chunks.
+    // Check for the DB first and fail before touching the filesystem.
+    if !root.join("egr").join("index.db").is_file() {
+        bail!(
+            "not indexed: {} — run `egr index <path>` first",
+            root.display()
+        );
+    }
     let mut emb = embedder::build_embedder()?;
     let st = store::Store::open(root, emb.model_id(), emb.dim())?;
     let db_count = st.count()?;

@@ -40,6 +40,9 @@ enum Cmd {
         /// Wipe existing index first (model swap / repair).
         #[arg(long)]
         force: bool,
+        /// Ignore .gitignore/.ignore rules (index everything).
+        #[arg(long)]
+        no_ignore: bool,
     },
     /// Hybrid search: BM25 + vector, fused.
     Search {
@@ -90,38 +93,41 @@ fn main() -> Result<()> {
     // walk paths never matched. One canonicalization kills the class
     // (r3 S2, r4 T4, r5 U2).
     let root_explicit = cli.root.is_some();
-    let root = match cli.root.clone() {
+    let cwd = match cli.root.clone() {
         Some(r) => r,
         None => std::env::current_dir()?,
     }
     .canonicalize()
     .with_context(|| "--root not accessible")?;
     match cli.cmd {
-        Cmd::Index { path, force } => {
-            // Predictable model: the index always lives in the root you
-            // named (--root), or the cwd when you didn't. `egr index X`
-            // means "index X into THIS directory's index" — same contract as
-            // rg/trufflehog. The only thing that used to surprise people was
-            // silence, so we say where it's going when X is outside the root.
-            if !root_explicit {
-                if let Ok(target) = path.canonicalize() {
-                    if !target.starts_with(&root) {
-                        eprintln!(
-                            "note: indexing {} into {} (outside the cwd); \
-                             pass --root to put the index elsewhere",
-                            target.display(),
-                            root.join("egr").display()
-                        );
-                    }
+        Cmd::Index {
+            path,
+            force,
+            no_ignore,
+        } => {
+            // Default root for `index` is the TARGET itself, always.
+            // "index this folder" means "that folder's index lives in that
+            // folder" — the only rule that makes a later
+            // `search --root <that folder>` work. Using the cwd made
+            // `cd /tmp && egr index /tmp/opencode/rx` write /tmp/egr and
+            // then `search --root /tmp/opencode/rx` found nothing.
+            let root = if root_explicit {
+                cwd
+            } else {
+                let t = path.canonicalize().unwrap_or_else(|_| path.clone());
+                if t.is_dir() {
+                    t
+                } else {
+                    t.parent().map(|p| p.to_path_buf()).unwrap_or(t)
                 }
-            }
-            cmd_index(&root, &path, force, cli.json)
+            };
+            cmd_index(&root, &path, force, cli.json, no_ignore)
         }
         Cmd::Search { query, path, k, show } => {
-            cmd_search(&root, &query, path.as_deref(), k, show, cli.json)
+            cmd_search(&cwd, &query, path.as_deref(), k, show, cli.json)
         }
-        Cmd::Status => cmd_status(&root, cli.json),
-        Cmd::Drop { path, all } => cmd_drop(&root, path.as_deref(), all, cli.json),
+        Cmd::Status => cmd_status(&cwd, cli.json),
+        Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
     }
 }
 
@@ -155,9 +161,18 @@ fn under_index_dir(root: &Path, p: &Path) -> bool {
 /// This closes SPEC §9.2 — the last footgun where pointing egr at a repo
 /// pulled in `node_modules/` or `target/` and produced an index nobody
 /// wanted. `.git` itself is still skipped unconditionally.
-fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Vec<PathBuf>> {
+fn collect_files(
+    root: &Path,
+    target: &Path,
+    stats: &mut FileStats,
+    no_ignore: bool,
+) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     if target.is_file() {
+        // EXPLICIT TARGET ALWAYS WINS. If you name a file on the command
+        // line you want it indexed, gitignored or not — `egr index .env`
+        // must not silently do nothing. Same for a directory: naming it
+        // directly means walking it even if a parent rule ignores it.
         stats.seen += 1;
         files.push(target.to_path_buf());
         return Ok(files);
@@ -167,14 +182,17 @@ fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Ve
 
     let mut builder = ignore::WalkBuilder::new(target);
     builder
-        // .gitignore/.ignore/.rgignore at every level, plus the repo-wide one
-        .standard_filters(true)
-        // hidden files: keep them. Dotfiles like `.env.example` are content;
-        // the tool's own exclusion sits below.
+        // .gitignore/.ignore/.rgignore at every level, plus global excludes.
+        // `no_ignore` disables the whole filter stack (--no-ignore).
+        .standard_filters(!no_ignore)
+        // hidden files (`.env`, `.github/`, dotfiles) are real content and
+        // are NOT skipped by default; gitignore rules still apply to them.
         .hidden(false)
-        // never cross into a different filesystem from the walk root
         .same_file_system(false)
         .follow_links(false);
+    if no_ignore {
+        builder.ignore(false).git_ignore(false).git_global(false).git_exclude(false);
+    }
     // S1: exclude only the real index dir and .git, by exact path, at WALK
     // time (so stats.seen never counts index artifacts).
     let target_owned = target.to_path_buf();
@@ -198,7 +216,19 @@ fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Ve
                     files.push(e.into_path());
                 }
             }
-            Err(_) => walk_errors += 1, // counted (§2.5), not silenced
+            Err(err) => {
+                // An explicit walk of a NAMED target should not silently
+                // index nothing: the common case here is "this path is
+                // gitignored, so the walker skipped the whole subtree".
+                if files.is_empty() && walk_errors == 0 {
+                    eprintln!(
+                        "warning: nothing under {} passed the ignore filter ({err}); \
+                         pass --no-ignore to index it anyway",
+                        target.display()
+                    );
+                }
+                walk_errors += 1; // counted (§2.5), not silenced
+            }
         }
     }
     if walk_errors > 0 {
@@ -207,7 +237,13 @@ fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Ve
     Ok(files)
 }
 
-fn cmd_index(root: &Path, target_in: &Path, force: bool, json: bool) -> Result<()> {
+fn cmd_index(
+    root: &Path,
+    target_in: &Path,
+    force: bool,
+    json: bool,
+    no_ignore: bool,
+) -> Result<()> {
     // N7: validate the target BEFORE any destructive action.
     let target = canonical(target_in)?;
     if !target.exists() {
@@ -215,7 +251,7 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool, json: bool) -> Result<(
     }
 
     let mut stats = FileStats::default();
-    let mut files = collect_files(root, &target, &mut stats)?;
+    let mut files = collect_files(root, &target, &mut stats, no_ignore)?;
     // belt-and-suspenders: walk already excluded these; keep the retain as
     // a second line of defense for direct-file targets without inflating
     // `seen` (walk is the single source of truth for counting).

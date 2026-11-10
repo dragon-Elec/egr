@@ -28,6 +28,24 @@ struct Cli {
     #[arg(long, global = true)]
     quiet: bool,
 
+    // ---- session-scoped override knobs (SPEC §5 tier 3) ---------------------
+    // These set the same variables the probe harness uses, so an ablation is
+    // `egr --embedder gemma search …` instead of `EGR_EMBEDDER=gemma egr …`.
+    // A flag always wins over the environment. Nothing is persisted: the next
+    // invocation without the flag is back to the config default.
+    /// Force an embedding backend: stub | gemma | f2llm (default: auto).
+    #[arg(long, global = true, value_name = "NAME")]
+    embedder: Option<String>,
+
+    /// ONNX intra-op threads (default: half the cores, capped at 8).
+    #[arg(long, global = true, value_name = "N")]
+    threads: Option<usize>,
+
+    /// Attention-unit budget, batch_rows × max_len² (default 1_000_000).
+    /// Lower it to cap peak RAM on long chunks.
+    #[arg(long, global = true, value_name = "UNITS")]
+    attention_units: Option<usize>,
+
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -44,6 +62,14 @@ enum Cmd {
         /// Ignore .gitignore/.ignore rules (index everything).
         #[arg(long)]
         no_ignore: bool,
+        /// Chunk size cap in characters (500..=20000, default 2000).
+        /// Changing this changes chunk boundaries, so it implies a rebuild.
+        #[arg(long, value_name = "CHARS")]
+        chunk_max_chars: Option<usize>,
+        /// Document ceremony for the embedded text: none | file | parent
+        /// (default: backend's own default).
+        #[arg(long, value_name = "MODE")]
+        doc_title: Option<String>,
     },
     /// Hybrid search: BM25 + vector, fused.
     Search {
@@ -58,6 +84,16 @@ enum Cmd {
         /// Show chunk bodies.
         #[arg(long)]
         show: bool,
+        /// Vector (semantic) leg weight in fusion (0..=4, default 1.0).
+        #[arg(long, value_name = "W")]
+        vector_weight: Option<f32>,
+        /// Lexical (BM25) leg weight in fusion (0..=4, default 1.0).
+        #[arg(long, value_name = "W")]
+        lexical_weight: Option<f32>,
+        /// Query instruction prefix for the asymmetric models
+        /// (default: backend's own, e.g. "code retrieval").
+        #[arg(long, value_name = "TASK")]
+        query_task: Option<String>,
     },
     /// Index status: paths, chunk counts, model, consistency verdict.
     Status,
@@ -95,6 +131,35 @@ fn main() -> Result<()> {
         // walker thread exists.
         unsafe { std::env::set_var("EGR_QUIET", "1") };
     }
+    // Tier-3 overrides (SPEC §5): a flag becomes the same env var the
+    // harness already used, so there is one code path for both and no
+    // second config system. A flag always wins over an inherited env var.
+    // SAFETY: still single-threaded; no session/walker exists yet.
+    unsafe {
+        if let Some(v) = &cli.embedder {
+            match v.as_str() {
+                "stub" | "gemma" | "f2llm" => std::env::set_var("EGR_EMBEDDER", v),
+                other => bail!(
+                    "--embedder must be one of: stub, gemma, f2llm (got '{other}')"
+                ),
+            }
+        }
+        if let Some(v) = cli.threads {
+            if v == 0 || v > 32 {
+                bail!("--threads must be 1..=32 (got {v})");
+            }
+            std::env::set_var("EGR_THREADS", v.to_string());
+        }
+        if let Some(v) = cli.attention_units {
+            if v < 10_000 {
+                bail!(
+                    "--attention-units must be >= 10000 (got {v}); smaller than one \
+                     short chunk and the batcher would loop forever"
+                );
+            }
+            std::env::set_var("EGR_ATTENTION_UNITS", v.to_string());
+        }
+    }
     // U2/U3: canonicalize the root ONCE, at the boundary. Every path
     // comparison in the codebase (walk exclusion, scope, drop candidates,
     // prune prefix) is form-sensitive; a relative --root produced the
@@ -113,7 +178,26 @@ fn main() -> Result<()> {
             path,
             force,
             no_ignore,
+            chunk_max_chars,
+            doc_title,
         } => {
+            // Chunking/ceremony knobs change the embedded text itself, so a
+            // change REQUIRES re-embedding. They are pushed into the same env
+            // vars the harness uses, and `--force` is demanded when the value
+            // would silently mix incompatible chunkings into one index.
+            // SAFETY: single-threaded, before the walker/embedder start.
+            unsafe {
+                if let Some(n) = chunk_max_chars {
+                    let n = n.clamp(500, 20_000);
+                    if n != chunk_max_chars.unwrap_or(n) {
+                        eprintln!("warning: --chunk-max-chars clamped to {n}");
+                    }
+                    std::env::set_var("EGR_CHUNK_MAX_CHARS", n.to_string());
+                }
+                if let Some(m) = &doc_title {
+                    std::env::set_var("EGR_DOC_TITLE", m);
+                }
+            }
             // Default root for `index` is the TARGET itself, always.
             // "index this folder" means "that folder's index lives in that
             // folder" — the only rule that makes a later
@@ -132,7 +216,27 @@ fn main() -> Result<()> {
             };
             cmd_index(&root, &path, force, cli.json, no_ignore)
         }
-        Cmd::Search { query, path, k, show } => {
+        Cmd::Search {
+            query,
+            path,
+            k,
+            show,
+            vector_weight,
+            lexical_weight,
+            query_task,
+        } => {
+            // SAFETY: single-threaded, before the embedder is built.
+            unsafe {
+                if let Some(w) = vector_weight {
+                    std::env::set_var("EGR_VECTOR_WEIGHT", w.clamp(0.0, 4.0).to_string());
+                }
+                if let Some(w) = lexical_weight {
+                    std::env::set_var("EGR_LEXICAL_WEIGHT", w.clamp(0.0, 4.0).to_string());
+                }
+                if let Some(t) = &query_task {
+                    std::env::set_var("EGR_QUERY_TASK", t);
+                }
+            }
             cmd_search(&cwd, &query, path.as_deref(), k, show, cli.json)
         }
         Cmd::Status => cmd_status(&cwd, cli.json),

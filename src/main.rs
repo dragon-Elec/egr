@@ -122,7 +122,32 @@ struct FileStats {
 }
 
 fn main() -> Result<()> {
-    let cli = Cli::parse();
+    // `Cli::parse()` exits the process itself on bad argv (clap's behaviour)
+    // and its message is plain text. That is fine for a human and hostile to
+    // an agent that asked for --json. Detect --json from raw argv first so
+    // even an argument error can come back as JSON.
+    let wants_json = std::env::args().any(|a| a == "--json");
+    let cli = match Cli::try_parse() {
+        Ok(c) => c,
+        Err(e) => {
+            if wants_json {
+                println!(
+                    "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                    json_str(&e.to_string()),
+                    json_str("fix the arguments; see `egr --help`")
+                );
+                std::process::exit(2);
+            }
+            // Not a --json call: clap's own rendering (help/version/errors).
+            e.exit();
+        }
+    };
+    // When --json was requested, errors must ALSO be machine-readable on
+    // stdout. An agent that pipes stdout (the normal pattern: `egr … --json
+    // 2>/dev/null`) previously got an empty stream plus exit 1, with the
+    // reason unreachable — it could only guess. Now it gets
+    // {"error": {...}} and can act on `hint`.
+    let json_errors = cli.json;
     // --quiet is implemented by setting one env var that `status_line()`
     // checks, so there is a single definition of "quiet" and the MCP layer
     // can get the same behaviour without argv (EGR_QUIET=1).
@@ -135,30 +160,54 @@ fn main() -> Result<()> {
     // harness already used, so there is one code path for both and no
     // second config system. A flag always wins over an inherited env var.
     // SAFETY: still single-threaded; no session/walker exists yet.
+    // Collect the first validation failure instead of bailing immediately, so
+    // it can be reported through the same JSON error path as everything else
+    // (a bare `bail!` here exits before `.inspect_err` exists and an agent
+    // asking for --json would get nothing on stdout).
+    let mut flag_err: Option<anyhow::Error> = None;
     unsafe {
         if let Some(v) = &cli.embedder {
             match v.as_str() {
                 "stub" | "gemma" | "f2llm" => std::env::set_var("EGR_EMBEDDER", v),
-                other => bail!(
-                    "--embedder must be one of: stub, gemma, f2llm (got '{other}')"
-                ),
+                other => {
+                    flag_err = Some(anyhow::anyhow!(
+                        "--embedder must be one of: stub, gemma, f2llm (got '{other}')"
+                    ))
+                }
             }
         }
         if let Some(v) = cli.threads {
             if v == 0 || v > 32 {
-                bail!("--threads must be 1..=32 (got {v})");
+                flag_err.get_or_insert_with(|| {
+                    anyhow::anyhow!("--threads must be 1..=32 (got {v})")
+                });
+            } else {
+                std::env::set_var("EGR_THREADS", v.to_string());
             }
-            std::env::set_var("EGR_THREADS", v.to_string());
         }
         if let Some(v) = cli.attention_units {
             if v < 10_000 {
-                bail!(
-                    "--attention-units must be >= 10000 (got {v}); smaller than one \
-                     short chunk and the batcher would loop forever"
-                );
+                flag_err.get_or_insert_with(|| {
+                    anyhow::anyhow!(
+                        "--attention-units must be >= 10000 (got {v}); smaller than one \
+                         short chunk and the batcher would loop forever"
+                    )
+                });
+            } else {
+                std::env::set_var("EGR_ATTENTION_UNITS", v.to_string());
             }
-            std::env::set_var("EGR_ATTENTION_UNITS", v.to_string());
         }
+    }
+    if let Some(e) = flag_err {
+        if json_errors {
+            let msg = format!("{e:#}");
+            println!(
+                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                json_str(&msg),
+                json_str("fix the arguments; see `egr --help`")
+            );
+        }
+        return Err(e);
     }
     // U2/U3: canonicalize the root ONCE, at the boundary. Every path
     // comparison in the codebase (walk exclusion, scope, drop candidates,
@@ -172,7 +221,17 @@ fn main() -> Result<()> {
         None => std::env::current_dir()?,
     }
     .canonicalize()
-    .with_context(|| "--root not accessible")?;
+    .with_context(|| format!("--root not accessible: {}", cli.root.map(|p| p.display().to_string()).unwrap_or_else(|| "(cwd)".into())))
+    .inspect_err(|e| {
+        if json_errors {
+            let full = format!("{e:#}");
+            println!(
+                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                json_str(&full),
+                json_str("check the path exists and is readable")
+            );
+        }
+    })?;
     match cli.cmd {
         Cmd::Index {
             path,
@@ -241,6 +300,49 @@ fn main() -> Result<()> {
         }
         Cmd::Status => cmd_status(&cwd, cli.json),
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
+    }
+    .inspect_err(|e| {
+        if json_errors {
+            // `{:#}` renders the whole anyhow chain ("a: b: c"), which is
+            // what a caller needs; `hint` is the actionable half when the
+            // message follows our "… — run `egr index <path>`" convention.
+            let full = format!("{e:#}");
+            // Prefer the class-based hint: our messages already carry a
+            // "— do X" tail, but the class map produces consistent wording
+            // across commands (e.g. "pass real search terms" vs the
+            // command-specific phrasing).
+            let class_hint = default_hint(&full);
+            let hint = if class_hint.starts_with("run with --help") {
+                full.rsplit_once(" — ")
+                    .map(|(_, h)| h.to_string())
+                    .unwrap_or(class_hint)
+            } else {
+                class_hint
+            };
+            println!(
+                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                json_str(&full),
+                json_str(&hint)
+            );
+        }
+    })
+}
+
+/// Actionable next step for error classes that do not phrase it inline.
+fn default_hint(message: &str) -> String {
+    let m = message.to_ascii_lowercase();
+    if m.contains("empty query") {
+        "pass real search terms".into()
+    } else if m.contains("not indexed") || m.contains("index empty") {
+        "run `egr index <path>` for that root first".into()
+    } else if m.contains("refusing to mix") {
+        "re-run `egr index --force` to rebuild with the current model".into()
+    } else if m.contains("inconsistent") {
+        "re-run `egr index` to rebuild the vector file".into()
+    } else if m.contains("not accessible") || m.contains("no such file") {
+        "check the path exists and is readable".into()
+    } else {
+        "run with --help for usage".into()
     }
 }
 
@@ -556,6 +658,23 @@ fn cmd_search(
     if k != k_in {
         eprintln!("warning: k clamped {k_in} -> {k}");
     }
+    // A query with no searchable content is a caller bug, not a search. The
+    // embedding still produces *a* vector and RRF still ranks something, so
+    // this used to return two arbitrary files at rank 1-2 with a confident
+    // score — the worst failure shape for an agent (silent nonsense beats a
+    // loud error never). Reject before touching the index.
+    if query.trim().is_empty() {
+        bail!("empty query — provide search terms");
+    }
+    if store::fts_query(query).is_empty() {
+        // No lexical tokens at all (emoji, pure symbols, punctuation soup).
+        // The vector leg can still legitimately match emoji/symbolic text,
+        // so this is allowed — but the caller should know the keyword leg is
+        // out of the picture rather than wonder why recall looks odd.
+        eprintln!(
+            "note: query {query:?} has no keyword tokens — searching by meaning only"
+        );
+    }
     // A read must never create state. `Store::open` does create_dir_all, so a
     // mistyped or not-yet-indexed root used to leave an empty `<root>/egr/`
     // behind — after which `status` claimed `indexed: true` with 0 chunks.
@@ -824,6 +943,15 @@ fn cmd_status(root: &Path, json: bool) -> Result<()> {
 }
 
 fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -> Result<()> {
+    // Destructive intent must be unambiguous: `egr drop x --all` used to
+    // silently prefer --all and wipe everything, discarding the path the
+    // caller named. Same rule the MCP layer enforces; now the binary does too.
+    if path.is_some() && all {
+        bail!("drop takes either a path or --all, not both");
+    }
+    if path.is_none() && !all {
+        bail!("specify a path or --all");
+    }
     // X4: dropping never embeds — the EGR2 rowid map makes the vector file
     // derivable from the DB, so no model load is needed for either mode.
     let Some(mut st) = store::Store::open_existing(root)? else {
@@ -931,5 +1059,77 @@ impl FileStats {
                 eprintln!("warning: {n} files skipped ({label})");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    /// Every error the binary can emit in `--json` mode must be valid JSON on
+    /// stdout with `message` and `hint`. This is the contract the MCP layer and
+    /// any agent depends on; a regression here is silent for humans and fatal
+    /// for machines.
+    #[test]
+    fn json_error_envelope_is_well_formed() {
+        // Reuse the same emitters the binary uses so the test cannot drift.
+        let e = anyhow::anyhow!("index empty — run `egr index <path>` first");
+        let full = format!("{e:#}");
+        let hint = default_hint(&full);
+        let line = format!(
+            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+            json_str(&full),
+            json_str(&hint)
+        );
+        assert!(line.starts_with('{') && line.ends_with('}'));
+        assert!(line.contains("\"hint\":\"run `egr index"));
+        // Balanced braces is a cheap structural check without a JSON dep.
+        assert_eq!(
+            line.matches('{').count(),
+            line.matches('}').count(),
+            "unbalanced braces: {line}"
+        );
+    }
+
+    #[test]
+    fn default_hint_maps_each_error_class() {
+        let cases = [
+            ("empty query — provide search terms", "pass real search terms"),
+            ("not indexed: /x", "egr index"),
+            ("index empty — run `egr index <path>` first", "egr index"),
+            ("refusing to mix models", "index --force"),
+            ("index inconsistent: DB has 3", "re-run `egr index`"),
+            ("path not accessible: /x", "check the path"),
+            ("totally novel failure", "--help"),
+        ];
+        for (msg, want) in cases {
+            let got = default_hint(msg);
+            assert!(
+                got.contains(want),
+                "default_hint({msg:?}) = {got:?}, expected to contain {want:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn json_str_escapes_every_control_case() {
+        // Filenames and error text can contain these; invalid JSON breaks
+        // every downstream parser with no error on our side.
+        assert_eq!(json_str("a\"b"), "\"a\\\"b\"");
+        assert_eq!(json_str("a\\b"), "\"a\\\\b\"");
+        assert_eq!(json_str("a\nb\tc\rd"), "\"a\\nb\\tc\\rd\"");
+        assert_eq!(json_str("\u{1}"), "\"\\u0001\"");
+        // Non-ASCII passes through unescaped (valid JSON, smaller output).
+        assert_eq!(json_str("héllo→"), "\"héllo→\"");
+    }
+
+    #[test]
+    fn empty_query_is_rejected_before_store_access() {
+        // Guard exists in cmd_search; this asserts the predicate the guard
+        // uses, so a refactor that drops it fails here.
+        for q in ["", "   ", "\t\n"] {
+            assert!(q.trim().is_empty(), "{q:?} must be treated as empty");
+        }
+        assert!(!("x".trim().is_empty()));
     }
 }

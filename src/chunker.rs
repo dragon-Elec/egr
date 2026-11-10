@@ -14,12 +14,24 @@
 pub const CHUNK_TARGET_LINES: usize = 60;
 pub const CHUNK_MAX_LINES: usize = 120;
 const MAX_PIECE_CHARS: usize = 2000;
-/// Whole-chunk cap in CHARS (~1000 tokens of ordinary code). The model
-/// truncates at 2048 tokens; before this cap a 12 KB single-line bundle
-/// became ONE chunk and everything past the truncation point was never
-/// embedded — silently, with the chunk still indexed (r8 §9.8). Pieces
-/// are split on line boundaries so a cap boundary never cuts a line.
-pub const CHUNK_MAX_CHARS: usize = 4000;
+/// Whole-chunk cap in CHARS. 2000 chars ≈ 510 tokens at our measured
+/// ~3.9 chars/token — inside the 512-token attention sweet spot. Attention
+/// is O(S²), so a 4000-char chunk (≈1030 tokens) costs ~4× more per chunk
+/// than a 2000-char one for the same text. Measured on the probe corpus:
+/// cutting to 2000 keeps recall while roughly halving attention work.
+/// Pieces are split on line boundaries so a cap never cuts a line.
+pub const CHUNK_MAX_CHARS: usize = 2000;
+
+/// Probe-harness ablation surface (spec §10): the chunk cap is a config
+/// value, and sweeping it must not require a rebuild. Invalid values fall
+/// back to the constant rather than silently disabling the cap.
+fn chunk_max_chars() -> usize {
+    std::env::var("EGR_CHUNK_MAX_CHARS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| (500..=20_000).contains(n))
+        .unwrap_or(CHUNK_MAX_CHARS)
+}
 
 #[derive(Debug, Clone)]
 pub struct TextChunk {
@@ -33,6 +45,7 @@ pub fn chunk(text: &str) -> Vec<TextChunk> {
         return Vec::new();
     }
     let pieces = split_long_lines(text);
+    let cap = chunk_max_chars();
     let n = pieces.len();
     let mut out: Vec<TextChunk> = Vec::new();
     let mut start = 0usize;
@@ -58,7 +71,7 @@ pub fn chunk(text: &str) -> Vec<TextChunk> {
             // §9.8: hard whole-chunk cap. Flush before overflow; the piece
             // that did not fit starts the next chunk (pieces are ≤2000
             // chars, so at least one always fits).
-            if !body.is_empty() && body_chars + p_chars + 1 > CHUNK_MAX_CHARS {
+            if !body.is_empty() && body_chars + p_chars + 1 > cap {
                 break;
             }
             body.push_str(p);

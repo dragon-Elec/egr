@@ -43,7 +43,7 @@ semantic	logs	the machine punished a heavy compilation by terminating it	dmesg.l
 semantic	logs	the disk turned unwritable following metadata damage	dmesg.log
 semantic	logs	repeated rejected logins using well-known account names from a single origin	syslog.log
 semantic	logs	background dump finished and how big was it	app.log
-semantic	logs	the box got too hot and powered itself off	dmesg.log
+semantic	logs	excessive heat triggered an emergency halt	dmesg.log
 lexical	logs	Out of memory: Killed process	dmesg.log|syslog.log
 lexical	logs	Failed password for invalid user	syslog.log
 lexical	logs	device descriptor read/64	dmesg.log

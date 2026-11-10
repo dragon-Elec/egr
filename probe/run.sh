@@ -38,7 +38,17 @@ STOP = {"the","a","an","how","does","do","is","are","what","why","when","where",
         "from","get","gets"}
 bad = 0
 for line in (here / "queries.tsv").read_text().splitlines():
-    cls, q, exp = line.split("\t")
+    if not line.strip() or line.startswith("#"):
+        continue
+    parts = line.split("\t")
+    if len(parts) == 3:
+        cls, q, exp = parts
+    elif len(parts) == 4:
+        cls, _cat, q, exp = parts
+    else:
+        print(f"GROUND-TRUTH ERROR bad column count: {line!r}", file=sys.stderr)
+        bad += 1
+        continue
     for target_name in exp.split("|"):
         target = next(p for p in root.rglob("*") if str(p).endswith(target_name))
         text = target.read_text(errors="ignore").lower()
@@ -64,8 +74,13 @@ recall() {
     ( cd "$dir" && EGR_EMBEDDER="$mode" "$EGR" index . >/dev/null 2>&1 ) \
         || { echo "index failed for $name" >&2; exit 1; }
 
-    while IFS=$'\t' read -r cls query expect; do
+    while IFS=$'\t' read -r cls cat query expect rest; do
         local hits found=0 cand
+        [ -z "${cat:-}" ] && continue
+        # 3-column legacy rows: query landed in $cat, expect in $query
+        if [ -z "${expect:-}" ] && [ -z "${rest:-}" ]; then
+            expect=$query; query=$cat
+        fi
         hits=$(EGR_EMBEDDER="$mode" "$EGR" search "$query" --root "$dir" --k "$K" 2>/dev/null \
                | awk '{print $3}' | sed 's/:[0-9]*$//' || true)
         # a ground-truth row may accept several equally-correct answers (`a|b`)

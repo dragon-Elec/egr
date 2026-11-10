@@ -11,7 +11,6 @@ memmap2 = "0.9"
 serde = { version = "1", features = ["derive"] }
 blake3 = "1"
 sha2 = "0.10"
-walkdir = "2"
 anyhow = "1"
 # milestone 2 — real embedder. ort: default-features off would kill std
 # (commit_from_file), api-31 (ORT 1.31 API set) and tracing — all needed;
@@ -22,6 +21,7 @@ anyhow = "1"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-31", "tracing", "download-binaries", "tls-rustls"] }
 ndarray = { version = "0.17", features = ["std"] }
 tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
+ignore = "0.4.34"
 
 [profile.release]
 opt-level = 3

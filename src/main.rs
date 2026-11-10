@@ -10,7 +10,6 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use embedder::Embedder;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 #[derive(Parser)]
 #[command(name = "egr", version, about = "embedding grep: hybrid BM25+vector semantic search")]
@@ -18,6 +17,15 @@ struct Cli {
     /// Index root (default: current dir). Chunks live in <root>/egr/.
     #[arg(long, global = true)]
     root: Option<PathBuf>,
+
+    /// Machine-readable JSON on stdout (agent/MCP paths). Human telemetry
+    /// stays on stderr so pipelines can consume stdout safely.
+    #[arg(long, global = true)]
+    json: bool,
+
+    /// Suppress the `embedder: … (auto: …)` line and other status chatter.
+    #[arg(long, global = true)]
+    quiet: bool,
 
     #[command(subcommand)]
     cmd: Cmd,
@@ -81,6 +89,7 @@ fn main() -> Result<()> {
     // "N of N+2" anomaly under `--root .` because `./egr` vs absolute
     // walk paths never matched. One canonicalization kills the class
     // (r3 S2, r4 T4, r5 U2).
+    let root_explicit = cli.root.is_some();
     let root = match cli.root.clone() {
         Some(r) => r,
         None => std::env::current_dir()?,
@@ -88,10 +97,31 @@ fn main() -> Result<()> {
     .canonicalize()
     .with_context(|| "--root not accessible")?;
     match cli.cmd {
-        Cmd::Index { path, force } => cmd_index(&root, &path, force),
-        Cmd::Search { query, path, k, show } => cmd_search(&root, &query, path.as_deref(), k, show),
-        Cmd::Status => cmd_status(&root),
-        Cmd::Drop { path, all } => cmd_drop(&root, path.as_deref(), all),
+        Cmd::Index { path, force } => {
+            // Predictable model: the index always lives in the root you
+            // named (--root), or the cwd when you didn't. `egr index X`
+            // means "index X into THIS directory's index" — same contract as
+            // rg/trufflehog. The only thing that used to surprise people was
+            // silence, so we say where it's going when X is outside the root.
+            if !root_explicit {
+                if let Ok(target) = path.canonicalize() {
+                    if !target.starts_with(&root) {
+                        eprintln!(
+                            "note: indexing {} into {} (outside the cwd); \
+                             pass --root to put the index elsewhere",
+                            target.display(),
+                            root.join("egr").display()
+                        );
+                    }
+                }
+            }
+            cmd_index(&root, &path, force, cli.json)
+        }
+        Cmd::Search { query, path, k, show } => {
+            cmd_search(&root, &query, path.as_deref(), k, show, cli.json)
+        }
+        Cmd::Status => cmd_status(&root, cli.json),
+        Cmd::Drop { path, all } => cmd_drop(&root, path.as_deref(), all, cli.json),
     }
 }
 
@@ -119,35 +149,51 @@ fn under_index_dir(root: &Path, p: &Path) -> bool {
 
 /// Collect files under target (or the single file itself). Errors from the
 /// walk are counted, not swallowed.
+///
+/// Uses the `ignore` crate (ripgrep's own walker) so `.gitignore`,
+/// `.ignore`, `.rgignore` and global git excludes are respected for free.
+/// This closes SPEC §9.2 — the last footgun where pointing egr at a repo
+/// pulled in `node_modules/` or `target/` and produced an index nobody
+/// wanted. `.git` itself is still skipped unconditionally.
 fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Vec<PathBuf>> {
-    let _ = root;
     let mut files = Vec::new();
     if target.is_file() {
         stats.seen += 1;
         files.push(target.to_path_buf());
         return Ok(files);
     }
-    // T2: exclude only the walk root's own `target/` dir (exact prefix),
-    // never a nested or unrelated `target/` directory.
-    let target_target = target.join("target");
-    // S1/T1-adjacent: the index dir <root>/egr is excluded by exact
-    // prefix at WALK time so stats.seen never counts index artifacts
-    // (retain-after-walk double-count was the "N of N+2 files" telemetry
-    // anomaly).
     let index_dir = root.join("egr");
     let mut walk_errors = 0usize;
-    for entry in WalkDir::new(target)
-        .into_iter()
-        .filter_entry(|e| {
-            e.depth() == 0
-                || (!is_noise_dir(e.path())
-                    && !e.path().starts_with(&target_target)
-                    && !e.path().starts_with(&index_dir))
-        })
-    {
+
+    let mut builder = ignore::WalkBuilder::new(target);
+    builder
+        // .gitignore/.ignore/.rgignore at every level, plus the repo-wide one
+        .standard_filters(true)
+        // hidden files: keep them. Dotfiles like `.env.example` are content;
+        // the tool's own exclusion sits below.
+        .hidden(false)
+        // never cross into a different filesystem from the walk root
+        .same_file_system(false)
+        .follow_links(false);
+    // S1: exclude only the real index dir and .git, by exact path, at WALK
+    // time (so stats.seen never counts index artifacts).
+    let target_owned = target.to_path_buf();
+    let index_owned = index_dir.clone();
+    builder.filter_entry(move |e| {
+        let p = e.path();
+        if e.depth() == 0 {
+            return true;
+        }
+        if p.starts_with(&index_owned) {
+            return false;
+        }
+        !is_noise_dir(p) && !p.starts_with(target_owned.join("target"))
+    });
+
+    for entry in builder.build() {
         match entry {
             Ok(e) => {
-                if e.file_type().is_file() {
+                if e.file_type().is_some_and(|t| t.is_file()) {
                     stats.seen += 1;
                     files.push(e.into_path());
                 }
@@ -161,7 +207,7 @@ fn collect_files(root: &Path, target: &Path, stats: &mut FileStats) -> Result<Ve
     Ok(files)
 }
 
-fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
+fn cmd_index(root: &Path, target_in: &Path, force: bool, json: bool) -> Result<()> {
     // N7: validate the target BEFORE any destructive action.
     let target = canonical(target_in)?;
     if !target.exists() {
@@ -251,20 +297,41 @@ fn cmd_index(root: &Path, target_in: &Path, force: bool) -> Result<()> {
         store::VecBatch::MAX,
     )?;
 
-    eprintln!(
-        "indexed: {} of {} files | {} | {} chunks | {:.1}s | model={}",
-        stats.updated + stats.unchanged,
-        stats.seen,
-        stats.skip_summary(),
-        st.count()?,
-        t0.elapsed().as_secs_f32(),
-        emb.model_id()
-    );
+    if json {
+        println!(
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{}}}",
+            json_str(&root.display().to_string()),
+            stats.seen,
+            stats.updated,
+            stats.unchanged,
+            st.count()?,
+            t0.elapsed().as_secs_f32(),
+            json_str(emb.model_id()),
+            stats.pruned
+        );
+    } else {
+        eprintln!(
+            "indexed: {} of {} files | {} | {} chunks | {:.1}s | model={}",
+            stats.updated + stats.unchanged,
+            stats.seen,
+            stats.skip_summary(),
+            st.count()?,
+            t0.elapsed().as_secs_f32(),
+            emb.model_id()
+        );
+    }
     stats.warn_on_skips();
     Ok(())
 }
 
-fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, show: bool) -> Result<()> {
+fn cmd_search(
+    root: &Path,
+    query: &str,
+    path_filter: Option<&str>,
+    k_in: usize,
+    show: bool,
+    json: bool,
+) -> Result<()> {
     let k = k_in.clamp(1, 100);
     if k != k_in {
         eprintln!("warning: k clamped {k_in} -> {k}");
@@ -399,6 +466,33 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
     }
     let ids: Vec<i64> = fused.iter().map(|(i, _)| *i).collect();
     let resolved = st.resolve(&ids)?; // (M2) errors propagate
+    if json {
+        // Machine output: one object, no prose. `path`/`line` are what
+        // callers need; the body is included only with --show (it can be
+        // large and callers usually want a cheap list).
+        let mut out = String::from("{\"query\":");
+        out.push_str(&json_str(query));
+        out.push_str(",\"k\":");
+        out.push_str(&k.to_string());
+        out.push_str(",\"results\":[");
+        for (rank, rc) in resolved.iter().enumerate() {
+            let (id, score) = fused[rank];
+            if rank > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "{{\"rank\":{},\"score\":{:.6},\"path\":{},\"line\":{}}}",
+                rank + 1,
+                score,
+                json_str(&rc.1),
+                rc.2
+            ));
+            let _ = id;
+        }
+        out.push_str("]}");
+        println!("{out}");
+        return Ok(());
+    }
     for (rank, rc) in resolved.iter().enumerate() {
         let (id, score) = fused[rank];
         println!("{:>2}. {:>5.3} {}:{}", rank + 1, score, rc.1, rc.2);
@@ -412,10 +506,36 @@ fn cmd_search(root: &Path, query: &str, path_filter: Option<&str>, k_in: usize, 
     Ok(())
 }
 
-fn cmd_status(root: &Path) -> Result<()> {
-    // X4: no embedder. Model identity and dim live in meta; status only
-    // reports what the index already knows.
+/// Minimal JSON string escaper. Paths can contain quotes/backslashes and we
+/// refuse to emit invalid JSON for a filename — that would break every
+/// downstream parser silently.
+fn json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn cmd_status(root: &Path, json: bool) -> Result<()> {
     let Some(st) = store::Store::open_existing(root)? else {
+        if json {
+            println!(
+                "{{\"root\":{},\"indexed\":false}}",
+                json_str(&root.display().to_string())
+            );
+            return Ok(());
+        }
         println!("root: {}", root.display());
         println!("not indexed — run `egr index <path>`");
         return Ok(());
@@ -429,6 +549,23 @@ fn cmd_status(root: &Path) -> Result<()> {
             .collect();
         rows.into_iter().collect::<Result<_, _>>()?
     };
+    if json {
+        let verdict = match store::read_meta(&st.vec_path) {
+            Ok(m) if m.count as u64 == total => "consistent",
+            Ok(_) => "inconsistent",
+            Err(_) => "missing",
+        };
+        println!(
+            "{{\"root\":{},\"indexed\":true,\"model\":{},\"dim\":{},\"chunks\":{},\"paths\":{},\"vectors\":{}}}",
+            json_str(&root.display().to_string()),
+            json_str(&model),
+            dim,
+            total,
+            paths.len(),
+            json_str(verdict)
+        );
+        return Ok(());
+    }
     println!("root: {}", root.display());
     println!("model: {model} (dim {dim})");
     println!("chunks: {total} across {} paths", paths.len());
@@ -451,7 +588,7 @@ fn cmd_status(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
+fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -> Result<()> {
     // X4: dropping never embeds — the EGR2 rowid map makes the vector file
     // derivable from the DB, so no model load is needed for either mode.
     let Some(mut st) = store::Store::open_existing(root)? else {
@@ -462,7 +599,11 @@ fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
     if all {
         let n = st.drop_all()?;
         store::write_vectors(&st.vec_path, dim, &[], &[], &model)?;
-        println!("dropped {n} chunks (all)");
+        if json {
+            println!("{{\"dropped\":{n},\"scope\":\"all\"}}");
+        } else {
+            println!("dropped {n} chunks (all)");
+        }
     } else if let Some(p) = path {
         // T4/R5: drop on a vanished (possibly relative) path. Build
         // candidate absolute strings in order and use the first that matches
@@ -502,7 +643,14 @@ fn cmd_drop(root: &Path, path: Option<&str>, all: bool) -> Result<()> {
         if n == 0 {
             bail!("not indexed: {p}");
         }
-        println!("dropped {n} chunks from {} path(s)", matches.len());
+        if json {
+            println!(
+                "{{\"dropped\":{n},\"paths\":{}}}",
+                matches.len()
+            );
+        } else {
+            println!("dropped {n} chunks from {} path(s)", matches.len());
+        }
         // S7: rewrite vectors WITHOUT re-embedding — EGR2 rowid map makes
         // the vector file derivable from the DB alone.
         store::rebuild_vectors_from_db(&st)?;

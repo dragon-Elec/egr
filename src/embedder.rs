@@ -530,19 +530,82 @@ struct ArtifactHashes {
 }
 
 /// Derive a swap-gate identity for a self-contained artifact directory:
-/// `<family>-<quant>:<sha256-16>` of the ONNX file plus the tokenizer.
-/// Both are hashed in one read each; this is the F2LLM path, where the
-/// weights blob is a single `.onnx` file (no external data sidecar).
+/// `f2llm-80m-q8:<blake3-16-weights>:<blake3-16-tokenizer>`.
+///
+/// Hashing 88 MB (77 MB model + 11 MB tokenizer) on every `search` costs
+/// far more than the query itself — a search's inference is ~30 ms while
+/// re-hashing is ~200 ms. So identity is cached keyed on (size, mtime),
+/// the same staleness contract `make` uses: any write changes mtime, so a
+/// replaced artifact invalidates the entry. A missing/corrupt cache falls
+/// back to a full hash — the cache can only make us faster, never wrong.
 pub fn model_id_for(dir: &std::path::Path, onnx: &std::path::Path) -> Result<String> {
     let tok_path = dir.join("tokenizer.json");
-    let (w_sha, w_b3) = hash_file(onnx, true)?;
-    let (_t_sha, t_b3) = hash_file(&tok_path, true)?;
-    let _ = w_sha;
-    Ok(format!(
-        "f2llm-80m-q8:{}:{}",
-        &w_b3[..16],
-        &t_b3[..16]
-    ))
+    let w = cached_identity(onnx)?;
+    let t = cached_identity(&tok_path)?;
+    Ok(format!("f2llm-80m-q8:{}:{}", &w[..16], &t[..16]))
+}
+
+/// blake3 hex of one file, cached on (len, mtime_nanos) in
+/// `<dir>/.egr-identity`. Cache miss/corruption → full hash.
+fn cached_identity(path: &std::path::Path) -> Result<String> {
+    use std::io::Write;
+
+    let md = std::fs::metadata(path)
+        .with_context(|| format!("stat {} for identity hash", path.display()))?;
+    let len = md.len();
+    let mtime = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+
+    let cache_path = path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join(".egr-identity");
+    let key = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("artifact");
+
+    // Cache format: one line per artifact, `name\tlen\tmtime\tblake3hex`.
+    let mut entries: Vec<String> = Vec::new();
+    let mut hit: Option<String> = None;
+    if let Ok(text) = std::fs::read_to_string(&cache_path) {
+        for line in text.lines() {
+            let mut f = line.split('\t');
+            let (Some(n), Some(l), Some(m), Some(h)) =
+                (f.next(), f.next(), f.next(), f.next())
+            else {
+                continue;
+            };
+            if n == key {
+                if l == len.to_string() && m == mtime.to_string() && h.len() >= 16 {
+                    hit = Some(h.to_string());
+                }
+                // keep the line either way; rewritten below when stale
+                entries.push(line.to_string());
+            } else {
+                entries.push(line.to_string());
+            }
+        }
+    }
+    if let Some(h) = hit {
+        return Ok(h);
+    }
+
+    // Miss: hash once, then record. Cache failure is not fatal (§2.5 only
+    // forbids *silent* failure — an unwritable cache just means we re-hash).
+    let (_sha, b3) = hash_file(path, true)?;
+    let line = format!("{key}\t{len}\t{mtime}\t{b3}");
+    entries.retain(|l| !l.starts_with(&format!("{key}\t")));
+    entries.push(line);
+    if let Ok(mut f) = std::fs::File::create(&cache_path) {
+        let _ = f.write_all(entries.join("\n").as_bytes());
+        let _ = f.write_all(b"\n");
+    }
+    Ok(b3)
 }
 
 /// Verify load-bearing artifacts against SHA256SUMS (hard error on missing

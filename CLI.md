@@ -30,7 +30,7 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
 - `--no-ignore` walks everything.
 - `--force` wipes first; required after a model or chunking change.
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","skipped":{"binary","too_big","non_utf8","failed"}}`
+JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
 
 `skipped` names every skip by category (SPEC §2.5: every skip is counted and
 named — these numbers used to reach stderr only, so a machine caller could not
@@ -40,6 +40,34 @@ prints the same per-category `warning:` lines on stderr.
 
 `cache_misses` is the number of chunks embedded this run (0 on a warm re-index);
 `cache_hits` were served from the by-embedded-text cache (SPEC §9.1).
+`embed_calls` is the number of `embed_batch` calls those misses produced — 0 on
+a warm re-index, so "nothing was embedded" is checkable without a stopwatch.
+
+`timings_ms` is integer milliseconds per stage, always present (SPEC §2.5):
+
+| key | covers |
+|---|---|
+| `walk` | directory scan + per-file read/chunk/store + vanished-file prune |
+| `embed` | inference inside the vector rebuild (`embed_calls` batches) |
+| `vectors` | cache probes, fp32 spill, int8 quantize + EGR2 write/fsync, cache prune |
+| `embedder_load` | backend construction (session + tokenizer + identity) |
+| `session_load` / `tokenizer_load` | the split inside `embedder_load` |
+| `store_open` | SQLite open + schema/meta check |
+| `total` | the whole command |
+
+These do **not** sum to `total` by design. `walk` is the sum of its own three
+phases, not a span, so the load and store open that happen between them are not
+billed to it. The residual is `--force`'s wipe, output formatting and process
+teardown. `seconds` is unchanged in meaning (file loop through end of command)
+so existing thresholds keep working; `timings_ms` is the refinement.
+
+Human mode prints one extra stderr line after the `indexed:` summary:
+
+```
+timings: walk=69 embed=15 vectors=77 embedder_load=0 store_open=3 total=166
+```
+
+Suppressed by `--quiet` and by `--json` (where the numbers are inside the object).
 
 ### `egr search <QUERY> [--k N] [--path P] [--detail paths|snippet|full] [--per-file N] [--vector-weight W] [--lexical-weight W] [--query-task T]`
 
@@ -73,7 +101,47 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   `runs`). The tradeoff is looseness — `cat` also matches `category` — accepted
   because every token must match (AND) and the vector leg sits beside it.
 
-JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}]}`
+JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","total"}}`
+
+`timings_ms` is always present, integer milliseconds, `0` for a stage that did
+not run (SPEC §2.5). That zero is the point: with `--vector-weight 0` an agent
+asserts `embedder_load == 0 && query_embed == 0 && vector_scan == 0` and has
+proof no model was loaded — a regression that loaded the model on lexical-only
+queries was previously invisible because only the aggregate time moved. With
+`--lexical-weight 0`, `lexical == 0`.
+
+**Resolution caveat:** the unit is integer milliseconds, so a stage that did run
+but took under 1 ms also reports `0`. On a small index (≲200 chunks) `lexical`,
+`vector_scan` and `resolve` are routinely sub-millisecond and therefore `0` even
+on a hybrid run. Disambiguate with the surrounding keys: a `0` that means
+"elided" comes with `embedder_load == 0` (no backend), whereas a genuine hybrid
+run has `embedder_load > 0`. The elision proof is reliable; the per-stage
+values on tiny corpora are not resolvable at this unit.
+
+| key | covers |
+|---|---|
+| `embedder_load` | `build_embedder` (0 when the vector leg is elided) |
+| `session_load` / `tokenizer_load` | the split inside `embedder_load` |
+| `store_open` | `Store::open` / `open_existing` |
+| `query_embed` | query ceremony + tokenize + one inference (0 when elided) |
+| `vector_scan` | mmap scan (0 when elided) |
+| `lexical` | FTS5 query (0 when elided) |
+| `resolve` | id → path/line rows + body reads for `snippet`/`full` |
+| `total` | the whole `search` command |
+
+`total` covers the command, not the process: clap parsing, config load and
+startup before dispatch are outside it, so a cold `total` smaller than the
+wall-clock time you measured is expected — the difference is those stages.
+`session_load + tokenizer_load <= embedder_load`; the remainder is artifact
+identity/verification and ORT environment setup.
+
+In human mode the same numbers go to **stderr** as one line, never stdout:
+
+```
+timings: embedder_load=274 store_open=1 query_embed=12 vector_scan=3 lexical=1 resolve=2 total=298
+```
+
+Suppressed by `--quiet` (and in `--json` mode, where they are inside the object).
 
 Per-result evidence (the part an agent judges a hit on):
 
@@ -129,16 +197,32 @@ loud one.
 
 ## Measured behaviour (f2llm-80m-q8, i5-12400F, 6 threads)
 
+Numbers below are from `timings_ms` on this machine, not projections. Reproduce
+with `egr search … --json | jq .timings_ms` in the root named.
+
 | operation | time |
 |---|---|
 | `status` | 2 ms |
-| `search` (cold process) | ~530 ms, of which 3 ms is the query |
-| `search` (further queries, same process) | ~3 ms |
-| `index` 42 files / 50 chunks | ~4.4 s |
-| 4 MB repo (projected, measured rate) | ~8 min |
+| `search` `/tmp/opencode/coldwarm`, 128 chunks, cold process | `embedder_load` 496 ms (`session_load` 271 + `tokenizer_load` 225), `query_embed` 5 ms, `vector_scan` 0, `lexical` 0, `resolve` 0, `total` 502 ms |
+| same query, `--vector-weight 0` (lexical only) | `total` 0–15 ms, every vector stage exactly 0 |
+| same query, `--lexical-weight 0` (vector only) | `total` ~570 ms, `lexical` exactly 0 |
+| `index` on the same warm root | `walk` 0–1 ms, `embed` 0, `vectors` 6–9 ms, `embedder_load` ~500 ms, `total` ~510 ms |
+| `index` 100 fresh chunks (20 files) | `walk` 4 ms, `embed` 7594 ms, `vectors` 7 ms, `embedder_load` 492 ms, `total` 8103 ms |
+| `index` 1080 chunks, stub backend | `walk` 69 ms, `embed` 15 ms, `vectors` 77 ms, `total` 166 ms |
 
-The 530 ms is model load (274 ms session + 220 ms tokenizer) — unavoidable per
-process. Not an index problem.
+The load dominates a cold search and **cannot** be folded into the query cost:
+`embedder_load` and `query_embed` are separate keys precisely so a claim like
+"the query takes 3 ms" can be checked against the ~500 ms that precedes it. On a
+fresh index the walk is negligible next to inference (4 ms vs 7.6 s for 100
+chunks); quantization is single-digit milliseconds. Anything that does not add
+up to `total` is model load, store open, the `--force` wipe or process teardown
+— each named or left in the residual, never hidden inside a stage.
+
+The previously documented "530 ms cold, of which 274 ms session + 220 ms
+tokenizer" came from a one-off hand probe. The measured split on this machine is
+`session_load` ~270–315 ms and `tokenizer_load` ~225–263 ms, i.e. load ≈ 500–580
+ms and cold `total` ≈ 500–590 ms. Use `timings_ms` for current numbers instead
+of this table, which ages with the artifact cache and the CPU's thermal state.
 
 ## Recipes
 
@@ -160,4 +244,8 @@ egr index ~/proj --json
 
 # force a specific backend for an A/B
 egr --embedder gemma search "q" --json | jq -r '.results[].path'
+
+# where did the time go? (and prove a leg was skipped)
+egr search "q" --json | jq .timings_ms
+egr search "q" --json --vector-weight 0 | jq '.timings_ms | {embedder_load, query_embed, vector_scan}'
 ```

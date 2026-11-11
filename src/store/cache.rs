@@ -58,6 +58,18 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
     let mut offset = 0usize;
 
     let tx = st.db.unchecked_transaction()?;
+    // Stage split (SPEC §2.5): `embed_ms` is time inside `emb.embed_batch`
+    // only, `vectors_ms` is everything else this function does — the cache
+    // probes, the fp32 spill write, the SQLite cache inserts, `finish_vectors_file`
+    // (quantize + EGR2 write + fsync) and the stale-row prune. One `Instant`
+    // per page that has misses (≤64 chunks per page), never per chunk, so the
+    // instrumentation cannot move the measurement it reports. Without this
+    // split `index` had one `seconds` and "embedding" silently meant
+    // embedding+cache+quantize+fsync — the number got quoted as pure model
+    // time and was wrong for every reader of it.
+    let mut embed_ns: u128 = 0;
+    let mut embed_calls: usize = 0;
+    let t_vectors = std::time::Instant::now();
     // Keys touched by THIS run — the pruning set. A cache row whose key never
     // appears here is stale (content deleted/edited, or ceremony/model
     // changed under it) and is deleted after the vector write, so the table
@@ -141,7 +153,10 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
                 }
             }
             if !texts.is_empty() {
+                let t_embed = std::time::Instant::now();
                 let vecs = emb.embed_batch(&texts)?;
+                embed_ns += t_embed.elapsed().as_nanos();
+                embed_calls += 1;
                 anyhow::ensure!(
                     vecs.len() == texts.len(),
                     "embedder returned {} vectors for {} texts",
@@ -198,6 +213,15 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
     // `drop` paths do NOT prune — the cache is keyed on embedded text and a
     // dropped file's vectors should survive for a re-index.
     stats.pruned = prune_chunk_vectors(&st.db)?;
+    stats.embed_ms = (embed_ns / 1_000_000) as u64;
+    stats.embed_calls = embed_calls;
+    // Everything after `t_vectors` is the vector-file half: cache probes, the
+    // spill fsync, the SQLite inserts, the EGR2 write+fsync and the prune.
+    // Subtracting inference rather than timing each of those separately keeps
+    // this to two `Instant`s per call and means a slow path I did not
+    // anticipate still lands in `vectors` instead of vanishing.
+    stats.vectors_ms = (t_vectors.elapsed().as_millis() as u64)
+        .saturating_sub(stats.embed_ms);
     Ok(stats)
 }
 
@@ -211,6 +235,16 @@ pub struct CacheStats {
     pub misses: usize,
     pub embedded: usize,
     pub pruned: usize,
+    /// Time spent inside `embed_batch` during this rebuild (inference only:
+    /// ceremony hashing, cache probes and the spill are excluded).
+    pub embed_ms: u64,
+    /// Number of `embed_batch` calls this rebuild made (one per page that had
+    /// misses). A run that embeds nothing reports 0 — the machine-checkable
+    /// form of "warm index".
+    pub embed_calls: usize,
+    /// Time for the other half of the rebuild: cache probes, the fp32 spill,
+    /// SQLite cache inserts, quantize + EGR2 write/fsync, and the prune.
+    pub vectors_ms: u64,
 }
 
 /// Delete `chunk_vectors` rows whose key was not touched by the current

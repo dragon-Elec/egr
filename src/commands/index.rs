@@ -16,7 +16,21 @@ pub(crate) fn cmd_index(
     json: bool,
     no_ignore: bool,
 ) -> Result<()> {
+    // Stage timings (SPEC §2.5). `walk` is three disjoint stretches — the
+    // directory collection, the per-file read/chunk/store loop, and the
+    // vanished-file prune — summed, NOT the span from the first to the last.
+    // Summing is what keeps the model load and store open (which sit between
+    // them in program order) out of `walk`; billing them to it is exactly the
+    // kind of conflation that made the old single `seconds` untrustworthy.
+    // `total` is the command; the residual is load + open + output.
+    let cmd_start = std::time::Instant::now();
+    let mut walk_ns: u128 = 0;
+    let mut collect_ns: u128 = 0;
+    let embedder_load_ms: u64;
+    let store_open_ms: u64;
+
     // N7: validate the target BEFORE any destructive action.
+    let t = std::time::Instant::now();
     let target = canonical(target_in)?;
     if !target.exists() {
         bail!("target does not exist: {}", target.display());
@@ -32,6 +46,11 @@ pub(crate) fn cmd_index(
             && !under_index_dir(root, f)
             && !f.starts_with(&target.join("target"))
     });
+    // The scan phase ends here. `--force`'s wipe lives outside every stage on
+    // purpose: it is rebuild prep, it is rare, and folding it into `walk`
+    // would make a forced run look like a slower walk than an unforced one.
+    // It shows up in the `total` residual, named in the comment above.
+    collect_ns += t.elapsed().as_nanos();
 
     if force {
         let dir = root.join("egr");
@@ -40,9 +59,13 @@ pub(crate) fn cmd_index(
         }
     }
 
-    let mut emb = embedder::build_embedder()?;
+    let t = std::time::Instant::now();
+    let (mut emb, load) = embedder::build_embedder()?;
+    embedder_load_ms = t.elapsed().as_millis() as u64;
+    let t = std::time::Instant::now();
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
-    let t0 = std::time::Instant::now();
+    store_open_ms = t.elapsed().as_millis() as u64;
+    let t_loop = std::time::Instant::now();
     // Phase 1 progress: walking + chunking + storing. Separately reported from
     // phase 2 (embedding) because they fail differently and take different
     // times. Suppressed under --json/--quiet/non-tty.
@@ -119,6 +142,10 @@ pub(crate) fn cmd_index(
 
     // prune vanished files under this target's scope
     stats.pruned = st.prune_missing_under(&target.display().to_string())?;
+    // `seconds` keeps its historical meaning: from just before the file loop
+    // through the end of the command (phase 1 + phase 2). The `timings_ms`
+    // split below refines it without redefining it.
+    walk_ns += collect_ns + t_loop.elapsed().as_nanos();
     // rebuild vector file from current DB state — STREAMED (S4) and
     // cache-aware (§9.1): bounded batches, only new embedded texts hit the
     // model, no all-bodies/all-texts/all-vecs triple copy.
@@ -182,6 +209,9 @@ pub(crate) fn cmd_index(
     }
 
     if json {
+        // `seconds` is computed before the JSON literal is built so the
+        // formatting cost is not inside its window either.
+        let seconds = t_loop.elapsed().as_secs_f32();
         // §2.5: every skip is counted and NAMED by category. Only the human
         // stderr line (`warn_on_skips`) carried these, so a machine call
         // (`index --json`) could not tell "12 files skipped as binary" from
@@ -189,36 +219,68 @@ pub(crate) fn cmd_index(
         // printed too: a stable key set is easier for a consumer than a
         // sometimes-there object, and cache_hits/cache_misses already follow
         // that rule.
+        //
+        // `timings_ms` (SPEC §2.5): the single `seconds` aggregates walk +
+        // inference + quantization + fsync, which is why projected numbers
+        // ("~8 min for 4 MB") never reconciled with measured ones. `embed` is
+        // inference only (`embed_calls` says how many batches produced it);
+        // `vectors` is cache probes, spill, quantize/EGR2 write and prune;
+        // `total` is the command. `total - walk - embed - vectors - load -
+        // open` is the `--force` wipe plus output formatting and teardown.
         println!(
-            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
             json_str(&root.display().to_string()),
             stats.seen,
             stats.updated,
             stats.unchanged,
             st.count()?,
-            t0.elapsed().as_secs_f32(),
+            seconds,
             json_str(emb.model_id()),
             stats.pruned,
             cache.hits,
             cache.misses,
             cache.pruned,
+            cache.embed_calls,
+            (walk_ns / 1_000_000) as u64,
+            cache.embed_ms,
+            cache.vectors_ms,
+            embedder_load_ms,
+            load.session_load_ms,
+            load.tokenizer_load_ms,
+            store_open_ms,
+            cmd_start.elapsed().as_millis() as u64,
             stats.binary,
             stats.too_big,
             stats.non_utf8,
             stats.failed
         );
     } else {
+        let seconds = t_loop.elapsed().as_secs_f32();
         eprintln!(
             "indexed: {} of {} files | {} | {} chunks | {:.1}s | cache {} hit / {} new | model={}",
             stats.updated + stats.unchanged,
             stats.seen,
             stats.skip_summary(),
             st.count()?,
-            t0.elapsed().as_secs_f32(),
+            seconds,
             cache.hits,
             cache.misses,
             emb.model_id()
         );
+        // Same split as `--json`, on stderr (stdout is untouched), silent
+        // under --quiet. Without it a warm re-index reads as "0.0s" while
+        // really spending half a second loading a model it did not need.
+        if !super::quiet() {
+            eprintln!(
+                "timings: walk={} embed={} vectors={} embedder_load={} store_open={} total={}",
+                (walk_ns / 1_000_000) as u64,
+                cache.embed_ms,
+                cache.vectors_ms,
+                embedder_load_ms,
+                store_open_ms,
+                cmd_start.elapsed().as_millis() as u64
+            );
+        }
     }
     stats.warn_on_skips();
     Ok(())

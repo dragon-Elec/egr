@@ -23,6 +23,14 @@ pub(crate) use index::cmd_index;
 pub(crate) use search::cmd_search;
 pub(crate) use status::cmd_status;
 
+/// True when human chatter is suppressed: `--quiet` sets `EGR_QUIET`, and the
+/// MCP wrapper sets `EGR_MCP_QUIET` for callers that cannot pass argv. Same
+/// predicate as `embedder::status_line`; kept here so a NEW telemetry line
+/// cannot invent its own notion of quiet and leak into a machine run.
+pub(crate) fn quiet() -> bool {
+    std::env::var_os("EGR_QUIET").is_some() || std::env::var_os("EGR_MCP_QUIET").is_some()
+}
+
 /// How much of each hit to emit. `paths` is the cheap list; `snippet` adds a
 /// term-centred 160-char match line so an agent can judge a hit in one call;
 /// `full` is the legacy `--show` behaviour (whole chunk body, ≤2000 chars per

@@ -55,7 +55,12 @@ not preference.
    too.
 5. **Every state-changing command prints telemetry**: files seen,
    skipped-unchanged by category, new chunks, total, elapsed, model id, chunk
-   progress with ETA on a tty. No silent successes.
+   progress with ETA on a tty. No silent successes. **Every command reports
+   per-stage timings in integer milliseconds** (`timings_ms`, §7.1/§7.2): a
+   stage that did not run reports `0`, so "the model was not loaded" is a
+   value to read, not a claim to trust. A single aggregate `seconds` was
+   quoted against projections that never reconciled; the split is what makes
+   a cost dispute answerable with one command.
 6. **Unknown flag = hard error.** Out-of-range known flags clamp with a visible
    warning (agent ergonomics: complete-with-clamp beats error-retry loops).
 7. **A read never creates state.** `search`/`status`/`drop` check for an
@@ -379,6 +384,16 @@ must honor.
 - Live progress on a tty: `scanning N/M files`, `embedding N/M chunks (pct) eta
   Ns`. Suppressed by `--json`/`--quiet`/non-tty so machine output is never
   polluted.
+- **`timings_ms` splits the run** (§2.5): `walk` (scan + read/chunk/store +
+  prune), `embed` (inference only; `embed_calls` = batches), `vectors` (cache
+  probes, fp32 spill, quantize, EGR2 write/fsync, prune), `embedder_load`,
+  `session_load`/`tokenizer_load` (split of the load), `store_open`, `total`.
+  `seconds` keeps its historical meaning (file loop through end of command) for
+  compatibility. The stages do not sum to `total`: the residual is the `--force`
+  wipe, output formatting and process teardown — named where it has a name,
+  left in the residual otherwise, never folded into a stage that does not
+  perform it. Human mode prints the same numbers as one `timings:` line on
+  stderr, suppressed by `--quiet`.
 - `--force` validates the target and canonicalizes **before** wiping anything,
   and removes the index dir with `remove_dir_all`.
 
@@ -392,6 +407,19 @@ must honor.
   answer.
 - `--path` resolves against `--root` (not the process cwd); a vanished
   `--path` returns `no results` (exit 0), never an error.
+- **`timings_ms` is always present** (§2.5) with one key per stage:
+  `embedder_load`, `session_load`/`tokenizer_load` (the split inside the load),
+  `store_open`, `query_embed`, `vector_scan`, `lexical`, `resolve`, `total`.
+  **Zeros are the contract**: `--vector-weight 0` must report
+  `embedder_load=0 query_embed=0 vector_scan=0`, `--lexical-weight 0` must
+  report `lexical=0`. That is how a caller proves a leg was skipped instead of
+  inferring it from a suspiciously fast total (a regression where the model
+  loaded on lexical-only queries was invisible without it). `total` covers the
+  search command itself; clap parsing, config load and process start happen
+  before dispatch. Human mode prints one `timings:` line on **stderr**, never
+  stdout, suppressed by `--quiet`. The unit is integer milliseconds, so a stage
+  that ran in under 1 ms is indistinguishable from an elided one; the
+  `embedder_load` key is what disambiguates (0 = no backend was built).
 - A read never creates state (§2.7): an unindexed root fails in ~2 ms naming
   `egr index`, without loading a model.
 - **A zero fusion weight removes the leg's work, not just its rank**:

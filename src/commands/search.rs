@@ -8,6 +8,37 @@ use crate::{embedder, search, store};
 
 use super::{json_str, Detail};
 
+/// Per-stage wall time for one `search` (milliseconds). Zeros are meaningful:
+/// they mean the stage did not run (SPEC §2.5). One struct so the JSON and the
+/// human line can never drift apart — a mismatch between them would be a bug
+/// in the tool that exists to settle telemetry arguments.
+#[derive(Default, Clone, Copy)]
+struct StageTimings {
+    embedder_load: u64,
+    store_open: u64,
+    query_embed: u64,
+    vector_scan: u64,
+    lexical: u64,
+    resolve: u64,
+}
+
+impl StageTimings {
+    /// Human telemetry: stderr only, so stdout stays exactly the result list;
+    /// silent under --quiet (`EGR_QUIET`, set by the flag) and skipped in
+    /// `--json` runs, where the same numbers are inside the object instead.
+    fn emit_human(&self, total_ms: u64) {
+        if super::quiet() {
+            return;
+        }
+        eprintln!(
+            "timings: embedder_load={} store_open={} query_embed={} vector_scan={} \
+             lexical={} resolve={} total={total_ms}",
+            self.embedder_load, self.store_open, self.query_embed, self.vector_scan,
+            self.lexical, self.resolve
+        );
+    }
+}
+
 /// Fusion weights are config values (SPEC §5/§6); these env overrides are the
 /// pre-config-file diagnostics used by the probe harness ablations. An
 /// over-fetching lexical leg on a small corpus returns a hit for almost any
@@ -46,6 +77,19 @@ pub(crate) fn cmd_search(
     per_file: usize,
     json: bool,
 ) -> Result<()> {
+    // ---- stage timings (SPEC §2.5) --------------------------------------
+    // One `Instant` per stage, all outside hot loops (the mmap scan has its
+    // own timer around the call, not per row). The point of the zeros is
+    // proof, not precision: a lexical-only run must report
+    // `embedder_load=0 query_embed=0 vector_scan=0` so "the model did not
+    // load" is machine-checkable rather than inferred from a total.
+    //
+    // `total` covers THIS function only. Process start, clap parsing, config
+    // load and `cfg.apply()` happen in `main` before dispatch and are not in
+    // it — say so in the docs instead of inflating a stage to hide them.
+    let t_total = std::time::Instant::now();
+    let mut timings = StageTimings::default();
+
     let k = k_in.clamp(1, 100);
     if k != k_in {
         eprintln!("warning: k clamped {k_in} -> {k}");
@@ -103,12 +147,16 @@ pub(crate) fn cmd_search(
     //                     `status`/`drop` use. No model is built at all, which
     //                     is the entire point of the flag.
     let mut emb = if want_vec {
-        Some(embedder::build_embedder()?)
+        let t = std::time::Instant::now();
+        let built = embedder::build_embedder()?;
+        timings.embedder_load = t.elapsed().as_millis() as u64;
+        Some(built)
     } else {
         None
     };
+    let t_store = std::time::Instant::now();
     let st = match &mut emb {
-        Some(e) => store::Store::open(root, e.model_id(), e.dim())?,
+        Some((e, _load)) => store::Store::open(root, e.model_id(), e.dim())?,
         None => store::Store::open_existing(root)?.ok_or_else(|| {
             anyhow::anyhow!(
                 "not indexed: {} — run `egr index <path>` first",
@@ -116,6 +164,7 @@ pub(crate) fn cmd_search(
             )
         })?,
     };
+    timings.store_open = t_store.elapsed().as_millis() as u64;
     let db_count = st.count()?;
     if db_count == 0 {
         bail!("index empty — run `egr index <path>` first");
@@ -134,8 +183,9 @@ pub(crate) fn cmd_search(
     // Vector leg query embedding. Only the vector leg can use it, and building
     // it is the expensive half of a cold search, so `None` here (weight 0) is
     // what makes lexical-only search ~2 ms instead of ~700 ms.
+    let t_query = std::time::Instant::now();
     let qvec: Option<Vec<f32>> = match &mut emb {
-        Some(e) => {
+        Some((e, _load)) => {
             let mut q = e.embed_batch(&[e.query_input(query)])?[0].clone();
             // Unit-normalize the query ONCE so the scan's dot/norm is a true
             // cosine (the emitted `cosine` field is only comparable across
@@ -151,6 +201,12 @@ pub(crate) fn cmd_search(
         }
         None => None,
     };
+    if qvec.is_some() {
+        // Ceremony (query_input) + tokenize + ONE inference, which is exactly
+        // the "3 ms query" number the docs quote. Zero on the lexical-only
+        // path, and the zero is the proof the model was not touched.
+        timings.query_embed = t_query.elapsed().as_millis() as u64;
+    }
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
     // T6: resolve --path against --root (root.join for relative paths).
@@ -172,6 +228,9 @@ pub(crate) fn cmd_search(
                 Err(_) => {
                     eprintln!("warning: --path {p} not accessible — returning no results");
                     println!("no results");
+                    if !json {
+                        timings.emit_human(t_total.elapsed().as_millis() as u64);
+                    }
                     return Ok(());
                 }
             }
@@ -188,12 +247,14 @@ pub(crate) fn cmd_search(
     // the same result for a 0 weight, but only after the scan had been paid for.
     let mut vec_hits: Vec<(i64, f32)> = Vec::new();
     if let Some(qvec) = &qvec {
+        let t = std::time::Instant::now();
         let vi = search::VectorIndex::open(&st.vec_path)?;
         let fetch = (k * 4).min(vec_meta.count as usize).max(1);
         vec_hits = match &allowed {
             Some(set) => vi.scan_scoped(qvec, fetch, set)?,
             None => vi.scan(qvec, fetch)?,
         };
+        timings.vector_scan = t.elapsed().as_millis() as u64;
     }
 
     // §9.7: sanitize into quoted prefix tokens so punctuation cannot become
@@ -201,20 +262,30 @@ pub(crate) fn cmd_search(
     // than erroring; `--lexical-weight 0` skips it because its rows would be
     // discarded by `rrf_weighted` anyway.
     let fts_hits: Vec<(i64, f32)> = if want_lex {
-        search::lexical_hits(&st.db, &store::fts_query(query), scope.as_deref(), k * 4)?
+        let t = std::time::Instant::now();
+        let hits = search::lexical_hits(&st.db, &store::fts_query(query), scope.as_deref(), k * 4)?;
+        timings.lexical = t.elapsed().as_millis() as u64;
+        hits
     } else {
         Vec::new()
     };
 
     let fused = search::rrf_weighted(&vec_hits, &fts_hits, k, vec_w, lex_w);
     if fused.is_empty() {
+        // Existing contract: this is the literal text on stdout (the MCP layer
+        // special-cases it). Human telemetry still goes to stderr — a
+        // no-result run is exactly when "which stage cost what" is asked.
         println!("no results");
+        if !json {
+            timings.emit_human(t_total.elapsed().as_millis() as u64);
+        }
         return Ok(());
     }
     // Post-fusion per-file diversity cap: cap ≤N per path, backfill overflow
     // in rank order (no recall loss — only reordering). Needs paths BEFORE
     // trimming, so resolve the full fused list once.
     let all_ids: Vec<i64> = fused.iter().map(|h| h.id).collect();
+    let t_resolve = std::time::Instant::now();
     let all_resolved = st.resolve(&all_ids)?; // (M2) errors propagate
     let path_of: std::collections::HashMap<i64, String> = all_resolved
         .iter()
@@ -225,6 +296,25 @@ pub(crate) fn cmd_search(
     // Emit in the cap-selected order; `resolved` follows the same order.
     let ids: Vec<i64> = kept.iter().map(|h| h.id).collect();
     let resolved = st.resolve(&ids)?;
+    // Body reads belong to `resolve`, not to rendering (SPEC §2.5): the stage
+    // is "turn chunk ids into printable rows", which is why the per-file cap's
+    // HashMap lookups sit in it too — they are in-memory, not I/O. Reading
+    // bodies here also means a missing body fails BEFORE the first result line
+    // is printed, instead of after half the output — same work, better failure
+    // shape. `paths` (the default) reads nothing, which is why it is cheap.
+    let bodies: std::collections::HashMap<i64, String> = if detail == Detail::Paths {
+        std::collections::HashMap::new()
+    } else {
+        let mut m = std::collections::HashMap::with_capacity(resolved.len());
+        for (id, _, _, _) in resolved.iter() {
+            m.insert(*id, st.chunk_body(*id)?);
+        }
+        m
+    };
+    timings.resolve = t_resolve.elapsed().as_millis() as u64;
+    // Read after all mutable borrows of `emb` are done.
+    let load = emb.as_ref().map(|(_, l)| *l).unwrap_or_default();
+    let total_ms = t_total.elapsed().as_millis() as u64;
     // Leg evidence: 1-based rank within each leg (or None), plus the raw leg
     // scores. RRF throws this away; an agent needs it because `rrf` alone is
     // ANTI-correlated for single-leg hits (rank-1 vector-only = 1/61 = 0.0164
@@ -298,11 +388,13 @@ pub(crate) fn cmd_search(
             out.push_str(&format!(",\"rrf\":{:.6}", h.rrf));
             match detail {
                 Detail::Snippet => {
-                    let body = st.chunk_body(*id)?;
+                    let body = bodies
+                        .get(id)
+                        .ok_or_else(|| anyhow::anyhow!("internal: body for chunk {id} not read"))?;
                     let m = if h.leg_lex.is_some() {
-                        search::lexical_snippet(&body, *line, &tokens)
+                        search::lexical_snippet(body, *line, &tokens)
                     } else {
-                        search::preview_snippet(&body, *line)
+                        search::preview_snippet(body, *line)
                     };
                     out.push_str(&format!(
                         ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{}}}",
@@ -312,15 +404,33 @@ pub(crate) fn cmd_search(
                     ));
                 }
                 Detail::Full => {
-                    let body = st.chunk_body(*id)?;
+                    let body = bodies
+                        .get(id)
+                        .ok_or_else(|| anyhow::anyhow!("internal: body for chunk {id} not read"))?;
                     out.push_str(",\"body\":");
-                    out.push_str(&json_str(&body));
+                    out.push_str(&json_str(body));
                 }
                 Detail::Paths => {}
             }
             out.push('}');
         }
-        out.push_str("]}");
+        out.push_str("]");
+        // Machine-checkable stage split (SPEC §2.5). Always present, zeros
+        // where the leg was elided, so "the model did not load" and "FTS did
+        // not run" are facts on the wire rather than deductions.
+        out.push_str(&format!(
+            ",\"timings_ms\":{{\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"query_embed\":{},\"vector_scan\":{},\"lexical\":{},\"resolve\":{},\"total\":{}}}",
+            timings.embedder_load,
+            load.session_load_ms,
+            load.tokenizer_load_ms,
+            timings.store_open,
+            timings.query_embed,
+            timings.vector_scan,
+            timings.lexical,
+            timings.resolve,
+            total_ms
+        ));
+        out.push('}');
         println!("{out}");
         return Ok(());
     }
@@ -337,17 +447,21 @@ pub(crate) fn cmd_search(
         );
         match detail {
             Detail::Full => {
-                let body = st.chunk_body(*id)?;
+                let body = bodies
+                    .get(id)
+                    .ok_or_else(|| anyhow::anyhow!("internal: body for chunk {id} not read"))?;
                 for body_line in body.lines().take(12) {
                     println!("    | {body_line}");
                 }
             }
             Detail::Snippet => {
-                let body = st.chunk_body(*id)?;
+                let body = bodies
+                    .get(id)
+                    .ok_or_else(|| anyhow::anyhow!("internal: body for chunk {id} not read"))?;
                 let m = if h.leg_lex.is_some() {
-                    search::lexical_snippet(&body, *line, &tokens)
+                    search::lexical_snippet(body, *line, &tokens)
                 } else {
-                    search::preview_snippet(&body, *line)
+                    search::preview_snippet(body, *line)
                 };
                 let tag = if m.synthetic { "~" } else { ">" };
                 println!("    {tag} {}: {}", m.line, m.text);
@@ -355,5 +469,9 @@ pub(crate) fn cmd_search(
             Detail::Paths => {}
         }
     }
+    // Human telemetry, stderr only (stdout stays exactly the result list), and
+    // silent under --quiet. Same numbers as the JSON, one line. Unreachable in
+    // --json mode: that branch returns above with the split inside the object.
+    timings.emit_human(total_ms);
     Ok(())
 }

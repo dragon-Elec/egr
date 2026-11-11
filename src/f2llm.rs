@@ -80,7 +80,12 @@ fn env_attention_units() -> usize {
 }
 
 impl F2llmEmbedder {
-    pub fn open_in(dir: &std::path::Path) -> Result<Self> {
+    /// Load the artifacts, returning the embedder and the session/tokenizer
+    /// split of the load cost. Same contract as
+    /// [`crate::embedder::GemmaEmbedder::open_in_timed`]: the split is
+    /// telemetry (§2.5) and deliberately outside the `Embedder` trait.
+    pub fn open_in_timed(dir: &std::path::Path) -> Result<(Self, crate::embedder::LoadTimings)> {
+        let mut timing = crate::embedder::LoadTimings::default();
         let onnx = dir.join("model_int8.onnx");
         let tok_path = dir.join("tokenizer.json");
         for f in [&onnx, &tok_path] {
@@ -93,6 +98,7 @@ impl F2llmEmbedder {
 
         let model_id = crate::embedder::model_id_for(dir, &onnx)?;
 
+        let t_session = std::time::Instant::now();
         let env = ort::init()
             .build()
             .map_err(|e| anyhow::anyhow!("ort env: {e}"))?;
@@ -119,7 +125,9 @@ impl F2llmEmbedder {
         let session = sb
             .commit_from_file(&onnx)
             .map_err(|e| anyhow::anyhow!("load {}: {e}", onnx.display()))?;
+        timing.session_load_ms = t_session.elapsed().as_millis() as u64;
 
+        let t_tokenizer = std::time::Instant::now();
         let mut tokenizer = Tokenizer::from_file(&tok_path)
             .map_err(|e| anyhow::anyhow!("load tokenizer {}: {e}", tok_path.display()))?;
         tokenizer
@@ -128,8 +136,9 @@ impl F2llmEmbedder {
                 ..Default::default()
             }))
             .map_err(|e| anyhow::anyhow!("set truncation: {e}"))?;
+        timing.tokenizer_load_ms = t_tokenizer.elapsed().as_millis() as u64;
 
-        Ok(Self {
+        Ok((Self {
             env,
             session,
             tokenizer,
@@ -139,7 +148,7 @@ impl F2llmEmbedder {
             query_task: std::env::var("EGR_QUERY_TASK")
                 .unwrap_or_else(|_| "code retrieval".to_string()),
             doc_title: std::env::var("EGR_DOC_TITLE").unwrap_or_else(|_| "file".to_string()),
-        })
+        }, timing))
     }
 
     /// One inference over one length-homogeneous batch. Returns one unit

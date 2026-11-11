@@ -24,6 +24,16 @@ use anyhow::{Context, Result};
 /// v1 stub dim — kept as the fallback backend's dim.
 pub const STUB_DIM: u32 = 256;
 
+/// Split of one embedder load, integer milliseconds (SPEC §2.5).
+/// Replaces the hand-probed "274 ms session + 220 ms tokenizer" that could not
+/// be checked from the binary. `embedder_load - (session + tokenizer)` is
+/// artifact identity/verification plus ort env setup, not a missing stage.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct LoadTimings {
+    pub session_load_ms: u64,
+    pub tokenizer_load_ms: u64,
+}
+
 pub trait Embedder: Send + Sync {
     fn dim(&self) -> u32;
     fn model_id(&self) -> &str;
@@ -157,11 +167,16 @@ fn env_attention_units() -> usize {
 }
 
 impl GemmaEmbedder {
-    pub fn open() -> Result<Self> {
-        Self::open_in(&model_dir())
+    /// Load the default artifact directory. See [`Self::open_in_timed`].
+    pub fn open_timed() -> Result<(Self, LoadTimings)> {
+        Self::open_in_timed(&model_dir())
     }
 
-    pub fn open_in(dir: &std::path::Path) -> Result<Self> {
+    /// Load artifacts, returning the session/tokenizer split of the load
+    /// cost. That split is telemetry (§2.5) and stays out of the `Embedder`
+    /// trait: it would make query-time state depend on construction history.
+    pub fn open_in_timed(dir: &std::path::Path) -> Result<(Self, LoadTimings)> {
+        let mut timing = LoadTimings::default();
         use tokenizers::Tokenizer;
 
         // Attention is O(L²) per row; the budget caps RSS from the fp32
@@ -192,6 +207,7 @@ impl GemmaEmbedder {
         // AFT-proven session policy: Level3, half-core intra threads capped
         // at 8, arena shrinkage off for query-sized runs (CLI process: each
         // run exits; RSS lifetime is seconds).
+        let t_session = std::time::Instant::now();
         let env = ort::init().build().map_err(|e| anyhow::anyhow!("ort env: {e}"))?;
         let threads = match std::env::var("EGR_THREADS").ok().and_then(|v| v.parse::<usize>().ok()) {
             Some(n) => n.clamp(1, 32),
@@ -210,7 +226,9 @@ impl GemmaEmbedder {
         let session = sb
             .commit_from_file(&onnx)
             .map_err(|e| anyhow::anyhow!("load {}: {e}", onnx.display()))?;
+        timing.session_load_ms = t_session.elapsed().as_millis() as u64;
 
+        let t_tokenizer = std::time::Instant::now();
         let mut tokenizer = Tokenizer::from_file(&tok_path)
             .map_err(|e| anyhow::anyhow!("load tokenizer {}: {e}", tok_path.display()))?;
         // gemma config ships an unbounded model_max_length; force real
@@ -221,6 +239,7 @@ impl GemmaEmbedder {
                 ..Default::default()
             }))
             .map_err(|e| anyhow::anyhow!("set truncation: {e}"))?;
+        timing.tokenizer_load_ms = t_tokenizer.elapsed().as_millis() as u64;
 
         // MRL dim is a config value (SPEC §5); EGR_MRL_DIM is the
         // pre-config-file override used by probe-harness ablations. Only
@@ -238,7 +257,7 @@ impl GemmaEmbedder {
             Err(_) => GEMMA_MRL_DIM,
         };
 
-        Ok(Self {
+        Ok((Self {
             env,
             session,
             tokenizer,
@@ -254,7 +273,7 @@ impl GemmaEmbedder {
                 Ok("parent")
             ),
             max_attention_units,
-        })
+        }, timing))
     }
 
     /// One inference over one tokenized batch. Pads to the batch-longest,
@@ -478,21 +497,25 @@ pub fn f2llm_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/f2llm80")
 }
 
-pub fn build_embedder() -> Result<ActiveEmbedder> {
+pub fn build_embedder() -> Result<(ActiveEmbedder, LoadTimings)> {
     match std::env::var("EGR_EMBEDDER").as_deref() {
         Ok("stub") => {
             status_line("embedder: stub (EGR_EMBEDDER override)");
-            Ok(ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)))
+            Ok((
+                ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)),
+                LoadTimings::default(),
+            ))
         }
         Ok("gemma") => {
             status_line("embedder: gemma-2-q8 (EGR_EMBEDDER override)");
-            Ok(ActiveEmbedder::Gemma(GemmaEmbedder::open()?))
+            let (e, t) = GemmaEmbedder::open_timed()?;
+            Ok((ActiveEmbedder::Gemma(e), t))
         }
         Ok("f2llm") => {
             status_line("embedder: f2llm-80m-q8 (EGR_EMBEDDER override)");
-            Ok(ActiveEmbedder::F2llm(crate::f2llm::F2llmEmbedder::open_in(
-                &f2llm_dir(),
-            )?))
+            let (e, t) =
+                crate::f2llm::F2llmEmbedder::open_in_timed(&f2llm_dir())?;
+            Ok((ActiveEmbedder::F2llm(e), t))
         }
         Ok(other) => anyhow::bail!(
             "EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'"
@@ -504,7 +527,8 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
             let f2 = f2llm_dir();
             if f2.join("model_int8.onnx").is_file() && f2.join("tokenizer.json").is_file() {
                 status_line(&format!("embedder: f2llm-80m-q8 ({})", f2.display()));
-                return Ok(ActiveEmbedder::F2llm(crate::f2llm::F2llmEmbedder::open_in(&f2)?));
+                let (e, t) = crate::f2llm::F2llmEmbedder::open_in_timed(&f2)?;
+                return Ok((ActiveEmbedder::F2llm(e), t));
             }
             let dir = model_dir();
             if dir.join("model_quantized.onnx").is_file()
@@ -512,14 +536,18 @@ pub fn build_embedder() -> Result<ActiveEmbedder> {
                 && dir.join("tokenizer.json").is_file()
             {
                 status_line(&format!("embedder: gemma-2-q8 ({})", dir.display()));
-                Ok(ActiveEmbedder::Gemma(GemmaEmbedder::open()?))
+                let (e, t) = GemmaEmbedder::open_timed()?;
+                Ok((ActiveEmbedder::Gemma(e), t))
             } else {
                 status_line(&format!(
                     "embedder: stub (no artifacts: {} , {})",
                     f2.display(),
                     dir.display()
                 ));
-                Ok(ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)))
+                Ok((
+                    ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)),
+                    LoadTimings::default(),
+                ))
             }
         }
     }
@@ -756,7 +784,9 @@ mod tests {
     #[test]
     #[ignore = "requires gemma-2 q8 artifacts in models/embeddinggemma-2"]
     fn gemma_backend_end_to_end() {
-        let mut e = super::GemmaEmbedder::open().expect("open gemma");
+        let mut e = super::GemmaEmbedder::open_timed()
+            .expect("open gemma")
+            .0;
         assert_eq!(e.dim(), 256);
         assert!(e.model_id().starts_with("gemma-2-q8:"));
         // X6: two hash components — weights and tokenizer

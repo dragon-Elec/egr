@@ -464,9 +464,19 @@ must honor.
 
 ### 7.1 Indexing
 
-- Incremental: skip a file only when `(path, size, mtime, blake3)` all match
-  the files table — content-hash wins over `(size, mtime)`, so a same-size edit
-  with a restored mtime still re-indexes.
+- Incremental: skip a file only when `(path, size, mtime, blake3,
+  ceremony-digest)` all match the files table — content-hash wins over
+  `(size, mtime)`, so a same-size edit with a restored mtime still
+  re-indexes, and the **ceremony digest** (`ceremony::document_digest`,
+  0.8.0: blake3 over the effective `--doc-title`, `--chunk-max-chars`,
+  `--chunk-overlap-lines` and the backend kind) makes a changed chunking or
+  document ceremony re-chunk and re-embed without `--force`. A pre-0.8.0
+  row has no digest; NULL reads as "unknown" and re-embeds — never a
+  confident skip over inputs that cannot be named. `query_task` is
+  deliberately not in the digest: it shapes queries, not documents; the
+  index records it separately and `search` warns on a mismatch.
+  `model_id` invalidation stays where it was: the `meta` swap gate
+  hard-errors before any skip is consulted.
 - **Pruning compares kind, not existence**: a stored path is removed when it
   is no longer a *regular file* — deleted, replaced by a directory, or
   unreachable because a parent became a file. A symlink to a file is kept; any

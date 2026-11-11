@@ -40,8 +40,9 @@ fn chunk_max_chars() -> usize {
 /// today's exact behaviour: a chunk's hash is a cache key and its bytes are
 /// vector-file content, so existing indexes must stay byte-identical unless
 /// overlap is explicitly requested. Any nonzero value changes chunk
-/// boundaries and therefore implies a rebuild (--force), for the same
-/// reason as --chunk-max-chars.
+/// boundaries; since 0.8.0 the value rides in the ceremony digest
+/// (see `ceremony::document_digest`), so the next `index` re-chunks —
+/// --force is no longer needed to make that happen.
 pub const CHUNK_OVERLAP_LINES: usize = 0;
 
 /// Why overlap exists: without it, a query phrase that straddles a chunk

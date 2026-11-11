@@ -103,6 +103,37 @@ impl Store {
         Ok((read("model")?, read("dim")?))
     }
 
+    /// Write one `meta` row (upsert, DB is already in a transaction-less
+    /// statement here so an error propagates to the caller's `?`). Used by
+    /// `index` for ceremony-side provenance — currently `query_task`, which
+    /// is query-side ceremony and therefore NOT in the file skip digest
+    /// (`ceremony::document_digest` explains why); storing it as its own
+    /// meta row lets `search` warn on a mismatch without costing the index
+    /// run anything.
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO meta(key,value) VALUES (?1,?2)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            rusqlite::params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Read one `meta` row; `None` when absent (distinct from corrupt:
+    /// `query_task` has a "not written by this index run" case that is a
+    /// legitimate old index, not an error).
+    pub fn get_meta(&self, key: &str) -> Result<Option<String>> {
+        match self
+            .db
+            .query_row("SELECT value FROM meta WHERE key=?1", [key], |r| {
+                r.get::<_, String>(0)
+            }) {
+            Ok(v) => Ok(Some(v)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.into()),
+        }
+    }
+
     fn init(db: &Connection, model_id: &str, dim: u32) -> Result<()> {
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
@@ -124,7 +155,8 @@ impl Store {
                  path TEXT PRIMARY KEY,
                  size INTEGER NOT NULL,
                  mtime INTEGER NOT NULL,
-                 hash TEXT NOT NULL);
+                 hash TEXT NOT NULL,
+                 ceremony TEXT);
              -- §9.1 embedding cache: one fp32 vector (raw little-endian
              -- f32 x dim) per cache key, plus the model identity and width
              -- the key alone does not encode. The key is blake3-16 of the
@@ -141,6 +173,21 @@ impl Store {
                  dim INTEGER NOT NULL,
                  vec BLOB NOT NULL);"
         )?;
+        // Ceremony-digest migration (identity fix, 0.8.0): the file-level
+        // skip key gains a `ceremony` column — blake3 (from
+        // `ceremony::document_digest`) over the effective doc-title mode,
+        // chunk cap and overlap, i.e. everything that shapes the text the
+        // embedder sees or where boundaries fall. An OLD row has NULL here
+        // and must compare as "unknown", never "matches" — the whole bug
+        // was a confident skip over stale inputs, so the only safe default
+        // is re-embed (see `file_unchanged`, which uses `IS ?` exactly for
+        // this). Fresh tables get the column in the CREATE above; existing
+        // ones get it here — detected by probing the column, which is also
+        // the graceful path for an index created by an older binary.
+        let already = db.prepare("SELECT ceremony FROM files LIMIT 1").is_ok();
+        if !already {
+            db.execute_batch("ALTER TABLE files ADD COLUMN ceremony TEXT")?;
+        }
         let get = |key: &str| -> Result<Option<String>> {
             match db.query_row("SELECT value FROM meta WHERE key=?1", [key], |r| {
                 r.get::<_, String>(0)

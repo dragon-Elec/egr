@@ -110,7 +110,15 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
 - **Naming a path explicitly always indexes it**, gitignored or not
   (`egr index .env` works).
 - `--no-ignore` walks everything.
-- `--force` wipes first; required after a model or chunking change.
+- `--force` wipes first; required after a **model** change (the swap gate
+  refuses to mix models). Since 0.8.0 it is **no longer required after a
+  chunking/ceremony change**: the files-table skip key carries a ceremony
+  digest (`ceremony::document_digest`) covering `--chunk-max-chars`,
+  `--chunk-overlap-lines` and `--doc-title`, so a changed value re-chunks
+  and re-embeds on its own (only genuinely new texts reach the model; the
+  §9.1 cache serves re-chunked-but-identical texts for free). A row from a
+  pre-0.8.0 index has no digest and therefore always re-embeds once —
+  never a silent skip.
 
 JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","fallback_pages","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
 
@@ -139,6 +147,15 @@ prints the same per-category `warning:` lines on stderr.
 `cache_hits` were served from the by-embedded-text cache (SPEC §9.1).
 `embed_calls` is the number of `embed_batch` calls those misses produced — 0 on
 a warm re-index, so "nothing was embedded" is checkable without a stopwatch.
+
+Since 0.8.0 those zeros are a *complete* no-op proof: the files-table skip
+key carries a ceremony digest (`--chunk-max-chars`, `--chunk-overlap-lines`,
+`--doc-title`; see `ceremony::document_digest`), so `files_updated: 0` means
+nothing changed — content, ceremony or model. A changed knob on the same
+tree reports `files_updated > 0` and never exits 0 with the flag silently
+ignored. Re-chunked texts that are literally identical (a tiny file that fits
+both caps) legitimately show as cache hits; only genuinely new texts reach
+the model.
 
 `timings_ms` is integer milliseconds per stage, always present (SPEC §2.5):
 
@@ -199,6 +216,15 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   `Http` finds `HttpApiClient`. Porter stemming still applies (`running` finds
   `runs`). The tradeoff is looseness — `cat` also matches `category` — accepted
   because every token must match (AND) and the vector leg sits beside it.
+- `--query-task` is **query-side ceremony only**: it shapes the query
+  embedding, never the indexed documents, so changing it does not invalidate
+  an index (and is deliberately absent from the ceremony digest that governs
+  re-indexing). `index` records the task it ran under in the index meta, and
+  a `search` whose effective task differs from the recorded one prints a
+  stderr **warning** — mixed use is allowed (it degrades recall for
+  asymmetric models; it is never a correctness lie), but it is never silent.
+  An index built before 0.8.0 has no recorded task, which is "unknown" and
+  never warns.
 
 JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
 

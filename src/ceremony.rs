@@ -24,6 +24,26 @@ pub enum Kind {
     F2llm,
 }
 
+impl Kind {
+    /// Resolve the ceremony kind from the selected backend's `model_id` —
+    /// the identity the backend ITSELF chose (auto-detection included),
+    /// rather than re-parsing `EGR_EMBEDDER` here. Reading the env again
+    /// would break on the `auto` backend (env unset, actual backend f2llm):
+    /// the digest would say `Stub` while the model decorated as f2llm, and
+    /// a `--doc-title` change would be silently skipped — the exact bug
+    /// this module's digest exists to close.
+    pub fn from_model_id(model_id: &str) -> Self {
+        if model_id.starts_with("gemma-2-q8") {
+            Kind::Gemma
+        } else if model_id.starts_with("f2llm-80m-q8") {
+            Kind::F2llm
+        } else {
+            // stub-{dim} and anything unrecognized: raw bodies.
+            Kind::Stub
+        }
+    }
+}
+
 /// `title:` component of a document input.
 ///
 /// `doc_title` is the backend's already-resolved mode:
@@ -114,6 +134,14 @@ impl Ceremony {
         query(self.kind, &self.query_task, text)
     }
 
+    /// Effective doc_title as resolved from the environment — the value the
+    /// digest needs. Private on purpose: outside this module the digest is the
+    /// only sanctioned way to consume it, so nobody can “almost reproduce”
+    /// the ceremony identity half-way.
+    pub(crate) fn doc_title_for_digest(&self) -> String {
+        self.doc_title.clone()
+    }
+
     /// Whether `text` carries this ceremony's query prefix. Only used to tag a
     /// request `kind` for the daemon's diagnostics — the daemon applies no
     /// ceremony, so a mis-tag cannot change a vector. Stub is raw both ways, so
@@ -125,6 +153,81 @@ impl Ceremony {
             Kind::F2llm => text.starts_with(&format!("Instruct: {}\nQuery: ", self.query_task)),
         }
     }
+}
+
+/// The DOCUMENT ceremony digest: blake3 over every index-side input that
+/// decides what text the embedder sees or where chunk boundaries fall.
+///
+/// ONE SOURCE OF TRUTH — this is the point of the fix (the §9.1 cache key
+/// was already correct *by construction*, but a file-level skip above it
+/// compared only (path,size,mtime,body-hash), so `egr index
+/// --chunk-max-chars 500` on a warm root silently re-used the old chunking
+/// and exited 0). The rule: **every knob that can change a chunk's text or
+/// its boundaries MUST be added here, and only here.** A future flag that
+/// shapes document input must appear in `document_digest` or it inherits this
+/// same bug.
+///
+/// Inputs (all read AFTER `Config::apply()` resolves flag/env/file tiers
+/// into the environment, so the digest is the *effective* value — the same
+/// one the chunker and the backends act on):
+///   - doc-title mode (none|file|parent) — EGR_DOC_TITLE — changes the
+///     embedded text via `chunk_input` on the real backends. It is folded
+///     in UNCONDITIONALLY, even for the stub where it is provably inert:
+///     whether a knob is inert is backend-internal knowledge, and a skip
+///     layer that re-derived it would be a second source of truth. The
+///     conservative rule (re-index; the §9.1 cache then re-serves provably
+///     identical embeddings for free) is both honest and self-correcting.
+///   - `EGR_CHUNK_MAX_CHARS` whole-chunk cap — moves chunk boundaries.
+///   - `EGR_CHUNK_OVERLAP_LINES` — moves chunk boundaries.
+///
+/// Deliberately NOT inputs:
+///   - `query_task`: it is query-side ceremony only. Documents embedded
+///     under different `--query-task` values are byte-identical — including
+///     it would force a pointless full re-embed whenever a user tunes their
+///     query instruction after indexing. The search-time contract is
+///     handled by `commands::search` (`index_query_task` + a visible
+///     warning on mismatch).
+///   - `model_id`: stored as its own `meta` row and gated separately
+///     (`Store::init` hard-errors on a model swap); folding it here would
+///     double-key the same invalidation.
+///
+/// Version tag: a digest input list that changes shape (new knob, changed
+/// default) MUST bump this prefix so an index built one commit earlier is
+/// re-embedded even when every resolved knob happens to compare equal —
+/// the list itself is part of the identity, not just the values.
+pub fn document_digest(kind: Kind) -> String {
+    // The `Ceremony::from_env` resolution IS the single source of truth for
+    // the effective doc_title (same env read, same default). Whether
+    // doc_title actually decorates is the backend's business (f2llm/gemma
+    // prefix, stub embeds raw — see the comment above for why the digest
+    // includes it regardless).
+    let c = Ceremony::from_env(kind);
+    // chunk_max_chars / chunk_overlap_lines: mirror the chunker's fallbacks
+    // exactly, because the digest must answer what the CHUNKER did, not
+    // what the user typed. These are the chunker's private readers, so this
+    // is still one definition per knob — but the duplication is only of the
+    // fallback constants, and a future third chunker knob must be added
+    // here (see the module rule above).
+    let cap = std::env::var("EGR_CHUNK_MAX_CHARS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| (500..=20_000).contains(n))
+        .unwrap_or(crate::chunker::CHUNK_MAX_CHARS);
+    let overlap = std::env::var("EGR_CHUNK_OVERLAP_LINES")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| (0..=20).contains(n))
+        .unwrap_or(crate::chunker::CHUNK_OVERLAP_LINES);
+    let key = format!(
+        "egr-doc-ceremony-v1|kind={}|doc_title={}|chunk_max_chars={cap}|chunk_overlap_lines={overlap}",
+        match kind {
+            Kind::Stub => "stub",
+            Kind::Gemma => "gemma",
+            Kind::F2llm => "f2llm",
+        },
+        c.doc_title_for_digest(),
+    );
+    blake3::hash(key.as_bytes()).to_hex().to_string()
 }
 
 #[cfg(test)]
@@ -192,5 +295,86 @@ mod tests {
         assert!(!Ceremony::from_env(Kind::Stub).is_query("anything"));
         unsafe { std::env::remove_var("EGR_DOC_TITLE") };
         unsafe { std::env::remove_var("EGR_QUERY_TASK") };
+    }
+
+    /// The digest inputs: every knob that moves chunk text or boundaries
+    /// must change the digest, and the query task must NOT (it is
+    /// search-side; see `document_digest`). Held under the env lock because
+    /// the digest reads three process-global variables.
+    #[test]
+    fn document_digest_tracks_ceremony_knobs_not_query_task() {
+        let _env = crate::testlock::env();
+        unsafe { std::env::remove_var("EGR_DOC_TITLE") };
+        unsafe { std::env::remove_var("EGR_CHUNK_MAX_CHARS") };
+        unsafe { std::env::remove_var("EGR_CHUNK_OVERLAP_LINES") };
+        unsafe { std::env::remove_var("EGR_QUERY_TASK") };
+        let base = document_digest(Kind::F2llm);
+
+        // Each knob alone must invalidate.
+        unsafe { std::env::set_var("EGR_DOC_TITLE", "parent") };
+        let d = document_digest(Kind::F2llm);
+        assert_ne!(d, base, "doc_title change must change the digest");
+        unsafe { std::env::set_var("EGR_DOC_TITLE", "none") };
+        assert_ne!(document_digest(Kind::F2llm), base);
+        assert_ne!(document_digest(Kind::F2llm), d);
+        unsafe { std::env::remove_var("EGR_DOC_TITLE") };
+        assert_eq!(document_digest(Kind::F2llm), base, "restored env = restored digest");
+
+        unsafe { std::env::set_var("EGR_CHUNK_MAX_CHARS", "500") };
+        let cap = document_digest(Kind::F2llm);
+        assert_ne!(cap, base, "chunk cap change must change the digest");
+        // Out-of-range values fall back exactly like the chunker (invalid =
+        // default = base digest); the digest mirrors the chunker, not the argv.
+        unsafe { std::env::set_var("EGR_CHUNK_MAX_CHARS", "499") };
+        assert_eq!(
+            document_digest(Kind::F2llm),
+            base,
+            "an invalid cap the chunker ignores must not change the digest"
+        );
+        unsafe { std::env::remove_var("EGR_CHUNK_MAX_CHARS") };
+
+        unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", "3") };
+        assert_ne!(document_digest(Kind::F2llm), base, "overlap change must change the digest");
+        unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", "99") };
+        assert_eq!(
+            document_digest(Kind::F2llm),
+            base,
+            "an out-of-range overlap the chunker clamps away must not change the digest"
+        );
+        unsafe { std::env::remove_var("EGR_CHUNK_OVERLAP_LINES") };
+
+        // Query task is search-side: no re-embed when it changes.
+        unsafe { std::env::set_var("EGR_QUERY_TASK", "web search") };
+        assert_eq!(
+            document_digest(Kind::F2llm),
+            base,
+            "query_task must NOT be in the document digest (it shapes queries, not documents)"
+        );
+        unsafe { std::env::remove_var("EGR_QUERY_TASK") };
+
+        // Backend kind: different templates are different identities even
+        // with identical knobs.
+        assert_ne!(document_digest(Kind::Gemma), base);
+        // And from_model_id resolves the kind of every shipped model_id shape.
+        assert!(matches!(Kind::from_model_id("stub-256"), Kind::Stub));
+        assert!(matches!(Kind::from_model_id("f2llm-80m-q8:abc:def"), Kind::F2llm));
+        assert!(matches!(Kind::from_model_id("gemma-2-q8:abc:def"), Kind::Gemma));
+        // Unrecognized model ids (future backends) conservatively digest as
+        // Stub — the model swap gate blocks the dangerous direction anyway
+        // (a real backend embedding under a Stub digest would collide with
+        // an actual stub only on a same-named token, and the gate refuses to
+        // mix any two model ids).
+        assert!(matches!(Kind::from_model_id("future-m8:abc"), Kind::Stub));
+        // Plus the "always included, even for stub" rule: a doc-title change
+        // invalidates on the stub too — whether a knob is inert is the
+        // BACKEND's secret, and the skip layer must not re-derive it.
+        let stub_base = document_digest(Kind::Stub);
+        unsafe { std::env::set_var("EGR_DOC_TITLE", "parent") };
+        assert_ne!(
+            document_digest(Kind::Stub),
+            stub_base,
+            "doc_title must invalidate even where the backend ignores it"
+        );
+        unsafe { std::env::remove_var("EGR_DOC_TITLE") };
     }
 }

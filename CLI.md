@@ -35,18 +35,48 @@ JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds"
 `cache_misses` is the number of chunks embedded this run (0 on a warm re-index);
 `cache_hits` were served from the by-embedded-text cache (SPEC §9.1).
 
-### `egr search <QUERY> [--k N] [--path P] [--show] [--vector-weight W] [--lexical-weight W] [--query-task T]`
+### `egr search <QUERY> [--k N] [--path P] [--detail paths|snippet|full] [--per-file N] [--vector-weight W] [--lexical-weight W] [--query-task T]`
 
 Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
 
 - Empty/whitespace query **errors** (exit 1) — it used to return arbitrary
   files ranked 1-2 with a confident score.
 - `--path` resolves against `--root`; a vanished path yields `no results`.
-- `--show` adds `body` per result (one round trip instead of two).
+- `--detail` controls how much of each hit is emitted (default `paths`):
+  - `paths` — rank, line range, leg evidence. No body. The cheap list.
+  - `snippet` — plus `match`: a single ~160-char line centred on a query term
+    (lexical hits; `synthetic: false`, a true locator) or the first non-blank
+    body line (vector-only hits; `synthetic: true`, a preview, not a locator).
+    One call to judge a hit; ~2 KB at k=10 instead of ~19 KB.
+  - `full` — the whole chunk body (≤2000 chars per hit; **~5K tokens at
+    k=10**). Only when a hit is already judged worth reading in full.
+  - `--show` is a **deprecated alias for `--detail full`** and warns on stderr.
+- `--per-file N` (default 3, `0` disables): post-fusion diversity cap. At most
+  N results per distinct path in rank order; rows the cap pushes out are
+  **backfilled** at the tail in rank order, so recall never drops — only
+  ordering changes. Top-level `suppressed_same_file` counts what the cap
+  removed before backfill; `files` counts distinct paths in the output.
 - `--vector-weight 0` = lexical only; `--lexical-weight 0` = semantic only.
   Use these to tell which leg answered a query.
 
-JSON: `{"query","k","results":[{"rank","score","path","line","body"?}]}`
+JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}]}`
+
+Per-result evidence (the part an agent judges a hit on):
+
+- `line`/`line_end` — the chunk's span in the file. A chunk is up to 2000
+  chars / ~120 lines; `line` alone is the chunk START and can sit ~119 lines
+  from the text that matched. Read `[line, line_end]`, or `match.line` for the
+  exact line a snippet centred on.
+- `legs` — 1-based rank of this chunk within each leg, `null` when that leg
+  did not return it. `{"vector":1,"lexical":null}` = pure semantic hit.
+- `cosine` — true cosine to the query vector (query is unit-normalized),
+  `null` when not a vector hit.
+- `bm25` — FTS5 bm25 score (negated, higher = better), `null` when not a
+  lexical hit.
+- `rrf` — fusion bookkeeping, `Σ weight/(60+rank)`. **DO NOT THRESHOLD ON
+  THIS.** A rank-1 hit found by ONE leg scores 0.0164; a rank-8 hit found by
+  BOTH legs scores 0.0294 — the fused number alone ranks the worse hit higher.
+  Judge hits on `legs` + `cosine`/`bm25`; `rrf` only explains the ordering.
 
 ### `egr status`
 
@@ -101,8 +131,11 @@ egr search "pod restart policy" --lexical-weight 0 --json
 # is BM25 carrying it?
 egr search "funcName" --vector-weight 0 --json
 
-# agent loop, one round trip per hit
-egr search "where are tokens refreshed" --json --show | jq '.results[] | {path, line, body}'
+# agent loop, one round trip per hit, judge before reading
+egr search "where are tokens refreshed" --json --detail snippet | jq '.results[] | {path, line, line_end, match}'
+
+# whole bodies when a hit is already judged (expensive: ~5K tokens at k=10)
+egr search "where are tokens refreshed" --json --detail full | jq '.results[] | {path, line, body}'
 
 # index a repo, respecting its ignores
 egr index ~/proj --json

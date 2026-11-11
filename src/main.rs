@@ -46,6 +46,13 @@ struct Cli {
     #[arg(long, global = true, value_name = "UNITS")]
     attention_units: Option<usize>,
 
+    /// Chunk overlap in lines between consecutive chunks (0..=20, default 0).
+    /// A phrase straddling a chunk boundary is otherwise invisible to both
+    /// chunks. Changing it changes chunk boundaries and therefore implies
+    /// a rebuild (--force), for the same reason as --chunk-max-chars.
+    #[arg(long, global = true, value_name = "N")]
+    chunk_overlap_lines: Option<usize>,
+
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -81,9 +88,20 @@ enum Cmd {
         /// Top-k results (clamped 1..=100).
         #[arg(long, default_value_t = 10)]
         k: usize,
-        /// Show chunk bodies.
+        /// Result detail: paths | snippet | full (default: paths).
+        /// `paths` = rank/line range/leg evidence, no body.
+        /// `snippet` = + a 160-char match line (one call to judge a hit).
+        /// `full` = whole chunk body (≤2000 chars per hit; ~5K tokens at k=10).
+        #[arg(long, value_name = "LEVEL", default_value = "paths")]
+        detail: String,
+        /// DEPRECATED alias for `--detail full`.
         #[arg(long)]
         show: bool,
+        /// Max results per distinct file, post-fusion (default 3; 0 disables).
+        /// Overflow is backfilled in rank order, so recall never drops — only
+        /// ordering changes.
+        #[arg(long, value_name = "N", default_value_t = 3)]
+        per_file: usize,
         /// Vector (semantic) leg weight in fusion (0..=4, default 1.0).
         #[arg(long, value_name = "W")]
         vector_weight: Option<f32>,
@@ -106,6 +124,17 @@ enum Cmd {
 }
 
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+
+/// How much of each hit to emit. `paths` is the cheap list; `snippet` adds a
+/// term-centred 160-char match line so an agent can judge a hit in one call;
+/// `full` is the legacy `--show` behaviour (whole chunk body, ≤2000 chars per
+/// hit — roughly 5K tokens at k=10).
+#[derive(Clone, Copy, PartialEq)]
+enum Detail {
+    Paths,
+    Snippet,
+    Full,
+}
 
 /// Per-command outcome telemetry. §2.5: no silent successes; every skip
 /// is named and counted.
@@ -250,6 +279,20 @@ fn main() -> Result<()> {
             cfg.attention_units = Some(v);
         }
     }
+    if let Some(v) = cli.chunk_overlap_lines {
+        if v > 20 {
+            flag_err.get_or_insert_with(|| {
+                anyhow::anyhow!("--chunk-overlap-lines must be 0..=20 (got {v})")
+            });
+        } else {
+            // Not routed through Config::apply: the knob is chunker-local and
+            // read straight from the environment (same pattern as EGR_QUIET).
+            // A different overlap value produces different chunks and
+            // therefore needs a rebuild (--force), like --chunk-max-chars.
+            // SAFETY: single-threaded, before any embedder or walker thread.
+            unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", v.to_string()) };
+        }
+    }
     match &cli.cmd {
         Cmd::Index {
             chunk_max_chars,
@@ -339,9 +382,36 @@ fn main() -> Result<()> {
             query,
             path,
             k,
+            detail,
             show,
+            per_file,
             ..
-        } => cmd_search(&cwd, &query, path.as_deref(), k, show, cli.json),
+        } => {
+            // --show is a deprecated alias for --detail full. Parse --detail
+            // FIRST so both can be validated in one pass; --show wins when
+            // both are given (it is the more explicit ask).
+            // NB: no `?` here — the arm's value feeds the `.inspect_err`
+            // JSON-error hook below; an early return would bypass it and
+            // print nothing on stdout (silent failure).
+            let level = match detail.as_str() {
+                "paths" => Ok(Detail::Paths),
+                "snippet" => Ok(Detail::Snippet),
+                "full" => Ok(Detail::Full),
+                other => Err(anyhow::anyhow!(
+                    "--detail must be paths, snippet or full (got '{other}')"
+                )),
+            }
+            .and_then(|level| {
+                if show {
+                    eprintln!(
+                        "warning: --show is deprecated; use --detail full (snippet adds a 160-char match line per hit)"
+                    );
+                }
+                let level = if show { Detail::Full } else { level };
+                cmd_search(&cwd, &query, path.as_deref(), k, level, per_file, cli.json)
+            });
+            level
+        }
         Cmd::Status => cmd_status(&cwd, cli.json),
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
     }
@@ -705,7 +775,8 @@ fn cmd_search(
     query: &str,
     path_filter: Option<&str>,
     k_in: usize,
-    show: bool,
+    detail: Detail,
+    per_file: usize,
     json: bool,
 ) -> Result<()> {
     let k = k_in.clamp(1, 100);
@@ -755,7 +826,16 @@ fn cmd_search(
         );
     }
 
-    let qvec = emb.embed_batch(&[emb.query_input(query)])?[0].clone();
+    let mut qvec = emb.embed_batch(&[emb.query_input(query)])?[0].clone();
+    // Unit-normalize the query ONCE so the scan's dot/norm is a true cosine
+    // (the emitted `cosine` field is only comparable across hits if the query
+    // side has norm 1; rows are normalized per-scan already). One sqrt, one time.
+    let qn = qvec.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if qn > 0.0 {
+        for v in qvec.iter_mut() {
+            *v /= qn;
+        }
+    }
     let vi = search::VectorIndex::open(&st.vec_path)?;
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
@@ -867,33 +947,112 @@ fn cmd_search(
         println!("no results");
         return Ok(());
     }
-    let ids: Vec<i64> = fused.iter().map(|(i, _)| *i).collect();
-    let resolved = st.resolve(&ids)?; // (M2) errors propagate
+    // Post-fusion per-file diversity cap: cap ≤N per path, backfill overflow
+    // in rank order (no recall loss — only reordering). Needs paths BEFORE
+    // trimming, so resolve the full fused list once.
+    let all_ids: Vec<i64> = fused.iter().map(|h| h.id).collect();
+    let all_resolved = st.resolve(&all_ids)?; // (M2) errors propagate
+    let path_of: std::collections::HashMap<i64, String> = all_resolved
+        .iter()
+        .map(|(id, p, _, _)| (*id, p.clone()))
+        .collect();
+    let (kept, suppressed_same_file) =
+        search::per_file_cap(&fused, |id| path_of.get(&id).cloned(), per_file);
+    // Emit in the cap-selected order; `resolved` follows the same order.
+    let ids: Vec<i64> = kept.iter().map(|h| h.id).collect();
+    let resolved = st.resolve(&ids)?;
+    // Leg evidence: 1-based rank within each leg (or None), plus the raw leg
+    // scores. RRF throws this away; an agent needs it because `rrf` alone is
+    // ANTI-correlated for single-leg hits (rank-1 vector-only = 1/61 = 0.0164
+    // ranks below a rank-8 both-legs = 2/68 = 0.0294).
+    // 1-based per-leg ranks live in FusedHit; the raw per-leg scores feed the
+    // emitted `cosine`/`bm25` fields.
+    let vec_score: std::collections::HashMap<i64, f32> =
+        vec_hits.iter().copied().collect();
+    let lex_score: std::collections::HashMap<i64, f32> =
+        fts_hits.iter().copied().collect();
+    // Query tokens for snippet centring (same tokenization as the FTS leg).
+    let tokens = store::fts_tokens(query);
     if json {
-        // Machine output: one object, no prose. `path`/`line` are what
-        // callers need; the body is included only with --show (it can be
-        // large and callers usually want a cheap list).
+        // Machine output: one object, no prose. `rrf` is fusion bookkeeping
+        // (DO NOT THRESHOLD — a rank-1 single-leg hit scores below a rank-8
+        // both-legs hit by construction); judge hits on `legs`/`cosine`/`bm25`
+        // instead. `body` only with --detail full (≤2000 chars per hit;
+        // ~5K tokens at k=10); `match` (160-char line) with --detail snippet.
         let mut out = String::from("{\"query\":");
         out.push_str(&json_str(query));
         out.push_str(",\"k\":");
         out.push_str(&k.to_string());
+        let files: std::collections::HashSet<&String> =
+            resolved.iter().map(|rc| &rc.1).collect();
+        out.push_str(",\"files\":");
+        out.push_str(&files.len().to_string());
+        out.push_str(",\"suppressed_same_file\":");
+        out.push_str(&suppressed_same_file.to_string());
         out.push_str(",\"results\":[");
         for (rank, rc) in resolved.iter().enumerate() {
-            let (id, score) = fused[rank];
+            let (id, path, line, line_end) = rc;
+            let h = &kept[rank];
             if rank > 0 {
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{\"rank\":{},\"score\":{:.6},\"path\":{},\"line\":{}",
+                "{{\"rank\":{},\"path\":{},\"line\":{},\"line_end\":{}",
                 rank + 1,
-                score,
-                json_str(&rc.1),
-                rc.2
+                json_str(path),
+                line,
+                line_end
             ));
-            if show {
-                let body = st.chunk_body(id)?;
-                out.push_str(",\"body\":");
-                out.push_str(&json_str(&body));
+            // legs: 1-based per-leg rank, null when that leg missed the chunk.
+            match (h.leg_vec, h.leg_lex) {
+                (Some(v), Some(l)) => out.push_str(&format!(
+                    ",\"legs\":{{\"vector\":{},\"lexical\":{}}}",
+                    v, l
+                )),
+                (Some(v), None) => out.push_str(&format!(
+                    ",\"legs\":{{\"vector\":{},\"lexical\":null}}",
+                    v
+                )),
+                (None, Some(l)) => out.push_str(&format!(
+                    ",\"legs\":{{\"vector\":null,\"lexical\":{}}}",
+                    l
+                )),
+                (None, None) => out.push_str(",\"legs\":{\"vector\":null,\"lexical\":null}"),
+            }
+            match (h.leg_vec, vec_score.get(id)) {
+                // Report a leg's score only when the leg actually participated
+                // in fusion (weight > 0): --vector-weight 0 means "no vector
+                // leg", so a non-null cosine beside legs.vector=null would be
+                // a contradiction on the wire.
+                (Some(_), Some(s)) => out.push_str(&format!(",\"cosine\":{:.4}", s)),
+                _ => out.push_str(",\"cosine\":null"),
+            }
+            match (h.leg_lex, lex_score.get(id)) {
+                (Some(_), Some(s)) => out.push_str(&format!(",\"bm25\":{:.4}", s)),
+                _ => out.push_str(",\"bm25\":null"),
+            }
+            out.push_str(&format!(",\"rrf\":{:.6}", h.rrf));
+            match detail {
+                Detail::Snippet => {
+                    let body = st.chunk_body(*id)?;
+                    let m = if h.leg_lex.is_some() {
+                        search::lexical_snippet(&body, *line, &tokens)
+                    } else {
+                        search::preview_snippet(&body, *line)
+                    };
+                    out.push_str(&format!(
+                        ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{}}}",
+                        m.line,
+                        json_str(&m.text),
+                        m.synthetic
+                    ));
+                }
+                Detail::Full => {
+                    let body = st.chunk_body(*id)?;
+                    out.push_str(",\"body\":");
+                    out.push_str(&json_str(&body));
+                }
+                Detail::Paths => {}
             }
             out.push('}');
         }
@@ -902,13 +1061,34 @@ fn cmd_search(
         return Ok(());
     }
     for (rank, rc) in resolved.iter().enumerate() {
-        let (id, score) = fused[rank];
-        println!("{:>2}. {:>5.3} {}:{}", rank + 1, score, rc.1, rc.2);
-        if show {
-            let body = st.chunk_body(id)?;
-            for line in body.lines().take(12) {
-                println!("    | {line}");
+        let (id, path, line, line_end) = rc;
+        let h = &kept[rank];
+        println!(
+            "{:>2}. {:>5.3} {}:{}-{}",
+            rank + 1,
+            h.rrf,
+            path,
+            line,
+            line_end
+        );
+        match detail {
+            Detail::Full => {
+                let body = st.chunk_body(*id)?;
+                for body_line in body.lines().take(12) {
+                    println!("    | {body_line}");
+                }
             }
+            Detail::Snippet => {
+                let body = st.chunk_body(*id)?;
+                let m = if h.leg_lex.is_some() {
+                    search::lexical_snippet(&body, *line, &tokens)
+                } else {
+                    search::preview_snippet(&body, *line)
+                };
+                let tag = if m.synthetic { "~" } else { ">" };
+                println!("    {tag} {}: {}", m.line, m.text);
+            }
+            Detail::Paths => {}
         }
     }
     Ok(())

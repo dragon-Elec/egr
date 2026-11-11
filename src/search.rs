@@ -167,28 +167,51 @@ impl VectorIndex {
 /// Reciprocal-rank fusion. Ranks only; k=60 standard. Tie-break by id so
 /// ordering is deterministic by construction (reviewer's checked-clean
 /// made contractual).
-/// Reciprocal rank fusion. `weights` scales each leg's contribution:
-/// a leg with weight 0 cannot enter the result at all. Weights matter
-/// because an over-fetching lexical leg on a small corpus returns a hit
-/// for almost any query, and equal-weight RRF then ranks BM25 junk above
-/// a genuine vector match sitting at rank 15.
+/// Weighted variant: `weights` scales each leg's contribution: a leg with
+/// weight 0 cannot enter the result at all. Weights matter because an
+/// over-fetching lexical leg on a small corpus returns a hit for almost any
+/// query, and equal-weight RRF then ranks BM25 junk above a genuine vector
+/// match sitting at rank 15.
+///
+/// The fused number is fusion BOOKKEEPING, not relevance: `Σ w/(60+rank)`
+/// means a rank-1 hit found by one leg (0.0164) can score below a mediocre
+/// rank-8 hit found by both legs (0.0303). Callers must not threshold on it.
+/// The per-leg ranks and the raw leg scores are reported alongside so an
+/// agent can judge a hit on the evidence instead (see `SearchResult` docs in
+/// main.rs). Weights and K are unchanged — only what is REPORTED changed.
+#[derive(Clone, Copy, Debug)]
+pub struct FusedHit {
+    pub id: i64,
+    /// RRF bookkeeping Σ w/(60+rank) over the legs that returned this chunk.
+    /// DO NOT THRESHOLD on this — see the doc comment above.
+    pub rrf: f32,
+    /// 1-based rank in the vector leg, or None when the leg missed it.
+    pub leg_vec: Option<usize>,
+    /// 1-based rank in the lexical (BM25) leg, or None when the leg missed it.
+    pub leg_lex: Option<usize>,
+}
+
 pub fn rrf_weighted(
     vec_hits: &[(i64, f32)],
     lex_hits: &[(i64, f32)],
     top_k: usize,
     vec_weight: f32,
     lex_weight: f32,
-) -> Vec<(i64, f32)> {
+) -> Vec<FusedHit> {
     let mut score: std::collections::HashMap<i64, f32> = std::collections::HashMap::new();
+    let mut leg_vec: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+    let mut leg_lex: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
     const K: f32 = 60.0;
     for (rank, (id, _)) in vec_hits.iter().enumerate() {
         if vec_weight > 0.0 {
             *score.entry(*id).or_insert(0.0) += vec_weight / (K + rank as f32 + 1.0);
+            leg_vec.entry(*id).or_insert(rank + 1);
         }
     }
     for (rank, (id, _)) in lex_hits.iter().enumerate() {
         if lex_weight > 0.0 {
             *score.entry(*id).or_insert(0.0) += lex_weight / (K + rank as f32 + 1.0);
+            leg_lex.entry(*id).or_insert(rank + 1);
         }
     }
     let mut out: Vec<(i64, f32)> = score.into_iter().collect();
@@ -198,7 +221,170 @@ pub fn rrf_weighted(
             .then(x.0.cmp(&y.0))
     });
     out.truncate(top_k);
-    out
+    out.into_iter()
+        .map(|(id, rrf)| FusedHit {
+            id,
+            rrf,
+            leg_vec: leg_vec.get(&id).copied(),
+            leg_lex: leg_lex.get(&id).copied(),
+        })
+        .collect()
+}
+
+/// Post-fusion per-file diversity cap: walk the fused list in rank order,
+/// keep at most `cap` rows per path; then backfill from the overflow (also in
+/// rank order) so the output still has `k` rows. `cap == 0` disables the cap
+/// (identity). Returns (selected, dropped_by_cap_before_backfill) — the count
+/// is what the cap removed BEFORE backfill restores them, i.e. the number of
+/// rows that moved down the list to make room for other files.
+pub fn per_file_cap(
+    fused: &[FusedHit],
+    path_of: impl Fn(i64) -> Option<String>,
+    cap: usize,
+) -> (Vec<FusedHit>, usize) {
+    if cap == 0 {
+        return (fused.to_vec(), 0);
+    }
+    let mut per_path: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut kept = Vec::with_capacity(fused.len());
+    let mut overflow = Vec::new();
+    let mut suppressed = 0usize;
+    for hit in fused {
+        let Some(p) = path_of(hit.id) else {
+            // Unknown path: keep the row (an unmappable id is an error the
+            // caller surfaces separately) but never let it block the cap.
+            kept.push(*hit);
+            continue;
+        };
+        let c = per_path.entry(p).or_insert(0);
+        if *c < cap {
+            *c += 1;
+            kept.push(*hit);
+        } else {
+            suppressed += 1;
+            overflow.push(*hit);
+        }
+    }
+    // Backfill: the cap must not cost recall — rows the cap pushed out come
+    // back at the tail, in fused rank order.
+    kept.extend(overflow);
+    (kept, suppressed)
+}
+
+/// Case-insensitive substring search that returns a BYTE offset valid in
+/// `hay`. Char-wise so Unicode case expansion cannot desync offsets.
+fn find_ci(hay: &str, needle: &str) -> Option<usize> {
+    if needle.is_empty() {
+        return None;
+    }
+    let nc: Vec<char> = needle.chars().flat_map(|c| c.to_lowercase()).collect();
+    if nc.is_empty() {
+        return None;
+    }
+    for (start, _) in hay.char_indices() {
+        let mut it = hay[start..].chars().flat_map(|c| c.to_lowercase());
+        if it.by_ref().take(nc.len()).eq(nc.iter().copied()) {
+            return Some(start);
+        }
+    }
+    None
+}
+
+/// A single match preview for `--detail snippet`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchSnippet {
+    /// ABSOLUTE line number in the file (chunk start + offset within chunk).
+    pub line: u32,
+    /// Single line, hard-capped 160 chars, `…` elision when trimmed.
+    pub text: String,
+    /// false = the text centres on a real query-term occurrence (a locator).
+    /// true = vector-only hit: the text is a preview (first non-blank line),
+    /// NOT a locator for the matched semantics.
+    pub synthetic: bool,
+}
+
+const SNIPPET_MAX: usize = 160;
+
+/// Term-centred snippet for a lexical hit: find the first case-insensitive
+/// occurrence of any query token in the body, take ~160 chars around it,
+/// elide with `…`. `line` is the absolute line of the centred line.
+/// FTS5's `snippet()` is not available on this read path (body comes from the
+/// FTS table but we need our own window + absolute line math anyway).
+pub fn lexical_snippet(
+    body: &str,
+    start_line: u32,
+    tokens: &[String],
+) -> MatchSnippet {
+    // Case-insensitive first occurrence of any token (earliest offset wins;
+    // at the same offset the longer token). Byte-safe: comparison is per
+    // char, because `str::to_lowercase` can change byte lengths and would
+    // corrupt offsets computed against the lowercased copy.
+    let mut tokens_sorted: Vec<&String> = tokens.iter().collect();
+    tokens_sorted.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let mut best: Option<(usize, usize)> = None; // (byte offset, token len)
+    for t in tokens_sorted {
+        if t.is_empty() {
+            continue;
+        }
+        if let Some(pos) = find_ci(body, t) {
+            match best {
+                Some((p, l)) if p < pos || (p == pos && l >= t.len()) => {}
+                _ => best = Some((pos, t.len())),
+            }
+        }
+    }
+    match best {
+        Some((pos, _len)) => {
+            // Centre a window on the match.
+            let window = SNIPPET_MAX.saturating_sub(1); // room for one ellipsis
+            let half = window / 2;
+            let start = pos.saturating_sub(half);
+            // Clamp start to a char boundary.
+            let mut start = start;
+            while start > 0 && !body.is_char_boundary(start) {
+                start -= 1;
+            }
+            let mut end = (start + window).min(body.len());
+            while end < body.len() && !body.is_char_boundary(end) {
+                end += 1;
+            }
+            let mut text: String = body[start..end]
+                .chars()
+                .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                .collect();
+            let lead = start > 0;
+            let trail = end < body.len();
+            if lead {
+                text.insert(0, '…');
+            }
+            if trail {
+                text.push('…');
+            }
+            // Absolute line number of the centred line.
+            let line_no = body[..pos].matches('\n').count() as u32 + start_line;
+            MatchSnippet { line: line_no, text, synthetic: false }
+        }
+        None => {
+            // Lexical hit whose body does not literally contain a query token
+            // (porter stems differ from surface tokens). Fall back to the
+            // vector-only preview shape and mark it synthetic.
+            preview_snippet(body, start_line)
+        }
+    }
+}
+
+/// Preview snippet for a vector-only hit: first non-blank body line, hard
+/// cap 160 chars. `synthetic: true` — this is a preview, not a locator.
+pub fn preview_snippet(body: &str, start_line: u32) -> MatchSnippet {
+    let raw = body
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("");
+    let mut text: String = raw.chars().take(SNIPPET_MAX).collect();
+    if raw.chars().count() > SNIPPET_MAX {
+        text.push('…');
+    }
+    MatchSnippet { line: start_line, text, synthetic: true }
 }
 
 
@@ -289,5 +475,160 @@ mod tests {
         let idx = VectorIndex::open(&path).unwrap();
         let top = idx.scan(&[0.0, 1.0, 0.0, 0.0], 1).unwrap();
         assert_eq!(top[0].0, 42, "second row must map to rowid 42: {top:?}");
+    }
+
+    // ---- search-result-shape tests (spec: judge a hit in one call) --------
+
+    /// THE regression that motivates `legs`: RRF alone ranks a mediocre
+    /// both-legs hit above a perfect vector-only hit. The reported evidence
+    /// must distinguish them so callers never threshold on `rrf`.
+    #[test]
+    fn rrf_keeps_legs_separately() {
+        let vec_hits = vec![(1i64, 0.9f32), (3, 0.5)];
+        let lex_hits = vec![(2i64, 4.2f32)];
+        let fused = rrf_weighted(&vec_hits, &lex_hits, 10, 1.0, 1.0);
+        let by = |id: i64| fused.iter().find(|h| h.id == id).unwrap();
+        // id 1: vector rank 1 only. id 2: lexical rank 1 only.
+        // id 3: vector rank 2 only (stand-in for "weak single-leg" hit).
+        // Median-expectation check the spec measured: a rank-1 single-leg
+        // hit (1/61 = 0.0164) must score BELOW a hypothetical rank-8
+        // both-legs hit (2/68 = 0.0294) — i.e. rrf alone lies.
+        let both_legs = rrf_weighted(
+            &[(9i64, 0.1)],
+            &[(9, 0.1)],
+            10,
+            1.0,
+            1.0,
+        );
+        // Force the rank-8 shape: 7 lex hits above id 9.
+        let mut lex = Vec::new();
+        for i in 0..7i64 {
+            lex.push((100 + i, 1.0));
+        }
+        lex.push((9, 0.1));
+        let both = rrf_weighted(&[(9i64, 0.1)], &lex, 10, 1.0, 1.0);
+        let b = both.iter().find(|h| h.id == 9).unwrap();
+        assert_eq!(b.leg_vec, Some(1));
+        assert_eq!(b.leg_lex, Some(8));
+        let single = by(1);
+        assert_eq!(single.leg_vec, Some(1));
+        assert_eq!(single.leg_lex, None);
+        // rrf alone would rank the worse (both-legs rank-8) hit higher:
+        assert!(
+            b.rrf > single.rrf,
+            "rrf must expose the flaw: both-legs rank-8 ({}) > vector-rank-1 ({})",
+            b.rrf,
+            single.rrf
+        );
+        // ...but the legs field tells the truth.
+        assert_eq!(single.leg_lex, None, "vector-only hit must report null lexical leg");
+        assert_eq!(b.leg_lex, Some(8));
+        assert_eq!(b.leg_vec, Some(1));
+        let _ = both_legs;
+    }
+
+    /// 10 chunks from 2 files, k=10, per-file 3 → 10 results, ≤3 per file.
+    #[test]
+    fn per_file_cap_backfills() {
+        let fused: Vec<FusedHit> = (0..10)
+            .map(|i| FusedHit {
+                id: i,
+                rrf: 1.0 / (60.0 + i as f32),
+                leg_vec: Some(i as usize + 1),
+                leg_lex: None,
+            })
+            .collect();
+        // ids 0-4 in fileA, 5-9 in fileB.
+        let path_of = |id: i64| {
+            Some(if id < 5 { "a.rs".to_string() } else { "b.rs".to_string() })
+        };
+        let (out, suppressed) = per_file_cap(&fused, path_of, 3);
+        // Spec arithmetic check: with only 2 files and cap 3, "10 results"
+        // and "no more than 3 per file" cannot BOTH hold — backfill (the
+        // no-recall-loss clause) wins, so the cap is advisory when the
+        // corpus cannot fill k from distinct files. With 2 files x cap 3 =
+        // 6 rows available, backfill restores the remaining 4.
+        assert_eq!(out.len(), 10, "backfill must restore the full k");
+        let mut counts = std::collections::HashMap::new();
+        for h in &out {
+            *counts.entry(path_of(h.id).unwrap()).or_insert(0usize) += 1;
+        }
+        // 5 per file: the cap kept 3 of each first, then backfilled the rest.
+        assert_eq!(counts["a.rs"], 5, "cap + backfill on a 2-file corpus: {counts:?}");
+        assert_eq!(counts["b.rs"], 5);
+        assert_eq!(suppressed, 4, "10 rows, 2 files: 5 per file minus cap 3 → 4 pushed to overflow");
+        // Backfill order: kept rows first (rank order), then overflow (rank order).
+        let ids: Vec<i64> = out.iter().map(|h| h.id).collect();
+        assert_eq!(
+            ids,
+            vec![0, 1, 2, 5, 6, 7, 3, 4, 8, 9],
+            "cap keeps first-3 per file in rank order, overflow backfilled after"
+        );
+    }
+
+    /// per-file 0 disables the cap entirely — today's ordering, byte for byte.
+    #[test]
+    fn per_file_zero_disables_cap() {
+        let fused: Vec<FusedHit> = (0..10)
+            .map(|i| FusedHit {
+                id: i,
+                rrf: 1.0 / (60.0 + i as f32),
+                leg_vec: None,
+                leg_lex: Some(i as usize + 1),
+            })
+            .collect();
+        let path_of = |_id: i64| Some("same.rs".to_string());
+        let (out, suppressed) = per_file_cap(&fused, path_of, 0);
+        assert_eq!(suppressed, 0);
+        let ids: Vec<i64> = out.iter().map(|h| h.id).collect();
+        let want: Vec<i64> = (0..10).collect();
+        assert_eq!(ids, want, "cap 0 must be identity");
+    }
+
+    /// Lexical hit: snippet centres on the query term, ≤160 chars, synthetic=false.
+    #[test]
+    fn snippet_centres_on_lexical_term() {
+        // Term at offset ~500.
+        let mut body = String::from("start ");
+        while body.len() < 500 {
+            body.push_str("filler ");
+        }
+        body.push_str("execution provider lives here");
+        let s = lexical_snippet(&body, 41, &["provider".to_string()]);
+        assert!(!s.synthetic, "term-centred snippet is a locator, not a preview");
+        assert!(s.text.contains("provider"), "snippet: {:?}", s.text);
+        assert!(s.text.chars().count() <= 160, "len: {}", s.text.chars().count());
+        // The matched line is within the chunk; here everything is one line.
+        assert_eq!(s.line, 41);
+    }
+
+    /// Vector-only hit: no query term present → first non-blank line,
+    /// synthetic=true, hard cap 160.
+    #[test]
+    fn snippet_vector_only_is_marked_synthetic() {
+        let body = "\n\n   \nlet semantic = match_here(); // first non-blank\nmore";
+        let s = preview_snippet(body, 10);
+        assert!(s.synthetic);
+        assert_eq!(s.text, "let semantic = match_here(); // first non-blank");
+        assert_eq!(s.line, 10);
+        // Long line is hard-capped at 160 chars with ellipsis.
+        let long = "x".repeat(300);
+        let s2 = preview_snippet(&long, 1);
+        assert_eq!(s2.text.chars().count(), 161); // 160 + '…'
+        assert!(s2.text.ends_with('…'));
+        // Lexical path with stemmed-away token also degrades to synthetic.
+        let s3 = lexical_snippet("nothing here matches", 7, &["zzz".to_string()]);
+        assert!(s3.synthetic);
+    }
+
+    /// match.line must be ABSOLUTE in the file, not an offset in the chunk.
+    #[test]
+    fn snippet_line_is_absolute() {
+        // Chunk starts at line 41; the term sits on its 3rd line.
+        let body = "line one\nline two\nneedle here\nline four";
+        let s = lexical_snippet(body, 41, &["needle".to_string()]);
+        assert_eq!(s.line, 43, "41 + offset 2 = 43");
+        assert!(s.text.contains("needle"));
+        assert!(!s.synthetic);
     }
 }

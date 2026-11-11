@@ -350,16 +350,24 @@ impl Store {
         rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     }
 
-    /// Resolve ids to (id, path, start_line). Errors propagate (M2).
-    pub fn resolve(&self, ids: &[i64]) -> Result<Vec<(i64, String, u32)>> {
+    /// Resolve ids to (id, path, start_line, end_line). Errors propagate (M2).
+    /// `end_line` rides along so search results can tell an agent where the
+    /// chunk ENDS (a chunk is up to 2000 chars / ~120 lines — `start_line`
+    /// alone put readers ~119 lines away from the text that matched).
+    pub fn resolve(&self, ids: &[i64]) -> Result<Vec<(i64, String, u32, u32)>> {
         let mut out = Vec::with_capacity(ids.len());
         let mut stmt = self.db.prepare_cached(
-            "SELECT id, path, start_line FROM chunks WHERE id=?1",
+            "SELECT id, path, start_line, end_line FROM chunks WHERE id=?1",
         )?;
         for &id in ids {
             let r = stmt
                 .query_row(rusqlite::params![id], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, u32>(2)?))
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, u32>(2)?,
+                        row.get::<_, u32>(3)?,
+                    ))
                 })
                 .with_context(|| format!("chunk {id} vanished from DB — index inconsistent; rerun `egr index`"))?;
             out.push(r);
@@ -379,14 +387,12 @@ impl Store {
 
 /// Escape LIKE wildcards for use with `ESCAPE '~'` (R4/S2): `_` and `%`
 /// are literal, `~` itself escaped.
-/// Turn a raw user query into a well-formed FTS5 MATCH expression (§9.7).
-/// Splits on anything that is not alphanumeric, quotes every token (so
-/// keywords like AND/OR/NOT/NEAR cannot leak through as syntax), and
-/// joins with an implicit AND. `html.parser`, `on-call` and
-/// `registry.example.com` all become safe token lists instead of syntax
-/// errors. Returns an empty string when the query has no word characters
-/// (callers skip the lexical leg).
-pub fn fts_query(raw: &str) -> String {
+/// Split a raw query into its word tokens (alphanumeric + `_`), case
+/// preserved. Same tokenizer boundary `fts_query` uses — the snippet leg and
+/// the FTS leg must agree on what a "term" is. Snippet matching lowercases
+/// internally (find_ci), so no case change here: fts_query's quoted output
+/// must stay byte-identical to the pre-refactor form.
+pub fn fts_tokens(raw: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     for c in raw.chars() {
@@ -399,7 +405,19 @@ pub fn fts_query(raw: &str) -> String {
     if !cur.is_empty() {
         out.push(cur);
     }
-    out.iter()
+    out
+}
+
+/// Turn a raw user query into a well-formed FTS5 MATCH expression (§9.7).
+/// Splits on anything that is not alphanumeric, quotes every token (so
+/// keywords like AND/OR/NOT/NEAR cannot leak through as syntax), and
+/// joins with an implicit AND. `html.parser`, `on-call` and
+/// `registry.example.com` all become safe token lists instead of syntax
+/// errors. Returns an empty string when the query has no word characters
+/// (callers skip the lexical leg).
+pub fn fts_query(raw: &str) -> String {
+    fts_tokens(raw)
+        .iter()
         .map(|t| format!("\"{t}\""))
         .collect::<Vec<_>>()
         .join(" ")

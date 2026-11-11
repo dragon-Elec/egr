@@ -30,7 +30,13 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
 - `--no-ignore` walks everything.
 - `--force` wipes first; required after a model or chunking change.
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned"}`
+JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","skipped":{"binary","too_big","non_utf8","failed"}}`
+
+`skipped` names every skip by category (SPEC §2.5: every skip is counted and
+named — these numbers used to reach stderr only, so a machine caller could not
+tell `12 files skipped as binary` from a clean index). All four keys are always
+present; a zero is literal. `too_big` is the >32MB class. Human mode still
+prints the same per-category `warning:` lines on stderr.
 
 `cache_misses` is the number of chunks embedded this run (0 on a warm re-index);
 `cache_hits` were served from the by-embedded-text cache (SPEC §9.1).
@@ -57,7 +63,15 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   ordering changes. Top-level `suppressed_same_file` counts what the cap
   removed before backfill; `files` counts distinct paths in the output.
 - `--vector-weight 0` = lexical only; `--lexical-weight 0` = semantic only.
-  Use these to tell which leg answered a query.
+  Use these to tell which leg answered a query. A zeroed leg does no work at
+  all: `--vector-weight 0` builds no embedder (no model load, no query
+  embedding, no scan — ~5 ms instead of ~700 ms cold) and opens the index on
+  the backend-free read path. Setting both to 0 is an error, since nothing
+  could match. `--lexical-weight 0` skips the FTS query.
+- Query terms are matched as **prefixes**: `getUser` finds `getUserById` and
+  `Http` finds `HttpApiClient`. Porter stemming still applies (`running` finds
+  `runs`). The tradeoff is looseness — `cat` also matches `category` — accepted
+  because every token must match (AND) and the vector leg sits beside it.
 
 JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}]}`
 
@@ -80,8 +94,12 @@ Per-result evidence (the part an agent judges a hit on):
 
 ### `egr status`
 
-No model load; ~2 ms. JSON: `{"root","indexed",…,"model","dim","chunks","paths","vectors"}`.
-`vectors` is `consistent | inconsistent | missing`.
+No model load; ~2 ms. JSON: `{"root","indexed",…,"model","dim","chunks","paths","vectors","vectors_mismatch"}`.
+`vectors` is `consistent | inconsistent | missing`. The verdict compares the
+row count **and the dim**: a `vectors.bin` written at a different width is
+`inconsistent` even when the counts agree (every cosine would be wrong).
+`vectors_mismatch` is a human reason (`"vector dim 256 != model dim 320"`) or
+`null` when consistent.
 
 ### `egr drop <PATH> | --all`
 

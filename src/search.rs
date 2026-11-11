@@ -164,6 +164,66 @@ impl VectorIndex {
 
 }
 
+/// The lexical (BM25) leg on its own: run the sanitized FTS5 MATCH and return
+/// `(chunk_id, bm25)` best-first.
+///
+/// Lives here rather than inline in `cmd_search` because it is the ONLY leg
+/// that works without a backend, and it must stay that way: `--vector-weight 0`
+/// (and any future lexical-only caller) reaches it through
+/// `Store::open_existing` with no embedder constructed at all. A test can
+/// therefore drive the real SQL against a real DB without a model — see
+/// `lexical_leg_runs_without_a_backend`.
+///
+/// `scope` filters to a path (exactly, or under it) in the WHERE clause
+/// (S2+S3+R4) rather than by filtering rows afterwards, so LIMIT still yields
+/// `limit` in-scope rows.
+pub fn lexical_hits(
+    db: &rusqlite::Connection,
+    fts_match: &str,
+    scope: Option<&str>,
+    limit: usize,
+) -> Result<Vec<(i64, f32)>> {
+    // §9.7: sanitize into quoted prefix tokens so punctuation cannot become
+    // FTS5 syntax. A query with no word characters skips the lexical leg
+    // rather than erroring.
+    if fts_match.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (sql, params_dyn): (&str, Vec<Box<dyn rusqlite::ToSql>>) = match scope {
+        Some(abs) => (
+            "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts \
+             JOIN chunks c ON c.id = chunks_fts.rowid \
+             WHERE chunks_fts MATCH ?1 \
+             AND (c.path = ?2 OR c.path LIKE ?3 ESCAPE '~') \
+             ORDER BY rank LIMIT ?4",
+            vec![
+                Box::new(fts_match.to_string()),
+                Box::new(abs.to_string()),
+                Box::new(format!("{}{}", crate::store::escape_like(abs), "/%")),
+                Box::new((limit) as i64),
+            ],
+        ),
+        None => (
+            "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts \
+             JOIN chunks c ON c.id = chunks_fts.rowid \
+             WHERE chunks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
+            vec![Box::new(fts_match.to_string()), Box::new((limit) as i64)],
+        ),
+    };
+    let mut stmt = db.prepare(sql)?;
+    let param_refs: Vec<&dyn rusqlite::ToSql> = params_dyn.iter().map(|b| b.as_ref()).collect();
+    let rows: Vec<rusqlite::Result<(i64, f32)>> = stmt
+        .query_map(param_refs.as_slice(), |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, f32>(1)?))
+        })?
+        .collect();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push(row?); // propagate SQL errors (M1)
+    }
+    Ok(out)
+}
+
 /// Reciprocal-rank fusion. Ranks only; k=60 standard. Tie-break by id so
 /// ordering is deterministic by construction (reviewer's checked-clean
 /// made contractual).
@@ -583,6 +643,109 @@ mod tests {
         let ids: Vec<i64> = out.iter().map(|h| h.id).collect();
         let want: Vec<i64> = (0..10).collect();
         assert_eq!(ids, want, "cap 0 must be identity");
+    }
+
+    /// BUG 1 regression, in two halves.
+    ///
+    /// Half (a) — fusion: with `vec_w == 0` and an empty vector leg, the
+    /// lexical hits must still rank normally. This is the contract the
+    /// optimization relies on: skipping the vector work must not change what
+    /// the lexical-only answer looks like.
+    #[test]
+    fn rrf_zero_vector_weight_ranks_lexical_only() {
+        let lex = vec![(7i64, 9.5f32), (3, 5.0), (11, 1.0)];
+        let fused = rrf_weighted(&[], &lex, 10, 0.0, 1.0);
+        let ids: Vec<i64> = fused.iter().map(|h| h.id).collect();
+        assert_eq!(ids, vec![7, 3, 11], "lexical rank order must survive");
+        for h in &fused {
+            assert!(h.leg_vec.is_none(), "no vector leg may be claimed: {h:?}");
+            assert!(h.leg_lex.is_some(), "the lexical leg must be reported");
+        }
+        // Same call with a non-zero vector weight but no vector hits must not
+        // invent one either (an empty leg contributes nothing).
+        let fused = rrf_weighted(&[], &lex, 10, 1.0, 1.0);
+        assert_eq!(fused.len(), 3);
+        assert!(fused.iter().all(|h| h.leg_vec.is_none()));
+        // And a zero LEXICAL weight with no lexical hits is the symmetric case.
+        let fused = rrf_weighted(&[(1i64, 0.9)], &[], 10, 1.0, 0.0);
+        assert_eq!(fused.len(), 1);
+        assert!(fused[0].leg_lex.is_none());
+    }
+
+    /// Half (b) — the observable the wrapper actually relies on: a lexical
+    /// search runs against `Store::open_existing` (the backend-free read path)
+    /// and returns real hits, with no embedder constructed and no model file
+    /// present. `build_embedder` is not injectable, so this pins the path that
+    /// must work without it rather than spying on the call.
+    #[test]
+    fn lexical_leg_runs_without_a_backend() {
+        let root = std::env::temp_dir().join("egr-test-lexonly");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        // Build a small index through the normal writer.
+        {
+            let mut st = crate::store::Store::open(&root, "stub-8", 8).unwrap();
+            let rows: Vec<crate::store::ChunkRow> = [
+                "the execution provider is selected here",
+                "unrelated text about nostalgia",
+            ]
+            .iter()
+            .enumerate()
+            .map(|(i, b)| crate::store::ChunkRow {
+                path: "doc.txt".into(),
+                start_line: i as u32 + 1,
+                end_line: i as u32 + 1,
+                hash: format!("h{i}"),
+                body: (*b).to_string(),
+            })
+            .collect();
+            st.replace_file("doc.txt", 10, 1, "fh", &rows).unwrap();
+            // The wrapper's consistency check needs a matching vector file.
+            write_vectors(&st.vec_path, 8, &vec![vec![0.0f32; 8]; 2], &[1, 2], "t").unwrap();
+        }
+        // The backend-free open path, exactly as cmd_search uses it when
+        // --vector-weight 0.
+        let st = crate::store::Store::open_existing(&root).unwrap().unwrap();
+        let hits = lexical_hits(&st.db, &crate::store::fts_query("execution provider"), None, 10)
+            .unwrap();
+        assert_eq!(hits.len(), 1, "one chunk matches both tokens: {hits:?}");
+        assert!(hits[0].1 > 0.0, "bm25 must be a real, positive score");
+        let fused = rrf_weighted(&[], &hits, 10, 0.0, 1.0);
+        assert_eq!(fused.len(), 1);
+        assert_eq!(fused[0].leg_vec, None);
+        // The `--path` scope compares against the path AS STORED. These rows
+        // were written as the relative "doc.txt" while `cmd_search` canonicalizes
+        // --path to an absolute path, so the absolute scope matches nothing and
+        // the exact stored path matches. (The real indexer stores absolute
+        // display paths, so this only pins the comparison contract.)
+        let doc_abs = root.join("doc.txt");
+        let abs_scope = lexical_hits(
+            &st.db,
+            &crate::store::fts_query("execution"),
+            Some(doc_abs.to_str().unwrap()),
+            10,
+        )
+        .unwrap();
+        assert!(
+            abs_scope.is_empty(),
+            "scope is compared as stored, not resolved: {abs_scope:?}"
+        );
+        let outside = lexical_hits(
+            &st.db,
+            &crate::store::fts_query("execution"),
+            Some("other.txt"),
+            10,
+        )
+        .unwrap();
+        assert!(outside.is_empty(), "out-of-scope must match nothing");
+        let exact = lexical_hits(
+            &st.db,
+            &crate::store::fts_query("execution"),
+            Some("doc.txt"),
+            10,
+        )
+        .unwrap();
+        assert_eq!(exact.len(), 1, "an exact stored-path scope must keep its row");
     }
 
     /// Lexical hit: snippet centres on the query term, ≤160 chars, synthetic=false.

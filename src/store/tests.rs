@@ -170,20 +170,36 @@
 
     #[test]
     fn fts_query_sanitizes_punctuation() {
-        // §9.7: punctuation must never reach FTS5 as syntax.
-        assert_eq!(fts_query("html.parser"), "\"html\" \"parser\"");
-        assert_eq!(fts_query("on-call"), "\"on\" \"call\"");
+        // §9.7: punctuation must never reach FTS5 as syntax. Every token is a
+        // QUOTED PREFIX term — the star goes outside the quotes, because inside
+        // them it is a literal character (verified against FTS5 porter
+        // unicode61: `"getuser*"` matches nothing, `"getuser"*` matches
+        // `getUserById`). Quoting still neutralises keywords.
+        assert_eq!(fts_query("html.parser"), "\"html\"* \"parser\"*");
+        assert_eq!(fts_query("on-call"), "\"on\"* \"call\"*");
         assert_eq!(
             fts_query("registry.example.com"),
-            "\"registry\" \"example\" \"com\""
+            "\"registry\"* \"example\"* \"com\"*"
         );
         // FTS5 keywords are neutralised by quoting
-        assert_eq!(fts_query("AND OR NOT"), "\"AND\" \"OR\" \"NOT\"");
-        assert_eq!(fts_query("NEAR(a b)"), "\"NEAR\" \"a\" \"b\"");
-        assert_eq!(fts_query("access_token"), "\"access_token\"");
+        assert_eq!(fts_query("AND OR NOT"), "\"AND\"* \"OR\"* \"NOT\"*");
+        assert_eq!(fts_query("NEAR(a b)"), "\"NEAR\"* \"a\"* \"b\"*");
+        assert_eq!(fts_query("access_token"), "\"access_token\"*");
         // no word characters → no lexical leg
         assert_eq!(fts_query("..."), "");
         assert_eq!(fts_query("   "), "");
+        // Every `*` sits AFTER its closing quote: a star that got swallowed
+        // inside the quotes would silently match nothing at all.
+        for out in [
+            fts_query("getUser Http AND"),
+            fts_query("a.b.c"),
+            fts_query("x"),
+        ] {
+            assert!(
+                !out.contains("*\""),
+                "prefix star must follow the closing quote, got {out:?}"
+            );
+        }
     }
 
     /// resolve() must hand back the chunk's END line too: a chunk is up to
@@ -472,6 +488,198 @@
         let a = std::fs::read(&st_unc.vec_path).unwrap();
         let b = std::fs::read(&st_cache.vec_path).unwrap();
         assert_eq!(a, b, "cached and uncached vector files must be byte-identical");
+    }
+
+    // ------------------------------------------------------------------
+    // BUG 3: prefix terms — partial camelCase identifiers must be findable
+    // lexically. Punctuation safety (above) is preserved by keeping the
+    // quotes; the star is what makes a partial token a match.
+    // ------------------------------------------------------------------
+
+    /// Insert bodies and return the store, ready for FTS queries.
+    fn fts_store(tag: &str, bodies: &[&str]) -> (Store, Vec<i64>) {
+        let dir = std::env::temp_dir().join(format!("egr-test-fts-{tag}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.js", 1, 1, "h", &rows_for("a.js", bodies))
+            .unwrap();
+        let ids: Vec<i64> = {
+            let mut q = st.db.prepare("SELECT id FROM chunks ORDER BY id").unwrap();
+            q.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        (st, ids)
+    }
+
+    fn hit_ids(st: &Store, raw: &str) -> Vec<i64> {
+        crate::search::lexical_hits(&st.db, &fts_query(raw), None, 20)
+            .unwrap()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// `getUser` must find `getUserById`: whole-token matching made every
+    /// camelCase fragment unpickable, which is the exact opposite of what an
+    /// identifier search is for.
+    #[test]
+    fn camel_case_prefix_hits_lexically() {
+        let (st, ids) = fts_store(
+            "camel",
+            &[
+                "function getUserById(id) { return db.users.find(id); }",
+                "class HttpApiClient { request() {} }",
+                "unrelated prose about aardvarks",
+            ],
+        );
+        assert_eq!(hit_ids(&st, "getUser"), vec![ids[0]], "getUser -> getUserById");
+        assert_eq!(hit_ids(&st, "Http"), vec![ids[1]], "Http -> HttpApiClient");
+        // Lowercase partial of the lowercased token.
+        assert_eq!(hit_ids(&st, "getuser"), vec![ids[0]]);
+        assert_eq!(hit_ids(&st, "getuserbyid"), vec![ids[0]], "full token still matches");
+        // A token that is a prefix of nothing returns nothing — not everything.
+        assert!(hit_ids(&st, "zzzzq").is_empty());
+    }
+
+    /// FTS5 keywords must stay inert: quoted, they are terms; with the prefix
+    /// star appended they are still terms (no syntax error, no match).
+    #[test]
+    fn keyword_only_query_is_inert() {
+        let (st, _ids) = fts_store("kw", &["alpha beta gamma", "plain words only"]);
+        for kw in ["AND", "NOT", "OR", "NEAR", "near"] {
+            // Must not error, and must not match anything: no row contains the
+            // word, and quoting prevents the keyword from acting as syntax.
+            let got = hit_ids(&st, kw);
+            assert!(
+                got.is_empty(),
+                "keyword {kw:?} must be inert, got {got:?}"
+            );
+        }
+    }
+
+    /// Porter stemming still applies through the prefix form: `running` finds
+    /// `runs` because the INDEX side is stemmed and `"run"*` covers the stem.
+    #[test]
+    fn porter_stemming_survives_prefix_terms() {
+        let (st, ids) = fts_store("porter", &["the worker runs nightly", "nothing relevant"]);
+        assert_eq!(hit_ids(&st, "running"), vec![ids[0]], "running -> runs");
+        assert_eq!(hit_ids(&st, "run"), vec![ids[0]], "run -> runs (prefix)");
+        // A plain full word still matches.
+        assert_eq!(hit_ids(&st, "nightly"), vec![ids[0]]);
+    }
+
+    /// AND semantics across tokens: every token must match the same row.
+    #[test]
+    fn multiple_tokens_are_anded() {
+        let (st, ids) = fts_store(
+            "anded",
+            &["getUserById in the api layer", "getUserById only", "api layer only"],
+        );
+        assert_eq!(hit_ids(&st, "getUser api"), vec![ids[0]]);
+        assert!(hit_ids(&st, "getUser nonexistent").is_empty());
+    }
+
+    // ------------------------------------------------------------------
+    // BUG 2: prune compares KIND, not bare existence.
+    // ------------------------------------------------------------------
+
+    /// A stored path that is no longer a regular file must be pruned. The
+    /// reproduction: `rm g.txt && mkdir g.txt` leaves the path existing as a
+    /// DIRECTORY, and the walker never yields a directory as a file, so
+    /// `replace_file` cannot overwrite it — the old chunks were served forever
+    /// at rank 1.
+    #[test]
+    fn prune_handles_file_to_directory_swap() {
+        let root = std::env::temp_dir().join("egr-test-prune-kind");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut st = Store::open(&root, "stub-8", 8).unwrap();
+
+        // (a) a real file: kept.
+        let keep = root.join("keep.txt");
+        std::fs::write(&keep, "keep me\n").unwrap();
+        let keep_s = keep.display().to_string();
+        st.replace_file(&keep_s, 8, 1, "hk", &rows_for(&keep_s, &["keep me"]))
+            .unwrap();
+
+        // (b) file -> directory: must prune.
+        let swapped = root.join("g.txt");
+        std::fs::write(&swapped, "old contents here\n").unwrap();
+        let swapped_s = swapped.display().to_string();
+        st.replace_file(&swapped_s, 18, 1, "ho", &rows_for(&swapped_s, &["old contents here"]))
+            .unwrap();
+        std::fs::remove_file(&swapped).unwrap();
+        std::fs::create_dir(&swapped).unwrap();
+        std::fs::write(swapped.join("h.txt"), "inside dir\n").unwrap();
+
+        // (c) directory -> file: the stored path is a CHILD of a directory that
+        // is replaced by a file, so the child is gone and must be pruned. (The
+        // same path switching kinds is a different case: it is a regular file
+        // again and the walker will re-index it.)
+        let gone = root.join("d2f");
+        std::fs::create_dir(&gone).unwrap();
+        std::fs::write(gone.join("inner.txt"), "dir contents\n").unwrap();
+        let gone_s = gone.join("inner.txt").display().to_string();
+        st.replace_file(&gone_s, 13, 1, "hg", &rows_for(&gone_s, &["dir contents"]))
+            .unwrap();
+        std::fs::remove_dir_all(&gone).unwrap();
+        std::fs::write(&gone, "now a file\n").unwrap();
+
+        // (d) deleted outright: pruned.
+        let deleted = root.join("deleted.txt");
+        std::fs::write(&deleted, "bye\n").unwrap();
+        let deleted_s = deleted.display().to_string();
+        st.replace_file(&deleted_s, 4, 1, "hd", &rows_for(&deleted_s, &["bye"]))
+            .unwrap();
+        std::fs::remove_file(&deleted).unwrap();
+
+        let removed = st.prune_missing_under(&root.display().to_string()).unwrap();
+        // The three non-file paths go; the real file stays.
+        assert_eq!(removed, 3, "exactly the non-file paths must be pruned");
+        let left: Vec<String> = {
+            let mut q = st.db.prepare("SELECT DISTINCT path FROM chunks ORDER BY path").unwrap();
+            q.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(left, vec![keep_s], "only the real file survives: {left:?}");
+        // The `files` rows for pruned paths are gone too, so a re-created file
+        // is a fresh insert rather than a stale "unchanged" skip.
+        let files: i64 = st
+            .db
+            .query_row("SELECT count(*) FROM files WHERE path=?1", [&swapped_s], |r| r.get(0))
+            .unwrap();
+        assert_eq!(files, 0, "prune must also drop the `files` row");
+    }
+
+    /// A symlink to a file is a legitimate indexed target and must NOT be
+    /// pruned; only a symlink that no longer resolves to a regular file is.
+    #[cfg(unix)]
+    #[test]
+    fn prune_keeps_symlinks_to_files() {
+        let root = std::env::temp_dir().join("egr-test-prune-symlink");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut st = Store::open(&root, "stub-8", 8).unwrap();
+        let real = root.join("real.txt");
+        std::fs::write(&real, "real body\n").unwrap();
+        let link = root.join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let link_s = link.display().to_string();
+        st.replace_file(&link_s, 10, 1, "hl", &rows_for(&link_s, &["real body"]))
+            .unwrap();
+        // Symlink to a DIRECTORY is not a file target and must prune.
+        let dir_link = root.join("dirlink.txt");
+        std::os::unix::fs::symlink(&root, &dir_link).unwrap();
+        let dir_link_s = dir_link.display().to_string();
+        st.replace_file(&dir_link_s, 4, 1, "hd", &rows_for(&dir_link_s, &["dir link"]))
+            .unwrap();
+
+        let removed = st.prune_missing_under(&root.display().to_string()).unwrap();
+        assert_eq!(removed, 1, "only the directory symlink is pruned");
+        let left: Vec<String> = {
+            let mut q = st.db.prepare("SELECT DISTINCT path FROM chunks").unwrap();
+            q.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(left, vec![link_s], "symlink to a file must survive: {left:?}");
     }
 
     #[test]

@@ -8,6 +8,35 @@ use crate::{embedder, search, store};
 
 use super::{json_str, Detail};
 
+/// Fusion weights are config values (SPEC §5/§6); these env overrides are the
+/// pre-config-file diagnostics used by the probe harness ablations. An
+/// over-fetching lexical leg on a small corpus returns a hit for almost any
+/// query, so equal-weight RRF can rank BM25 noise above a genuine vector match
+/// — the weight is what keeps the vector leg authoritative.
+fn weight(name: &str, default: f32) -> f32 {
+    // An unset variable is the default, not a failure; a SET but unparseable
+    // value falls back to the default too (the config layer already clamped
+    // and validated the flag path, so this only guards a hand-edited env).
+    let raw = match std::env::var(name) {
+        Ok(v) => v,
+        Err(std::env::VarError::NotPresent) => return default,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            // Non-UTF-8 is not silently ignored as "unset" — say so, because
+            // the value the caller meant is unreachable and the default is a
+            // different search than they asked for.
+            eprintln!("warning: {name} is not valid UTF-8 — using default {default}");
+            return default;
+        }
+    };
+    match raw.parse::<f32>() {
+        Ok(v) => v.clamp(0.0, 4.0),
+        Err(_) => {
+            eprintln!("warning: {name}={raw:?} is not a number — using default {default}");
+            default
+        }
+    }
+}
+
 pub(crate) fn cmd_search(
     root: &Path,
     query: &str,
@@ -29,11 +58,30 @@ pub(crate) fn cmd_search(
     if query.trim().is_empty() {
         bail!("empty query — provide search terms");
     }
-    if store::fts_query(query).is_empty() {
+    // Weights FIRST, before any backend exists. `main.rs` runs `cfg.apply()`
+    // (which writes EGR_VECTOR_WEIGHT / EGR_LEXICAL_WEIGHT) before dispatching
+    // here, so they are already resolved. Reading them late meant
+    // `--vector-weight 0` still paid the whole vector path — 300 MB model
+    // load, a query embedding and a full scan — and then `rrf_weighted`
+    // discarded all of it (measured 0.52-0.72 s vs 0.47 ms for the same
+    // query in FTS5 directly). A weight of zero means the leg does not exist,
+    // so its work must not run.
+    let vec_w = weight("EGR_VECTOR_WEIGHT", 1.0);
+    let lex_w = weight("EGR_LEXICAL_WEIGHT", 1.0);
+    let want_vec = vec_w > 0.0;
+    let want_lex = lex_w > 0.0;
+    if !want_vec && !want_lex {
+        // Both legs weighted out: no combination of the index can answer.
+        // Say so instead of paying for a search whose result is discarded.
+        bail!("--vector-weight and --lexical-weight are both 0 — nothing can match");
+    }
+    if want_vec && store::fts_query(query).is_empty() {
         // No lexical tokens at all (emoji, pure symbols, punctuation soup).
         // The vector leg can still legitimately match emoji/symbolic text,
         // so this is allowed — but the caller should know the keyword leg is
         // out of the picture rather than wonder why recall looks odd.
+        // (Only when a vector leg exists; with `--vector-weight 0` the same
+        // query simply has no way to match and returns `no results` below.)
         eprintln!(
             "note: query {query:?} has no keyword tokens — searching by meaning only"
         );
@@ -48,13 +96,32 @@ pub(crate) fn cmd_search(
             root.display()
         );
     }
-    let mut emb = embedder::build_embedder()?;
-    let st = store::Store::open(root, emb.model_id(), emb.dim())?;
+    // Two ways to reach the same Store, chosen by whether a backend is needed:
+    //   vector leg on  -> `Store::open`, which needs model_id/dim for the swap
+    //                     gate;
+    //   vector leg off -> `Store::open_existing`, the backend-free read path
+    //                     `status`/`drop` use. No model is built at all, which
+    //                     is the entire point of the flag.
+    let mut emb = if want_vec {
+        Some(embedder::build_embedder()?)
+    } else {
+        None
+    };
+    let st = match &mut emb {
+        Some(e) => store::Store::open(root, e.model_id(), e.dim())?,
+        None => store::Store::open_existing(root)?.ok_or_else(|| {
+            anyhow::anyhow!(
+                "not indexed: {} — run `egr index <path>` first",
+                root.display()
+            )
+        })?,
+    };
     let db_count = st.count()?;
     if db_count == 0 {
         bail!("index empty — run `egr index <path>` first");
     }
-    // N2: consistency check — search must not run on a stale/broken vector file
+    // N2: consistency check — search must not run on a stale/broken vector file.
+    // `read_meta` reads the EGR2 header only, so this works without a backend.
     let vec_meta = store::read_meta(&st.vec_path)
         .with_context(|| "vectors.bin missing or unreadable — rerun `egr index` to rebuild")?;
     if vec_meta.count as u64 != db_count {
@@ -64,17 +131,26 @@ pub(crate) fn cmd_search(
         );
     }
 
-    let mut qvec = emb.embed_batch(&[emb.query_input(query)])?[0].clone();
-    // Unit-normalize the query ONCE so the scan's dot/norm is a true cosine
-    // (the emitted `cosine` field is only comparable across hits if the query
-    // side has norm 1; rows are normalized per-scan already). One sqrt, one time.
-    let qn = qvec.iter().map(|v| v * v).sum::<f32>().sqrt();
-    if qn > 0.0 {
-        for v in qvec.iter_mut() {
-            *v /= qn;
+    // Vector leg query embedding. Only the vector leg can use it, and building
+    // it is the expensive half of a cold search, so `None` here (weight 0) is
+    // what makes lexical-only search ~2 ms instead of ~700 ms.
+    let qvec: Option<Vec<f32>> = match &mut emb {
+        Some(e) => {
+            let mut q = e.embed_batch(&[e.query_input(query)])?[0].clone();
+            // Unit-normalize the query ONCE so the scan's dot/norm is a true
+            // cosine (the emitted `cosine` field is only comparable across
+            // hits if the query side has norm 1; rows are normalized per-scan
+            // already). One sqrt, one time.
+            let qn = q.iter().map(|v| v * v).sum::<f32>().sqrt();
+            if qn > 0.0 {
+                for v in q.iter_mut() {
+                    *v /= qn;
+                }
+            }
+            Some(q)
         }
-    }
-    let vi = search::VectorIndex::open(&st.vec_path)?;
+        None => None,
+    };
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
     // T6: resolve --path against --root (root.join for relative paths).
@@ -108,78 +184,28 @@ pub(crate) fn cmd_search(
     };
 
     // T3/T7: scope-aware scan (O(in-scope)) instead of full scan+filter.
-    let fetch = (k * 4).min(vec_meta.count as usize).max(1);
-    let vec_hits: Vec<(i64, f32)> = match &allowed {
-        Some(set) => vi.scan_scoped(&qvec, fetch, set)?,
-        None => vi.scan(&qvec, fetch)?,
-    };
-
-    let mut fts_hits: Vec<(i64, f32)> = Vec::new();
-    // §9.7: sanitize into quoted tokens so punctuation cannot become FTS5
-    // syntax. A query with no word characters skips the lexical leg rather
-    // than erroring.
-    let fts_match = store::fts_query(query);
-    if !fts_match.is_empty() {
-        // S2+S3+R4: scope in the WHERE clause. Dir-exact-or-child via
-        // `path = ?2 OR path LIKE ?3 ESCAPE '~'` with ?3 = escaped(scope)+"/%".
-        let (sql, params_dyn): (String, Vec<Box<dyn rusqlite::ToSql>>) = match &scope {
-            Some(abs) => {
-                let sql = String::from(
-                    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts \
-                     JOIN chunks c ON c.id = chunks_fts.rowid \
-                     WHERE chunks_fts MATCH ?1 \
-                     AND (c.path = ?2 OR c.path LIKE ?3 ESCAPE '~') \
-                     ORDER BY rank LIMIT ?4",
-                );
-                (
-                    sql,
-                    vec![
-                        Box::new(fts_match.clone()),
-                        Box::new(abs.clone()),
-                        Box::new(format!("{}{}", store::escape_like(abs), "/%")),
-                        Box::new((k * 4) as i64),
-                    ],
-                )
-            }
-            None => (
-                String::from(
-                    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts \
-                     JOIN chunks c ON c.id = chunks_fts.rowid \
-                     WHERE chunks_fts MATCH ?1 ORDER BY rank LIMIT ?2",
-                ),
-                vec![
-                    Box::new(fts_match.clone()),
-                    Box::new((k * 4) as i64),
-                ],
-            ),
+    // `vec_hits` stays empty when the leg is weighted out; `rrf_weighted` gave
+    // the same result for a 0 weight, but only after the scan had been paid for.
+    let mut vec_hits: Vec<(i64, f32)> = Vec::new();
+    if let Some(qvec) = &qvec {
+        let vi = search::VectorIndex::open(&st.vec_path)?;
+        let fetch = (k * 4).min(vec_meta.count as usize).max(1);
+        vec_hits = match &allowed {
+            Some(set) => vi.scan_scoped(qvec, fetch, set)?,
+            None => vi.scan(qvec, fetch)?,
         };
-        let mut stmt = st.db.prepare(&sql)?;
-        let param_refs: Vec<&dyn rusqlite::ToSql> =
-            params_dyn.iter().map(|b| b.as_ref()).collect();
-        let rows: Vec<rusqlite::Result<(i64, f32)>> = stmt
-            .query_map(param_refs.as_slice(), |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, f32>(1)?))
-            })?
-            .collect();
-        for row in rows {
-            fts_hits.push(row?); // propagate SQL errors (M1)
-        }
     }
 
-    // Fusion weights are config values (SPEC §5/§6); these env overrides are
-    // the pre-config-file diagnostics used by the probe harness ablations.
-    // An over-fetching lexical leg on a small corpus returns a hit for almost
-    // any query, so equal-weight RRF can rank BM25 noise above a genuine
-    // vector match — the weight is what keeps the vector leg authoritative.
-    let weight = |name: &str, default: f32| -> f32 {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse::<f32>().ok())
-            .unwrap_or(default)
-            .clamp(0.0, 4.0)
+    // §9.7: sanitize into quoted prefix tokens so punctuation cannot become
+    // FTS5 syntax. A query with no word characters skips the lexical leg rather
+    // than erroring; `--lexical-weight 0` skips it because its rows would be
+    // discarded by `rrf_weighted` anyway.
+    let fts_hits: Vec<(i64, f32)> = if want_lex {
+        search::lexical_hits(&st.db, &store::fts_query(query), scope.as_deref(), k * 4)?
+    } else {
+        Vec::new()
     };
-    let vec_w = weight("EGR_VECTOR_WEIGHT", 1.0);
-    let lex_w = weight("EGR_LEXICAL_WEIGHT", 1.0);
+
     let fused = search::rrf_weighted(&vec_hits, &fts_hits, k, vec_w, lex_w);
     if fused.is_empty() {
         println!("no results");

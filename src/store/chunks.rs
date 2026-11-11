@@ -4,7 +4,49 @@
 
 use super::escape_like;
 use anyhow::{Context, Result};
-use std::path::Path;
+
+/// Is `p` still a regular file we can serve from the index?
+///
+/// Existence alone is NOT the test (BUG: file→directory conversion left
+/// phantom chunks). After `rm g.txt && mkdir g.txt`, the stored path exists —
+/// as a directory — so an `exists()` check kept its old chunks, and the walker
+/// can never yield a directory as a file to overwrite them. Compare KIND, as
+/// the filesystem reports it (the walker also stats through symlinks).
+///
+/// `metadata` follows symlinks on purpose: a symlink to a file is a legitimate
+/// indexed target (`Path::is_file()` agrees), only a symlink to a directory or
+/// a dangling one is not.
+///
+/// Which errors mean "gone" matters as much as the kind check:
+///   - `NotFound` — nothing there (deleted, or a dangling symlink).
+///   - `NotADirectory` — a PARENT component is now a file (`d/x.txt` where `d`
+///     became a file). The stored path cannot exist and never will as-is, so
+///     it prunes; treating this like a transient error would keep a phantom
+///     for the same reason the directory case was a bug.
+/// Everything else (`PermissionDenied`, `ELOOP`, EIO, …) is NOT evidence the
+/// file is gone. Pruning on those would silently drop an index a later run
+/// could still serve, and §2.6 forbids that trade: keep, and let the next
+/// index pass decide with better information.
+fn is_indexed_file(p: &str) -> bool {
+    match std::fs::metadata(p) {
+        Ok(m) => m.is_file(),
+        Err(e) if is_definitely_absent(e.kind()) => false,
+        // Unreadable/unstattable right now: keep. Documented above; this is a
+        // deliberate decision, not a swallowed Result.
+        Err(_) => true,
+    }
+}
+
+/// The two stat errors that prove a path is gone rather than merely unreadable.
+fn is_definitely_absent(kind: std::io::ErrorKind) -> bool {
+    // NotFound  = nothing there; NotADirectory = a PARENT is now a file, so the
+    // stored child path cannot exist. Both are definitive. PermissionDenied,
+    // ELOOP and I/O errors are not, and stay on the keep side.
+    matches!(
+        kind,
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+    )
+}
 
 impl super::Store {
     /// Incremental skip check. Correct for multi-chunk files (REVIEW.md B3):
@@ -90,7 +132,8 @@ impl super::Store {
         };
         let mut removed = 0;
         for p in paths {
-            if !Path::new(&p).exists() {
+            // Kind check, not `exists()`: see `is_indexed_file`.
+            if !is_indexed_file(&p) {
                 removed += self.delete_path(&p)?;
             }
         }

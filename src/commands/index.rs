@@ -182,8 +182,15 @@ pub(crate) fn cmd_index(
     }
 
     if json {
+        // §2.5: every skip is counted and NAMED by category. Only the human
+        // stderr line (`warn_on_skips`) carried these, so a machine call
+        // (`index --json`) could not tell "12 files skipped as binary" from
+        // "indexed cleanly" — the numbers were simply absent. Zero counts are
+        // printed too: a stable key set is easier for a consumer than a
+        // sometimes-there object, and cache_hits/cache_misses already follow
+        // that rule.
         println!(
-            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{}}}",
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
             json_str(&root.display().to_string()),
             stats.seen,
             stats.updated,
@@ -194,7 +201,11 @@ pub(crate) fn cmd_index(
             stats.pruned,
             cache.hits,
             cache.misses,
-            cache.pruned
+            cache.pruned,
+            stats.binary,
+            stats.too_big,
+            stats.non_utf8,
+            stats.failed
         );
     } else {
         eprintln!(

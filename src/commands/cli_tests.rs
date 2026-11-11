@@ -32,6 +32,10 @@
     fn default_hint_maps_each_error_class() {
         let cases = [
             ("empty query — provide search terms", "pass real search terms"),
+            (
+                "--vector-weight and --lexical-weight are both 0 — nothing can match",
+                "--vector-weight",
+            ),
             ("not indexed: /x", "egr index"),
             ("index empty — run `egr index <path>` first", "egr index"),
             ("refusing to mix models", "index --force"),

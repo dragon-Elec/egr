@@ -74,6 +74,8 @@ pub(crate) fn default_hint(message: &str) -> String {
     let m = message.to_ascii_lowercase();
     if m.contains("empty query") {
         "pass real search terms".into()
+    } else if m.contains("nothing can match") {
+        "set at least one of --vector-weight / --lexical-weight above 0".into()
     } else if m.contains("not indexed") || m.contains("index empty") {
         "run `egr index <path>` for that root first".into()
     } else if m.contains("refusing to mix") {

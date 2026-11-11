@@ -29,10 +29,25 @@ pub fn fts_tokens(raw: &str) -> Vec<String> {
 /// `registry.example.com` all become safe token lists instead of syntax
 /// errors. Returns an empty string when the query has no word characters
 /// (callers skip the lexical leg).
+///
+/// Every token is emitted as a PREFIX term: `"token"*` — the star OUTSIDE the
+/// closing quote. Inside the quotes a `*` is a literal character, so
+/// `"token*"` matches nothing at all (verified against FTS5 porter
+/// unicode61), and quoting cannot be dropped: it is the injection defence.
+/// Appending the star after quoting keeps that defence and makes partial
+/// identifiers findable, which is the whole point of searching code:
+/// `"getuser"*` matches `getUserById`, `"http"*` matches `HttpApiClient`.
+/// Porter still stems the indexed side, so `"running"*` matches `runs`.
+///
+/// Deliberate precision tradeoff: prefix matching is looser than token
+/// equality (`"cat"*` also matches `category`). With AND semantics across
+/// tokens — every token must match something — and a vector leg beside it,
+/// that is the right side of the precision/recall line for identifier search;
+/// exact-token matching made every camelCase fragment unpickable (§9.5).
 pub fn fts_query(raw: &str) -> String {
     fts_tokens(raw)
         .iter()
-        .map(|t| format!("\"{t}\""))
+        .map(|t| format!("\"{t}\"*"))
         .collect::<Vec<_>>()
         .join(" ")
 }

@@ -349,6 +349,10 @@ must honor.
 - Incremental: skip a file only when `(path, size, mtime, blake3)` all match
   the files table — content-hash wins over `(size, mtime)`, so a same-size edit
   with a restored mtime still re-indexes.
+- **Pruning compares kind, not existence**: a stored path is removed when it
+  is no longer a *regular file* — deleted, replaced by a directory, or
+  unreachable because a parent became a file. A symlink to a file is kept; any
+  other stat error (permissions, I/O) is transient, so the row is kept.
 - Hard limits: 32 MB per file; files containing NUL in the first 8 KB are
   treated binary and skipped. Every skip is **counted and named** by category
   (binary / too-big / non-utf8 / failed / pruned) in telemetry.
@@ -390,6 +394,14 @@ must honor.
   `--path` returns `no results` (exit 0), never an error.
 - A read never creates state (§2.7): an unindexed root fails in ~2 ms naming
   `egr index`, without loading a model.
+- **A zero fusion weight removes the leg's work, not just its rank**:
+  `--vector-weight 0` builds no embedder (backend-free `Store::open_existing`),
+  embeds nothing and scans nothing — ~5 ms cold, not ~700 ms; `--lexical-weight
+  0` skips the FTS query; both zero is an error. Query terms are **prefix**
+  terms (§9.5), so `getUser` matches `getUserById`.
+- `status` compares the vector header against the DB on **count and dim**; a
+  stale-dim file with a matching count is `inconsistent` with a
+  `vectors_mismatch` reason (every cosine would use the wrong width).
 
 ### 7.3 Dropping
 
@@ -442,11 +454,14 @@ Still open, honestly stated:
 3. **`resolve()` runs one query per result id** (N ≤ 100; acceptable).
 4. **No watch mode** (staleness handled by per-run incremental diff).
 5. **FTS5 query surface is deliberately narrow**: raw queries are split into
-   alphanumeric tokens, quoted, and ANDed (`html.parser` → `"html" "parser"`),
-   so punctuation can never reach FTS5 as syntax and keywords like `AND` cannot
-   leak. Remaining limits: no phrase search, no boolean operators, no column
-   filters — every query is an AND of quoted terms. A query with no word
-   characters skips the lexical leg (vector still answers).
+   alphanumeric tokens, each quoted and made a **prefix term** (`"token"*`, the
+   star outside the quotes), and ANDed (`html.parser` → `"html"* "parser"*`), so
+   punctuation can never reach FTS5 as syntax and `AND` cannot leak. Prefix
+   matching makes partial identifiers findable (`getUser` → `getUserById`) and
+   porter still stems (`running` → `runs`); the cost is looseness (`cat` also
+   matches `category`). No phrase search, no boolean operators, no column
+   filters. A query with no word characters skips the lexical leg; a zero fusion
+   weight skips that leg's work entirely.
 6. **EGR2 `open` validates structure but not rowid semantics** (ascending,
    unique, > 0). The map is the last line of defense against DB/vector drift
    and should assert them.

@@ -100,6 +100,15 @@ not preference.
   and nowhere else; `content=''` is a known NULL-body trap, deliberately not
   used), and `files` (`path PRIMARY KEY, size, mtime, hash`) — the per-file
   content-hash row powering the incremental skip.
+- **Embedding cache** (`chunk_vectors(key, model_id, dim, vec)`): key =
+  blake3 of the **exact string handed to the embedder** (`chunk_input`, so
+  ceremony applied), not of the raw body. A row is a hit only when key AND
+  `model_id` AND `dim` all match — the key does not encode the model, so
+  trusting it alone would serve stale vectors after a model or ceremony change.
+  Consequence, by design: changing `--doc-title`, the model, or the tokenizer
+  invalidates the cache and costs one cold pass. Rows not touched by a run are
+  pruned. This is what makes a re-index cost only the chunks that changed; it is
+  a cache, so deleting the rows is always safe.
 - Rebuild strategies (both preserve EGR2 semantics byte-identically):
   - `index`: **streaming single-embed rebuild** — pages of ≤64 chunks
     (`VecBatch::MAX`, the constant that bounds RSS; do not "simplify" it back
@@ -427,10 +436,7 @@ Closed since v0.1 — recorded so they are not re-opened as findings:
 
 Still open, honestly stated:
 
-1. **Vector rebuild is still full-rebuild semantics** (all chunks re-embedded)
-   even when one file changed. Caching embeddings by chunk hash and appending
-   with hole reuse is the fix; unscheduled because it changes EGR2's write path
-   and needs its own audit.
+1. ~~Vector rebuild is full-rebuild semantics~~ — **closed in v0.4.1** (`9feb7f1`): `rebuild_vectors_cached` keys `chunk_vectors` on the blake3 of the *embedded* text (ceremony applied) gated by `model_id`+`dim`, so only misses are embedded. Measured 20.2 s → 0.01 s warm, and a one-file edit re-embeds one chunk. A ceremony or model change invalidates the whole cache by construction (desired: stale vectors cannot be served).
 2. **Scoped vector traversal is O(n)** in rowid lookups (arithmetic skipped,
    §6.1); sorted-rowid jump index deferred.
 3. **`resolve()` runs one query per result id** (N ≤ 100; acceptable).

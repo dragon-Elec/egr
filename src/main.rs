@@ -198,6 +198,35 @@ fn main() -> Result<()> {
             }
         }
     }
+    // `--doc-title` is a subcommand flag but its validation must run before
+    // the pre-match flag_err check above, otherwise an invalid value is set
+    // and never reported (silent-default bug: `--doc-title none` used to
+    // behave exactly like `file`).
+    let mut doc_title_normalized: Option<String> = None;
+    if let Cmd::Index { doc_title, .. } = &cli.cmd {
+        if let Some(m) = doc_title {
+            let n = match m.trim().to_ascii_lowercase().as_str() {
+                "none" | "raw" | "off" | "" => String::new(),
+                "file" => "file".to_string(),
+                "parent" => "parent".to_string(),
+                other => {
+                    if json_errors {
+                        println!(
+                            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                            json_str(&format!(
+                                "--doc-title must be none, file or parent (got '{other}')"
+                            )),
+                            json_str("fix the arguments; see `egr --help`")
+                        );
+                    }
+                    return Err(anyhow::anyhow!(
+                        "--doc-title must be none, file or parent (got '{other}')"
+                    ));
+                }
+            };
+            doc_title_normalized = Some(n);
+        }
+    }
     if let Some(e) = flag_err {
         if json_errors {
             let msg = format!("{e:#}");
@@ -238,7 +267,7 @@ fn main() -> Result<()> {
             force,
             no_ignore,
             chunk_max_chars,
-            doc_title,
+            doc_title: _,
         } => {
             // Chunking/ceremony knobs change the embedded text itself, so a
             // change REQUIRES re-embedding. They are pushed into the same env
@@ -253,8 +282,8 @@ fn main() -> Result<()> {
                     }
                     std::env::set_var("EGR_CHUNK_MAX_CHARS", n.to_string());
                 }
-                if let Some(m) = &doc_title {
-                    std::env::set_var("EGR_DOC_TITLE", m);
+                if let Some(n) = &doc_title_normalized {
+                    std::env::set_var("EGR_DOC_TITLE", n);
                 }
             }
             // Default root for `index` is the TARGET itself, always.

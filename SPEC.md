@@ -1,8 +1,9 @@
-# egr — embedding grep · SPEC v0.1
+# egr — embedding grep · SPEC v0.4
 
-Status: milestone 1 shipped (CLI skeleton, deterministic stub embedder).
-Milestone 2 (real embedding model) in design. This document is the
-contract of record — audit the implementation against it.
+Status: **shipped through v0.4.0** — CLI surface complete, two real embedding
+backends, MCP server shipped, agent-facing error contract. This document is
+the contract of record: audit the implementation against it, and treat any
+place the code and this document disagree as a finding (§12.7).
 
 ---
 
@@ -10,52 +11,59 @@ contract of record — audit the implementation against it.
 
 `egr` is a command-line **semantic search over arbitrary text on disk**:
 code, prose, logs, docs, minified bundles. It combines classical keyword
-scoring (BM25) with vector similarity (embedding models) and fuses the
-two ranked lists.
+scoring (BM25) with vector similarity (embedding models) and fuses the two
+ranked lists.
 
 Distinguishing properties vs existing code-search tools:
-1. Works on **minified/generated text** (e.g. a 500,000-character
-   single-line JavaScript bundle) — no syntax-tree parsing anywhere.
-2. Works on **any path** (`/tmp`, extracted archives), not only project
-   roots.
-3. Runs on **low-end hardware** (design target: 2-core CPU, 8GB DDR3 —
-   a 5th-gen Intel Core i3). **CPU floor: AVX2** — the prebuilt static
-   ONNX Runtime linked by `ort` (pyke 1.31) requires it and SIGILLs
-   below. The DDR3-era target has it (5th-gen = Broadwell; AVX2 arrived
-   gen 4). Pre-Haswell CPUs are out of scope; supporting them would need
-   a custom no-AVX2 ORT build, a conscious decision this spec does not
-   make.
-4. **No background process** — a short-lived CLI binary; all state on
-   disk.
+1. Works on **minified/generated text** (e.g. a 500,000-character single-line
+   JavaScript bundle) — no syntax-tree parsing anywhere.
+2. Works on **any path** (`/tmp`, extracted archives), not only project roots.
+3. Runs on **low-end hardware** (design target: 2-core CPU, 8 GB DDR3 — a
+   5th-gen Intel Core i3). **CPU floor: AVX2** — the prebuilt static ONNX
+   Runtime linked by `ort` (pyke 1.31) requires it and SIGILLs below. The
+   DDR3-era target has it (5th-gen = Broadwell; AVX2 arrived gen 4).
+   Pre-Haswell CPUs are out of scope; supporting them needs a custom no-AVX2
+   ORT build, a conscious decision this spec does not make.
+4. **No background process** — a short-lived CLI binary; all state on disk.
+5. **Machine contract, not just a human CLI** — every failure is a structured
+   JSON error on stdout with an actionable `hint` (§7.4). Agents are a
+   first-class caller, not an afterthought.
 
 ## 2. Non-negotiable design constraints
 
-Each constraint has an in-document reason; challenge the reason with
-evidence, not preference.
+Each constraint has an in-document reason; challenge the reason with evidence,
+not preference.
 
-1. **No daemon.** Every command is: start, do work, print telemetry,
-   exit. Reason: predictable resource behavior; a long-lived process with
-   caches is how comparable tools balloon to multi-GB RSS on 8GB
-   machines (observed in the wild with indexed-code tools that keep
-   parse trees and fp32 vectors resident for the project lifetime).
-2. **Bounded RAM via mmap.** Vector data lives in a memory-mapped flat
-   file (mmap: the OS lazily pages a disk file into memory; it evicts
-   pages under memory pressure without application cooperation). The
-   kernel page cache is the only in-memory copy of vectors. Chunk text
-   is read from SQLite only for the final top-k results.
-3. **Exact brute-force scan, no ANN** (approximate nearest-neighbor
-   index: a graph/tree structure trading exactness for speed at 10M+
-   vectors). At ≤1M chunks, a linear scan over a page-cached mmap is
-   <10ms; ANN adds RAM-resident graph structures and code for no
-   latency win. Format must not preclude adding ANN later.
-4. **Model swap is a hard gate.** Index refuses to mix vectors from
-   different models/dims; the error must tell the user how to rebuild.
+1. **No daemon.** Every command is: start, do work, print telemetry, exit.
+   Reason: predictable resource behavior; a long-lived process with caches is
+   how comparable tools balloon to multi-GB RSS on 8 GB machines (observed in
+   the wild with indexed-code tools that keep parse trees and fp32 vectors
+   resident for the project lifetime).
+2. **Bounded RAM via mmap.** Vector data lives in a memory-mapped flat file
+   (mmap: the OS lazily pages a disk file into memory; it evicts pages under
+   memory pressure without application cooperation). The kernel page cache is
+   the only in-memory copy of vectors. Chunk text is read from SQLite only for
+   the final top-k results. Measured on this design: 703 MB peak RSS while
+   indexing with the 77 MB f2llm artifact, of which ~233 MB is model weights.
+3. **Exact brute-force scan, no ANN** (approximate nearest-neighbor index: a
+   graph/tree trading exactness for speed at 10M+ vectors). At ≤1M chunks a
+   linear scan over a page-cached mmap is <10 ms; ANN adds RAM-resident graph
+   structures and code for no latency win. Format must not preclude ANN later.
+4. **Model swap is a hard gate.** Index refuses to mix vectors from different
+   models/dims; the error must tell the user how to rebuild. The gate keys on
+   the hashed `model_id` (§5.5), so same-weights-different-tokenizer is caught
+   too.
 5. **Every state-changing command prints telemetry**: files seen,
-   skipped-unchanged, new chunks, total, elapsed, model id. No silent
-   successes.
-6. **Unknown flag = hard error.** Out-of-range known flags clamp with a
-   visible warning (agent ergonomics: complete-with-clamp beats
-   error-retry loops).
+   skipped-unchanged by category, new chunks, total, elapsed, model id, chunk
+   progress with ETA on a tty. No silent successes.
+6. **Unknown flag = hard error.** Out-of-range known flags clamp with a visible
+   warning (agent ergonomics: complete-with-clamp beats error-retry loops).
+7. **A read never creates state.** `search`/`status`/`drop` check for an
+   existing index and fail fast (~2 ms) instead of creating `<root>/egr/`; a
+   failed search must not make `status` later claim the root is indexed.
+8. **Destructive intent must be unambiguous.** `drop` with neither a path nor
+   `--all`, or with both, errors. The binary never guesses which the caller
+   meant. The MCP layer enforces the same rule independently.
 
 ## 3. Storage layout
 
@@ -72,53 +80,67 @@ evidence, not preference.
                     then      count rows × dim bytes (int8, symmetric)
 ```
 
-- The rowid map lives **inside** vectors.bin: DB and vectors are one
-  atomic artifact and cannot drift as two files could. Rows need not be
-  dense (`drop` removes rows by rewriting surviving bytes; rowids keep
-  gaps).
-- Vector quantization: symmetric int8 per dimension, two's complement
-  (encode `round((v/scale).clamp(-1,1)*127) as i8`; decode
-  `byte as i8 / 127 * scale`). Calibration scale per dim = max |value|
-  observed at write time; stored in the header — meaningless separated
-  from the file they calibrate. Dead dims (scale 0) stored as 1.0.
+- The rowid map lives **inside** vectors.bin: DB and vectors are one atomic
+  artifact and cannot drift as two files could. Rows need not be dense
+  (`drop` removes rows by rewriting surviving bytes; rowids keep gaps).
+- Vector quantization: symmetric int8 per dimension, two's complement (encode
+  `round((v/scale).clamp(-1,1)*127) as i8`; decode `byte as i8 / 127 * scale`).
+  Calibration scale per dim = max |value| observed at write time; stored in the
+  header — meaningless separated from the file they calibrate. Dead dims
+  (scale 0) stored as 1.0.
 - Storage-quant error budget is separate from model-quant fidelity:
-  int8-per-dim cosine error ≤ ~1/127 per dim by construction; do not
-  quote the ONNX model's 0.9997 (that is the *model weights'*
-  quantization) as a storage-fidelity figure.
-- Writes are atomic: temp file + `rename(2)`. Structural validation at
-  open (`validate()`): magic, sane dim, exact file-size match — a
-  truncated/corrupt file errors with a rebuild instruction, never a
-  panic.
-- SQLite: `chunks` (path, line range, mtime, size, chunk hash),
-  `chunks_fts` (FTS5, `porter unicode61`, **contentful** — body text
-  lives in the FTS table and nowhere else; `content=''` is a known
-  NULL-body trap, deliberately not used), and `files`
-  (`path PRIMARY KEY, size, mtime, hash`) — the per-file content-hash
-  row powering the incremental skip.
+  int8-per-dim cosine error ≤ ~1/127 per dim by construction; do not quote the
+  ONNX model's 0.9997 (that is the *model weights'* quantization) as a
+  storage-fidelity figure.
+- Writes are atomic: temp file + `rename(2)`. Structural validation at open
+  (`validate()`): magic, sane dim, exact file-size match — a truncated/corrupt
+  file errors with a rebuild instruction, never a panic.
+- SQLite: `chunks` (path, line range, mtime, size, chunk hash), `chunks_fts`
+  (FTS5, `porter unicode61`, **contentful** — body text lives in the FTS table
+  and nowhere else; `content=''` is a known NULL-body trap, deliberately not
+  used), and `files` (`path PRIMARY KEY, size, mtime, hash`) — the per-file
+  content-hash row powering the incremental skip.
 - Rebuild strategies (both preserve EGR2 semantics byte-identically):
-  - `index`: **streaming two-pass rebuild** — pages of ≤64 chunks
-    (`VecBatch::MAX`, the constant that bounds RSS; do not "simplify"
-    it back to load-everything), pass 1 accumulates per-dim max-abs,
-    pass 2 quantizes + writes. Never holds corpus-sized state.
-  - `drop`: **row-copy rewrite** — surviving rows copied through the
-    rowid map, no model call. O(n·dim) file I/O, independent of model.
+  - `index`: **streaming single-embed rebuild** — pages of ≤64 chunks
+    (`VecBatch::MAX`, the constant that bounds RSS; do not "simplify" it back
+    to load-everything). Pass 1 embeds once, accumulates per-dim max-abs and
+    spills the fp32 rows to `vectors.spill`; pass 2 quantizes **from the spill**
+    with no second inference. Measured effect of the spill: 25 s → 12 s on a
+    16-chunk corpus, and it halves model work on any corpus.
+  - `drop`: **row-copy rewrite** — surviving rows copied through the rowid map,
+    no model call. O(n·dim) file I/O, independent of model.
 
 ## 4. Chunking (v1: deliberately naive)
 
-- Split text into lines. Any line longer than 2000 **chars** (not
-  bytes — CJK/emoji minified lines) is hard-split into ≤2000-char
-  pseudo-lines on UTF-8 char boundaries so line accounting stays
+- Split text into lines. Any line longer than the cap (default **2000
+  characters**, not bytes — CJK/emoji minified lines) is hard-split into
+  ≤cap-char pseudo-lines on UTF-8 char boundaries so line accounting stays
   consistent.
-- Accumulate ~60 lines per chunk; when closing a chunk, prefer to end
-  on a closing-brace line (`}`, `});`, `…};`) if one occurs within 120
-  lines of the target end.
+- Accumulate ~60 lines per chunk; when closing a chunk, prefer to end on a
+  closing-brace line (`}`, `});`, `…};`) if one occurs within 120 lines of the
+  target end.
 - Whitespace-only spans never produce chunks.
-- **Piece size is capped at 2000 chars; whole-chunk size is bounded
-  only by `MAX_PIECE_CHARS × CHUNK_MAX_LINES` (~242k chars) and is not
-  independently capped.** Milestone 2 adds a whole-chunk cap for the
-  model's token budget.
-- **No AST, no language detection.** This is the property that makes
-  minified bundles work; do not "fix" it with tree-sitter.
+- **A whole chunk is now independently capped at the same 2000 chars** (§9.8
+  closed): a 60-line group of max-size pieces cannot emit a 242k-char chunk
+  that the tokenizer would silently truncate. Configurable via
+  `--chunk-max-chars` / `EGR_CHUNK_MAX_CHARS` (500..=20000); the piece cap and
+  the whole-chunk cap are the same value by construction so they cannot drift.
+- Off-by-one fixed: a piece at exactly the cap no longer keeps a trailing
+  newline and emits `cap+1`.
+- **No AST, no language detection.** This is the property that makes minified
+  bundles work; do not "fix" it with tree-sitter.
+- Measured cap sweep on the probe corpus (same query set, same binary):
+
+  | cap | chunks | index time | peak RSS | semantic recall |
+  |---|---|---|---|---|
+  | 1000 | 53 | 16.5 s | 1.42 GB | 24/26 (92.3%) |
+  | 2000 | 50 | 16.1 s | 1.42 GB | 24/26 (92.3%) |
+  | 4000 | 47 | 17.2 s | 1.44 GB | 24/26 (92.3%) |
+  | 8000 | 43 | 17.4 s | 1.44 GB | 23/26 (88.5%) |
+
+  Conclusion: 2000–4000 is the safe band, 8000 measurably degrades recall, and
+  the cap is **not** a speed lever on this corpus (almost no chunks fall
+  between 2000 and 4000 chars). Default stays 2000.
 
 ## 5. Embedder contract
 
@@ -127,238 +149,472 @@ pub trait Embedder: Send + Sync {
     fn dim(&self) -> u32;
     fn model_id(&self) -> &str;   // persisted in DB meta; swap gate key
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
-    // Ceremony lives in the backend, not the call sites: the streaming
-    // rebuild calls chunk_input in BOTH passes so rebuilds are
-    // byte-identical, and search calls query_input before embedding.
+    // Ceremony lives in the backend, not the call sites: the streaming rebuild
+    // calls chunk_input in BOTH passes so rebuilds are byte-identical, and
+    // search calls query_input before embedding.
     fn chunk_input(&self, path: &str, body: &str) -> String;
     fn query_input(&self, query: &str) -> String;
 }
 ```
 
-- v1 ships `StubEmbedder`: blake3-hash-seeded deterministic unit
-  vectors. Purpose: exercise the full pipeline (dim, batching,
-  normalization, quantization, scan) with zero model dependencies. It
-  is **not semantic** — with the stub, retrieval quality is BM25-driven.
-- v2 (shipped, commit `b803459`) puts a real model behind the same
-  trait:
-  - Model: EmbeddingGemma-2, ONNX int8 (group-wise quantized) export from
-    `onnx-community/embeddinggemma-2-ONNX` — 314 MB, third-party-measured
-    0.9997 minimum cosine vs fp32 outputs (locally probed: 0.999911
-    worst-case on our corpus, 7/7 ranking agreement). **The export is
-    the full multimodal graph**: audio/vision towers are present in the
-    artifact, never executed, and fed zero-length `[0, 512]` tensors
-    (verified live: `sentence_embedding` `[1, 768]`, L2 norm exactly
-    1.000000). There is no text-only export for this model. Accepted
-    cost, stated plainly: ~90–100 MB of the 314 MB artifact is tower
-    weights egr never runs, and all 314 MB must be resident because ORT
-    loads one session for the whole graph. The three multimodal inputs
-    are MANDATORY graph inputs; omitting them fails the run.
-  - **The graph pools for us**: it exposes a `sentence_embedding`
-    output (masked mean-pooled + L2-normalized, 768-dim). Do NOT
-    re-pool `last_hidden_state` manually — the graph's own pooling is
-    definitionally correct for gemma's training recipe, and manual
-    pooling here would be a duplicate (and divergent) code path.
-  - Runtime: ONNX Runtime via the `ort` crate, in-process. Rejected
-    with reasons (audit these, don't re-litigate without new evidence):
-    `fastembed` (curated model-zoo lag), `burn-onnx` (models baked at
-    compile time; no int8 kernels), `candle` (arch unsupported),
-    llama.cpp/GGUF (extra runtime, no measured fidelity for this
-    model class).
-  - Output: 256 of 768 dims via Matryoshka truncation (MRL: the model
-    is trained so leading-dim prefixes stay usable; **re-normalize
-    after truncation — mandatory**, unnormalized truncation silently
-    degrades ranking).
-  - Mandatory task prefixes (model is trained with them):
-    - queries:  `task: code retrieval | query: {text}`
-    - documents: `title: {filename} | text: {chunk}`
-  - Precision: fp32 activations; **never fp16** (NaNs; documented by
-    the model card).
-  - Tokenizer: the model's `tokenizer.json` via the `tokenizers` crate
-    (same crate/version and load pattern as the AFT reference).
-    **Truncation is ours to set**: gemma's config ships an unbounded
-    `model_max_length`, so the loader forces `max_length = 2048`. A
-    whole-chunk cap (gap §9.8) keeps real chunks far below that; the
-    truncation is a safety net, and silently truncated chunks are a
-    known telemetry gap.
-- Registry rows are config data (model id, onnx path, dims, prefix
-  templates). Adding a model must not require code changes.
-- **model_id must incorporate the artifact identity** —
-  `gemma-2-q8:<weights-hash>:<tokenizer-hash>` (blake3 prefixes,
-  computed in the same single read that verifies integrity). Weights
-  alone are insufficient: the same weights with a different tokenizer
-  produce different vectors for the same text. Same protection class
-  as EGR2's in-file rowid map, applied to model identity. The swap
-  gate keys on this string; a hand-written label is not sufficient.
-- Artifact integrity: `models/<name>/SHA256SUMS` pins every load-bearing
-  file and the loader verifies it (sha256, one read per file, no
-  subprocess) before the first session, refusing mismatches — a 313 MB
-  third-party download is not auditable by size alone.
-  `SHA256SUMS.reference` lists optional artifacts (the fp32
-  ground-truth pair) and is **never verified on startup**: those files
-  are not read by egr, and requiring 1.08 GB of dead weight would make
-  the documented q8-only download list fail to start.
+Selection: `--embedder stub|gemma|f2llm` (tier 3, session-scoped) beats
+`EGR_EMBEDDER`; unset means **auto** — f2llm if its artifacts exist, else
+gemma, else stub. Whatever is chosen is announced on stderr
+(`embedder: f2llm-80m-q8 (<dir>)`), suppressed by `--quiet`/`EGR_QUIET=1`.
+
+### 5.1 `stub`
+
+Blake3-hash-seeded deterministic unit vectors over the full requested dim.
+Purpose: exercise the full pipeline (dim, batching, normalization,
+quantization, scan) with zero model dependencies. It is **not semantic** —
+with the stub, retrieval quality is BM25-driven. Retained as the control arm of
+the probe harness.
+
+### 5.2 `gemma` — EmbeddingGemma-2, int8 ONNX
+
+- Model: group-wise int8 export from `onnx-community/embeddinggemma-2-ONNX` —
+  313 MB, third-party-measured 0.9997 minimum cosine vs fp32; locally probed at
+  **0.999911 worst case** on our corpus with **7/7 ranking agreement**.
+- **The export is the full multimodal graph.** Audio/vision towers ship in the
+  artifact but are never executed: they are fed zero-length `[0, 512]` tensors
+  (verified live: `sentence_embedding` `[1, 768]`, L2 norm exactly 1.000000).
+  There is no text-only export. `model_quantized.onnx` is the **trunk plus
+  lightweight per-modality projections (~15–30 MB)**, not the towers — the
+  towers are separate files in the same repo (`audio_encoder*`, `vision_encoder*`)
+  that we never download. All 313 MB of the trunk must be resident because ORT
+  loads one session for the whole graph. The three multimodal inputs are
+  MANDATORY graph inputs; omitting them fails the run.
+- **The graph pools for us**: it exposes a `sentence_embedding` output (masked
+  mean-pooled + L2-normalized, 768-dim). Do NOT re-pool `last_hidden_state`
+  manually — the graph's pooling is definitionally correct for gemma's training
+  recipe, and a manual path would be a duplicate that silently diverges.
+- Output: 256 of 768 dims via Matryoshka truncation (MRL: the model is trained
+  so leading-dim prefixes stay usable; **re-normalize after truncation —
+  mandatory**, unnormalized truncation silently degrades ranking).
+- Mandatory task prefixes (model is trained with them):
+  - queries:  `task: code retrieval | query: {text}`
+  - documents: `title: {filename} | text: {chunk}`
+- Precision: fp32 activations; **never fp16** (NaN; documented by the card).
+- Cost profile on the reference box: 24 layers, 512 hidden, 262k vocab.
+  Measured ~800 tok/s. **This is the quality backend and it is expensive**:
+  3.9× slower and 1.9× heavier than f2llm for +3.8 recall points (§10).
+  Profiled share: attention 43%, FFN 38%, PLE 10%. There is no cheap win left
+  in it — see §11.6.
+
+### 5.3 `f2llm` — F2LLM-v2-80M, int8 ONNX
+
+Shipped as the default backend (speed profile).
+
+- Artifact: `models/f2llm80/model_int8.onnx` — **77 MB**, one file (no external
+  data). Produced from `codefuse-ai/F2LLM-v2-80M` (BF16, standard `Qwen3Model`,
+  no custom code) via `optimum-cli export onnx` → `quantize_dynamic`. The
+  factory (Python/optimum) is not shipped; runtime is the same `ort` session as
+  gemma. Loading: **233 MB RSS after load**.
+- Two artifact-level transformations, both measured and both worth their risk:
+  1. **Weight table quantized to int8** (ORT's quantizer skips the embedding
+     table by default because `Gather` is not a matmul): 306 MB → 77 MB,
+     load RSS 515 → 233 MB. Recall gate: 20/26 vs fp32's 19/26 — no regression.
+  2. **`IsNaN → Where` NaN-repair guard removed** from all 8 layers and the
+     mask sentinel changed from `-inf` to `-1e4`. The guard only fires on a
+     fully-masked softmax row, which a *causal* model cannot produce (token 0
+     always attends to itself). Measured: fidelity 1.19e-07 vs the original,
+     +40% throughput, −55% peak RSS, and a degenerate all-masked row now yields
+     a finite vector instead of NaN. The `-1e4` sentinel is the safety net: for
+     real input `exp(-1e4 - max)` underflows to exactly 0 (identical to `-inf`),
+     for the degenerate row it yields uniform finite weights.
+- **Pooling is last-token, not mean** (`1_Pooling/config.json`:
+  `pooling_mode_lasttoken: true`). Mean-pooling these weights produces
+  meaningless vectors — the pooling is trained in. Last-token index is
+  `len-1` of the *real* token ids (the row's own length), never `max_len-1` on a
+  padded row: that is the highest-probability silent-garbage bug in this
+  backend, and the code asserts it.
+- 320-dim output; **no MRL truncation** (the model is already this small).
+- Ceremony: queries use the card format `Instruct: {task}\nQuery: {query}` with
+  `task` defaulting to `code retrieval`, overridable with `--query-task`.
+  Documents are encoded **raw by default** per the card; **measured dissent:
+  a `title: {filename} | text: …` prefix scored 22/26 vs 18/26 raw vector
+  recall on our corpus**, so `--doc-title file` (the shipped default in
+  `F2llmEmbedder`) wins on measurement and `--doc-title ""` restores the card
+  behaviour. The measurement beats the card for *our* corpus; this is recorded
+  as a deliberate divergence, not an oversight.
+- Truncation: `max_length = 2048` forced (Qwen3 ships an unbounded
+  `model_max_length`), same rule as gemma.
+- **Non-finite output is a hard error**, naming the chunk path. This replaces
+  the in-graph guard for every NaN source the graph cannot see (weights,
+  kernels, future surgery): one pass over 320 floats per chunk.
+- Hyper-geometry worth knowing (do not "optimize" without retraining): 8 layers,
+  hidden 320, **head_dim 128** (6.4× the residual width — inherited from
+  Qwen3-0.6B pruning), MLP expansion 6.4×, vocab 151,936 (61% of parameters,
+  49M, in the embedding table). Attention cost is `S² × heads × head_dim =
+  S² × 2048`; that quadratic term is why chunk length, not quantization, is the
+  remaining speed lever.
+- Measured: **1,935 tok/s** bucketed (vs gemma ~800), 4.2 s to index the
+  42-file probe corpus.
+
+### 5.4 Shared runtime rules
+
+- Runtime: ONNX Runtime via the `ort` crate, in-process, statically linked.
+  Session: `GraphOptimizationLevel::Level3`, intra-op threads = half the cores
+  capped at 8 (`--threads` overrides).
+- Attention-unit budget: `batch_rows × max_len² ≤ 1_000_000` (`--attention-units`
+  overrides). This is the RAM/speed knob for attention's quadratic term. At
+  ~1,000-token chunks it permits 1 row per batch; raising it to 4M (the
+  borrowed default, tuned for 400-token chunks) cost 2.24 GB → 0.89 GB and got
+  *faster* when lowered, because ORT was thrashing its arena at large batch
+  sizes.
+- Tokenizer: the model's `tokenizer.json` via the `tokenizers` crate, with
+  truncation forced explicitly.
+- **Bucketed batching**: chunks are sorted by length and packed into batches
+  that share a padded width. Measured 852 → 1,521 tok/s from this alone; naive
+  padding to the longest chunk wastefully inflates every short row's attention
+  grid. Faster than forcing static shapes (§11.7).
+
+### 5.5 Identity, integrity, registry
+
+- **`model_id` incorporates artifact identity**: `<name>:<blake3-16 of weights
+  file>:<blake3-16 of tokenizer>`. Weights alone are insufficient — the same
+  weights with a different tokenizer produce different vectors for the same
+  text. The swap gate keys on this string; a hand-written label is not enough.
+- The identity hash is **cached** in `models/<name>/.egr-identity` keyed on
+  `(file, size, mtime_nanos)` — content-hashing 88 MB on every invocation cost
+  ~250 ms against ~3 ms of actual query work. Any write changes mtime, which
+  invalidates the cache; a corrupt/missing cache falls back to re-hashing, so
+  the cache can only be faster, never wrong. Verified: a same-size byte flip is
+  still detected and the swap gate still refuses.
+- Artifact integrity: `models/<name>/SHA256SUMS` pins every load-bearing file
+  and the loader verifies it (sha256, one read per file, no subprocess) before
+  the first session, refusing mismatches. `SHA256SUMS.reference` lists optional
+  artifacts (the fp32 ground-truth pair) and is **never verified on startup** —
+  those files are not read by egr, and requiring 1.08 GB of dead weight would
+  make the documented q8-only download fail to start.
+- Registry rows are config data (model id, onnx path, dims, prefix templates).
+  Adding a model means adding a backend module behind the trait; it must not
+  require touching the storage or search layer.
 
 ## 6. Retrieval algorithm
 
-1. Vector leg: mmap scan, cosine over dequantized rows → top 4k
-   candidates (4 × the requested k, not a fixed 4000 — the multiplier
-   scales with the request). Scoped (`--path`) variant checks row
-   membership **before** the dot product (no scoring/allocation for
-   out-of-scope rows) but traversal is still O(n) rowid lookups; a
-   sorted-rowid jump index is deferred to milestone 2.
-2. Lexical leg: FTS5 `bm25()` (lower = better, negate) → top 4k
-   candidates (same 4×k rule); `--path` scope is a WHERE-clause
-   predicate, applied inside both legs (never after candidate fetch —
-   a post-filter starves fusion when out-of-scope matches crowd out
-   in-scope ones). Scope matching: `path = ?1 OR path LIKE
-   escaped(?1)||'/%' ESCAPE '~'` — separator-aware (never `x` matching
-   `xyz`), wildcards escaped (never `a_b` matching `axb`).
-3. Fusion: reciprocal-rank fusion (RRF — score each item by
-   Σ 1/(60 + rank), ranks only, raw scores ignored) → top k.
-4. Output: rank, fused score, path, start line; `--show` prints first
-   12 body lines.
+1. Vector leg: mmap scan, cosine over dequantized rows → top `4 × k`
+   candidates (the multiplier scales with the request; not a fixed 4000).
+   Scoped (`--path`) variant checks row membership **before** the dot product
+   (no scoring/allocation for out-of-scope rows), but traversal is still O(n)
+   rowid lookups; a sorted-rowid jump index is deferred (§9.3). Top-k selection
+   is `select_nth_unstable_by` then sort the k slice — O(n), not O(n log n).
+2. Lexical leg: FTS5 `bm25()` (lower = better, negate) → top `4 × k`
+   candidates (same rule); `--path` scope is a WHERE-clause predicate, applied
+   inside both legs (never after candidate fetch — a post-filter starves fusion
+   when out-of-scope matches crowd out in-scope ones). Scope matching:
+   `path = ?1 OR path LIKE escaped(?1)||'/%' ESCAPE '~'` — separator-aware
+   (never `x` matching `xyz`), wildcards escaped (never `a_b` matching `axb`).
+3. Fusion: **weighted** reciprocal-rank fusion — each leg contributes
+   `weight / (60 + rank)`, ranks only, raw scores ignored → top k.
+   `--vector-weight` / `--lexical-weight` (0..=4, default 1.0 each) exist so an
+   ablation is a flag, not a rebuild. Measured: setting the lexical weight to 0
+   changes semantic recall by **zero** (17/20 at every weight), i.e. the two
+   legs are not fighting. `--vector-weight 0` (lexical only) legitimately
+   returns `no results` for a query whose terms never co-occur in one chunk —
+   FTS5 ANDs terms — which is exactly the gap the vector leg exists to cover.
+4. Output: rank, fused score, path, start line; `--show` prints the first 12
+   body lines (human) or adds a `body` field (JSON).
 
 ## 7. CLI surface (agent-safe by design)
 
 ```
-egr index <path> [--force]     incremental: skip files whose (path,size,mtime,blake3)
-                                all match the files table — content-hash wins over
-                                (size,mtime): a same-size edit with a restored mtime
-                                re-indexes. An mtime-only change re-chunks (the
-                                tuple is a conjunction); correct, mildly wasteful.
+egr [--root PATH] [--json] [--quiet]
+    [--embedder stub|gemma|f2llm] [--threads N] [--attention-units N]
+    <command>
+
+egr index  <path> [--force] [--no-ignore]
+                  [--chunk-max-chars N] [--doc-title none|file|parent]
 egr search <query> [--k N] [--path P] [--show]
+                   [--vector-weight W] [--lexical-weight W] [--query-task T]
 egr status
-egr drop <path> | --all
+egr drop   <path> | --all
 ```
 
-- k clamps to 1..=100 with a warning.
-- Hard limits: 32 MB per file; files containing NUL in the first 8KB
-  are treated binary and skipped.
-- Walk excludes: the index dir `<root>/egr` (exact prefix), `.git`
-  (component), and `target/` **only at the walk root** (a nested
-  `target/` is user content and is indexed). The `--root` flag is
-  canonicalized once at startup; every path comparison (walk
-  exclusion, `--path` scope, `drop` candidates) operates on absolute
-  paths — relative-vs-absolute form mismatch was a three-round bug
-  class, now killed at the boundary.
-- `--path` resolves against `--root` (not process CWD); a vanished
-  `--path` warns and returns `no results` (exit 0), never errors.
-- `drop` resolves its argument against stored index paths
-  (canonicalize → root-joined → raw), so it works on files already
-  deleted from disk; a path that was never indexed errors loudly.
-- Index root defaults to cwd; state lives under `<root>/egr/` and is
-  derived state — never committed to version control.
+Full agent-facing contract: **`CLI.md`** (invocation, JSON shapes, error
+envelope, measured timings, recipes). This section states the rules the code
+must honor.
+
+### 7.1 Indexing
+
+- Incremental: skip a file only when `(path, size, mtime, blake3)` all match
+  the files table — content-hash wins over `(size, mtime)`, so a same-size edit
+  with a restored mtime still re-indexes.
+- Hard limits: 32 MB per file; files containing NUL in the first 8 KB are
+  treated binary and skipped. Every skip is **counted and named** by category
+  (binary / too-big / non-utf8 / failed / pruned) in telemetry.
+- **Ignore rules**: `.gitignore`, `.ignore`, `.rgignore` and global git excludes
+  are honored via the `ignore` crate (ripgrep's walker). Exclusion happens at
+  **walk time** (so `files_seen` never counts index artifacts — the old
+  retain-after-walk double-count was a telemetry lie).
+- **An explicitly named target always wins**: `egr index .env` indexes a
+  gitignored file; `egr index node_modules` walks an ignored dir. Naming a path
+  on the command line is unambiguous intent. `--no-ignore` disables the whole
+  filter stack for a full walk.
+- Walk excludes: the index dir `<root>/egr` (exact prefix), `.git` (component),
+  and `target/` **only at the walk root** (a nested `target/` is user content
+  and is indexed). The tool's own name is never excluded — a directory named
+  `egr` is indexable.
+- **Index root defaults to the target**, not the cwd: `egr index /proj` writes
+  `/proj/egr/`, so a later `egr search --root /proj` finds it. `--root` still
+  overrides. Before this rule, `cd /tmp && egr index /other/path` wrote
+  `/tmp/egr` and the follow-up search reported an empty index.
+- `--root` is canonicalized once at startup; every path comparison (walk
+  exclusion, `--path` scope, `drop` candidates) operates on absolute paths —
+  relative-vs-absolute mismatch was a three-round bug class, killed at the
+  boundary.
+- Live progress on a tty: `scanning N/M files`, `embedding N/M chunks (pct) eta
+  Ns`. Suppressed by `--json`/`--quiet`/non-tty so machine output is never
+  polluted.
+- `--force` validates the target and canonicalizes **before** wiping anything,
+  and removes the index dir with `remove_dir_all`.
+
+### 7.2 Searching
+
+- `k` clamps to 1..=100 with a visible warning.
+- **Empty or whitespace-only query is an error** (exit 1). It used to return
+  two arbitrary files at rank 1–2 with a confident score — the worst failure
+  shape for a caller. A query with no *keyword* tokens but real content
+  (emoji, CJK symbols) is allowed and warns that only the vector leg will
+  answer.
+- `--path` resolves against `--root` (not the process cwd); a vanished
+  `--path` returns `no results` (exit 0), never an error.
+- A read never creates state (§2.7): an unindexed root fails in ~2 ms naming
+  `egr index`, without loading a model.
+
+### 7.3 Dropping
+
+- `egr drop <path> | --all` — exactly one. Neither, or both, is an error;
+  `egr drop x --all` previously wiped everything and dropped the named path.
+- Resolves its argument against stored index paths (canonicalize →
+  root-joined → raw), so it works on files already deleted from disk; a path
+  that was never indexed errors loudly.
+- Never embeds: the vector file is rewritten from the DB rowid map.
+
+### 7.4 Error contract (the agent-facing part)
+
+With `--json`, **every** failure — including bad argv and flag validation —
+prints exactly one object on **stdout** and exits nonzero:
+
+```json
+{"error":{"message":"not indexed: /x — run `egr index <path>` first",
+          "hint":"run `egr index <path>` for that root first"}}
+```
+
+- exit `1` = command failure, exit `2` = argument/usage error.
+- `message` is the full developer-facing reason (anyhow cause chain included).
+- `hint` is the actionable next step, **stable across commands** by error class
+  (empty query / not indexed / model mismatch / inconsistent / not accessible).
+- stderr still carries the human rendering; stdout carries only the documented
+  object on success and only the error object on failure.
 
 ## 8. Sizing (why this is enough)
 
-- 256-dim int8 = 256 B/vector: 1M chunks = 256 MB — fits the page cache
-  on both target machines (8 GB desktop; 8 GB DDR3 laptop).
-- Scan cost at 1M × 256d ≈ 10ms scalar; SIMD later if measured need.
+- 320-dim int8 = 320 B/vector (f2llm) or 256 B (gemma @ 256d): 1M chunks =
+  320 MB / 256 MB — fits the page cache on both target machines.
+- Scan cost at 1M × 320d ≈ 10 ms scalar; SIMD later if measured need.
+- Model memory: f2llm 233 MB resident, gemma ~1.3 GB peak while indexing.
 
-## 9. Known gaps (milestone 1, pre-declared)
+## 9. Known gaps
 
-1. Vector rebuild on `index` is streaming but still full-rebuild
-   semantics (all chunks re-embedded, two passes). Milestone 2: cache
-   embeddings by chunk hash; append with hole reuse; single-pass.
-2. No .gitignore parsing (index-dir/.git/root-target exclusions only).
-3. Scoped vector traversal is O(n) in rowid lookups (arithmetic
-   skipped, §6.1); sorted-rowid jump index deferred.
-4. `resolve()` runs one query per result id (N ≤ 100; acceptable).
-5. No watch mode (staleness handled by per-run incremental diff).
-6. No MCP server yet (planned: stdio MCP with the same verb surface).
-7. FTS5 query surface (fixed in r8): raw queries are now split into
-   alphanumeric tokens, quoted, and ANDed (`html.parser` →
-   `"html" "parser"`), so punctuation can no longer reach FTS5 as
-   syntax and keywords like `AND` cannot leak. Remaining limits:
-   no phrase search, no boolean operators, no column filters — every
-   query is an AND of quoted terms. A query with no word characters
-   skips the lexical leg entirely (vector leg still answers).
-8. Whole-chunk size not independently capped (§4); the tokenizer's
-   forced truncation (2048 tokens) bounds inference cost but drops an
-   oversized chunk's tail **silently** — a truncated-chunk telemetry
-   count is owed with the cap (r8).
-9. EGR2 `open` validates structure but not rowid semantics (ascending,
-   unique, > 0) — the map is the last line of defense against DB/vector
-   drift and should assert them (r5 S9, accepted, unscheduled).
-10. `drop --all` and history: committed index artifacts in early git
-    history (absolute /tmp paths) must be scrubbed with git filter-repo
-    before any public release.
+Closed since v0.1 — recorded so they are not re-opened as findings:
 
-## 10. Probe harness (the milestone-2 model gate)
+- ~~§9.2 no `.gitignore` parsing~~ — closed (§7.1).
+- ~~§9.6 no MCP server~~ — closed (§13).
+- ~~§9.8 whole-chunk cap / silent truncation~~ — closed (§4); truncated chunks
+  are now counted and warned, not silent.
+- ~~phantom index dir on failed search~~ — closed (§2.7).
 
-Run it: `probe/run.sh` (release binary; ~80 s for both backends).
-Corpus is committed and self-contained (`probe/corpus/`, 39 files): a
-single-line 12 KB minified bundle, source files, ops configs and
-scripts, prose docs, CSV/TSV/log data. Ground truth is
-`probe/queries.tsv`: 40 queries, 20 semantic and 20 lexical, each with
-the file that must appear in the top 10 (a row may accept several
-equally-correct answers, joined by `|`).
+Still open, honestly stated:
 
-The script enforces ground-truth honesty before measuring: every
-semantic query must share **no qualifying token** (≥3 chars, common
-stopwords excluded) with its answer file, checked case-insensitively
-against the indexed text; every lexical query must literally contain
-all of its tokens. A violation aborts the run — the semantic half
-cannot silently become a lexical test.
+1. **Vector rebuild is still full-rebuild semantics** (all chunks re-embedded)
+   even when one file changed. Caching embeddings by chunk hash and appending
+   with hole reuse is the fix; unscheduled because it changes EGR2's write path
+   and needs its own audit.
+2. **Scoped vector traversal is O(n)** in rowid lookups (arithmetic skipped,
+   §6.1); sorted-rowid jump index deferred.
+3. **`resolve()` runs one query per result id** (N ≤ 100; acceptable).
+4. **No watch mode** (staleness handled by per-run incremental diff).
+5. **FTS5 query surface is deliberately narrow**: raw queries are split into
+   alphanumeric tokens, quoted, and ANDed (`html.parser` → `"html" "parser"`),
+   so punctuation can never reach FTS5 as syntax and keywords like `AND` cannot
+   leak. Remaining limits: no phrase search, no boolean operators, no column
+   filters — every query is an AND of quoted terms. A query with no word
+   characters skips the lexical leg (vector still answers).
+6. **EGR2 `open` validates structure but not rowid semantics** (ascending,
+   unique, > 0). The map is the last line of defense against DB/vector drift
+   and should assert them.
+7. **`drop --all` and history**: committed index artifacts in early git history
+   (absolute /tmp paths) must be scrubbed with `git filter-repo` before any
+   public release.
+8. **No config file yet.** Backends and knobs are selected by flags/env only.
+   A TOML tier (`profile = "speed" | "quality"`) is designed but unbuilt; it
+   only earns its existence now that there are two real backends to choose
+   between.
+9. **MCP `index` inherits the 1800 s default timeout**; a very large tree needs
+   `EGR_MCP_INDEX_TIMEOUT`. Not wrong, just a known ceiling.
+10. **Gemma's 8k context is unused** — chunks are ~500 tokens. Feeding it
+    longer text would need a different chunker; not planned.
 
-PASS bar: gemma must beat the stub (hash vectors + BM25, effectively
-lexical) by ≥15 recall@10 points on the semantic half; lexical half
-must not regress.
+## 10. Probe harness (the model gate)
 
-**Measured 2026-11-09, release binary, k=10:**
+Run it: `EGR_PROBE_F2LLM=1 probe/run.sh` (release binary; indexes the corpus
+once per backend — ~3 min for all three, and it will pin all cores, so run it
+alone).
 
-| backend | semantic recall@10 | lexical recall@10 |
-|---|---|---|
-| stub | 8/20 (40.0%) | 20/20 (100%) |
-| gemma-2-q8 | 17/20 (85.0%) | 20/20 (100%) |
+Corpus is committed and self-contained (`probe/corpus/`): a single-line 12 KB
+minified bundle, source files, ops configs, scripts, prose docs, CSV/TSV/log
+data, plus filler files so k=10 is a meaningful fraction. Ground truth is
+`probe/queries.tsv`: **50 queries** across semantic, lexical and log
+categories, each naming the file that must appear in the top 10 (a row may
+accept several equally-correct answers, joined by `|`).
 
-Delta: **+45 points** ({bar 15}). Lexical: +0.0. PASS.
+The script enforces ground-truth honesty **before** measuring: every semantic
+query must share **no qualifying token** (≥3 chars, common stopwords excluded)
+with its answer file, checked case-insensitively against the indexed text;
+every lexical query must literally contain all of its tokens. A violation
+aborts the run — the semantic half cannot silently become a lexical test.
 
-Honest caveats: (a) the corpus is ~45 chunks, so top-10 contains
-~22% of the corpus by chance — the gate is the *delta*, not absolute
-recall; (b) three gemma semantic misses remain, all real model limits
-rather than harness artefacts: "after uploading, how do we know the
-change took effect" (deploy.sh), "what keeps ailing pods from being
-sent traffic until they answer" (k8s.yaml), "preventing a burst of
-keystrokes from spamming the other machine" (bundle.min.js); (c) one
-semantic row accepts two answers because `lib/retry.rs` implements the
-same behaviour as the bundled helper and is the better hit.
+PASS bar: the real backend must beat the stub by **≥15 recall@10 points** on
+the semantic half; the lexical half must not regress.
+
+**Measured 2026-11-10, release v0.4.0, k=10:**
+
+| backend | semantic recall@10 | lexical recall@10 | index time | search (cold) |
+|---|---|---|---|---|
+| stub | 7/26 (26.9%) | 24/24 (100%) | — | — |
+| gemma-2-q8 | **24/26 (92.3%)** | 24/24 (100%) | 17.4 s | 1.17 s |
+| f2llm-80m-q8 | 23/26 (88.5%) | 24/24 (100%) | **4.2 s** | **0.59 s** |
+
+Delta vs stub: +65.4 points (bar 15). Lexical: +0.0. **PASS.**
+
+The default is f2llm despite losing one query, because it wins every cost axis
+2–4×: 4.1× faster indexing, 2× faster search, 4× smaller artifact, 1.9× less
+RAM. For a tool whose premise is "drop it on the i3 and it runs," one recall
+point is the right trade. Gemma remains available via `--embedder gemma` for
+recall-critical work.
+
+Honest caveats: (a) the semantic half is *designed* to be the hard tail —
+deliberately oblique paraphrases — so 88.5% is a stress result, not a typical
+one; (b) f2llm's 3 misses are phrasing limits of a 31M-compute-parameter model,
+not harness artefacts; (c) the stub's score moves when chunk boundaries change
+(its vectors are hash noise), so only the *delta* is meaningful.
 
 ## 11. Rejected-alternatives ledger
 
-- Vector DB / sqlite-vec extension: per-row BLOB decode vs flat-file
-  zero-copy; a DB buys nothing at our scale and dims our hot path.
-- ANN indexes (HNSW etc.): wrong side of the scale math (§8).
-- In-memory vector storage: multi-GB RSS failure mode of comparable
-  tools; mmap has identical warm latency with eviction semantics.
-- Contentless FTS5 (`content=''`): NULL body selects — trap, avoided.
-- fastembed crate: every new model waits on upstream curation; plus
-  observed maintenance risk in its user base.
-- burn-onnx: compile-time model baking breaks the config-driven
-  registry.
-- GGUF quant ecosystem: no published embedding-fidelity measurements
-  for the chosen model class; extra runtime dependency.
+Audit these with new evidence, not preference. Every entry below was measured
+or read from source, not assumed.
+
+1. **Vector DB / sqlite-vec extension**: per-row BLOB decode vs flat-file
+   zero-copy; a DB buys nothing at our scale and dims the hot path.
+2. **ANN indexes (HNSW etc.)**: wrong side of the scale math (§8).
+3. **In-memory vector storage**: the multi-GB RSS failure mode; mmap has
+   identical warm latency with eviction semantics.
+4. **Contentless FTS5 (`content=''`)**: NULL body selects — trap, avoided.
+5. **fastembed crate**: model-zoo lag; would not have had gemma or f2llm.
+6. **burn-onnx / burn-flex**: readable source says it *does* support
+   `MatMulInteger` + `DynamicQuantizeLinear` and *does* coalesce attention into
+   one node (which ORT's CPU EP does not) — the earlier "can't load our model"
+   claim was wrong. Still rejected: it **bakes weights at build time**
+   (`build.rs` → native code), which breaks the swappable registry, and its
+   int8 CPU backend has no published benchmark against ORT's MLAS kernels.
+   Re-open only with a measured win.
+7. **Static shapes / onnxsim**: collapses 2,442 nodes → 833 (`Shape` 128→0,
+   `Unsqueeze` 264→19, `Gather` 111→2) but forces `batch=1`, so batching dies:
+   measured 1,000 tok/s vs 1,935. Node count is not the bottleneck. A symbolic
+   batch variant reaches 1,066 nodes and still loses to bucketed batching.
+8. **OpenVINO execution provider**: works on this CPU (`avx_vnni` supported) and
+   is **34% faster on fp32** (1,119 vs 834 tok/s) — proving its compiler does
+   fuse better. But at int8, the precision we ship, it is **12% slower** than
+   ORT (1,702 vs 1,935), and it adds an ~80 MB C++ runtime plus an FFI
+   boundary. Rejected on the measured int8 number.
+9. **`ort` alternative backends (`ort-tract`, `ort-candle`)**: genuinely
+   drop-in (one Cargo feature + `ort::set_api()`), and tract would remove the
+   linked C++ runtime. Expected outcome is **slower** inference, not faster —
+   tract's pitch is portability, not quantized throughput. Worth a 20-minute
+   probe if binary size or cross-compile ever becomes the binding constraint;
+   not worth it for speed.
+10. **GGUF / llama.cpp**: would deliver 5- and 6-bit block quantization, which
+    ORT has no kernel for (it does 2/4/8 only). But GGUF is a container, not a
+    runtime — it means shipping llama.cpp as a second binary, against §2.1.
+    And 8-bit blockwise already measured cosine 0.9994 at 81 MB, so the 5/6-bit
+    sweet spot solves a solved problem.
+11. **PyO3 / Python CLI**: measured 0.13 s interpreter init against a 530 ms
+    total, and it adds a `libpython` dependency to a static binary that must
+    run on the i3. Python is used where it belongs: the one-time model factory
+    (`optimum` export + quantization) and throwaway probes, neither of which
+    ships.
+12. **Fused attention in-graph (ORT `GroupQueryAttention`)**: the CPU EP *does*
+    ship the kernel (earlier "none" was checking the optimized graph, not the
+    kernel registry). Measured on our geometry: decomposed 7.65 ms/layer vs
+    fused GQA 6.53 ms/layer = 1.17×, and attention is ~26% of runtime after the
+    NaN-guard surgery, so **~4% end-to-end** — not worth a custom export plus
+    KV-cache plumbing. The fused kernels are fp32-only, which is fine since the
+    projections already output fp32.
+13. **`flash-attention-cpu` (Rust crate)**: a real pure-Rust AVX2/AVX-512
+    tiled online-softmax implementation, but it takes raw Q/K/V arrays. Using it
+    means cutting attention out of the ONNX graph and doing two memory
+    round-trips per layer — the copying would likely cost more than it saves.
+14. **QDQ re-quantization**: requires `quantize_static` + a calibration set
+    (the dynamic quantizer has no format switch). Built properly with 50 corpus
+    chunks as calibration: **cosine 0.58 worst / 0.75 median** — not noise,
+    a different function. Calibration-derived activation ranges do not fit this
+    model; the dynamic per-token scheme does. Closed on measurement.
+15. **Unsloth Dynamic quants**: their runtime is llama.cpp-only (see 10), and
+    their quality claims are benchmarked on generative perplexity, not
+    embedding fidelity. The *technique* (mixed precision protecting outlier
+    tensors) is the same idea as group-wise scales, already applied.
 
 ## 12. Audit checklist (for the reviewer)
 
-1. Does every code path honor §2 constraints? (e.g. is the 32 MB cap
-   checked before reading? does `drop --all` clean WAL sidecars?
-   does `--force` handle a half-deleted index dir?)
+1. Does every code path honor §2? In particular: is the 32 MB cap checked
+   before reading? does `drop --all` clean WAL sidecars? does `--force` handle
+   a half-deleted index dir? can any read path create state (§2.7)?
 2. Are §9 gaps accurately stated — any gap *not* listed?
-3. Storage: does the vector file written by `rebuild_vectors_streaming`
-   (index path) and `rebuild_vectors_from_db` (drop path) match the §3
-   byte layout exactly (offsets, LE, scales)? Note: `store::write_vectors`
-   no longer writes the index — it survives only for the empty-file case
-   (`drop --all`).
-4. EGR2 rowid map: does every row have a map entry, and are rowids
-   unique and > 0 across every write path? (There is deliberately **no**
-   row-order invariant — the map exists precisely so deletions can leave
-   gaps; do not "fix" the code to restore density. This is also §9.9's
-   open validation gap: `open` does not yet assert uniqueness/>0.)
-5. Chunker: do the §4 invariants hold on adversarial input (empty
-   file, only whitespace, 500k-char line, CJK long lines, no trailing
+3. Storage: does the vector file written by `rebuild_vectors_streaming_with_progress`
+   (index path) and `rebuild_vectors_from_db` (drop path) match the §3 byte
+   layout exactly (offsets, LE, scales)? Note `store::write_vectors` survives
+   only for the empty-file case (`drop --all`).
+4. EGR2 rowid map: does every row have a map entry, and are rowids unique and
+   > 0 across every write path? (There is deliberately **no** row-order
+   invariant — the map exists so deletions can leave gaps; do not "fix" the
+   code to restore density. §9.6 is the open assertion gap.)
+5. Chunker: do the §4 invariants hold on adversarial input (empty file, only
+   whitespace, 500k-char line, CJK long lines, exactly-cap piece, no trailing
    newline)?
-6. CLI: does an unknown flag hard-error? Does k=0 / k=100000 behave
-   per §7?
-7. Anything in the code that contradicts this spec is a finding;
-   anything in this spec the code ignores is a finding.
+6. CLI: does an unknown flag hard-error? Do `k=0`/`k=100000` clamp? Does every
+   failure in `--json` mode print the §7.4 envelope on stdout? Is `drop` with
+   both or neither argument refused?
+7. Backends: are the two models' pooling/ceremony correct per §5 (gemma uses
+   the graph's `sentence_embedding`; f2llm uses last-token at `len-1` of the
+   real ids)? Does the swap gate reject a changed tokenizer, not just changed
+   weights?
+8. Anything in the code that contradicts this spec is a finding; anything in
+   this spec the code ignores is a finding.
+
+## 13. MCP server (`egr-mcp/`)
+
+A FastMCP (stdio) wrapper exposing exactly four tools over the same verbs.
+Ships separately from the binary because it needs a Python runtime; the binary
+does not.
+
+| tool | maps to |
+|---|---|
+| `search(query, root?, path?, k=10, show=False)` | `egr search --json` |
+| `index(path, root?, force=False, no_ignore=False)` | `egr index --json` |
+| `status(root?)` | `egr status --json` + `egr --version` |
+| `drop(path?, all=False, root?)` | `egr drop --json` |
+
+Rules the wrapper must keep (each has a test):
+
+- **No shell.** argv lists only.
+- **Timeouts everywhere, no retries** — a retried `index` doubles the work.
+- **Prefer the structured error** (§7.4) over the stderr tail, so `hint` reaches
+  the agent; fall back to stderr for older binaries.
+- **Never invent destructive intent**: `drop` requires exactly one of
+  path/all and rejects the rest at the wrapper, independently of the binary.
+- **Body truncation** to 2000 chars per result with a `truncated` flag, so one
+  tool result cannot blow the caller's context.
+- `k` clamped 1..=100 in the wrapper too.
+- Verified: 29 tests against the real binary; live in-memory MCP round trip
+  returns structured content for all four tools.

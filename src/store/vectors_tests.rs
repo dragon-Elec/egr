@@ -34,7 +34,7 @@ fn drop_rebuild_is_byte_identical_to_buffered_reference() {
                 body: format!("body {tag}{i}"),
             })
             .collect();
-        st.replace_file(name, 10, 1, &format!("hash-{tag}"), &rows).unwrap();
+        st.replace_file(name, 10, 1, &format!("hash-{tag}"), "digest-test", &rows).unwrap();
     }
     rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
     // Snapshot the pre-drop file so both paths see identical inputs.

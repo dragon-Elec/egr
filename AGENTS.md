@@ -37,10 +37,11 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 
 ## Hard rules for this repo
 
-- **No source file may exceed 30 KB.** Split at a natural seam when you cross it
-  — and only from a stable, fully-tested state, one file per commit, with the
-  public API unchanged (`pub use` re-exports). A test edit during a pure split
-  means the seam is wrong.
+- **Hard cap 35 KB per source file; aim ~30 KB average.** A file may sit between
+  30 and 35 KB when the split would be artificial, but nothing may grow past 35.
+  Split at a natural seam, only from a stable fully-tested state, one file per
+  commit, public API unchanged (`pub use` re-exports). A test edit during a pure
+  split means the seam is wrong.
 - **Zero build warnings.** `cargo build` must be clean; treat a new warning as a
   bug.
 - **No new dependencies without justification** in the commit message. The
@@ -110,8 +111,9 @@ by design.
 
 ## Where things are going
 
-- `store.rs` (62 KB), `main.rs` (53 KB) and `embedder.rs` (33 KB) are over the
-  30 KB rule and are next on the split list, in that order.
+- `store.rs` (62 KB) and `main.rs` (53 KB) break the 35 KB hard cap and are next
+  on the split list, in that order. `embedder.rs` (33 KB) is legal but above the
+  30 KB average; split it opportunistically.
 - Open design work: sharded vector index (rewrite one shard per changed file
   instead of all of `vectors.bin`), staleness reporting (`indexed_at` +
   `status --check`), and `index --dry-run`.

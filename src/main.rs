@@ -156,76 +156,143 @@ fn main() -> Result<()> {
         // walker thread exists.
         unsafe { std::env::set_var("EGR_QUIET", "1") };
     }
-    // Tier-3 overrides (SPEC §5): a flag becomes the same env var the
-    // harness already used, so there is one code path for both and no
-    // second config system. A flag always wins over an inherited env var.
-    // SAFETY: still single-threaded; no session/walker exists yet.
-    // Collect the first validation failure instead of bailing immediately, so
-    // it can be reported through the same JSON error path as everything else
-    // (a bare `bail!` here exits before `.inspect_err` exists and an agent
-    // asking for --json would get nothing on stdout).
+    // U2/U3: canonicalize the root ONCE, at the boundary. Every path
+    // comparison in the codebase (walk exclusion, --path scope, drop
+    // candidates, prune prefix) is form-sensitive; a relative --root produced
+    // the "N of N+2" anomaly under `--root .` because `./egr` vs absolute
+    // walk paths never matched. One canonicalization kills the class.
+    //
+    // Root is resolved BEFORE config load because the project config lives at
+    // <root>/.egr.toml.
+    let root_explicit = cli.root.is_some();
+    let cwd = match cli.root.clone() {
+        Some(r) => r,
+        None => std::env::current_dir()?,
+    }
+    .canonicalize()
+    .with_context(|| {
+        format!(
+            "--root not accessible: {}",
+            cli.root
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "(cwd)".into())
+        )
+    })
+    .inspect_err(|e| {
+        if json_errors {
+            let full = format!("{e:#}");
+            println!(
+                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                json_str(&full),
+                json_str("check the path exists and is readable")
+            );
+        }
+    })?;
+
+    // ---- three-tier settings resolution (SPEC §5) -------------------------
+    // 1. config file (user, then project)  2. environment  3. CLI flags.
+    // Everything converges on one `Config` so there is no second system that
+    // can drift, and every knob has exactly one precedence rule.
+    let mut cfg = match config::Config::load(&cwd) {
+        Ok(c) => c,
+        Err(e) => {
+            if json_errors {
+                let full = format!("{e:#}");
+                println!(
+                    "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                    json_str(&full),
+                    json_str("fix the config file (see egr --help / docs)")
+                );
+            }
+            return Err(e);
+        }
+    };
+    // Report where settings came from — a silent config file is a silent lie
+    // when a user wonders why a backend changed.
+    if !cfg.sources.is_empty() && std::env::var_os("EGR_QUIET").is_none() {
+        let list: Vec<String> = cfg.sources.iter().map(|p| p.display().to_string()).collect();
+        eprintln!("config: {}", list.join(", "));
+    }
+
+    // Tier 3 overrides. Collect the first validation failure instead of bailing
+    // immediately so it can go through the JSON error path.
     let mut flag_err: Option<anyhow::Error> = None;
-    unsafe {
-        if let Some(v) = &cli.embedder {
-            match v.as_str() {
-                "stub" | "gemma" | "f2llm" => std::env::set_var("EGR_EMBEDDER", v),
-                other => {
-                    flag_err = Some(anyhow::anyhow!(
-                        "--embedder must be one of: stub, gemma, f2llm (got '{other}')"
-                    ))
-                }
-            }
-        }
-        if let Some(v) = cli.threads {
-            if v == 0 || v > 32 {
-                flag_err.get_or_insert_with(|| {
-                    anyhow::anyhow!("--threads must be 1..=32 (got {v})")
-                });
-            } else {
-                std::env::set_var("EGR_THREADS", v.to_string());
-            }
-        }
-        if let Some(v) = cli.attention_units {
-            if v < 10_000 {
+    if let Some(v) = &cli.embedder {
+        match config::Backend::parse_public(v) {
+            Some(b) => cfg.backend = b,
+            None => {
                 flag_err.get_or_insert_with(|| {
                     anyhow::anyhow!(
-                        "--attention-units must be >= 10000 (got {v}); smaller than one \
-                         short chunk and the batcher would loop forever"
+                        "--embedder must be one of: stub, gemma, f2llm (got '{v}')"
                     )
                 });
-            } else {
-                std::env::set_var("EGR_ATTENTION_UNITS", v.to_string());
             }
         }
     }
-    // `--doc-title` is a subcommand flag but its validation must run before
-    // the pre-match flag_err check above, otherwise an invalid value is set
-    // and never reported (silent-default bug: `--doc-title none` used to
-    // behave exactly like `file`).
-    let mut doc_title_normalized: Option<String> = None;
-    if let Cmd::Index { doc_title, .. } = &cli.cmd {
-        if let Some(m) = doc_title {
-            let n = match m.trim().to_ascii_lowercase().as_str() {
-                "none" | "raw" | "off" | "" => String::new(),
-                "file" => "file".to_string(),
-                "parent" => "parent".to_string(),
-                other => {
-                    if json_errors {
-                        println!(
-                            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-                            json_str(&format!(
-                                "--doc-title must be none, file or parent (got '{other}')"
-                            )),
-                            json_str("fix the arguments; see `egr --help`")
-                        );
-                    }
-                    return Err(anyhow::anyhow!(
-                        "--doc-title must be none, file or parent (got '{other}')"
-                    ));
-                }
-            };
-            doc_title_normalized = Some(n);
+    if let Some(v) = cli.threads {
+        if v == 0 || v > 32 {
+            flag_err.get_or_insert_with(|| {
+                anyhow::anyhow!("--threads must be 1..=32 (got {v})")
+            });
+        } else {
+            cfg.threads = Some(v);
         }
+    }
+    if let Some(v) = cli.attention_units {
+        if v < 10_000 {
+            flag_err.get_or_insert_with(|| {
+                anyhow::anyhow!(
+                    "--attention-units must be >= 10000 (got {v}); smaller than one \
+                     short chunk and the batcher would loop forever"
+                )
+            });
+        } else {
+            cfg.attention_units = Some(v);
+        }
+    }
+    match &cli.cmd {
+        Cmd::Index {
+            chunk_max_chars,
+            doc_title,
+            ..
+        } => {
+            if let Some(n) = chunk_max_chars {
+                let clamped = (*n).clamp(500, 20_000);
+                if clamped != *n {
+                    eprintln!("warning: --chunk-max-chars clamped to {clamped}");
+                }
+                cfg.chunk_max_chars = Some(clamped);
+            }
+            if let Some(m) = doc_title {
+                match config::DocTitle::parse_public(m) {
+                    Some(d) => cfg.doc_title = Some(d),
+                    None => {
+                        flag_err.get_or_insert_with(|| {
+                            anyhow::anyhow!(
+                                "--doc-title must be none, file or parent (got '{m}')"
+                            )
+                        });
+                    }
+                }
+            }
+        }
+        Cmd::Search {
+            vector_weight,
+            lexical_weight,
+            query_task,
+            ..
+        } => {
+            if let Some(w) = vector_weight {
+                cfg.vector_weight = Some(w.clamp(0.0, 4.0));
+            }
+            if let Some(w) = lexical_weight {
+                cfg.lexical_weight = Some(w.clamp(0.0, 4.0));
+            }
+            if let Some(t) = query_task {
+                cfg.query_task = Some(t.clone());
+            }
+        }
+        _ => {}
     }
     if let Some(e) = flag_err {
         if json_errors {
@@ -238,54 +305,18 @@ fn main() -> Result<()> {
         }
         return Err(e);
     }
-    // U2/U3: canonicalize the root ONCE, at the boundary. Every path
-    // comparison in the codebase (walk exclusion, scope, drop candidates,
-    // prune prefix) is form-sensitive; a relative --root produced the
-    // "N of N+2" anomaly under `--root .` because `./egr` vs absolute
-    // walk paths never matched. One canonicalization kills the class
-    // (r3 S2, r4 T4, r5 U2).
-    let root_explicit = cli.root.is_some();
-    let cwd = match cli.root.clone() {
-        Some(r) => r,
-        None => std::env::current_dir()?,
-    }
-    .canonicalize()
-    .with_context(|| format!("--root not accessible: {}", cli.root.map(|p| p.display().to_string()).unwrap_or_else(|| "(cwd)".into())))
-    .inspect_err(|e| {
-        if json_errors {
-            let full = format!("{e:#}");
-            println!(
-                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-                json_str(&full),
-                json_str("check the path exists and is readable")
-            );
-        }
-    })?;
+    // SAFETY: single-threaded; no embedder or walker exists yet. The backend
+    // modules read their settings from the environment, which keeps them free
+    // of a config dependency and testable in isolation.
+    unsafe { cfg.apply() };
+
     match cli.cmd {
         Cmd::Index {
             path,
             force,
             no_ignore,
-            chunk_max_chars,
-            doc_title: _,
+            ..
         } => {
-            // Chunking/ceremony knobs change the embedded text itself, so a
-            // change REQUIRES re-embedding. They are pushed into the same env
-            // vars the harness uses, and `--force` is demanded when the value
-            // would silently mix incompatible chunkings into one index.
-            // SAFETY: single-threaded, before the walker/embedder start.
-            unsafe {
-                if let Some(n) = chunk_max_chars {
-                    let n = n.clamp(500, 20_000);
-                    if n != chunk_max_chars.unwrap_or(n) {
-                        eprintln!("warning: --chunk-max-chars clamped to {n}");
-                    }
-                    std::env::set_var("EGR_CHUNK_MAX_CHARS", n.to_string());
-                }
-                if let Some(n) = &doc_title_normalized {
-                    std::env::set_var("EGR_DOC_TITLE", n);
-                }
-            }
             // Default root for `index` is the TARGET itself, always.
             // "index this folder" means "that folder's index lives in that
             // folder" — the only rule that makes a later
@@ -309,24 +340,8 @@ fn main() -> Result<()> {
             path,
             k,
             show,
-            vector_weight,
-            lexical_weight,
-            query_task,
-        } => {
-            // SAFETY: single-threaded, before the embedder is built.
-            unsafe {
-                if let Some(w) = vector_weight {
-                    std::env::set_var("EGR_VECTOR_WEIGHT", w.clamp(0.0, 4.0).to_string());
-                }
-                if let Some(w) = lexical_weight {
-                    std::env::set_var("EGR_LEXICAL_WEIGHT", w.clamp(0.0, 4.0).to_string());
-                }
-                if let Some(t) = &query_task {
-                    std::env::set_var("EGR_QUERY_TASK", t);
-                }
-            }
-            cmd_search(&cwd, &query, path.as_deref(), k, show, cli.json)
-        }
+            ..
+        } => cmd_search(&cwd, &query, path.as_deref(), k, show, cli.json),
         Cmd::Status => cmd_status(&cwd, cli.json),
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
     }
@@ -1054,6 +1069,7 @@ fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -> Result<()
 
 // module refs
 mod chunker;
+mod config;
 mod embedder;
 mod f2llm;
 mod search;

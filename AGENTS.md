@@ -34,6 +34,16 @@ Violating these is a design regression, not a trade-off. Each has a reason in
    (worse) from padding waste. Do not "improve" this with a thread pool or a
    batcher without new measurements.
 
+   Implemented in v0.5.3 (`src/daemon/`, `src/remote.rs`). Two rules that are
+   easy to break and expensive to debug:
+   - **Ceremony has one definition** (`src/ceremony.rs`). The §9.1 cache key is
+     the blake3 of the *embedded* string, so a daemon that decorated text
+     itself would silently miss the cache on every run (or, worse, key a
+     different vector under one slot). The client decorates; the daemon only
+     tokenizes and runs the session.
+   - **A daemon request never touches the listener's loop more than once per
+     connection**, and control ops never enter the embed queue.
+
    Reason for the reversal: a cold invocation pays **578 ms** of model load
    (session 329 + tokenizer 248) — 98.8% of a small-corpus search — while a warm
    run is **6.7 ms**. A daemon makes that 578 ms a one-time cost and makes RSS
@@ -68,8 +78,10 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 - **Zero build warnings.** `cargo build` must be clean; treat a new warning as a
   bug.
 - **No new dependencies without justification** in the commit message. The
-  dependency graph is deliberately small.
-- **Tests must pass.** `cargo test --release` — currently 35 passing, 1 ignored
+  dependency graph is deliberately small. The daemon added none: std sockets,
+  std threads, `std::process::Command`, and a hand-rolled JSON reader in
+  `proto.rs` (there is still no `serde_json`).
+- **Tests must pass.** `cargo test --release` — currently 101 passing, 1 ignored
   (the gemma artifact gate).
 - **Comment the *why*, cite the spec section, and record measurements.** A
   comment that restates the code is noise; a comment that records "measured 4.2×
@@ -99,8 +111,13 @@ src/config.rs    three-tier settings (file/env/flag)
 src/chunker.rs   text -> chunks (line-aligned, char-capped, optional overlap)
 src/embedder.rs  Embedder trait, backend selection, artifact identity/integrity
 src/f2llm.rs     F2LLM-80M backend (Qwen3, last-token pooling)
-src/store.rs     SQLite + FTS5 + EGR2 vector file + embedding cache
+src/store/       SQLite + FTS5 + EGR2 vector file + embedding cache
 src/search.rs    vector scan, BM25 leg, weighted RRF fusion
+src/ceremony.rs  the ONE definition of query/document input text (client+backend)
+src/backend.rs   search/index backend choice: daemon (remote) or in-process
+src/remote.rs    daemon client: identity without a load, connect/spawn, fallback
+src/proto.rs     wire format: length-prefixed JSON + a small hand-rolled parser
+src/daemon/      `egr serve`: socket path, bind/accept, the serial embed worker
 probe/           model gate: corpus + queries.tsv + run.sh
 models/          gitignored weights; SHA256SUMS is tracked
 ```

@@ -585,7 +585,12 @@ pub fn model_id_for(dir: &std::path::Path, onnx: &std::path::Path) -> Result<Str
 
 /// blake3 hex of one file, cached on (len, mtime_nanos) in
 /// `<dir>/.egr-identity`. Cache miss/corruption → full hash.
-fn cached_identity(path: &std::path::Path) -> Result<String> {
+///
+/// Second caller: `remote::identity()` — a daemon client must name the same
+/// `model_id` (and therefore the same socket) that the daemon will load,
+/// without loading anything itself. Same file, same hash, so the two can
+/// never disagree about which model a socket belongs to.
+pub(crate) fn cached_identity(path: &std::path::Path) -> Result<String> {
     use std::io::Write;
 
     let md = std::fs::metadata(path)

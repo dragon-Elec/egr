@@ -3,8 +3,9 @@
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+use crate::backend;
 use crate::embedder::Embedder;
-use crate::{chunker, embedder, store};
+use crate::{chunker, store};
 
 use super::fs::{canonical, collect_files, is_noise_dir, under_index_dir, MAX_FILE_BYTES};
 use super::{json_str, FileStats};
@@ -59,9 +60,14 @@ pub(crate) fn cmd_index(
         }
     }
 
-    let t = std::time::Instant::now();
-    let (mut emb, load) = embedder::build_embedder()?;
-    embedder_load_ms = t.elapsed().as_millis() as u64;
+    // SPEC §7.0: daemon if one will serve us, in-process otherwise. Same
+    // `Embedder` trait either way, so cache keys (blake3 of the exact text) and
+    // therefore the rebuild are identical on both paths — only `timings_ms`
+    // differs, with `embedder_load` = 0 when a daemon did the inference.
+    let mut emb = backend::select(None)?;
+    embedder_load_ms = emb.load_ms();
+    let via_daemon = emb.via_daemon();
+    let load = emb.load();
     let t = std::time::Instant::now();
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     store_open_ms = t.elapsed().as_millis() as u64;
@@ -199,6 +205,9 @@ pub(crate) fn cmd_index(
         store::VecBatch::MAX,
         cb,
     )?;
+    // Read AFTER the rebuild: the daemon's socket counter accumulated one round
+    // trip per embedded page. 0 on the in-process path.
+    let daemon_ms = emb.daemon_ms();
     if show_progress {
         eprintln!(
             "\r  embedding done: {} chunks in {:.1}s{}",
@@ -228,7 +237,7 @@ pub(crate) fn cmd_index(
         // `total` is the command. `total - walk - embed - vectors - load -
         // open` is the `--force` wipe plus output formatting and teardown.
         println!(
-            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
             json_str(&root.display().to_string()),
             stats.seen,
             stats.updated,
@@ -248,6 +257,8 @@ pub(crate) fn cmd_index(
             load.session_load_ms,
             load.tokenizer_load_ms,
             store_open_ms,
+            daemon_ms,
+            via_daemon,
             cmd_start.elapsed().as_millis() as u64,
             stats.binary,
             stats.too_big,
@@ -272,12 +283,15 @@ pub(crate) fn cmd_index(
         // really spending half a second loading a model it did not need.
         if !super::quiet() {
             eprintln!(
-                "timings: walk={} embed={} vectors={} embedder_load={} store_open={} total={}",
+                "timings: walk={} embed={} vectors={} embedder_load={} store_open={} \
+                 daemon={} via_daemon={} total={}",
                 (walk_ns / 1_000_000) as u64,
                 cache.embed_ms,
                 cache.vectors_ms,
                 embedder_load_ms,
                 store_open_ms,
+                daemon_ms,
+                via_daemon,
                 cmd_start.elapsed().as_millis() as u64
             );
         }

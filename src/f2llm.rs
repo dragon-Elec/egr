@@ -40,7 +40,9 @@ use tokenizers::Tokenizer;
 use crate::embedder::Embedder;
 
 /// Model output width — fixed by the architecture, not a config value.
-const F2LLM_DIM: usize = 320;
+/// `pub(crate)` because a daemon client needs the width to name the socket and
+/// validate responses without loading the model (`remote::identity`).
+pub(crate) const F2LLM_DIM: usize = 320;
 /// Tokenizer truncation ceiling. Chunks are capped well below this by the
 /// chunker; the guard exists so no pathological chunk can spin a 40k-token
 /// inference (the config ships `max_position_embeddings: 40960`).

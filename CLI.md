@@ -16,7 +16,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--embedder stub\|gemma\|f2llm` | force a backend (default: auto). |
 | `--threads <N>` | ONNX intra-op threads, 1..=32. |
 | `--attention-units <N>` | `batch × max_len²` budget, >=10000. Lower = less RAM. |
-| `--no-daemon` | run in-process even if `egr serve` is available. |
+| `--no-daemon` | run in-process even if `egr serve` is available (`EGR_NO_DAEMON=1` does the same). |
 
 ## Commands
 
@@ -29,23 +29,55 @@ The model daemon (§2.1 of `SPEC.md`). Holds one embedding session for one
 egr serve                      # foreground; Ctrl-C to stop
 egr serve --detach --idle 300  # background; exits after 300 s idle (default)
 egr serve --stop               # stop the running daemon
+egr serve --socket /run/me/egr.sock   # explicit path
 ```
 
 - **One instance per `model_id`.** The socket `bind()` is the mutex; a second
-  `serve` on the same socket exits with `EADDRINUSE`. Distinct `model_id` or an
-  explicit `--socket` is the only way to run two.
-- **Scheduling is its job, not the caller's.** Measured default: one session,
-  one serial queue, all cores per call. Concurrency measured *slower* (0.76× at
-  2 threads) and batching independent requests measured slower (0.58×), so
-  neither is adopted without new evidence.
-- **Clients never require it.** `search`, `index` and `quick` auto-spawn and fall
-  back to in-process if the daemon cannot be reached.
-- **Observable**: `egr status` reports the daemon's pid, uptime, socket, model and
-  RSS. Nothing about it is hidden state.
+  `serve` on the same socket finds it and **exits 0** with a message naming it —
+  the daemon the caller asked for already exists, so that is success, not an
+  error. A stale socket file (a crash left the node) is detected with a
+  `connect` probe and removed only when it is *also* a socket, never a file the
+  user put there.
+- **Scheduling is its job, not the caller's.** One session, **one serial queue,
+  all cores per call** (§2.1, measured). Control ops (`ping`, `stats`,
+  `shutdown`) are answered on the listener thread, so `status` and `--stop`
+  never wait behind an index batch.
+- **No per-request state.** No store handle, no result cache, no path memos, no
+  corpus in RAM. `rss_mb` is flat under sustained load — that is the property
+  the daemon exists for, not a lower peak.
+- **Clients never require it.** `search` and `index` auto-spawn and fall back to
+  in-process if anything about the daemon fails, with one stderr line naming the
+  reason. `--no-daemon` / `EGR_NO_DAEMON=1` skips it entirely.
+- **Observable**: `egr status` reports the daemon's pid, uptime, socket and RSS.
+  Nothing about it is hidden state.
 
-**Latency effect** (measured, f2llm-80m, coldwarm 128 chunks): a cold search
-pays `embedder_load` ≈ 502 ms of a 508 ms total; a warm in-daemon call is
-**6.7 ms**. That is the entire reason the daemon exists.
+**Socket path.** `$XDG_RUNTIME_DIR/egr/<model>.sock` when that is usable, else
+`/tmp/egr-<uid>/<model>.sock`, else the explicit `--socket` (or `EGR_SOCKET`,
+which clients read too). Directories are created `0700` and owned by the user;
+the socket is `0600`. `<model>` is the `model_id` with every character outside
+`[A-Za-z0-9._-]` replaced by `_` — a real id looks like
+`f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc`, so the socket is
+`f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock`. Names over 60 bytes keep
+a readable head plus a 16-hex digest of the full id.
+
+**This is process state, not index state.** SPEC §2.7 forbids a *read* from
+creating `<root>/egr/`; a socket under `$XDG_RUNTIME_DIR`/`/tmp` names a running
+process and disappears with it, so `egr search` may create that directory. It
+never touches the index to find a daemon.
+
+**Protocol.** One request per connection: a 4-byte big-endian length prefix then
+UTF-8 JSON. `embed` requests carry the ceremony-decorated `texts` (the client
+applies `title: …`/`Instruct: …`, so the §9.1 cache key is identical on both
+paths) and the client checks the `model_id` echoed by `ping`. Daemon responses:
+`{"vectors":[[…]],"dim":N}`, `{"version","model_id","pid","uptime_s","dim"}`,
+`{"pid","uptime_s","rss_mb","requests_served","model_id"}`,
+`{"ok":true}`. Failures are `{"error":{"message","hint"}}` in the same shape the
+CLI uses on stdout.
+
+**Latency effect** (measured, f2llm-80m, coldwarm 128 chunks, v0.5.3): a cold
+in-process search pays `embedder_load` 479 ms of a 487 ms total; a warm
+daemon-served search is **4–12 ms** with `embedder_load: 0, via_daemon: true`.
+That 40–100× gap is the entire reason the daemon exists.
 
 ### `egr index <PATH> [--force] [--no-ignore] [--chunk-max-chars N] [--doc-title none|file|parent]`
 
@@ -58,7 +90,15 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
 - `--no-ignore` walks everything.
 - `--force` wipes first; required after a model or chunking change.
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
+JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
+
+`daemon`/`via_daemon` mean the same as in `search`: an `index` whose embedding
+ran in the daemon reports `embedder_load: 0, via_daemon: true`, and `embed`
+still measures the inference (it includes the socket round trip, which is the
+only way to see the cost from here). Cache identity is unchanged: the §9.1 key
+is the blake3 of the ceremony-decorated text, which the client produces on both
+paths, so re-indexing through the daemon and in-process agree (`cache_hits`
+proves it: 53 hits / 0 misses either direction on a warm root).
 
 `skipped` names every skip by category (SPEC §2.5: every skip is counted and
 named — these numbers used to reach stderr only, so a machine caller could not
@@ -129,7 +169,7 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   `runs`). The tradeoff is looseness — `cat` also matches `category` — accepted
   because every token must match (AND) and the vector leg sits beside it.
 
-JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","total"}}`
+JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","via_daemon","total"}}`
 
 `timings_ms` is always present, integer milliseconds, `0` for a stage that did
 not run (SPEC §2.5). That zero is the point: with `--vector-weight 0` an agent
@@ -155,7 +195,16 @@ values on tiny corpora are not resolvable at this unit.
 | `vector_scan` | mmap scan (0 when elided) |
 | `lexical` | FTS5 query (0 when elided) |
 | `resolve` | id → path/line rows + body reads for `snippet`/`full` |
+| `daemon` | socket round trips to the daemon (0 when in-process, and 0 when connected but nothing was embedded) |
+| `via_daemon` | boolean: a daemon produced the vectors. With `embedder_load: 0` and `via_daemon: true`, the daemon served them — the load happened in another process |
 | `total` | the whole `search` command |
+
+`via_daemon` is a boolean, the only non-integer in `timings_ms`.
+`embedder_load` becomes `0` when the daemon served the vectors: the load
+happened in another process, and 0 is exactly the "this stage did not run
+*here*" value the rest of the block already uses. A cold run that had to spawn a
+daemon shows the daemon's own ~500 ms load in the `total` residual
+(`via_daemon: true`, `embedder_load: 0`, stages summing well below `total`).
 
 `total` covers the command, not the process: clap parsing, config load and
 startup before dispatch are outside it, so a cold `total` smaller than the
@@ -190,12 +239,25 @@ Per-result evidence (the part an agent judges a hit on):
 
 ### `egr status`
 
-No model load; ~2 ms. JSON: `{"root","indexed",…,"model","dim","chunks","paths","vectors","vectors_mismatch"}`.
+No model load; ~2 ms. JSON: `{"root","indexed",…,"model","dim","chunks","paths","vectors","vectors_mismatch","daemon"}`.
 `vectors` is `consistent | inconsistent | missing`. The verdict compares the
 row count **and the dim**: a `vectors.bin` written at a different width is
 `inconsistent` even when the counts agree (every cosine would be wrong).
 `vectors_mismatch` is a human reason (`"vector dim 256 != model dim 320"`) or
 `null` when consistent.
+
+`daemon` is always present and is never an error:
+
+```json
+{"running":true,"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"socket":"/run/user/1000/egr/f2llm-80m-q8_…_….sock"}
+{"running":false,"pid":null,"uptime_s":null,"rss_mb":null,"socket":"/run/user/1000/egr/f2llm-80m-q8_…_….sock"}
+```
+
+The socket path is reported even when nothing is listening — it is where a
+daemon *would* be, which is the string an agent needs to debug "why is this
+slow". `rss_mb` is 0 on a platform without `/proc/self/status` (unknown, not a
+number invented). `egr status` on an unindexed root reports the same `daemon`
+object alongside `indexed:false`.
 
 ### `egr drop <PATH> | --all`
 
@@ -277,3 +339,42 @@ egr --embedder gemma search "q" --json | jq -r '.results[].path'
 egr search "q" --json | jq .timings_ms
 egr search "q" --json --vector-weight 0 | jq '.timings_ms | {embedder_load, query_embed, vector_scan}'
 ```
+
+## `egr serve` protocol reference (v1)
+
+For a non-Rust client (a script, another language's tool, a test harness). One
+request per connection. The response is read from the same connection, then the
+client closes.
+
+```
+frame := u32_be(len) || utf8 json      len <= 64 MiB
+```
+
+Requests:
+
+```json
+{"v":1,"op":"embed","kind":"query"|"document","texts":["…"],"model_id":"…"}
+{"v":1,"op":"ping"}
+{"v":1,"op":"stats"}
+{"v":1,"op":"shutdown"}
+```
+
+`v` is optional for forward compatibility but a present-but-different value is
+refused (a mismatched client must not be answered by guess). `texts` is capped
+at 1024 entries. `kind` is validated (`query`/`document`) and carried for
+diagnostics only: **the client applies the ceremony**, so the daemon never
+changes a vector based on it. `model_id`, when present, must equal the daemon's
+or the request is refused rather than answered.
+
+Responses:
+
+```json
+{"vectors":[[0.1,-0.2,…]],"dim":320}
+{"version":"0.5.3","model_id":"…","pid":4021,"uptime_s":17,"dim":320}
+{"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"model_id":"…"}
+{"ok":true}
+{"error":{"message":"…","hint":"…"}}
+```
+
+A client that gets `error`, a closed connection, or no answer within its timeout
+should run in-process (that is what the shipped client does).

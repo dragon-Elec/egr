@@ -3,8 +3,9 @@
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::backend::{self, Backend};
 use crate::embedder::Embedder;
-use crate::{embedder, search, store};
+use crate::{search, store};
 
 use super::{json_str, Detail};
 
@@ -20,21 +21,25 @@ struct StageTimings {
     vector_scan: u64,
     lexical: u64,
     resolve: u64,
+    /// Socket work to reach the daemon: connect probe + ping + (when one had to
+    /// be spawned) the readiness wait. 0 when in-process (SPEC §7.0). Embed
+    /// round trips are inside `query_embed`, not here — they are inference.
+    daemon: u64,
 }
 
 impl StageTimings {
     /// Human telemetry: stderr only, so stdout stays exactly the result list;
     /// silent under --quiet (`EGR_QUIET`, set by the flag) and skipped in
     /// `--json` runs, where the same numbers are inside the object instead.
-    fn emit_human(&self, total_ms: u64) {
+    fn emit_human(&self, total_ms: u64, via_daemon: bool) {
         if super::quiet() {
             return;
         }
         eprintln!(
             "timings: embedder_load={} store_open={} query_embed={} vector_scan={} \
-             lexical={} resolve={} total={total_ms}",
+             lexical={} resolve={} daemon={} via_daemon={via_daemon} total={total_ms}",
             self.embedder_load, self.store_open, self.query_embed, self.vector_scan,
-            self.lexical, self.resolve
+            self.lexical, self.resolve, self.daemon
         );
     }
 }
@@ -146,17 +151,24 @@ pub(crate) fn cmd_search(
     //   vector leg off -> `Store::open_existing`, the backend-free read path
     //                     `status`/`drop` use. No model is built at all, which
     //                     is the entire point of the flag.
-    let mut emb = if want_vec {
-        let t = std::time::Instant::now();
-        let built = embedder::build_embedder()?;
-        timings.embedder_load = t.elapsed().as_millis() as u64;
+    let mut emb: Option<Backend> = if want_vec {
+        // SPEC §7.0: daemon if one will serve us, in-process otherwise. The
+        // choice is invisible below this line — `Backend` is an `Embedder`,
+        // so chunking, cache keys, fusion and ranking are one code path.
+        // On the remote path `embedder_load` is 0 because the load happened
+        // in another process, and `daemon` carries the socket cost.
+        let built = backend::select(None)?;
+        // `load_ms()` is the constructor's own measurement (0 when remote).
+        // `daemon` is filled in AFTER the embedding work, because the socket
+        // round-trip counter keeps accumulating — see `Backend::daemon_ms`.
+        timings.embedder_load = built.load_ms();
         Some(built)
     } else {
         None
     };
     let t_store = std::time::Instant::now();
     let st = match &mut emb {
-        Some((e, _load)) => store::Store::open(root, e.model_id(), e.dim())?,
+        Some(e) => store::Store::open(root, e.model_id(), e.dim())?,
         None => store::Store::open_existing(root)?.ok_or_else(|| {
             anyhow::anyhow!(
                 "not indexed: {} — run `egr index <path>` first",
@@ -185,7 +197,7 @@ pub(crate) fn cmd_search(
     // what makes lexical-only search ~2 ms instead of ~700 ms.
     let t_query = std::time::Instant::now();
     let qvec: Option<Vec<f32>> = match &mut emb {
-        Some((e, _load)) => {
+        Some(e) => {
             let mut q = e.embed_batch(&[e.query_input(query)])?[0].clone();
             // Unit-normalize the query ONCE so the scan's dot/norm is a true
             // cosine (the emitted `cosine` field is only comparable across
@@ -206,6 +218,10 @@ pub(crate) fn cmd_search(
         // the "3 ms query" number the docs quote. Zero on the lexical-only
         // path, and the zero is the proof the model was not touched.
         timings.query_embed = t_query.elapsed().as_millis() as u64;
+        // Socket cost for this invocation (connect/ping/spawn + the embed round
+        // trips just made). Read here, after the last request, so the number is
+        // complete; 0 on the in-process path.
+        timings.daemon = emb.as_ref().map(|b| b.daemon_ms()).unwrap_or(0);
     }
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
@@ -229,7 +245,8 @@ pub(crate) fn cmd_search(
                     eprintln!("warning: --path {p} not accessible — returning no results");
                     println!("no results");
                     if !json {
-                        timings.emit_human(t_total.elapsed().as_millis() as u64);
+                        let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
+                        timings.emit_human(t_total.elapsed().as_millis() as u64, via);
                     }
                     return Ok(());
                 }
@@ -277,7 +294,8 @@ pub(crate) fn cmd_search(
         // no-result run is exactly when "which stage cost what" is asked.
         println!("no results");
         if !json {
-            timings.emit_human(t_total.elapsed().as_millis() as u64);
+            let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
+            timings.emit_human(t_total.elapsed().as_millis() as u64, via);
         }
         return Ok(());
     }
@@ -312,8 +330,11 @@ pub(crate) fn cmd_search(
         m
     };
     timings.resolve = t_resolve.elapsed().as_millis() as u64;
-    // Read after all mutable borrows of `emb` are done.
-    let load = emb.as_ref().map(|(_, l)| *l).unwrap_or_default();
+    // Read after all mutable borrows of `emb` are done. `load` is the
+    // in-process session/tokenizer split (zeros when a daemon served us, same
+    // rule as `embedder_load` — the load happened in another process).
+    let load = emb.as_ref().map(|b| b.load()).unwrap_or_default();
+    let via_daemon = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
     let total_ms = t_total.elapsed().as_millis() as u64;
     // Leg evidence: 1-based rank within each leg (or None), plus the raw leg
     // scores. RRF throws this away; an agent needs it because `rrf` alone is
@@ -419,7 +440,7 @@ pub(crate) fn cmd_search(
         // where the leg was elided, so "the model did not load" and "FTS did
         // not run" are facts on the wire rather than deductions.
         out.push_str(&format!(
-            ",\"timings_ms\":{{\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"query_embed\":{},\"vector_scan\":{},\"lexical\":{},\"resolve\":{},\"total\":{}}}",
+            ",\"timings_ms\":{{\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"query_embed\":{},\"vector_scan\":{},\"lexical\":{},\"resolve\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}}",
             timings.embedder_load,
             load.session_load_ms,
             load.tokenizer_load_ms,
@@ -428,6 +449,8 @@ pub(crate) fn cmd_search(
             timings.vector_scan,
             timings.lexical,
             timings.resolve,
+            timings.daemon,
+            via_daemon,
             total_ms
         ));
         out.push('}');
@@ -472,6 +495,6 @@ pub(crate) fn cmd_search(
     // Human telemetry, stderr only (stdout stays exactly the result list), and
     // silent under --quiet. Same numbers as the JSON, one line. Unreachable in
     // --json mode: that branch returns above with the split inside the object.
-    timings.emit_human(total_ms);
+    timings.emit_human(total_ms, via_daemon);
     Ok(())
 }

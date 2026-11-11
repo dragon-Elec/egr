@@ -1,0 +1,311 @@
+//! Backend selection for `search`/`index`: the daemon if one will serve us, the
+//! in-process model otherwise (SPEC §7.0).
+//!
+//! **Fallback is invisible in behaviour.** Both arms implement `Embedder`, so
+//! the calling code — chunking, cache keys, fusion, ranking, JSON — is one
+//! code path. Only `timings_ms` and the single stderr note differ, which is the
+//! requirement stated verbatim in SPEC §7.0.
+//!
+//! **Order of decisions:**
+//!   1. `--no-daemon` / `EGR_NO_DAEMON=1` → in-process, unchanged.
+//!   2. connect → ping must agree on `model_id` and `dim`.
+//!   3. nothing listening → spawn `serve --detach`, wait ≤5 s, connect once.
+//!   4. any failure at 2–3 → one stderr line naming the reason, in-process.
+//!
+//! The reason is never swallowed: a run that silently changed *where the work
+//! happened* would make every later `timings_ms` comparison unreadable.
+
+use anyhow::Result;
+
+use crate::embedder::{self, ActiveEmbedder, Embedder, LoadTimings};
+use crate::remote::{self, RemoteEmbedder};
+
+/// Which process embeds for this invocation.
+pub(crate) enum Backend {
+    /// The model lives in this process. `LoadTimings` is its load split.
+    Local {
+        emb: ActiveEmbedder,
+        load: LoadTimings,
+        /// Model load as measured around the constructor.
+        load_ms: u64,
+    },
+    /// Vectors come from a daemon. No model was loaded here, so `load_ms` is 0
+    /// by construction (SPEC §7.0) — and `daemon_ms` says what the socket cost.
+    ///
+    /// There is deliberately no `connect_ms` field: the connect/ping/spawn wait
+    /// is not reported as a stage because on the search path it *is* part of
+    /// `query_embed` (the first round trip), and reporting one window twice is
+    /// exactly the conflation `timings_ms` exists to prevent. A cold auto-spawn
+    /// shows up as `via_daemon=true, embedder_load=0` with a `total` above the
+    /// sum of the stages — the residual, where the daemon's own load lives.
+    Remote { emb: RemoteEmbedder },
+}
+
+impl Backend {
+    /// True when a daemon produced (or will produce) the vectors.
+    pub(crate) fn via_daemon(&self) -> bool {
+        matches!(self, Backend::Remote { .. })
+    }
+
+    /// Milliseconds spent on **socket round trips** for this invocation
+    /// (SPEC §7.0), summed over every `embed` call made. 0 in-process, and 0
+    /// for a run that connected but never embedded.
+    ///
+    /// Deliberately NOT the connect/ping/spawn wait: on the search path that
+    /// round trip is already inside `query_embed` (it *is* the query embedding),
+    /// so folding it in here would make two stages describe one window. The
+    /// spawn wait a cold auto-spawn pays is in the `total` residual — and it is
+    /// identifiable there, because `via_daemon=true` with `embedder_load=0`
+    /// means the only thing that can fill the residual is the daemon's own load.
+    ///
+    /// **Call after the embedding work**: the counter accumulates.
+    pub(crate) fn daemon_ms(&self) -> u64 {
+        match self {
+            Backend::Local { .. } => 0,
+            Backend::Remote { emb, .. } => emb.socket_ms(),
+        }
+    }
+
+    /// `embedder_load` for the telemetry: the in-process constructor cost, or
+    /// **0** when the load happened in another process (SPEC §7.0 — a zero that
+    /// means "not here", which is the same convention every other elided stage
+    /// uses).
+    pub(crate) fn load_ms(&self) -> u64 {
+        match self {
+            Backend::Local { load_ms, .. } => *load_ms,
+            Backend::Remote { .. } => 0,
+        }
+    }
+
+    /// The session/tokenizer split of the load. Zero on the remote path, by the
+    /// same rule as `load_ms`.
+    pub(crate) fn load(&self) -> LoadTimings {
+        match self {
+            Backend::Local { load, .. } => *load,
+            Backend::Remote { .. } => LoadTimings::default(),
+        }
+    }
+}
+
+impl Embedder for Backend {
+    fn dim(&self) -> u32 {
+        match self {
+            Backend::Local { emb, .. } => emb.dim(),
+            Backend::Remote { emb, .. } => emb.dim(),
+        }
+    }
+    fn model_id(&self) -> &str {
+        match self {
+            Backend::Local { emb, .. } => emb.model_id(),
+            Backend::Remote { emb, .. } => emb.model_id(),
+        }
+    }
+    fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        match self {
+            Backend::Local { emb, .. } => emb.embed_batch(texts),
+            Backend::Remote { emb, .. } => emb.embed_batch(texts),
+        }
+    }
+    fn chunk_input(&self, path: &str, body: &str) -> String {
+        match self {
+            Backend::Local { emb, .. } => emb.chunk_input(path, body),
+            Backend::Remote { emb, .. } => emb.chunk_input(path, body),
+        }
+    }
+    fn query_input(&self, query: &str) -> String {
+        match self {
+            Backend::Local { emb, .. } => emb.query_input(query),
+            Backend::Remote { emb, .. } => emb.query_input(query),
+        }
+    }
+}
+
+/// Resolve the socket override: `--socket` flag, else `EGR_SOCKET`, else the
+/// default resolution in `daemon::socket`. One function so `serve`, `search`,
+/// `index` and `status` cannot disagree about which socket they mean.
+pub(crate) fn socket_override(flag: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    if let Some(p) = flag {
+        return Some(p.to_path_buf());
+    }
+    match std::env::var_os("EGR_SOCKET") {
+        Some(v) => Some(std::path::PathBuf::from(v)),
+        None => None,
+    }
+}
+
+/// Pick the backend for this invocation. Never fails: an unreachable daemon is
+/// a logged fallback, not an error, because the daemon is an optimization and
+/// SPEC §7.0 forbids it from making the tool less reliable.
+pub(crate) fn select(flag_socket: Option<&std::path::Path>) -> Result<Backend> {
+    let socket = socket_override(flag_socket);
+    if remote::disabled() {
+        // Explicit request: no note (the caller asked for this),
+        // in-process exactly as before the daemon existed.
+        return build_local();
+    }
+    match remote::connect_or_spawn(socket.as_deref()) {
+        Ok(emb) => {
+            embedder::status_line(&format!(
+                "embedder: {} (daemon {})",
+                emb.model_id(),
+                emb.socket_path().display()
+            ));
+            Ok(Backend::Remote { emb })
+        }
+        Err(e) => {
+            // Exactly one line, naming the reason (SPEC §7.0: no silent
+            // failures). `{:#}` keeps the cause chain that says *why* — a bare
+            // "daemon unavailable" would be unactionable.
+            eprintln!("daemon unavailable, running in-process: {e:#}");
+            build_local()
+        }
+    }
+}
+
+fn build_local() -> Result<Backend> {
+    let t = std::time::Instant::now();
+    let (emb, load) = embedder::build_embedder()?;
+    Ok(Backend::Local {
+        emb,
+        load,
+        load_ms: t.elapsed().as_millis() as u64,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::server::{self, Bound};
+    use crate::embedder::STUB_DIM;
+    use std::path::PathBuf;
+    use std::time::Duration;
+    fn tmp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("egr-test-select-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Run a stub daemon on `socket` for the life of the test.
+    fn stub_daemon(socket: PathBuf) -> std::thread::JoinHandle<anyhow::Result<()>> {
+        let Bound::Listening(listener) = server::bind(&socket).unwrap() else {
+            panic!("bind");
+        };
+        let cfg = server::Config {
+            socket,
+            model_id: format!("stub-{STUB_DIM}"),
+            dim: STUB_DIM,
+            idle: Duration::from_secs(5),
+        };
+        std::thread::spawn(move || {
+            server::serve(listener, cfg, Box::new(crate::embedder::StubEmbedder::new(STUB_DIM)))
+        })
+    }
+
+    fn shutdown(socket: &std::path::Path) {
+        let mut s = std::os::unix::net::UnixStream::connect(socket).unwrap();
+        crate::proto::write_frame(
+            &mut s,
+            crate::proto::encode_request(&crate::proto::Request::Shutdown).as_bytes(),
+        )
+        .unwrap();
+        let _ = crate::proto::read_frame(&mut s);
+    }
+
+    /// The headline requirement: the daemon path and the in-process path return
+    /// identical vectors for identical text, so `search` results cannot differ.
+    #[test]
+    fn daemon_and_in_process_backends_produce_identical_vectors() {
+        let _env = crate::testlock::env();
+        // SAFETY: the env lock above serializes every test that reads these.
+        unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+        let dir = tmp("ident");
+        let socket = dir.join("i.sock");
+        let handle = stub_daemon(socket.clone());
+
+        let mut remote = select(Some(&socket)).expect("select remote");
+        assert!(remote.via_daemon(), "a listening daemon must be used");
+        assert_eq!(remote.load_ms(), 0, "no model loaded in this process");
+        assert_eq!(remote.load(), LoadTimings::default());
+
+        let texts: Vec<String> = ["a", "b", "c c c"]
+            .iter()
+            .map(|t| remote.chunk_input("/x/f.rs", t))
+            .collect();
+        let got = remote.embed_batch(&texts).unwrap();
+
+        // The in-process arm, built directly so no daemon can be consulted.
+        let mut local = build_local().expect("build local");
+        assert!(!local.via_daemon());
+        let want = local.embed_batch(&texts).unwrap();
+        assert_eq!(got, want, "vectors must be identical across the two paths");
+        // And the ceremony, which is what the §9.1 cache key hashes.
+        assert_eq!(
+            remote.chunk_input("/x/f.rs", "body"),
+            local.chunk_input("/x/f.rs", "body")
+        );
+        assert_eq!(remote.query_input("q"), local.query_input("q"));
+
+        shutdown(&socket);
+        handle.join().unwrap().unwrap();
+        unsafe { std::env::remove_var("EGR_EMBEDDER") };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `EGR_NO_DAEMON=1` must not touch the socket at all — even a live one.
+    #[test]
+    fn no_daemon_forces_the_in_process_path() {
+        let _env = crate::testlock::env();
+        // SAFETY: the env lock above serializes every test that reads these.
+        unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+        unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
+        let dir = tmp("nodaemon");
+        let socket = dir.join("n.sock");
+        let handle = stub_daemon(socket.clone());
+        let b = select(Some(&socket)).unwrap();
+        assert!(!b.via_daemon(), "EGR_NO_DAEMON must win over a live daemon");
+        assert_eq!(b.daemon_ms(), 0);
+        unsafe { std::env::remove_var("EGR_NO_DAEMON") };
+        shutdown(&socket);
+        handle.join().unwrap().unwrap();
+        unsafe { std::env::remove_var("EGR_EMBEDDER") };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An explicit socket path that nothing serves must fall back, not fail, and
+    /// the fallback must still produce working vectors.
+    #[test]
+    fn unreachable_daemon_falls_back_to_a_working_backend() {
+        let _env = crate::testlock::env();
+        // SAFETY: the env lock above serializes every test that reads these.
+        unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+        // No daemon can be spawned here (the path's directory does not exist),
+        // which is the "spawn fails" arm of the fallback.
+        let dir = tmp("fallback");
+        let nowhere = dir.join("missing-dir").join("x.sock");
+        let mut b = select(Some(&nowhere)).unwrap();
+        assert!(!b.via_daemon(), "an unreachable daemon must fall back");
+        assert_eq!(b.daemon_ms(), 0);
+        let v = b.embed_batch(&["hello".to_string()]).unwrap();
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].len(), STUB_DIM as usize);
+        unsafe { std::env::remove_var("EGR_EMBEDDER") };
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn socket_override_prefers_the_flag_then_the_env() {
+        let _env = crate::testlock::env();
+        let flag = std::path::Path::new("/tmp/explicit.sock");
+        assert_eq!(socket_override(Some(flag)), Some(flag.to_path_buf()));
+        // SAFETY: the env lock above serializes every test that reads these.
+        unsafe { std::env::set_var("EGR_SOCKET", "/tmp/from-env.sock") };
+        assert_eq!(
+            socket_override(None),
+            Some(std::path::PathBuf::from("/tmp/from-env.sock"))
+        );
+        assert_eq!(socket_override(Some(flag)), Some(flag.to_path_buf()));
+        unsafe { std::env::remove_var("EGR_SOCKET") };
+        assert_eq!(socket_override(None), None);
+    }
+}

@@ -385,7 +385,6 @@ envelope, measured timings, recipes). This section states the rules the code
 must honor.
 
 ### 7.0 `serve` — the model daemon
-
 `serve` is the only long-lived process (§2.1). Contract:
 
 - **Holds** the embedding session for exactly one `model_id`, plus its
@@ -409,6 +408,28 @@ must honor.
 - **Observable when present**: `status` reports pid, uptime, socket path, model
   and RSS; `serve --stop` terminates it; `--idle` (default 300 s) exits on its
   own.
+
+**Implemented (v0.5.3), and the choices the spec left open:**
+
+- One request per connection (4-byte BE length + UTF-8 JSON), not persistent
+  connections: the daemon keeps no per-client state, so a persistent connection
+  would buy nothing but a liveness state machine and a drain step. Measured
+  cost of the connect+accept pair is tens of microseconds against a 4–12 ms warm
+  query.
+- Control ops (`ping`/`stats`/`shutdown`) are answered on the **listener**
+  thread, not the queue: `status` must not wait behind an index batch, and
+  `--stop` must always get an answer. Only `embed` enters the serial queue.
+- Shutdown **drains** what the daemon already accepted; a signal does not (the
+  in-flight call finishes, queued callers fall back in-process).
+- The listener is woken by the worker's self-connect when it exits (idle, signal,
+  or drained queue). A flag is set *before* that connect — the ordering is the
+  handshake; see `Worker::worker_done`.
+- Socket owner: directory `0700`, socket `0600`. An existing `$XDG_RUNTIME_DIR/egr`
+  that is group/world-accessible is refused (a stranger could pre-create the
+  path); an explicit `--socket` parent is the user's choice and only warns.
+- A non-socket file at the socket path is reported and kept, never unlinked:
+  `connect` answers `ECONNREFUSED` for any non-listening path, so the probe
+  alone cannot distinguish "dead socket" from "someone's file".
 
 ### 7.1 Indexing
 
@@ -470,12 +491,16 @@ must honor.
   `--path` returns `no results` (exit 0), never an error.
 - **`timings_ms` is always present** (§2.5) with one key per stage:
   `embedder_load`, `session_load`/`tokenizer_load` (the split inside the load),
-  `store_open`, `query_embed`, `vector_scan`, `lexical`, `resolve`, `total`.
+  `store_open`, `query_embed`, `vector_scan`, `lexical`, `resolve`, `daemon`,
+  `via_daemon`, `total`.
   **Zeros are the contract**: `--vector-weight 0` must report
   `embedder_load=0 query_embed=0 vector_scan=0`, `--lexical-weight 0` must
   report `lexical=0`. That is how a caller proves a leg was skipped instead of
   inferring it from a suspiciously fast total (a regression where the model
-  loaded on lexical-only queries was invisible without it). `total` covers the
+  loaded on lexical-only queries was invisible without it). **`daemon` and
+  `via_daemon` are the same contract for the daemon**: `via_daemon: true` with
+  `embedder_load: 0` says the vectors came from another process, and
+  `daemon: 0` with `via_daemon: false` says no socket was used. `total` covers the
   search command itself; clap parsing, config load and process start happen
   before dispatch. Human mode prints one `timings:` line on **stderr**, never
   stdout, suppressed by `--quiet`. The unit is integer milliseconds, so a stage
@@ -534,15 +559,26 @@ Closed since v0.1 — recorded so they are not re-opened as findings:
 - ~~§9.8 whole-chunk cap / silent truncation~~ — closed (§4); truncated chunks
   are now counted and warned, not silent.
 - ~~phantom index dir on failed search~~ — closed (§2.7).
+- ~~`egr serve` specified but not built~~ — **closed in v0.5.3**: `src/daemon/`
+  (socket/bind/worker) plus `src/remote.rs` (client) and `src/proto.rs` (wire
+  format) implement §2.1/§7.0 as specified — one session per `model_id`, one
+  serial queue, `bind()` as the mutex, auto-spawn with an in-process fallback,
+  `status` observability, `--stop`, `--idle`. Measured on coldwarm (128 chunks,
+  f2llm-80m): cold in-process search 487 ms (`embedder_load` 479) vs warm
+  daemon-served 4–12 ms, and daemon RSS flat at 232 MB over 27 requests. The
+  scheduling policy was re-confirmed by construction, not re-measured: the
+  implementation has no thread pool and no batcher to measure. Still open
+  below: the *deduplication* of concurrent identical queries (25 parallel
+  searches for one string each pay one inference apiece; a single-flight cache
+  would be per-request state, so it is deliberately absent).
 
 Still open, honestly stated:
 
 1. ~~Vector rebuild is full-rebuild semantics~~ — **closed in v0.4.1** (`9feb7f1`): `rebuild_vectors_cached` keys `chunk_vectors` on the blake3 of the *embedded* text (ceremony applied) gated by `model_id`+`dim`, so only misses are embedded. Measured 20.2 s → 0.01 s warm, and a one-file edit re-embeds one chunk. A ceremony or model change invalidates the whole cache by construction (desired: stale vectors cannot be served).
-1. **The `egr serve` daemon is specified but not built** (§2.1). The
-   constraints, scheduling policy, single-instance guarantee and fallback
-   semantics are settled and measured; there is no implementation yet, so every
-   invocation still pays the 578 ms model load. This is the highest-value open
-   item in the project.
+1. **Single-flight is not implemented**: N concurrent identical queries pay N
+   inferences in the serial queue. Deliberate — the cache that would fix it is
+   per-request state in the daemon, which §2.1 forbids, and the measured cost
+   of *batching* independent requests was already 0.58×.
 2. **Scoped vector traversal is O(n)** in rowid lookups (arithmetic skipped,
    §6.1); sorted-rowid jump index deferred.
 3. **`resolve()` runs one query per result id** (N ≤ 100; acceptable).

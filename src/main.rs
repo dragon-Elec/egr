@@ -54,6 +54,11 @@ struct Cli {
     #[arg(long, global = true, value_name = "N")]
     chunk_overlap_lines: Option<usize>,
 
+    /// Run embedding in-process, even when `egr serve` is available.
+    /// `EGR_NO_DAEMON=1` is the same request without argv (SPEC §7.0).
+    #[arg(long, global = true)]
+    no_daemon: bool,
+
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -122,6 +127,28 @@ enum Cmd {
         #[arg(long)]
         all: bool,
     },
+    /// Run the model daemon: hold one embedding session, serve vectors over a
+    /// unix socket (SPEC §2.1, §7.0). Clients auto-spawn it; running this by
+    /// hand is for foreground debugging or an explicit long-lived instance.
+    Serve {
+        /// Detach: spawn a background daemon, wait until it answers `ping`,
+        /// print its socket path and exit. Safe to run repeatedly — a second
+        /// call reports the existing daemon and exits 0.
+        #[arg(long)]
+        detach: bool,
+        /// Exit after this many seconds with no request (default 300; 0 =
+        /// never expire).
+        #[arg(long, value_name = "SECONDS", default_value_t = 300)]
+        idle: u64,
+        /// Ask the running daemon to stop. Not running is a success with a
+        /// message, not an error.
+        #[arg(long)]
+        stop: bool,
+        /// Explicit socket path, overriding `$XDG_RUNTIME_DIR/egr/` and
+        /// `/tmp/egr-<uid>/` (also settable as EGR_SOCKET for clients).
+        #[arg(long, value_name = "PATH")]
+        socket: Option<PathBuf>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -158,6 +185,14 @@ fn main() -> Result<()> {
         // SAFETY: single-threaded at this point, before any embedder or
         // walker thread exists.
         unsafe { std::env::set_var("EGR_QUIET", "1") };
+    }
+    if cli.no_daemon {
+        // Same pattern as --quiet: one definition of the predicate
+        // (`remote::disabled`), reachable from argv and from the environment
+        // (`EGR_NO_DAEMON=1`, which the daemon itself must not inherit in a way
+        // that blocks its own clients — it does not read this flag at all).
+        // SAFETY: single-threaded, before any daemon or worker exists.
+        unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
     }
     // U2/U3: canonicalize the root ONCE, at the boundary. Every path
     // comparison in the codebase (walk exclusion, --path scope, drop
@@ -388,6 +423,28 @@ fn main() -> Result<()> {
         }
         Cmd::Status => cmd_status(&cwd, cli.json),
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
+        Cmd::Serve {
+            detach,
+            idle,
+            stop,
+            socket,
+        } => {
+            // `serve` is the one command that is not about a root: skip root
+            // canonicalization errors by not depending on them (already done
+            // above, harmlessly). Its exit code is a value, not an error: a
+            // second `serve` finding a live daemon is success.
+            let code = daemon::run(
+                daemon::ServeArgs {
+                    detach: detach && !stop,
+                    idle_s: idle,
+                    stop,
+                    socket: backend::socket_override(socket.as_deref()),
+                    json: cli.json,
+                },
+                cli.quiet,
+            )?;
+            std::process::exit(code);
+        }
     }
     .inspect_err(|e| {
         if json_errors {
@@ -417,10 +474,17 @@ fn main() -> Result<()> {
 }
 
 // module refs
+mod backend;
+mod ceremony;
 mod chunker;
 mod commands;
 mod config;
+mod daemon;
 mod embedder;
 mod f2llm;
+mod proto;
+mod remote;
 mod search;
 mod store;
+#[cfg(test)]
+mod testlock;

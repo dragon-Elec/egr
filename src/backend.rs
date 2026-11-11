@@ -195,6 +195,34 @@ impl Embedder for Backend {
                         *fallback_pages += 1;
                         Ok(out)
                     }
+                    // A busy refusal is explicitly fallback-eligible too: it
+                    // is a CAPACITY signal (queue full), not a correctness
+                    // disagreement like the hard errors below — the daemon
+                    // answered, immediately, and told us it has no lane for
+                    // this page. `is_busy` keeps it distinct from `is_timeout`
+                    // so the log line tells the truth: nothing expired, the
+                    // daemon was saturated. It shares the timeout arm's
+                    // shape (abandon the daemon for the rest of the run)
+                    // because re-probing a demonstrably-full queue would just
+                    // collect more refusals — unlike a deadline, which may be
+                    // one oversized page, a full queue is a statement about
+                    // the next pages too.
+                    Err(e) if remote::is_busy(&e) => {
+                        let t = std::time::Instant::now();
+                        let mut b = build_local()?;
+                        let out = b.embed_batch(texts)?;
+                        eprintln!(
+                            "daemon busy, running in-process for the rest of this \
+                             run: {e:#} ({} texts, {:.1} KB — embed queue full; +{} ms model \
+                             load)",
+                            texts.len(),
+                            page_kb(texts),
+                            t.elapsed().as_millis()
+                        );
+                        *local = Some(Box::new(b));
+                        *fallback_pages += 1;
+                        Ok(out)
+                    }
                     // Every other failure stays a hard error: the daemon
                     // refused (model mismatch, protocol error), so quietly
                     // re-embedding locally would hide a real disagreement.
@@ -424,5 +452,74 @@ mod tests {
         assert_eq!(socket_override(Some(flag)), Some(flag.to_path_buf()));
         unsafe { std::env::remove_var("EGR_SOCKET") };
         assert_eq!(socket_override(None), None);
+    }
+
+    /// The queue-full refusal maps to the FALLBACK arm, not the hard-error
+    /// arm: a busy daemon is a capacity signal (SPEC §7.0 bounded queue), so a
+    /// client refused mid-run must embed the page in-process, report it via
+    /// `fallback_pages`, and abandon the daemon for the rest of the run — the
+    /// same semantics as a timeout, distinguished in the log line only.
+    /// Drives the REAL client against a fake daemon that always answers with
+    /// the structured busy refusal.
+    #[test]
+    fn a_busy_refusal_falls_back_in_process_and_counts_the_page() {
+        let _env = crate::testlock::env();
+        // SAFETY: the env lock above serializes every test that reads these.
+        unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+        let dir = tmp("busy");
+        let socket = dir.join("b.sock");
+        // A daemon that answers ping (identity) like the real one, then
+        // refuses every embed with the structured busy answer — the exact
+        // bytes the real `daemon/server.rs` emits on a full queue.
+        let fake = std::thread::spawn({
+            let socket = socket.clone();
+            let listener =
+                std::os::unix::net::UnixListener::bind(&socket).expect("bind fake busy daemon");
+            move || {
+                for i in 0..2 {
+                    let (mut s, _) = listener.accept().unwrap();
+                    // The request frame is consumed but not decoded: the
+                    // fake answers by position (ping first, embeds after),
+                    // which is the fixed order `select` + `embed_batch`
+                    // produce.
+                    let _ = crate::proto::read_frame(&mut s).unwrap();
+                    let resp = if i == 0 {
+                        // The connect ping — identity must check out or
+                        // `select` never builds the remote backend.
+                        crate::proto::Response::Ping {
+                            version: "test".into(),
+                            model_id: format!("stub-{STUB_DIM}"),
+                            pid: 1,
+                            uptime_s: 0,
+                            dim: STUB_DIM,
+                        }
+                    } else {
+                        crate::proto::Response::error(
+                            "embed queue is full (32 pending pages) — this daemon is saturated, not broken",
+                            "the client falls back in-process for this page; retry later or run with --no-daemon",
+                        )
+                    };
+                    let body = crate::proto::encode_response(&resp).unwrap();
+                    crate::proto::write_frame(&mut s, body.as_bytes()).unwrap();
+                }
+            }
+        });
+        let mut b = select(Some(&socket)).unwrap();
+        assert!(b.via_daemon());
+        let v = b
+            .embed_batch(&["hello".to_string(), "world".to_string()])
+            .expect("a busy refusal must fall back, not fail");
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].len(), STUB_DIM as usize);
+        assert_eq!(b.fallback_pages(), 1, "the refused page must be counted");
+        // And the next page goes straight to the (now local) backend without
+        // touching the socket again.
+        let v2 = b.embed_batch(&["again".to_string()]).unwrap();
+        assert_eq!(v2.len(), 1);
+        assert_eq!(b.fallback_pages(), 2);
+        assert!(b.via_daemon(), "via_daemon reports how the run STARTED");
+        fake.join().unwrap();
+        unsafe { std::env::remove_var("EGR_EMBEDDER") };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -287,6 +287,34 @@ fn a_socket_deadline_is_recognised_through_the_error_chain() {
     )));
 }
 
+/// The busy refusal MUST be distinguishable from a timeout — that is the
+/// client's whole timeout-vs-refusal contract: a timeout falls back but may
+/// still be a healthy slow daemon; a busy refusal is an immediate, negative
+/// answer about capacity and must never be reported as an expired deadline
+/// (the log lines differ, and the abandonment semantics differ). And the one
+/// string that IS a busy signal must not be classified as a timeout, nor a
+/// model-mismatch refusal as busy.
+#[test]
+fn a_busy_refusal_is_distinct_from_a_timeout_and_other_refusals() {
+    // The exact bail! `RemoteEmbedder::embed_batch` produces for the daemon's
+    // queue-full reply, chain and all.
+    let busy = anyhow::anyhow!(
+        "daemon refused the embed request: embed queue is full (32 pending pages) \
+         — this daemon is saturated, not broken — the client falls back in-process"
+    );
+    assert!(is_busy(&busy), "the queue-full refusal must classify as busy");
+    assert!(!is_timeout(&busy), "a busy refusal is NOT a timeout");
+    // Hard refusals are neither busy nor timeouts and stay hard errors.
+    let mismatch = anyhow::anyhow!(
+        "daemon refused the embed request: model mismatch: request is for 'other'"
+    );
+    assert!(!is_busy(&mismatch));
+    assert!(!is_timeout(&mismatch));
+    // And a genuine timeout is not busy either — the two classes are disjoint.
+    let io = std::io::Error::new(std::io::ErrorKind::WouldBlock, "read timed out");
+    assert!(!is_busy(&anyhow::Error::new(io).context("read frame body")));
+}
+
 #[test]
 fn short_error_is_one_bounded_line() {
     let e = anyhow::anyhow!("first line\nsecond line");

@@ -182,9 +182,17 @@ fn embed_and_reply(emb: &mut dyn Embedder, dim: u32, job: Job, served: &AtomicU6
 }
 
 pub(super) fn reply(mut stream: std::os::unix::net::UnixStream, resp: &Response) -> Result<()> {
-    // A large batch response can be ~1 MB; 30 s is a stalled-reader bound, not
-    // an inference bound.
-    stream.set_write_timeout(Some(Duration::from_secs(30)))?;
+    // A large batch response can be ~1 MB. This is a stalled-reader bound,
+    // not an inference bound: the worker is the ONLY embed lane (SPEC §2.1,
+    // one serial queue), so a client that requests an embed and never reads
+    // its reply pins the whole lane for this long. 30 s was sized as generic
+    // headroom and doubled as a self-DoS under exactly that trick. 5 s on a
+    // LOCAL unix socket is ~200 KB/s of sustained drain — a healthy client
+    // that cannot do that is dead, and a Ctrl-C'd client closes the socket,
+    // which errors this write immediately rather than timing out, so the
+    // honest exit is not shortened for them. A 1 MB frame measures well
+    // under 100 ms over a local socket; 5 s retains a ~50× margin.
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let body = proto::encode_response(resp)?;
     proto::write_frame(&mut stream, body.as_bytes())
 }

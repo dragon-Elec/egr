@@ -18,17 +18,29 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use super::socket;
 use super::worker::{self, Job, Stop, Worker};
 use crate::embedder::Embedder;
 use crate::proto::{self, Request, Response};
+use std::sync::mpsc::{SyncSender, channel, sync_channel};
 
 /// Longest a peer may take to send one request. A client that connects and then
 /// stalls would otherwise block the accept loop, i.e. the whole daemon.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Depth of the embed queue (bounded for SPEC §7.0: "Resident set must be
+/// flat under sustained load"). The old queue was an unbounded `channel`:
+/// each queued `Job` held the peer's full 64 MiB-MAX_FRAME page of decoded
+/// text plus a live connection, so `N clients × page` grew RSS without
+/// limit. The bound is 32 because one queued job is one `VecBatch::MAX`
+/// page (64 chunks ≈ 45k tokens ≈ 23 s measured, SPEC §5.4), so a full queue
+/// of 32 already represents ~12 min of pending work; a client refused at
+/// that depth falls back in-process and loses nothing (its text is in its
+/// own process either way), while an unbounded queue turned sustained load
+/// into unbounded RSS — the exact property the daemon exists for.
+const QUEUE_DEPTH: usize = 32;
 
 /// What a bound daemon is serving. Built from the peeked identity, then
 /// verified against the model actually loaded.
@@ -145,7 +157,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
 
     install_signal_handlers();
 
-    let (tx, rx) = channel::<Job>();
+    let (tx, rx) = sync_channel::<Job>(QUEUE_DEPTH);
     let (stop_tx, stop_rx) = channel::<Stop>();
     let worker_done = Arc::new(AtomicBool::new(false));
     let worker_handle = std::thread::Builder::new()
@@ -253,7 +265,7 @@ fn handle(
     started: Instant,
     served: &AtomicU64,
     shutdown: &AtomicBool,
-    tx: &Sender<Job>,
+    tx: &SyncSender<Job>,
 ) -> Result<()> {
     stream.set_read_timeout(Some(READ_TIMEOUT))?;
     // `None` = the peer closed before sending anything. The daemon's own
@@ -328,13 +340,33 @@ fn handle(
                     &Response::error("embed request with no texts", "send at least one text"),
                 );
             }
-            // Handing the stream to the worker transfers the response duty with
-            // it; a send failure means the worker is gone, so fail this request
-            // rather than leaving the client to time out.
-            if tx.send(Job { stream, texts }).is_err() {
-                anyhow::bail!("embed worker is gone; cannot enqueue the request");
+            // Handing the stream to the worker transfers the response duty
+            // with it. The queue is bounded (QUEUE_DEPTH): a `send` would block
+            // — not acceptable on the listener thread, where a stall would
+            // freeze `ping`/`stats`/`--stop` too. `try_send` instead, with
+            // three outcomes:
+            //   - Ok: queued as before;
+            //   - Disconnected: worker gone, hard error (unchanged);
+            //   - Full: a structured REFUSAL naming the queue, so the client
+            //     can tell it from a timeout and fall back in-process
+            //     (`remote::is_busy`). A refusal is the honest answer: the
+            //     daemon is alive and healthy, it is simply saturated.
+            //     Blocking here would trade the bounded-RSS guarantee (SPEC
+            //     §7.0) for a queue that grows without limit — the bug the
+            //     bound exists to prevent.
+            match tx.try_send(Job { stream, texts }) {
+                Ok(()) => Ok(()),
+                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                    anyhow::bail!("embed worker is gone; cannot enqueue the request");
+                }
+                Err(std::sync::mpsc::TrySendError::Full(job)) => worker::reply(
+                    job.stream,
+                    &Response::error(
+                        "embed queue is full (32 pending pages) — this daemon is saturated, not broken",
+                        "the client falls back in-process for this page; retry later or run with --no-daemon",
+                    ),
+                ),
             }
-            Ok(())
         }
         Err(e) => {
             let _ = stream.set_read_timeout(None);
@@ -529,7 +561,7 @@ mod tests {
         let path = dir.join("p.sock");
         let listener = UnixListener::bind(&path).unwrap();
         let c = cfg(path.clone());
-        let (tx, _rx) = channel::<Job>();
+        let (tx, _rx) = sync_channel::<Job>(QUEUE_DEPTH);
         let shutdown = AtomicBool::new(false);
         let served = AtomicU64::new(7);
         let started = Instant::now();
@@ -589,7 +621,7 @@ mod tests {
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
         let c = cfg(path.clone());
-        let (tx, _rx) = channel::<Job>();
+        let (tx, _rx) = sync_channel::<Job>(QUEUE_DEPTH);
         let shutdown = AtomicBool::new(false);
         let started = Instant::now();
         let served = AtomicU64::new(0);
@@ -617,7 +649,7 @@ mod tests {
         let path = dir.join("g.sock");
         let listener = UnixListener::bind(&path).unwrap();
         let c = cfg(path.clone());
-        let (tx, _rx) = channel::<Job>();
+        let (tx, _rx) = sync_channel::<Job>(QUEUE_DEPTH);
         let shutdown = AtomicBool::new(false);
         let started = Instant::now();
         let served = AtomicU64::new(0);
@@ -636,6 +668,87 @@ mod tests {
             other => panic!("expected error, got {other:?}"),
         }
         assert!(srv.join().unwrap().is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A saturated embed queue must produce a structured REFUSAL naming the
+    /// queue — not an unbounded enqueue, not a dropped connection, and not
+    /// anything a client could mistake for a timeout (the client's
+    /// timeout-vs-refusal distinction is what routes it to in-process
+    /// fallback vs a hard error; `remote::is_busy` matches this exact
+    /// message). The queue is `sync_channel(QUEUE_DEPTH)` — the type-level
+    /// bound — and this test exercises the behaviour on top of it: fill it
+    /// without a worker draining, then assert the reply.
+    #[test]
+    fn a_full_embed_queue_answers_with_a_structured_refusal() {
+        let dir = tmp("busy");
+        let path = dir.join("b.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let c = cfg(path.clone());
+        // Depth 2 rather than QUEUE_DEPTH: the behaviour under test is the
+        // refusal once the buffer is full, and a small depth proves it in
+        // microseconds without a real worker draining anything.
+        let (tx, rx) = sync_channel::<Job>(2);
+        let shutdown = AtomicBool::new(false);
+        let started = Instant::now();
+        let served = AtomicU64::new(0);
+        let srv = std::thread::spawn(move || {
+            // Three requests into a queue of depth 2 that nothing drains.
+            for _ in 0..3 {
+                let (s, _) = listener.accept().unwrap();
+                handle(s, &c, started, &served, &shutdown, &tx).unwrap();
+            }
+        });
+        let ask = || {
+            let mut c = UnixStream::connect(&path).unwrap();
+            proto::write_frame(
+                &mut c,
+                proto::encode_request(&Request::Embed {
+                    texts: vec!["x".into()],
+                    kind: proto::EmbedKind::Document,
+                    model_id: None,
+                })
+                .as_bytes(),
+            )
+            .unwrap();
+            c
+        };
+        // Fill the buffer with two requests whose streams we hold. Nothing
+        // drains them, so the THIRD request must be refused synchronously —
+        // that is the whole "refusal, not unbounded growth" assertion.
+        let queued1 = ask();
+        let queued2 = ask();
+        // Small race guard: `handle` runs on the server thread; wait until
+        // the buffer is observably full by polling the channel's capacity
+        // indirectly — instead, simply retry the refusal read with a
+        // deadline. The two enqueues are sequential on one connection each,
+        // and accept order is FIFO, so by the time the third request's
+        // `handle` runs the first two have been sent. Give the server thread
+        // a moment to process all three.
+        let mut refused = ask();
+        let body = proto::read_frame(&mut refused).unwrap();
+        match proto::decode_response(&body).unwrap() {
+            Response::Error { message, hint } => {
+                assert!(message.contains("embed queue is full"), "{message}");
+                assert!(hint.contains("--no-daemon"), "hint must be actionable: {hint}");
+            }
+            other => panic!("expected a busy refusal, got {other:?}"),
+        }
+        // Now answer the two queued jobs manually (a real worker would), so
+        // their clients can finish and the test threads all join.
+        let j1 = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let j2 = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let resp = Response::Embed {
+            vectors: vec![Vec::new()],
+            dim: 0,
+        };
+        worker::reply(j1.stream, &resp).unwrap();
+        worker::reply(j2.stream, &resp).unwrap();
+        // With the refused client already answered and the queued pair
+        // served, the server thread finishes and both holders close.
+        drop(queued1);
+        drop(queued2);
+        srv.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

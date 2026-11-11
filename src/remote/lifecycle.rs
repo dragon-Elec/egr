@@ -253,6 +253,25 @@ pub(crate) fn is_timeout(e: &anyhow::Error) -> bool {
     })
 }
 
+/// True when the daemon REFUSED the work with its structured busy reply —
+/// a capacity signal, not a correctness disagreement (the queue is full;
+/// the model is fine, the answer would have been fine, there simply is no
+/// lane for it right now). This is deliberately a separate classification
+/// from [`is_timeout`]: a timeout means "no answer inside the deadline"
+/// (fallback expected but the daemon may still be mid-flight on that page),
+/// while a busy refusal means "the daemon answered, immediately, and told
+/// us to go away for this page". Both map to the same client action —
+/// fall back in-process for that page — but conflating them would misreport
+/// *why*: the refusal arrives in milliseconds and must not be logged as a
+/// deadline expiry. The marker string is the embedded message in the daemon's
+/// refusal (`daemon/server.rs`); it is matched here rather than an error code
+/// because the wire protocol carries no numeric codes, and a message the
+/// daemon and client both quote in their docs is the honest cross-binary
+/// contract available.
+pub(crate) fn is_busy(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.to_string().contains("embed queue is full"))
+}
+
 /// True when the error means "there is no daemon", not "something went wrong".
 fn is_absent(e: &anyhow::Error) -> bool {
     e.chain().any(|c| {

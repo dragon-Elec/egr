@@ -291,33 +291,54 @@ pub(super) fn finish_vectors_file(
 /// Rewrite vectors.bin after a drop WITHOUT re-embedding (S7): copy
 /// surviving rows from the CURRENT vectors.bin using its in-file rowid map.
 /// No embedder call. Scales/dim preserved.
+///
+/// **Streaming, O(page) RSS.** The previous shape buffered every surviving
+/// row into a `Vec<Vec<u8>>` before writing, which — at dim 256 — is ~256 MB
+/// of heap at the SPEC 1M-chunk ceiling, on top of the old file still being
+/// mmapped (peak ≈ 2× the vector file, plus 24 B/row of `Vec<u8>` header
+/// overhead). That violated the standing rule that mmap is the only
+/// in-memory copy of the corpus, and it scaled with a ceiling nothing
+/// enforced. The rewrite keeps only fixed 8 B/chunk metadata (`surviving`,
+/// `new_rowids` — the DB's own size class, 8 MB at that ceiling, defensible)
+/// plus one `dim`-byte row buffer, and copies mmap → output one row at a
+/// time through a BufWriter.
+///
+/// Byte-identical to the old buffered path by construction: same header
+/// (magic, dim, count), same scales, rowids and rows in the same ascending
+/// old-row order, row bytes copied verbatim. Held to a real byte-for-byte
+/// comparison by `drop_rebuild_is_byte_identical_to_buffered_reference`.
 pub fn rebuild_vectors_from_db(st: &Store) -> Result<()> {
     let vi = crate::search::VectorIndex::open(&st.vec_path)?;
     let dim = vi.dim;
     let old_count = vi.count;
     let scales = vi.scales();
 
-    // surviving chunk ids in DB
+    // Surviving chunk ids: one of the two corpus-sized structures kept in
+    // memory, at 8 B per chunk (HashSet<i64>) — the DB's own metadata size
+    // class, not the vector file's. A `Vec<Vec<u8>>` of row bytes would be
+    // corpus-sized in *vector* bytes and cannot exist in this function:
+    // every row goes mmap → BufWriter, one at a time, through the single
+    // `row` buffer below.
     let mut stmt = st.db.prepare("SELECT id FROM chunks")?;
-    let ids: Vec<i64> = stmt
+    let surviving: std::collections::HashSet<i64> = stmt
         .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let surviving: std::collections::HashSet<i64> = ids.into_iter().collect();
+        .collect::<rusqlite::Result<_>>()?;
 
+    // The rowid map precedes the row data in the EGR2 layout and the header
+    // needs the new count first, so collect the surviving rowids in one
+    // ascending pass — 8 B per surviving chunk, the same bound as above.
     let mut new_rowids: Vec<i64> = Vec::new();
-    let mut new_rows: Vec<Vec<u8>> = Vec::new();
     for row in 0..old_count {
         let rid = vi.rowid(row)?;
         if surviving.contains(&rid) {
             new_rowids.push(rid);
-            new_rows.push(vi.raw_row(row)?.to_vec());
         }
     }
-
     let n = new_rowids.len() as u32;
+
     let tmp = st.vec_path.with_extension("tmp");
     {
-        let mut f = std::fs::File::create(&tmp)?;
+        let mut f = std::io::BufWriter::with_capacity(64 * 1024, std::fs::File::create(&tmp)?);
         f.write_all(MAGIC)?;
         f.write_all(&dim.to_le_bytes())?;
         f.write_all(&n.to_le_bytes())?;
@@ -328,10 +349,22 @@ pub fn rebuild_vectors_from_db(st: &Store) -> Result<()> {
         for id in &new_rowids {
             f.write_all(&id.to_le_bytes())?;
         }
-        for r in &new_rows {
-            f.write_all(r)?;
+        // Row data: copied verbatim from the mmapped old file, always in
+        // ascending old-row order (the same order new_rowids was collected
+        // in), so the result is byte-identical to the buffered shape this
+        // replaced — no dequantize/requantize round trip that could shift a
+        // byte. `row` is one dim-byte buffer reused per row; peak RSS for
+        // the copy is O(buffer + dim), not O(corpus).
+        let mut row = vec![0u8; dim as usize];
+        for old_row in 0..old_count {
+            let rid = vi.rowid(old_row)?;
+            if surviving.contains(&rid) {
+                row.copy_from_slice(vi.raw_row(old_row)?);
+                f.write_all(&row)?;
+            }
         }
-        f.sync_all()?;
+        f.flush()?;
+        f.get_ref().sync_all()?;
     }
     std::fs::rename(&tmp, &st.vec_path)?;
     Ok(())

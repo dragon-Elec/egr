@@ -20,7 +20,7 @@ mod lifecycle;
 
 pub(crate) use embed::RemoteEmbedder;
 pub(crate) use lifecycle::{
-    connect_or_spawn, disabled, identity, is_timeout, spawn, status_json, stop,
+    connect_or_spawn, disabled, identity, is_busy, is_timeout, spawn, status_json, stop,
 };
 
 #[cfg(test)]

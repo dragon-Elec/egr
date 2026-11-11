@@ -202,6 +202,13 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
 
 JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
 
+A no-result run is the same shape with `"results":[]`, `"files":0` — a
+successful, parseable answer (exit 0), never the bare text `no results` in
+`--json` mode (that text is human-mode output only; before v0.7.1 it leaked
+into `--json` and broke `JSON.parse` on a successful exit). `timings_ms`
+keeps the zeros contract on these early returns: all keys present, `0` for
+stages that did not run.
+
 `timings_ms` is always present, integer milliseconds, `0` for a stage that did
 not run (SPEC §2.5). That zero is the point: with `--vector-weight 0` an agent
 asserts `embedder_load == 0 && query_embed == 0 && vector_scan == 0` and has
@@ -383,7 +390,13 @@ prints exactly one object on **stdout** and exits nonzero:
 {"error":{"message":"not indexed: /x — run `egr index <path>` first","hint":"run `egr index <path>` for that root first"}}
 ```
 
-- exit `1` = command failure, exit `2` = argument/usage error.
+- exit `1` = command failure, exit `2` = usage error. The usage class covers
+  both a rejected flag **name** (unknown flag, missing subcommand — clap) and
+  a rejected flag **value** (`--embedder bogus`, `--threads 0`,
+  `--detail zzz` — the value validators): one class, one code, so an agent
+  branching on "exit 2 = my invocation was malformed, fix and retry" sees the
+  same code whichever layer caught the mistake. (Value errors exited 1
+  before v0.7.1 — the misroute this rule exists to prevent.)
 - `message` is the full developer-facing reason (includes the anyhow cause chain).
 - `hint` is the actionable next step, stable across commands.
 - stderr still carries the human rendering; nothing is written to stdout on

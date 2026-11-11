@@ -1,7 +1,48 @@
 //! Tests for the two error/JSON helpers the whole CLI funnels through
 //! (`json_str`, `default_hint`); they live next to their subject.
 
-    use super::{default_hint, json_str};
+    use super::SearchTimingsForJson;
+    use super::{json_no_results, json_str};
+    use super::default_hint;
+
+    /// The no-results `search --json` object (SPEC §7.4): one line, valid JSON
+    /// shape, `results: []`, and the full `timings_ms` key set with zeros —
+    /// the early-return paths emit it instead of the bare text `no results`,
+    /// which a JSON.parse caller hit as a SyntaxError on exit 0 (pre-0.7.1).
+    #[test]
+    fn json_no_results_object_is_well_formed() {
+        let t = SearchTimingsForJson::default();
+        let line = json_no_results("zzz\"quote", 10, &t, 3);
+        assert!(line.starts_with('{') && line.ends_with('}'));
+        assert!(line.contains("\"query\":\"zzz\\\"quote\""), "{line}");
+        assert!(line.contains("\"k\":10"), "{line}");
+        assert!(line.contains("\"files\":0"), "{line}");
+        assert!(line.contains("\"suppressed_same_file\":0"), "{line}");
+        assert!(line.contains("\"results\":[]"), "{line}");
+        // Zeros contract (§2.5): every stage key present so "the model did
+        // not load" is machine-checkable on a no-result run too.
+        for key in [
+            "embedder_load",
+            "session_load",
+            "tokenizer_load",
+            "store_open",
+            "query_embed",
+            "vector_scan",
+            "lexical",
+            "resolve",
+            "daemon",
+            "fallback_pages",
+            "via_daemon",
+            "total",
+        ] {
+            assert!(line.contains(&format!("\"{key}\":")), "missing {key}: {line}");
+        }
+        assert_eq!(
+            line.matches('{').count(),
+            line.matches('}').count(),
+            "unbalanced braces: {line}"
+        );
+    }
 
     /// Every error the binary can emit in `--json` mode must be valid JSON on
     /// stdout with `message` and `hint`. This is the contract the MCP layer and

@@ -1,0 +1,226 @@
+//! The §9.1 embedding cache: cache-aware rebuild of vectors.bin, its
+//! telemetry struct, and stale-row pruning.
+
+use super::vectors::{chunk_input, finish_vectors_file, VecBatch};
+use super::Store;
+use anyhow::Result;
+use rusqlite::Connection;
+use std::io::Write;
+
+/// Cache-aware rebuild of vectors.bin (SPEC §9.1): embed ONLY chunks whose
+/// cache key has no valid row in `chunk_vectors`; serve the rest from the
+/// cache. The output file is byte-identical to what the uncached rebuild
+/// produces for the same DB and embedder — held by
+/// `vector_file_is_byte_identical_cached_vs_uncached`.
+///
+/// **The key is the hash of the EXACT string handed to the embedder**
+/// (`Embedder::chunk_input(path, body)`, ceremony applied), not of the raw
+/// body: f2llm/gemma embed `title: <file> | text: <body>`, so the same body
+/// under a different filename — or under a different `--doc-title` mode —
+/// is a DIFFERENT vector. A body-keyed cache would silently serve stale
+/// vectors on rename. A row is a hit only when key AND model_id AND dim all
+/// match the querying run; the key alone does not encode the model, so the
+/// model_id/dim columns gate every probe. Key format: full blake3 hex (64
+/// chars, same convention as `chunks.hash`) of the embedded text.
+///
+/// Memory bound (SPEC §2.2/§3, non-negotiable): same spill pattern as the
+/// uncached path. Peak RSS is O(page × dim): fp32 rows go to vectors.spill
+/// page by page (never a Vec<Vec<f32>> of the corpus) and the EGR2 writer
+/// streams row-by-row from the spill. The DB holds the only corpus-sized
+/// persistent copy (the cache itself).
+///
+/// One transaction covers the page loop: cache inserts made on earlier
+/// pages are visible to later pages' probes on the same connection, so a
+/// corpus with duplicate embedded texts embeds each distinct text once.
+/// `INSERT OR REPLACE` (not plain INSERT) because the key slot must be
+/// reclaimable — a dim- or model-mismatched row occupying the key is
+/// overwritten by the fresh, valid one.
+///
+/// `progress` receives the same `(done, total)` contract as the uncached
+/// path, over the complete chunk set (cached rows count as done too).
+pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
+    st: &Store,
+    emb: &mut E,
+    batch: usize,
+    mut progress: Option<&mut dyn FnMut(usize, usize)>,
+) -> Result<CacheStats> {
+    let batch = batch.clamp(1, VecBatch::MAX);
+    let dim = emb.dim() as usize;
+    // model_id is a probe gate, not just metadata: it hashes weights AND
+    // tokenizer (SPEC §5.5), so a model change never serves old vectors.
+    let model_id = emb.model_id().to_string();
+    let total = st.count()? as usize;
+    let mut stats = CacheStats::default();
+
+    let spill = st.vec_path.with_extension("spill");
+    let mut scales = vec![0f32; dim];
+    let mut rowids: Vec<i64> = Vec::new();
+    let mut offset = 0usize;
+
+    let tx = st.db.unchecked_transaction()?;
+    // Keys touched by THIS run — the pruning set. A cache row whose key never
+    // appears here is stale (content deleted/edited, or ceremony/model
+    // changed under it) and is deleted after the vector write, so the table
+    // cannot grow forever. Temp table: connection-scoped, survives the
+    // commit below for the prune step.
+    tx.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS cache_keys_run(key TEXT PRIMARY KEY);
+         DELETE FROM cache_keys_run;",
+    )?;
+    {
+        let mut probe = tx.prepare_cached(
+            "SELECT vec FROM chunk_vectors WHERE key=?1 AND model_id=?2 AND dim=?3",
+        )?;
+        let mut ins = tx.prepare_cached(
+            "INSERT OR REPLACE INTO chunk_vectors(key,model_id,dim,vec) VALUES (?1,?2,?3,?4)",
+        )?;
+        let mut mark = tx
+            .prepare_cached("INSERT OR IGNORE INTO cache_keys_run(key) VALUES (?1)")?;
+        let mut sf = std::fs::File::create(&spill)?;
+        loop {
+            let page = st.chunk_page_with_path(offset, batch)?;
+            if page.is_empty() {
+                break;
+            }
+            // Page slot plan: every row's fp32 bytes go into a per-page slot
+            // (cached ones straight from the blob), misses are embedded as
+            // one sub-batch (≤ page.len() ≤ batch ≤ VecBatch::MAX — held by
+            // `cache_respects_batch_bound`) and fill the remaining slots.
+            // The spill is then written in PAGE order: EGR2 row i must be
+            // DB order i, and hits/misses interleave arbitrarily.
+            let mut slots: Vec<Option<Vec<u8>>> = Vec::with_capacity(page.len());
+            let mut texts: Vec<String> = Vec::new();
+            let mut miss: Vec<(usize, String)> = Vec::new(); // (page index, key)
+            for (idx, (id, path, body)) in page.iter().enumerate() {
+                // Cache key = blake3 of the embedded text (see doc comment):
+                // everything that decides the vector — body, path ceremony,
+                // doc-title mode — is baked into this one string.
+                let embedded = chunk_input(emb, path, body);
+                let key = blake3::hash(embedded.as_bytes()).to_hex().to_string();
+                let cached: Option<Vec<u8>> = probe
+                    .query_row(
+                        rusqlite::params![key, model_id, dim as i64],
+                        |r| r.get::<_, Vec<u8>>(0),
+                    )
+                    .map(Some)
+                    .or_else(|e| match e {
+                        rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                        _ => Err(e),
+                    })?;
+                mark.execute(rusqlite::params![key])?;
+                rowids.push(*id);
+                match cached {
+                    Some(blob) => {
+                        // len == dim*4 is implied by the `dim=?` predicate,
+                        // but a truncated/corrupt blob must never reach the
+                        // writer silently (no silent failures).
+                        anyhow::ensure!(
+                            blob.len() == dim * 4,
+                            "chunk_vectors blob for key {key} is {} bytes, expected {} — \
+                             cache corrupt; delete <root>/egr or run `egr index --force`",
+                            blob.len(),
+                            dim * 4
+                        );
+                        for i in 0..dim {
+                            let b = f32::from_le_bytes(
+                                blob[i * 4..i * 4 + 4].try_into().expect("sliced 4 bytes"),
+                            );
+                            if b.abs() > scales[i] {
+                                scales[i] = b.abs();
+                            }
+                        }
+                        stats.hits += 1;
+                        slots.push(Some(blob));
+                    }
+                    None => {
+                        stats.misses += 1;
+                        miss.push((idx, key));
+                        slots.push(None);
+                        texts.push(embedded);
+                    }
+                }
+            }
+            if !texts.is_empty() {
+                let vecs = emb.embed_batch(&texts)?;
+                anyhow::ensure!(
+                    vecs.len() == texts.len(),
+                    "embedder returned {} vectors for {} texts",
+                    vecs.len(),
+                    texts.len()
+                );
+                stats.embedded += vecs.len();
+                for (v, (idx, key)) in vecs.iter().zip(miss.iter()) {
+                    anyhow::ensure!(
+                        v.len() == dim,
+                        "embedder returned a {}-dim vector, expected {dim}",
+                        v.len()
+                    );
+                    let mut blob = Vec::with_capacity(dim * 4);
+                    for i in 0..dim {
+                        if v[i].abs() > scales[i] {
+                            scales[i] = v[i].abs();
+                        }
+                        blob.extend_from_slice(&v[i].to_le_bytes());
+                    }
+                    ins.execute(rusqlite::params![key, model_id, dim as i64, blob])?;
+                    slots[*idx] = Some(
+                        v.iter()
+                            .flat_map(|f| f.to_le_bytes())
+                            .collect::<Vec<u8>>(),
+                    );
+                }
+            }
+            // Spill the page in row order; an empty slot here is a logic
+            // bug, not a runtime condition — fail loudly rather than write
+            // a misaligned corpus.
+            anyhow::ensure!(
+                slots.iter().all(|s| s.is_some()),
+                "internal error: page row left without a vector"
+            );
+            for s in slots.iter() {
+                sf.write_all(s.as_ref().expect("slot checked above"))?;
+            }
+            offset += page.len();
+            if let Some(cb) = progress.as_mut() {
+                cb(offset, total);
+            }
+        }
+        sf.sync_all()?;
+    }
+    tx.commit()?;
+
+    // Scales cover the COMPLETE set (cached + fresh) by construction: hits
+    // contributed theirs from the blobs above, misses from the fresh rows.
+    finish_vectors_file(st, dim, &mut scales, rowids, &spill)?;
+
+    // Prune stale rows: keys this run never touched (deleted/edited content,
+    // or ceremony/model change). After the vector write, same run (§9.1).
+    // `drop` paths do NOT prune — the cache is keyed on embedded text and a
+    // dropped file's vectors should survive for a re-index.
+    stats.pruned = prune_chunk_vectors(&st.db)?;
+    Ok(stats)
+}
+
+/// Telemetry for [`rebuild_vectors_cached`]. `hits + misses == total
+/// chunks`; `embedded == misses` (every miss is embedded exactly once, in
+/// this run). Kept as separate fields so a future writer that embeds a
+/// subset differently cannot silently redefine `embedded`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct CacheStats {
+    pub hits: usize,
+    pub misses: usize,
+    pub embedded: usize,
+    pub pruned: usize,
+}
+
+/// Delete `chunk_vectors` rows whose key was not touched by the current
+/// index run (`cache_keys_run` is filled by [`rebuild_vectors_cached`]).
+/// Without this the table grows forever across edits, deletions and
+/// ceremony/model changes. Returns rows removed. Errors propagate —
+/// never silent (§2.5).
+pub fn prune_chunk_vectors(db: &Connection) -> Result<usize> {
+    Ok(db.execute(
+        "DELETE FROM chunk_vectors WHERE key NOT IN (SELECT key FROM cache_keys_run)",
+        [],
+    )?)
+}

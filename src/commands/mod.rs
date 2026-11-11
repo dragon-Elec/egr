@@ -4,6 +4,7 @@
 //! Module map:
 //!   - `fs`     — path canonicalization, walk exclusion, `collect_files`
 //!   - `index`  — `egr index`
+//!   - `quick`  — `egr quick` (one-shot, no index)
 //!   - `search` — `egr search`
 //!   - `status` — `egr status`
 //!   - `drop`   — `egr drop`
@@ -13,13 +14,19 @@
 //! are re-exported by this module; `main.rs` imports them from `commands::`.
 
 mod drop;
-mod fs;
+// `quick` (in `src/quick/`) reuses `index`'s walker — one walker, one set of
+// ignore rules, so the two commands cannot drift (§2.7). `pub(crate) mod`
+// instead of `mod`: the module is referenced as `crate::commands::fs` from
+// outside this directory.
+pub(crate) mod fs;
 mod index;
+mod quick;
 mod search;
 mod status;
 
 pub(crate) use drop::cmd_drop;
 pub(crate) use index::cmd_index;
+pub(crate) use quick::cmd_quick;
 pub(crate) use search::cmd_search;
 pub(crate) use status::cmd_status;
 
@@ -46,14 +53,14 @@ pub(crate) enum Detail {
 /// is named and counted.
 #[derive(Default)]
 pub(crate) struct FileStats {
-    seen: usize,
-    unchanged: usize,
-    updated: usize,
-    binary: usize,
-    too_big: usize,
-    non_utf8: usize,
-    failed: usize,
-    pruned: usize,
+    pub(crate) seen: usize,
+    pub(crate) unchanged: usize,
+    pub(crate) updated: usize,
+    pub(crate) binary: usize,
+    pub(crate) too_big: usize,
+    pub(crate) non_utf8: usize,
+    pub(crate) failed: usize,
+    pub(crate) pruned: usize,
 }
 
 /// Minimal JSON string escaper. Paths can contain quotes/backslashes and we

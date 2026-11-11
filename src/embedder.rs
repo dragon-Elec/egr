@@ -208,7 +208,7 @@ impl GemmaEmbedder {
         // at 8, arena shrinkage off for query-sized runs (CLI process: each
         // run exits; RSS lifetime is seconds).
         let t_session = std::time::Instant::now();
-        let env = ort::init().build().map_err(|e| anyhow::anyhow!("ort env: {e}"))?;
+        let env = crate::ortenv::shared().clone();
         let threads = match std::env::var("EGR_THREADS").ok().and_then(|v| v.parse::<usize>().ok()) {
             Some(n) => n.clamp(1, 32),
             None => (std::thread::available_parallelism()

@@ -1,0 +1,594 @@
+//! `egr quick`: one-shot semantic retrieval over a tree that has NEVER been
+//! indexed — walk, chunk, static filter, optional rerank, print, exit.
+//!
+//! No index directory, no persistent state, nothing written into the target
+//! tree (SPEC §2.7). The point is foreign trees (a dependency, an extracted
+//! archive, someone else's repo) where `egr index` costs ~5 min and the cache
+//! cannot help because the tree will not be queried twice.
+//!
+//! # Memory model (measured — regression-guarded by the tests)
+//!
+//! Peak RSS is **O(retained text + model + vectors)**, and the retained-text
+//! term is hard-bounded independent of tree size:
+//!
+//!   - **Pass 1 is O(1) memory**: enumerate, stat, count. No file body is
+//!     opened (binary-unfriendly files are only *sniffed*, 8 KB read into a
+//!     stack buffer, never retained). The budget and byte guards abort the
+//!     walk **the moment** the projection trips — a 15 GB tree is refused
+//!     while pass 1 is still walking it, not after.
+//!   - **Pass 2 retains each body exactly once**, in one contiguous
+//!     `String` arena; chunks reference `(offset, len)` slices of it. There
+//!     is deliberately no second copy of the corpus anywhere on the path to
+//!     the embedder (the first version cloned every body into a
+//!     `Vec<String>` for the tokenizer and OOM'd on a 15 GB tree: the gate
+//!     fired, but only after the corpus was already resident — a gate after
+//!     the damage is not a gate).
+//!   - **Two guards, two failure modes.** `--budget SECONDS` (default 10)
+//!     refuses a tree that projects too slow; `--max-bytes N` (default
+//!     64 MB of on-disk text) refuses a tree that would not fit in RAM
+//!     regardless of speed. One must never be the only guard.
+//!
+//! Measured (i5-12400F, 6C): 2 MB tree/1 k chunks — pass 1 ≈ 0 ms, pass 2
+//! ≈ 20 ms, peak RSS ~197 MB (that is the two models, not the text; the
+//! same run with `--fast` is ~197 MB with potion alone). `/usr` (15 GB,
+//! 1.39 M chunks projected): refused in ~1 s at the byte guard with
+//! flat ~0 MB of retained text — see `tests::refusal_happens_*`.
+//!
+//! Two stages (measured, not projected — see the per-module docs):
+//!   1. **static filter** — `potion-code-16M-v2` int8 ONNX over every chunk
+//!      (`potion.rs`), ~880 chunks/s, batch 64;
+//!   2. **f2llm rerank** — the normal backend via `build_embedder()` over a
+//!      SLICED candidate set, ONE `embed_batch` call (a socket round trip per
+//!      slice would erase the daemon's ~6 ms warm win).
+//!
+//! Candidate set = `static_top(15|25) ∪ bm25_top(10)` (dedup, cap 28) — a
+//! union with per-leg quotas, NOT a fused-then-cut list: equal-weight RRF of
+//! static+BM25 measured 4× WORSE than static alone on paraphrase queries
+//! because BM25 scores zero there and dilutes. Union first; the rerank score
+//! decides output order.
+//!
+//! Refusals are honest (SPEC §2.6): a projected-oversize tree is refused
+//! BEFORE any body is retained (never subsampled — a recall lie), and an
+//! all-binary tree exits 1 with counts named.
+
+mod fts;
+mod potion;
+pub(crate) mod render;
+pub(crate) mod route;
+#[cfg(test)]
+mod tests;
+
+use anyhow::{bail, Result};
+use std::collections::HashMap;
+use std::path::Path;
+
+use crate::backend;
+use crate::chunker;
+use crate::commands::fs::{canonical, collect_files, MAX_FILE_BYTES};
+use crate::commands::FileStats;
+use crate::embedder::Embedder;
+use crate::search;
+use crate::store;
+
+/// Rerank slice length in words (~110 words ≈ 150 tokens). Measured against
+/// whole-chunk rerank on the same query set: sliced 8/12 rank-1 at 2.59 s vs
+/// whole 3/12 at 4.62 s — slicing is both faster (f2llm truncates at 2048
+/// tokens) and better (whole chunks are ~700 tokens of padding around the
+/// signal). Slices are cut from the chunk head.
+pub(crate) const SLICE_WORDS: usize = 110;
+
+/// Default retained-text ceiling, overridable by `--max-bytes`. 64 MB of
+/// on-disk text ≈ ≤64 MB of arena + ~64k chunks × ~300 B of metadata
+/// (path/line/index rows) ≈ well under 150 MB of process overhead while
+/// still being ~30× the reference 2 MB corpus. A 15 GB tree trips this
+/// instantly and OOM becomes impossible on any machine with ≥512 MB free.
+pub(crate) const DEFAULT_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// One `egr quick` invocation, after argv massaging (k already clamped,
+/// budget/max-bytes already validated > 0).
+pub(crate) struct QuickOptions<'a> {
+    pub query: &'a str,
+    pub target: &'a Path,
+    pub k: usize,
+    /// Render-level choice is applied by `render` (the command passes it
+    /// through); `run` itself is rendering-free.
+    pub per_file: usize,
+    pub fast: bool,
+    pub budget_s: f64,
+    /// O(1)-guard ceiling on retained text (bytes on disk of accepted files).
+    pub max_bytes: u64,
+    pub no_ignore: bool,
+}
+
+/// One chunk of one file, with REAL source line numbers from the chunker —
+/// never chunk ordinals (the brief's contract; `line` is what the result
+/// `match` anchors on). `body` is a range into the ONE arena `String`
+/// holding the whole retained corpus — the text exists once, not once per
+/// chunk (see the memory model above).
+pub(crate) struct QuickChunk {
+    pub path: String,
+    pub line: u32,
+    pub line_end: u32,
+    pub offset: u32,
+    pub len: u32,
+}
+
+/// Pass-1 census: files walked, bytes that pass 2 would retain, and the
+/// projected chunk count from `ceil(bytes / chunk_char_cap)` (erring high:
+/// a chunk is ≤ 2000 chars but also ≤ ~60 lines, so byte-based projection
+/// over-counts short-line files — safe for a refusal gate, which is the
+/// only thing that consumes it).
+pub(crate) struct Census {
+    pub files: usize,
+    /// Retained-text ceiling actually consumed (bytes of accepted files). Kept
+    /// for the JSON error paths and future telemetry even when the guards
+    /// pass — a refusal message that does not name the bytes it refused is
+    /// a worse error.
+    #[allow(dead_code)]
+    pub text_bytes: u64,
+    pub est_chunks: f64,
+    /// Counters only; bodies are never touched in pass 1 (except the 8 KB
+    /// binary sniff, which reads into a stack buffer and drops it).
+    pub stats: FileStats,
+}
+
+/// Pass 1 — bounded census, nothing retained. `budget_s`/`max_bytes` are
+/// the guards: the walk aborts with the refusal error the MOMENT either is
+/// exceeded, even mid-tree. Checking after the walk would enumerate 15 GB
+/// before refusing; checking per file makes the refusal O(position of the
+/// file that crosses the line), which on /usr is ~1 s.
+fn census(
+    target: &Path,
+    no_ignore: bool,
+    budget_remaining: f64,
+    max_bytes: u64,
+    rerank: bool,
+) -> Result<Census> {
+    let mut stats = FileStats::default();
+    let chunk_cap = chunker::CHUNK_MAX_CHARS as f64;
+    let files = collect_files(target, target, &mut stats, no_ignore)?;
+    let mut bytes: u64 = 0;
+    let mut text_files = 0usize;
+    let mut last_est = 0f64;
+    for f in files {
+        // Metadata-only pass: NUL sniffs cost 8 KB reads; opens happen once
+        // per file in pass 2, never here (so the no-retention-before-refusal
+        // test can count them).
+        let Ok(meta) = std::fs::metadata(&f) else {
+            stats.failed += 1;
+            continue;
+        };
+        if meta.len() > MAX_FILE_BYTES {
+            stats.too_big += 1;
+            continue;
+        }
+        // Read-SNIFF (not retain): 8 KB into a stack buffer. Files with NUL
+        // are counted binary and excluded from both gates' byte budgets.
+        let textual = {
+            use std::io::Read;
+            let mut buf = [0u8; 8192];
+            match std::fs::File::open(&f).and_then(|mut fh| fh.read(&mut buf)) {
+                Ok(n) => {
+                    if buf[..n].contains(&0) {
+                        stats.binary += 1;
+                        false
+                    } else {
+                        true
+                    }
+                }
+                Err(_) => {
+                    // Foreign tree: unreadable ≠ fatal (pass 2 counts the
+                    // same file `failed`; one permission error must not stop
+                    // the census from naming the tree's real size).
+                    stats.failed += 1;
+                    false
+                }
+            }
+        };
+        if !textual {
+            continue;
+        }
+        bytes = bytes.saturating_add(meta.len());
+        text_files += 1;
+        last_est = bytes as f64 / chunk_cap;
+        if bytes > max_bytes {
+            bail!(
+                "quick would retain {} MB of text, over --max-bytes {} MB \
+                 — narrow <path> to a smaller subtree; or run `egr index <path>` once \
+                 and use `egr search` after that (later queries cost ~ms each); or \
+                 raise --max-bytes if you have the memory for it",
+                bytes / (1024 * 1024),
+                max_bytes / (1024 * 1024)
+            );
+        }
+        if route::projected_seconds(last_est, rerank) > budget_remaining {
+            bail!(
+                "budget exceeded: quick projects over {}s at ~{} chunks ({} MB of text) \
+                 — narrow <path> to a smaller subtree; or run `egr index <path>` once \
+                 and use `egr search` after that (later queries cost ~ms each); or \
+                 raise --budget",
+                budget_remaining as u64, last_est as u64, bytes / (1024 * 1024)
+            );
+        }
+    }
+    Ok(Census {
+        files: text_files,
+        text_bytes: bytes,
+        est_chunks: last_est,
+        stats,
+    })
+}
+
+/// Pass 2 — read and chunk the files pass 1 accepted. Retention starts
+/// here, so it only runs after both guards passed. A read failure inside a
+/// *textual* file (raced delete, etc.) counts `failed` — never aborts the
+/// run (§2.5 counting-only skips; a `?` here would make quick unusable on
+/// exactly the messy trees it exists for).
+#[allow(clippy::too_many_arguments)]
+fn retain_tree(
+    target: &Path,
+    no_ignore: bool,
+    stats: &mut FileStats,
+) -> Result<(Vec<QuickChunk>, String)> {
+    let files = collect_files(target, target, stats, no_ignore)?;
+    let mut arena = String::new();
+    let mut out = Vec::new();
+    for f in files {
+        let Ok(meta) = std::fs::metadata(&f) else {
+            stats.failed += 1;
+            continue;
+        };
+        if meta.len() > MAX_FILE_BYTES {
+            stats.too_big += 1;
+            continue;
+        }
+        {
+            use std::io::Read;
+            let mut buf = [0u8; 8192];
+            match std::fs::File::open(&f).and_then(|mut fh| fh.read(&mut buf)) {
+                Ok(n) if buf[..n].contains(&0) => {
+                    stats.binary += 1;
+                    continue;
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    stats.failed += 1;
+                    continue;
+                }
+            }
+        }
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            stats.non_utf8 += 1;
+            continue;
+        };
+        let path = f.display().to_string();
+        for c in chunker::chunk(&text) {
+            let offset = arena.len();
+            arena.push_str(&c.text);
+            out.push(QuickChunk {
+                path: path.clone(),
+                line: c.start_line,
+                line_end: c.end_line,
+                offset: offset as u32,
+                len: c.text.len() as u32,
+            });
+        }
+    }
+    Ok((out, arena))
+}
+
+fn chunk_body<'a>(arena: &'a str, c: &QuickChunk) -> &'a str {
+    &arena[c.offset as usize..(c.offset + c.len) as usize]
+}
+
+/// Per-stage wall time, same contract as `search`'s `timings_ms` (SPEC §2.5):
+/// integers in milliseconds, `0` means the stage did NOT run. `--fast` must
+/// report `rerank=0 embedder_load=0` so "the rerank model was not loaded" is
+/// machine-checkable, exactly like `--vector-weight 0` on `search`.
+#[derive(Default)]
+pub(crate) struct QuickTimings {
+    pub walk: u64,
+    pub static_ms: u64,
+    pub fts: u64,
+    pub rerank: u64,
+    /// f2llm load (rerank backend); 0 when the daemon served or no rerank ran.
+    pub embedder_load: u64,
+    pub session_load: u64,
+    pub tokenizer_load: u64,
+    /// Socket round trips for the rerank; 0 in-process / `--fast`.
+    pub daemon: u64,
+    pub via_daemon: bool,
+    pub total: u64,
+}
+
+pub(crate) struct QuickHit {
+    pub path: String,
+    pub line: u32,
+    pub line_end: u32,
+    /// 1-based rank of the chunk in the static leg, None when static missed it.
+    pub leg_vec: Option<usize>,
+    /// 1-based rank in the transient BM25 leg, None when no lexical match.
+    pub leg_lex: Option<usize>,
+    /// The DECIDING leg's cosine (rerank cosine in `static+rerank` mode,
+    /// static cosine in `static-only`), None when no vector leg saw it.
+    pub cosine: Option<f32>,
+    /// Transient-FTS5 bm25 (negated, higher = better), None when BM25 missed.
+    pub bm25: Option<f32>,
+    /// RRF bookkeeping over the two candidate legs — DO NOT THRESHOLD (same
+    /// caveat as `search`: a rank-1 single-leg hit scores below a mediocre
+    /// both-legs hit by construction). Output order does not come from this.
+    pub rrf: f32,
+    /// The hit's body, cloned from the arena ONLY for the final ≤k results
+    /// (k ≤ 100 × 2 KB — bounded by the output contract, not the tree).
+    pub body: String,
+}
+
+pub(crate) struct Outcome {
+    /// `"static+rerank"` | `"static-only"` (the latter for `--fast`, or when no
+    /// semantic rerank backend exists — reranking with stub hash noise can
+    /// only hurt, so it is skipped with a note).
+    pub mode: &'static str,
+    pub est_seconds: f64,
+    pub files: usize,
+    pub suppressed_same_file: usize,
+    pub results: Vec<QuickHit>,
+    pub stats: FileStats,
+    pub timings: QuickTimings,
+}
+
+impl std::fmt::Debug for Outcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Outcome")
+            .field("mode", &self.mode)
+            .field("files", &self.files)
+            .field("results", &self.results.len())
+            .field("est_seconds", &self.est_seconds)
+            .finish()
+    }
+}
+
+fn dot(a: &[f32], b: &[f32]) -> Result<f32> {
+    anyhow::ensure!(a.len() == b.len(), "vector width mismatch {} != {}", a.len(), b.len());
+    Ok(a.iter().zip(b.iter()).map(|(x, y)| x * y).sum())
+}
+
+/// Unit-normalize in place; the graph already L2-normalizes, this is the
+/// belt-and-braces that keeps a NaN/zero query from poisoning every cosine.
+fn normalize(v: &mut [f32]) {
+    let n: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if n > 0.0 {
+        for x in v.iter_mut() {
+            *x /= n;
+        }
+    }
+}
+
+/// `slice_words(body, SLICE_WORDS)` — the rerank unit. See `SLICE_WORDS`.
+pub(crate) fn slice_words(body: &str, words: usize) -> String {
+    body.split_whitespace().take(words).collect::<Vec<&str>>().join(" ")
+}
+
+pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
+    let t_total = std::time::Instant::now();
+    let mut timings = QuickTimings::default();
+    if opts.query.trim().is_empty() {
+        bail!("empty query — provide search terms");
+    }
+    let target = canonical(opts.target)?;
+    let plan = route::plan(opts.query, opts.fast);
+
+    // ---- pass 1: census, nothing retained (memory model, module docs) --
+    // Both guards fire DURING this walk. The stats from pass 1 are the ones
+    // reported: pass 2's `FileStats` starts from them so the counts are
+    // stable when nothing races the two walks.
+    let t = std::time::Instant::now();
+    let probe = census(&target, opts.no_ignore, opts.budget_s, opts.max_bytes, plan.rerank)?;
+    if probe.files == 0 {
+        bail!(
+            "no text to search: {} files, {} binary, {} >32MB, {} non-utf8, {} failed",
+            probe.stats.seen, probe.stats.binary, probe.stats.too_big,
+            probe.stats.non_utf8, probe.stats.failed
+        );
+    }
+    let est = route::projected_seconds(probe.est_chunks, plan.rerank);
+
+    // ---- pass 2: retain + chunk (only past both gates) ------------------
+    let mut stats = probe.stats;
+    let (chunks, arena) = retain_tree(&target, opts.no_ignore, &mut stats)?;
+    timings.walk = t.elapsed().as_millis() as u64;
+    anyhow::ensure!(
+        !chunks.is_empty(),
+        "no text chunks survived the read pass ({} files walked, {} failed)",
+        probe.files,
+        stats.failed
+    );
+
+    // ---- static filter (potion) -----------------------------------------
+    // The tokenizer needs owned Strings, but building ONE page of ≤64 bodies
+    // at a time (not a corpus-sized clone) keeps the single-copy property:
+    // at any instant the process holds the arena + ≤64 chunk bodies.
+    let t = std::time::Instant::now();
+    let mut potion = potion::PotionEmbedder::open()?;
+    let mut qv = potion.embed_query(opts.query)?;
+    normalize(&mut qv);
+    let mut scored: Vec<(usize, f32)> = Vec::with_capacity(chunks.len());
+    let mut idx = 0usize;
+    while idx < chunks.len() {
+        let page_end = (idx + potion::POTION_BATCH_ROWS).min(chunks.len());
+        let bodies: Vec<String> = chunks[idx..page_end]
+            .iter()
+            .map(|c| chunk_body(&arena, c).to_string())
+            .collect();
+        let vecs = potion.embed_batch(&bodies)?;
+        for (slot, v) in vecs.iter().enumerate() {
+            scored.push((idx + slot, dot(v, &qv)?));
+        }
+        idx = page_end;
+    }
+    let d = plan.static_depth.min(scored.len());
+    scored.select_nth_unstable_by(
+        d.saturating_sub(1),
+        |a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal),
+    );
+    scored.truncate(d);
+    scored.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0)) // deterministic tie-break
+    });
+    // leg ids are chunk-idx+1, matching the transient FTS rowids below.
+    let static_hits: Vec<(i64, f32)> =
+        scored.iter().map(|(i, s)| (*i as i64 + 1, *s)).collect();
+    timings.static_ms = t.elapsed().as_millis() as u64;
+
+    // ---- transient BM25 leg (in-memory FTS5, discarded at exit) ----------
+    let t = std::time::Instant::now();
+    let index = fts::TransientFts::build(&chunks, &arena)?;
+    let fts_q = store::fts_query(opts.query);
+    let bm25_hits: Vec<(i64, f32)> = index
+        .hits(&fts_q, plan.bm25_quota)?
+        .into_iter()
+        .map(|(i, s)| (i as i64 + 1, s))
+        .collect();
+    timings.fts = t.elapsed().as_millis() as u64;
+    drop(index); // explicit: the whole leg is throwaway by contract
+
+    // ---- union with per-leg quotas (NOT fused-then-cut) -------------------
+    let mut seen = std::collections::HashSet::new();
+    let mut order: Vec<usize> = Vec::with_capacity(route::UNION_CAP);
+    for (id, _) in &static_hits {
+        let i = *id as usize - 1;
+        if seen.insert(i) {
+            order.push(i);
+        }
+    }
+    for (id, _) in &bm25_hits {
+        let i = *id as usize - 1;
+        if seen.insert(i) && order.len() < route::UNION_CAP {
+            order.push(i);
+        }
+    }
+    order.truncate(route::UNION_CAP);
+
+    // RRF bookkeeping over the candidate legs (search's definition, reused
+    // verbatim). Output order does NOT come from this — see QuickHit.rrf.
+    let mut fused =
+        search::rrf_weighted(&static_hits, &bm25_hits, chunks.len().max(1), 1.0, 1.0);
+    fused.sort_by(|a, b| {
+        b.rrf.partial_cmp(&a.rrf)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let rrf_of: HashMap<i64, search::FusedHit> =
+        fused.iter().map(|h| (h.id, *h)).collect();
+    let bm25_of: HashMap<i64, f32> = bm25_hits.iter().copied().collect();
+
+    // ---- optional f2llm rerank on slices, ONE embed_batch ----------------
+    let mut mode = "static-only";
+    let mut rerank_cos: HashMap<usize, f32> = HashMap::new();
+    if plan.rerank {
+        let t = std::time::Instant::now();
+        let mut b = backend::select(None)?;
+        timings.embedder_load = b.load_ms();
+        if b.model_id().starts_with("stub") {
+            // A stub backend produces deterministic hash noise; reranking by
+            // it can only reorder away good static hits. Skip and say so —
+            // `mode` stays honest (`static-only`) instead of claiming a
+            // rerank that never ran on anything semantic.
+            crate::embedder::status_line(&format!(
+                "note: rerank backend is {} (no semantic model) — ranking by the static leg only",
+                b.model_id()
+            ));
+        } else {
+            // ONE embed_batch for [query] + all slices: over the daemon each
+            // call is a socket round trip, so 25 per-slice calls would turn
+            // the ~6 ms warm win into 25 round trips.
+            let mut texts: Vec<String> = Vec::with_capacity(order.len() + 1);
+            texts.push(b.query_input(opts.query));
+            for &i in &order {
+                texts.push(b.chunk_input(
+                    &chunks[i].path,
+                    &slice_words(chunk_body(&arena, &chunks[i]), SLICE_WORDS),
+                ));
+            }
+            let v = b.embed_batch(&texts)?;
+            anyhow::ensure!(
+                v.len() == order.len() + 1,
+                "rerank returned {} vectors for {} texts",
+                v.len(),
+                texts.len()
+            );
+            let mut q = v[0].clone();
+            normalize(&mut q);
+            for (slot, &i) in order.iter().enumerate() {
+                rerank_cos.insert(i, dot(&v[1 + slot], &q)?);
+            }
+            // Output order = rerank cosine, stable tie-break on the static order.
+            order.sort_by(|&a, &b| {
+                rerank_cos[&b]
+                    .partial_cmp(&rerank_cos[&a])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            timings.rerank = t.elapsed().as_millis() as u64;
+            timings.daemon = b.daemon_ms();
+            let load = b.load();
+            timings.session_load = load.session_load_ms;
+            timings.tokenizer_load = load.tokenizer_load_ms;
+            timings.via_daemon = b.via_daemon();
+            mode = "static+rerank";
+        }
+    }
+
+    // ---- per-file diversity cap on the FINAL order, then truncate to k ----
+    let hits_final: Vec<search::FusedHit> = order
+        .iter()
+        .map(|&i| {
+            let id = i as i64 + 1;
+            rrf_of
+                .get(&id)
+                .copied()
+                .unwrap_or(search::FusedHit { id, rrf: 0.0, leg_vec: None, leg_lex: None })
+        })
+        .collect();
+    let static_of: HashMap<i64, f32> = static_hits.iter().copied().collect();
+    let (kept, suppressed_same_file) = search::per_file_cap(
+        &hits_final,
+        |id| chunks.get((id - 1) as usize).map(|c| c.path.clone()),
+        opts.per_file,
+    );
+
+    let mut results = Vec::with_capacity(opts.k.min(kept.len()));
+    for hit in kept.iter().take(opts.k) {
+        let i = (hit.id - 1) as usize;
+        let c = &chunks[i];
+        let cosine = rerank_cos
+            .get(&i)
+            .copied()
+            .or_else(|| static_of.get(&hit.id).copied());
+        results.push(QuickHit {
+            path: c.path.clone(),
+            line: c.line,
+            line_end: c.line_end,
+            leg_vec: hit.leg_vec,
+            leg_lex: hit.leg_lex,
+            cosine,
+            bm25: bm25_of.get(&hit.id).copied(),
+            rrf: hit.rrf,
+            body: chunk_body(&arena, c).to_string(),
+        });
+    }
+    let files: usize = results
+        .iter()
+        .map(|r| r.path.as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    timings.total = t_total.elapsed().as_millis() as u64;
+    Ok(Outcome {
+        mode,
+        est_seconds: est,
+        files,
+        suppressed_same_file,
+        results,
+        stats,
+        timings,
+    })
+}

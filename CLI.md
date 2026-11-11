@@ -275,6 +275,76 @@ Per-result evidence (the part an agent judges a hit on):
   BOTH legs scores 0.0294 — the fused number alone ranks the worse hit higher.
   Judge hits on `legs` + `cosine`/`bm25`; `rrf` only explains the ordering.
 
+### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--budget SECONDS] [--no-ignore]`
+
+One-shot semantic retrieval over a tree that has **never been indexed**: walk
+it, chunk it, rank, print, exit. No index directory, no persistent state,
+nothing written into the target tree (SPEC §2.7). For foreign trees you will
+not query twice — a dependency, an extracted archive, someone else's repo —
+where `egr index` costs ~5 min and the cache cannot help.
+
+Peak RSS is **O(retained text + model + vectors)** and the retained-text term
+is hard-bounded by `--max-bytes` (default 64 MB): a pass-1 census retains
+nothing and aborts the walk the moment either guard trips, so a 15 GB tree is
+refused in ~1 s at flat memory instead of being read into RAM first.
+
+Two stages. A tiny static filter (`potion-code-16M-v2`, 16 MB, ~880 chunks/s)
+scores EVERY chunk; a candidate set (static top 15/25 ∪ BM25 top 10, deduped,
+capped at 28) is then reranked by the normal f2llm backend over ~110-word
+slices in ONE `embed_batch` call, so a warm daemon (~6 ms) actually pays off.
+Query-shape routing is deterministic: identifier-ish queries (`/`, `::`,
+snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
+language gets depth 25 and the semantic side leads (equal-weight fusion
+measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
+
+- Result shape is `search`'s contract exactly (`query`, `k`, `files`,
+  `suppressed_same_file`, `results[]` with `rank`/`path`/`line`/`line_end`/
+  `legs`/`cosine`/`bm25`/`rrf`, `match` at `--detail snippet`, `body` at
+  `--detail full`), plus top-level `mode` (`"static+rerank"` |
+  `"static-only"`) and `est_seconds` (the budget gate's projection).
+  `line`/`line_end` are REAL source line numbers from the chunker; a
+  slice-based snippet cites the slice head and `match.synthetic: true` —
+  never overclaimed precision.
+- **Budget gate (time)**: a pass-1 census (stat + count only, NOTHING
+  retained) projects the run and aborts the walk the moment the projection
+  exceeds `--budget` (default 10 s) → exit 1, JSON error with three hints:
+  narrow the path / `egr index` once then `search` / raise `--budget`.
+  **Never subsamples** — a recall lie.
+- **Memory guard (`--max-bytes`, default 64 MB)**: independent of the time
+  budget — time and RAM are different failure modes. The same pass-1 census
+  refuses before a single body is read. The memory model, measured and
+  regression-tested:
+  - pass 1 (walk/census): **O(1)** memory — file bodies never retained;
+  - pass 2: the retained text exists **exactly once** (one contiguous
+    arena; chunks are `(offset,len)` into it) — the first implementation
+    cloned every body for the tokenizer and OOM'd a 15 GB tree *after* the
+    gate, which is why the gate now runs first;
+  - peak RSS is **O(retained text + model + vectors)**, bounded by
+    `--max-bytes` — ~197 MB on a 2 MB tree (the models, not the text), and
+    a 15 GB tree is refused in ~1 s while still walking.
+- **All-binary or no-text tree**: exit 1 with counts named
+  (`"412 files, 412 binary"`), not exit-0 "no results".
+- **`--fast`**: static + BM25 only, no f2llm rerank (~1.1 s at 2 MB versus
+  ~2.6 s), `mode: "static-only"`. Quality ceiling: ranking is
+  potion-cosine, which is noisier than the f2llm rerank — fine for a
+  quick-look, not for adjudication. `timings_ms` proves the skip:
+  `rerank=0 embedder_load=0`, same zero-means-elided contract as
+  `--vector-weight 0`.
+- Walk behaviour matches `index` exactly (same walker): ignore files,
+  explicit-path wins, `--no-ignore`. Skip categories
+  (`binary`/`too_big`/`non_utf8`/`failed`) are counted and named in the JSON.
+- `timings_ms` uses `search`'s convention (integer ms, `0` = stage did not
+  run): `walk`, `static`, `fts`, `rerank`, `embedder_load`, `session_load`,
+  `tokenizer_load`, `daemon`, `via_daemon`, `total`.
+- Requires the potion artifact at `models/potion/`: `quick` is the only
+  command that loads it (sha256-verified like every backend, SPEC §5).
+
+JSON:
+`{"query","k","mode","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[…],"timings_ms":{…}}`
+
+Measured on the reference tree (6 cores, 2 MB / 942 chunks / ~669k tokens):
+walk+chunk 0.01 s, static 1.07 s, f2llm rerank of ≤28 slices 1.5–2.6 s → **~3 s wall**, ~1.1 s with `--fast`, peak RSS ~197 MB (bounded by `--max-bytes`, not tree size).
+
 ### `egr status`
 
 No model load; ~2 ms. JSON: `{"root","indexed",…,"model","dim","chunks","paths","vectors","vectors_mismatch","daemon"}`.

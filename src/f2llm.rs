@@ -101,9 +101,11 @@ impl F2llmEmbedder {
         let model_id = crate::embedder::model_id_for(dir, &onnx)?;
 
         let t_session = std::time::Instant::now();
-        let env = ort::init()
-            .build()
-            .map_err(|e| anyhow::anyhow!("ort env: {e}"))?;
+        // ONE ort environment per process, shared with every other backend
+        // (`egr quick` holds potion and this backend simultaneously — ort
+        // permits exactly one successful `init().build()` per process, see
+        // src/ortenv.rs). Cloned Arc; the process-long leak outlives `self`.
+        let env: ort::environment::Environment = crate::ortenv::shared().clone();
         // Same session policy as the gemma backend (AFT-proven): Level3,
         // half the cores capped at 8. Measured on the 12400F: 6 threads is
         // the plateau (12 was slower), so the cap is doing real work.

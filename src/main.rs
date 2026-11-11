@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
-use commands::{cmd_drop, cmd_index, cmd_search, cmd_status, default_hint, json_str, Detail};
+use commands::{cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, default_hint, json_str, Detail};
 
 #[derive(Parser)]
 #[command(name = "egr", version, about = "embedding grep: hybrid BM25+vector semantic search")]
@@ -118,6 +118,44 @@ enum Cmd {
         /// (default: backend's own, e.g. "code retrieval").
         #[arg(long, value_name = "TASK")]
         query_task: Option<String>,
+    },
+    /// One-shot semantic search over a tree that has never been indexed.
+    /// No index directory, no persistent state: walk, chunk, rank, print,
+    /// exit. For foreign trees you will not query twice.
+    Quick {
+        /// Natural-language or identifier query.
+        query: String,
+        /// File or folder to search (explicit paths ignore .gitignore,
+        /// same rule as `egr index`).
+        path: PathBuf,
+        /// Top-k results (clamped 1..=100).
+        #[arg(long, default_value_t = 10)]
+        k: usize,
+        /// Result detail: paths | snippet | full (default; paths). Same
+        /// meaning as `egr search --detail`.
+        #[arg(long, value_name = "LEVEL", default_value = "paths")]
+        detail: String,
+        /// Max results per distinct file (default 3; 0 disables).
+        #[arg(long, value_name = "N", default_value_t = 3)]
+        per_file: usize,
+        /// Static filter + BM25 only, no f2llm rerank (~1.1 s at 2 MB).
+        /// Quality ceiling: ranking is potion-cosine, which is noisier
+        /// than the rerank — see CLI.md `egr quick`.
+        #[arg(long)]
+        fast: bool,
+        /// Refuse before embedding when the run projects over this many
+        /// seconds (default 10). Never subsamples — a recall lie.
+        #[arg(long, value_name = "SECONDS", default_value_t = 10.0)]
+        budget: f64,
+        /// Retained-text ceiling in bytes (default 64MB): refuse before
+        /// reading bodies when the tree's text exceeds it. The MEMORY guard —
+        /// independent of --budget because time and RAM are different
+        /// failure modes. Peak RSS is O(this + model).
+        #[arg(long, value_name = "BYTES", default_value_t = crate::quick::DEFAULT_MAX_BYTES)]
+        max_bytes: u64,
+        /// Ignore .gitignore/.ignore rules (search everything).
+        #[arg(long)]
+        no_ignore: bool,
     },
     /// Index status: paths, chunk counts, model, consistency verdict.
     Status,
@@ -421,6 +459,34 @@ fn main() -> Result<()> {
             });
             level
         }
+        Cmd::Quick {
+            query,
+            path,
+            k,
+            detail,
+            per_file,
+            fast,
+            budget,
+            max_bytes,
+            no_ignore,
+        } => {
+            // Same --detail validation as `search` (one definition of the
+            // three levels); no `?` before it so the JSON-error hook fires.
+            match detail.as_str() {
+                "paths" => Ok(Detail::Paths),
+                "snippet" => Ok(Detail::Snippet),
+                "full" => Ok(Detail::Full),
+                other => Err(anyhow::anyhow!(
+                    "--detail must be paths, snippet or full (got '{other}')"
+                )),
+            }
+            .and_then(|level| {
+                cmd_quick(
+                    &query, &path, k, level, per_file, fast, budget, max_bytes, no_ignore,
+                    cli.json,
+                )
+            })
+        }
         Cmd::Status => cmd_status(&cwd, cli.json),
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
         Cmd::Serve {
@@ -482,7 +548,9 @@ mod config;
 mod daemon;
 mod embedder;
 mod f2llm;
+mod ortenv;
 mod proto;
+mod quick;
 mod remote;
 mod search;
 mod store;

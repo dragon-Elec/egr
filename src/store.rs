@@ -1170,6 +1170,41 @@ mod tests {
         assert_eq!(fts_query("   "), "");
     }
 
+    /// resolve() must hand back the chunk's END line too: a chunk is up to
+    /// 2000 chars / ~120 lines, and start_line alone put readers ~119 lines
+    /// away from the text that matched.
+    #[test]
+    fn line_end_is_emitted() {
+        let dir = std::env::temp_dir().join("egr-test-resolve-lines");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let st = Store::open(&dir, "stub-8", 8).unwrap();
+        let mut st = st;
+        // rows_for stamps end_line = start_line (single-line convention), so
+        // derive real spans here: chunk bodies of 5 and 2 lines starting at
+        // 1 and 6, the same shape the chunker emits (1-based, contiguous).
+        let mut rows = rows_for("multi.txt", &[
+            "alpha\nbeta\ngamma\ndelta\nepsilon",
+            "zeta\neta",
+        ]);
+        rows[0].start_line = 1;
+        rows[0].end_line = 5;
+        rows[1].start_line = 6;
+        rows[1].end_line = 7;
+        st.replace_file("multi.txt", 10, 1, "h", &rows).unwrap();
+        let ids: Vec<i64> = {
+            let mut q = st.db.prepare("SELECT id FROM chunks ORDER BY start_line").unwrap();
+            let rows = q.query_map([], |r| r.get(0)).unwrap();
+            rows.map(|r| r.unwrap()).collect()
+        };
+        let got = st.resolve(&ids).unwrap();
+        assert_eq!(got.len(), 2);
+        // Chunk 1: lines 1..=5. Chunk 2: lines 6..=7 (1-based, contiguous).
+        assert_eq!(got[0], (ids[0], "multi.txt".to_string(), 1, 5), "got: {:?}", got[0]);
+        assert_eq!(got[1], (ids[1], "multi.txt".to_string(), 6, 7), "got: {:?}", got[1]);
+        assert!(got[0].3 > got[0].2, "end must exceed start for a multi-line chunk");
+    }
+
     // ------------------------------------------------------------------
     // SPEC §9.1: embedding cache. Key = blake3 of the EMBEDDED text
     // (ceremony applied), gated by model_id + dim. Store-level doubles

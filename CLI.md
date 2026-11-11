@@ -280,7 +280,10 @@ Per-result evidence (the part an agent judges a hit on):
 - `rrf` — fusion bookkeeping, `Σ weight/(60+rank)`. **DO NOT THRESHOLD ON
   THIS.** A rank-1 hit found by ONE leg scores 0.0164; a rank-8 hit found by
   BOTH legs scores 0.0294 — the fused number alone ranks the worse hit higher.
-  Judge hits on `legs` + `cosine`/`bm25`; `rrf` only explains the ordering.
+  In the `quick` JSON the same `rrf` field is emitted for parser parity, but it
+does **not** explain quick's ordering either: `quick`'s output order comes
+from the decided leg's score (f2llm rerank cosine, or potion static cosine
+under `--fast`), not from the fusion sum.
 
 ### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--budget SECONDS] [--no-ignore]`
 
@@ -308,10 +311,18 @@ measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
   `suppressed_same_file`, `results[]` with `rank`/`path`/`line`/`line_end`/
   `legs`/`cosine`/`bm25`/`rrf`, `match` at `--detail snippet`, `body` at
   `--detail full`), plus top-level `mode` (`"static+rerank"` |
-  `"static-only"`) and `est_seconds` (the budget gate's projection).
-  `line`/`line_end` are REAL source line numbers from the chunker; a
-  slice-based snippet cites the slice head and `match.synthetic: true` —
-  never overclaimed precision.
+  `"static-only"`), `est_seconds` (recomputed after backend selection, so
+  it matches the work actually done — a stub rerank backend excludes the
+  rerank term), and a per-hit `cosine_source` (`"rerank"` = f2llm |
+  `"static"` = potion) naming which model produced `cosine` — the same
+  key swaps model between modes, and this field keeps a model swap from
+  reading as a relevance delta. `line`/`line_end` are REAL source line
+  numbers from the chunker. `match` is a term locator (`synthetic: false`)
+  ONLY when the lexical leg actually found the hit's chunk; every
+  rerank- or static-scored hit reports a preview (`synthetic: true`) —
+  a slice cannot locate a token at line granularity, so precision is
+  never overclaimed. The `rrf` field is emitted for parser parity but does
+  NOT explain quick's ordering (output order is the deciding leg's score).
 - **Budget gate (time)**: a pass-1 census (stat + count only, NOTHING
   retained) projects the run and aborts the walk the moment the projection
   exceeds `--budget` (default 10 s) → exit 1, JSON error with three hints:
@@ -347,7 +358,7 @@ measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
   command that loads it (sha256-verified like every backend, SPEC §5).
 
 JSON:
-`{"query","k","mode","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[…],"timings_ms":{…}}`
+`{"query","k","mode","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs","cosine","cosine_source","bm25","rrf","match"?|"body"?}],"timings_ms":{…}}`
 
 Measured on the reference tree (6 cores, 2 MB / 942 chunks / ~669k tokens):
 walk+chunk 0.01 s, static 1.07 s, f2llm rerank of ≤28 slices 1.5–2.6 s → **~3 s wall**, ~1.1 s with `--fast`, peak RSS ~197 MB (bounded by `--max-bytes`, not tree size).

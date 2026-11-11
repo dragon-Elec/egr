@@ -83,6 +83,15 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   `proto.rs` (there is still no `serde_json`).
 - **Tests must pass.** `cargo test --release` — currently 101 passing, 1 ignored
   (the gemma artifact gate).
+- **Arm every command with a suitable timeout.** A hung process looks identical
+  to a working one from inside the lane — cargo tests do not time out on their
+  own, and "running for over 60 seconds" warnings go to a log nobody reads.
+  Full test suite: `timeout 600 env -u ORT_DYLIB_PATH cargo test --release`.
+  Single daemon/socket test: `timeout 90`. Anything that spawns `egr serve`,
+  waits on a socket, or reads a pipe gets an explicit bound. A lane that burns
+  hours on a wedged suite is a timeout that was never armed — the fix is to arm
+  it, and to kill and diagnose any run whose log stops advancing rather than
+  wait on it.
 - **Comment the *why*, cite the spec section, and record measurements.** A
   comment that restates the code is noise; a comment that records "measured 4.2×
   faster, here is how" prevents a future regression.

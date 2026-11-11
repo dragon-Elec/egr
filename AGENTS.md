@@ -1,0 +1,117 @@
+# AGENTS.md — working on egr
+
+Read this before touching code. It is short on purpose; the long-form contract is
+`SPEC.md` (architecture) and `CLI.md` (user/agent surface).
+
+## What egr is
+
+`egr` — "embedding grep". Hybrid BM25 + vector semantic search over **arbitrary
+text on disk**: source, prose, logs, CSVs, minified bundles. Two backends:
+`f2llm-80m-q8` (default, speed) and `gemma-2-q8` (quality). Shipped as one static
+Rust binary; an MCP wrapper lives in `../egr-mcp/`.
+
+## Non-negotiable constraints
+
+Violating these is a design regression, not a trade-off. Each has a reason in
+`SPEC.md §2` — challenge the reason with evidence, never with preference.
+
+1. **No daemon.** Start, work, print telemetry, exit. No background process, no
+   watch mode, no server in the binary.
+2. **mmap is the only in-memory copy of vectors.** Never load the corpus into RAM.
+3. **Exact brute-force scan, no ANN.** Below ~10M vectors an index is slower,
+   fatter, and more code.
+4. **No AST / no tree-sitter.** That is precisely why minified and generated text
+   work. Do not "fix" the chunker with parsing.
+5. **Model swap is a hard gate**, keyed on the hashed `model_id` (weights +
+   tokenizer). Never mix vectors from two models.
+6. **No silent failures.** No `.ok()`, no `let _ =` on a `Result`, no silenced
+   `.flatten()`. Propagate, or count-and-name in telemetry.
+7. **A read never creates state.** `search`/`status`/`drop` must not create
+   `<root>/egr/`. Fail in ~2 ms instead.
+8. **Destructive intent must be unambiguous.** `drop` with neither a path nor
+   `--all`, or with both, is an error. Never guess.
+9. **Empty/whitespace query is an error.** Returning arbitrary hits with a
+   confident score is the worst failure shape.
+10. **Every failure in `--json` mode is one JSON object on stdout** with
+    `message` and an actionable `hint`. Exit 1 = command failure, 2 = usage.
+
+## Hard rules for this repo
+
+- **No source file may exceed 30 KB.** Split at a natural seam when you cross it
+  — and only from a stable, fully-tested state, one file per commit, with the
+  public API unchanged (`pub use` re-exports). A test edit during a pure split
+  means the seam is wrong.
+- **Zero build warnings.** `cargo build` must be clean; treat a new warning as a
+  bug.
+- **No new dependencies without justification** in the commit message. The
+  dependency graph is deliberately small.
+- **Tests must pass.** `cargo test --release` — currently 35 passing, 1 ignored
+  (the gemma artifact gate).
+- **Comment the *why*, cite the spec section, and record measurements.** A
+  comment that restates the code is noise; a comment that records "measured 4.2×
+  faster, here is how" prevents a future regression.
+
+## Build & test
+
+```bash
+cd /media/ray/data/maintainance/basic-RE/egr
+env -u ORT_DYLIB_PATH cargo build --release   # ORT_DYLIB_PATH MUST be unset
+env -u ORT_DYLIB_PATH cargo test --release
+```
+
+`ORT_DYLIB_PATH` points at a stale 1.24 dylib on this machine; the crate
+statically links ORT 1.31 and fails to link against the dynamic one. Always
+unset it.
+
+**Do not run `probe/run.sh`** unless asked: it indexes the probe corpus once per
+backend (3×) and pins all six cores for minutes. It is the model gate, not a
+unit test.
+
+## Layout
+
+```
+src/main.rs      CLI (clap) + dispatch            <- will be split, see below
+src/config.rs    three-tier settings (file/env/flag)
+src/chunker.rs   text -> chunks (line-aligned, char-capped, optional overlap)
+src/embedder.rs  Embedder trait, backend selection, artifact identity/integrity
+src/f2llm.rs     F2LLM-80M backend (Qwen3, last-token pooling)
+src/store.rs     SQLite + FTS5 + EGR2 vector file + embedding cache
+src/search.rs    vector scan, BM25 leg, weighted RRF fusion
+probe/           model gate: corpus + queries.tsv + run.sh
+models/          gitignored weights; SHA256SUMS is tracked
+```
+
+## The data model in one paragraph
+
+SQLite (`<root>/egr/index.db`) holds chunk text, metadata and an FTS5 index.
+Vectors live in `<root>/egr/vectors.bin` — an EGR2 header, per-dim int8
+calibration scales, an explicit rowid map, then int8 rows. The rowid map is
+inside the file on purpose: DB and vectors are one artifact and cannot drift.
+`chunk_vectors(key, model_id, dim, vec)` caches embeddings by the blake3 of the
+**exact string handed to the embedder** (ceremony applied), so only changed
+chunks are re-embedded — and a model or ceremony change invalidates everything,
+by design.
+
+## Working agreements
+
+- **Read before writing.** `SPEC.md` §9 lists known gaps; do not "discover" one
+  and fix it in a vacuum — it may be deliberate.
+- **Measure, then claim.** Every performance or quality statement in a commit
+  message needs a number from a real run on this machine, with the command that
+  produced it.
+- **Report contradictions.** If the code and `SPEC.md` disagree, that is a
+  finding — say so instead of silently following one.
+- **Keep `SPEC.md` and `CLI.md` true.** They are the contract; stale docs are a
+  bug of the same severity as stale code.
+- **One concern per commit.** A refactor and a behaviour change in the same
+  commit cannot be audited.
+- **Never index the repo's own `reference/` tree** unless you mean to (1.3 MB of
+  vendored docs, minutes of work).
+
+## Where things are going
+
+- `store.rs` (62 KB), `main.rs` (53 KB) and `embedder.rs` (33 KB) are over the
+  30 KB rule and are next on the split list, in that order.
+- Open design work: sharded vector index (rewrite one shard per changed file
+  instead of all of `vectors.bin`), staleness reporting (`indexed_at` +
+  `status --check`), and `index --dry-run`.

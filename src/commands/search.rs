@@ -25,6 +25,10 @@ struct StageTimings {
     /// be spawned) the readiness wait. 0 when in-process (SPEC §7.0). Embed
     /// round trips are inside `query_embed`, not here — they are inference.
     daemon: u64,
+    /// Pages embedded locally after the daemon's deadline expired mid-run.
+    /// 0 on a clean daemon run or in-process (SPEC §7.0 — always present, so
+    /// "no page fell back" is a readable zero, like every other stage).
+    fallback_pages: u64,
 }
 
 impl StageTimings {
@@ -37,9 +41,9 @@ impl StageTimings {
         }
         eprintln!(
             "timings: embedder_load={} store_open={} query_embed={} vector_scan={} \
-             lexical={} resolve={} daemon={} via_daemon={via_daemon} total={total_ms}",
+             lexical={} resolve={} daemon={} fallback_pages={} via_daemon={via_daemon} total={total_ms}",
             self.embedder_load, self.store_open, self.query_embed, self.vector_scan,
-            self.lexical, self.resolve, self.daemon
+            self.lexical, self.resolve, self.daemon, self.fallback_pages
         );
     }
 }
@@ -222,6 +226,10 @@ pub(crate) fn cmd_search(
         // trips just made). Read here, after the last request, so the number is
         // complete; 0 on the in-process path.
         timings.daemon = emb.as_ref().map(|b| b.daemon_ms()).unwrap_or(0);
+        // Pages that fell back mid-run — always 0 on a search (its one page
+        // either came back or the run rebuilt locally), but emitted anyway:
+        // same rule, same key set, as every stage.
+        timings.fallback_pages = emb.as_ref().map(|b| b.fallback_pages()).unwrap_or(0);
     }
 
     // scope: allowed chunk ids when --path given (applies to BOTH legs)
@@ -440,7 +448,7 @@ pub(crate) fn cmd_search(
         // where the leg was elided, so "the model did not load" and "FTS did
         // not run" are facts on the wire rather than deductions.
         out.push_str(&format!(
-            ",\"timings_ms\":{{\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"query_embed\":{},\"vector_scan\":{},\"lexical\":{},\"resolve\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}}",
+            ",\"timings_ms\":{{\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"query_embed\":{},\"vector_scan\":{},\"lexical\":{},\"resolve\":{},\"daemon\":{},\"fallback_pages\":{},\"via_daemon\":{},\"total\":{}}}",
             timings.embedder_load,
             load.session_load_ms,
             load.tokenizer_load_ms,
@@ -450,6 +458,7 @@ pub(crate) fn cmd_search(
             timings.lexical,
             timings.resolve,
             timings.daemon,
+            timings.fallback_pages,
             via_daemon,
             total_ms
         ));

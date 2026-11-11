@@ -48,6 +48,16 @@ use crate::proto::{self, EmbedKind, Request, Response};
 /// can still exceed it; [`crate::backend::Backend::embed_batch`] is what keeps
 /// that from failing the run.
 pub(super) fn embed_timeout(texts: &[String]) -> Duration {
+    // Test-only seam: force a tiny deadline so a fallback can be observed in
+    // milliseconds instead of waiting out a 30 s floor the stub backend
+    // answers in microseconds (tests/serve.rs). Inert by construction when
+    // the variable is unset — `var_os` returns None and the production
+    // formula answers — and never read on any production path.
+    if let Some(v) = std::env::var_os("EGR_TEST_EMBED_TIMEOUT_MS") {
+        if let Ok(ms) = v.to_string_lossy().parse::<u64>() {
+            return Duration::from_millis(ms);
+        }
+    }
     // Cheap upper bound on tokens: bytes/3 is close for English+code. Only
     // bytes are free here, and over-estimating merely widens the deadline —
     // it can never widen the work.

@@ -208,6 +208,11 @@ pub(crate) fn cmd_index(
     // Read AFTER the rebuild: the daemon's socket counter accumulated one round
     // trip per embedded page. 0 on the in-process path.
     let daemon_ms = emb.daemon_ms();
+    // Pages the daemon's deadline could not cover, embedded locally for the
+    // rest of the run (SPEC §7.0): the number that keeps `via_daemon:true`
+    // honest, because a positive value means this run's `embed` and `total`
+    // are NOT a clean daemon measurement.
+    let fallback_pages = emb.fallback_pages();
     if show_progress {
         eprintln!(
             "\r  embedding done: {} chunks in {:.1}s{}",
@@ -237,7 +242,7 @@ pub(crate) fn cmd_index(
         // `total` is the command. `total - walk - embed - vectors - load -
         // open` is the `--force` wipe plus output formatting and teardown.
         println!(
-            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"daemon\":{},\"fallback_pages\":{},\"via_daemon\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
             json_str(&root.display().to_string()),
             stats.seen,
             stats.updated,
@@ -258,6 +263,7 @@ pub(crate) fn cmd_index(
             load.tokenizer_load_ms,
             store_open_ms,
             daemon_ms,
+            fallback_pages,
             via_daemon,
             cmd_start.elapsed().as_millis() as u64,
             stats.binary,
@@ -284,13 +290,14 @@ pub(crate) fn cmd_index(
         if !super::quiet() {
             eprintln!(
                 "timings: walk={} embed={} vectors={} embedder_load={} store_open={} \
-                 daemon={} via_daemon={} total={}",
+                 daemon={} fallback_pages={} via_daemon={} total={}",
                 (walk_ns / 1_000_000) as u64,
                 cache.embed_ms,
                 cache.vectors_ms,
                 embedder_load_ms,
                 store_open_ms,
                 daemon_ms,
+                fallback_pages,
                 via_daemon,
                 cmd_start.elapsed().as_millis() as u64
             );

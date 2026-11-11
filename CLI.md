@@ -60,11 +60,16 @@ egr serve --socket /run/me/egr.sock   # explicit path
 - **A deadline that expires mid-index continues, it does not abort.** The
   daemon is alive and was probably still computing; this page was simply too big
   for its budget. The page is re-embedded in-process (one model load for the
-  run, not one per page) and indexing carries on, so the run stays correct. The
-  cost is a duplicate embed of that page, and the stderr line says so — this is
-  the one fallback that is *expected*, and it is deliberately the only failure
-  that does not end the command. A refusal (model mismatch, protocol error)
-  still fails loudly.
+  run, not one per page) and indexing carries on, so the run stays correct.
+  The first expiry also **abandons the daemon for the rest of the run**: the
+  deadline is already payload-derived with a 4× margin at the measured
+  1,935 tok/s, so a second expiry can only mean the daemon is not keeping up
+  on this machine and re-probing it would burn another full deadline per
+  page (~139 s on the stated low-end target) to save at most one round
+  trip. The cost is a duplicate embed of that page, and the stderr line says
+  so — this is the one fallback that is *expected*, and it is deliberately
+  the only failure that does not end the command. A refusal (model mismatch,
+  protocol error) still fails loudly.
 - **Observable**: `egr status` reports the daemon's pid, uptime, socket and RSS.
   Nothing about it is hidden state.
 
@@ -107,12 +112,19 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
 - `--no-ignore` walks everything.
 - `--force` wipes first; required after a model or chunking change.
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
+JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","fallback_pages","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
 
 `daemon`/`via_daemon` mean the same as in `search`: an `index` whose embedding
 ran in the daemon reports `embedder_load: 0, via_daemon: true`, and `embed`
 still measures the inference (it includes the socket round trip, which is the
-only way to see the cost from here). Cache identity is unchanged: the §9.1 key
+only way to see the cost from here). `fallback_pages` is the mixed-provenance
+flag: `via_daemon: true` means the run **started** on the daemon, not that
+every vector came from it — if a page exceeded the daemon's round-trip
+deadline, that page and every page after it were embedded in this process, and
+`fallback_pages` counts them. `fallback_pages > 0` together with
+`embedder_load: 0` means a model *was* loaded in this process after the
+switch, so `embed`/`total` are **not** a clean daemon measurement for that
+run. Cache identity is unchanged: the §9.1 key
 is the blake3 of the ceremony-decorated text, which the client produces on both
 paths, so re-indexing through the daemon and in-process agree (`cache_hits`
 proves it: 53 hits / 0 misses either direction on a warm root).
@@ -138,6 +150,8 @@ a warm re-index, so "nothing was embedded" is checkable without a stopwatch.
 | `embedder_load` | backend construction (session + tokenizer + identity) |
 | `session_load` / `tokenizer_load` | the split inside `embedder_load` |
 | `store_open` | SQLite open + schema/meta check |
+| `daemon` | socket round trips (0 when in-process) |
+| `fallback_pages` | pages embedded in-process after the daemon's deadline expired mid-run (0 = every page came from the daemon) |
 | `total` | the whole command |
 
 These do **not** sum to `total` by design. `walk` is the sum of its own three
@@ -186,7 +200,7 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   `runs`). The tradeoff is looseness — `cat` also matches `category` — accepted
   because every token must match (AND) and the vector leg sits beside it.
 
-JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","via_daemon","total"}}`
+JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
 
 `timings_ms` is always present, integer milliseconds, `0` for a stage that did
 not run (SPEC §2.5). That zero is the point: with `--vector-weight 0` an agent
@@ -213,15 +227,22 @@ values on tiny corpora are not resolvable at this unit.
 | `lexical` | FTS5 query (0 when elided) |
 | `resolve` | id → path/line rows + body reads for `snippet`/`full` |
 | `daemon` | socket round trips to the daemon (0 when in-process, and 0 when connected but nothing was embedded) |
-| `via_daemon` | boolean: a daemon produced the vectors. With `embedder_load: 0` and `via_daemon: true`, the daemon served them — the load happened in another process |
+| `fallback_pages` | pages embedded in-process after the daemon's deadline expired mid-run (0 = the daemon answered everything it was asked) |
+| `via_daemon` | boolean: **the run started on the daemon** — not a promise that every vector came from it. With `embedder_load: 0`, `via_daemon: true` and `fallback_pages: 0` the daemon served them all and the load happened in another process; `fallback_pages > 0` with `embedder_load: 0` means some vectors were embedded locally after the deadline expired, so the timings are not a clean daemon measurement |
 | `total` | the whole `search` command |
 
-`via_daemon` is a boolean, the only non-integer in `timings_ms`.
-`embedder_load` becomes `0` when the daemon served the vectors: the load
+`via_daemon` is a boolean, the only non-integer in `timings_ms`, and it
+reports **how the run started** (the arm `backend::select` chose), not where
+every vector ultimately came from. `embedder_load` becomes `0` when the daemon
+served the vectors: the load
 happened in another process, and 0 is exactly the "this stage did not run
-*here*" value the rest of the block already uses. A cold run that had to spawn a
-daemon shows the daemon's own ~500 ms load in the `total` residual
+*here*" value the rest of the block already uses. A cold run that had to spawn
+a daemon shows the daemon's own ~500 ms load in the `total` residual
 (`via_daemon: true`, `embedder_load: 0`, stages summing well below `total`).
+The one case where that pair understates local work is a mid-run fallback,
+and `fallback_pages` exists to name it: `fallback_pages > 0` means a model was
+loaded in this process after the first expired deadline, so treat `embed` and
+`total` as mixed-provenance, not as daemon timings.
 
 `total` covers the command, not the process: clap parsing, config load and
 startup before dispatch are outside it, so a cold `total` smaller than the

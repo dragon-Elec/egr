@@ -15,6 +15,9 @@
 //!      broken, this page was too big for its budget. The page is embedded
 //!      in-process and the run continues (see [`Backend::embed_batch`]); a
 //!      timeout must never abort an index that would otherwise succeed.
+//!      The first expiry also **abandons the daemon for the rest of the
+//!      run**, and every locally-embedded page is counted so the mixed
+//!      provenance is visible as `timings_ms.fallback_pages`.
 //!
 //! The reason is never swallowed: a run that silently changed *where the work
 //! happened* would make every later `timings_ms` comparison unreadable.
@@ -51,11 +54,21 @@ pub(crate) enum Backend {
     Remote {
         emb: RemoteEmbedder,
         local: Option<Box<Backend>>,
+        /// Pages embedded through `local`: the page that hit the deadline and
+        /// every page after it, because the daemon is abandoned for the rest
+        /// of the run (see [`Backend::embed_batch`]). Reported as
+        /// `timings_ms.fallback_pages` (SPEC §7.0); 0 — the always-present
+        /// default — means "no page fell back", i.e. a clean daemon run.
+        fallback_pages: u64,
     },
 }
 
 impl Backend {
-    /// True when a daemon produced (or will produce) the vectors.
+    /// True when this run **started on the daemon** (SPEC §7.0) — not a
+    /// promise that every vector came from it. After a mid-run fallback
+    /// this stays true by design: existing tests and docs read it as "which
+    /// arm the run began in", and the mixed state is reported separately by
+    /// [`Backend::fallback_pages`], so the pair can never lie.
     pub(crate) fn via_daemon(&self) -> bool {
         matches!(self, Backend::Remote { .. })
     }
@@ -75,9 +88,21 @@ impl Backend {
     pub(crate) fn daemon_ms(&self) -> u64 {
         match self {
             Backend::Local { .. } => 0,
-            Backend::Remote { emb, local } => {
+            Backend::Remote { emb, local, .. } => {
                 emb.socket_ms() + local.as_ref().map_or(0, |l| l.daemon_ms())
             }
+        }
+    }
+
+    /// Pages this run embedded **locally through the fallback backend** after
+    /// the daemon's round-trip deadline expired on an earlier page (SPEC
+    /// §7.0). 0 means every page the daemon was asked for was answered by
+    /// the daemon — a clean daemon measurement. Mirrors [`Backend::daemon_ms`]:
+    /// call after the embedding work, the counter accumulates.
+    pub(crate) fn fallback_pages(&self) -> u64 {
+        match self {
+            Backend::Local { .. } => 0,
+            Backend::Remote { fallback_pages, .. } => *fallback_pages,
         }
     }
 
@@ -118,52 +143,64 @@ impl Embedder for Backend {
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         match self {
             Backend::Local { emb, .. } => emb.embed_batch(texts),
-            Backend::Remote { emb, local } => match emb.embed_batch(texts) {
-                Ok(v) => Ok(v),
-                // SPEC §2.1: the daemon may never make the tool less reliable
-                // than in-process. A deadline that expired is the one failure
-                // that is *expected* on this path — one `embed_batch` is a
-                // whole VecBatch::MAX page (up to ~44,800 tokens) — so
-                // continuing locally is the correct behaviour, not a
-                // workaround. Exactly one local backend: built on the first
-                // timeout and reused, so a pathological index pays one load,
-                // not one per page, and cannot loop.
-                Err(e) if remote::is_timeout(&e) => {
-                    if let Some(l) = local.as_mut() {
-                        // Already fell back once: stay local. A second socket
-                        // attempt would pay the same deadline again for a page
-                        // that provably does not fit it, and the daemon may
-                        // still be computing the abandoned request.
-                        eprintln!(
-                            "daemon: {} texts ({:.1} KB) hit the round-trip deadline again; \
-                             staying in-process",
-                            texts.len(),
-                            page_kb(texts)
-                        );
-                        return l.embed_batch(texts);
-                    }
-                    let t = std::time::Instant::now();
-                    let mut b = build_local()?;
-                    let out = b.embed_batch(texts)?;
-                    // The load is named in the same line that names the reason:
-                    // `embedder_load` was captured before this could happen, so
-                    // the cost would otherwise be invisible inside `embed`.
-                    eprintln!(
-                        "daemon unavailable, running in-process: {e:#} ({} texts, {:.1} KB — \
-                         page too large for the daemon deadline; falling back is correct but \
-                         costs a duplicate embed, +{} ms model load)",
-                        texts.len(),
-                        page_kb(texts),
-                        t.elapsed().as_millis()
-                    );
-                    *local = Some(Box::new(b));
-                    Ok(out)
+            Backend::Remote {
+                emb,
+                local,
+                fallback_pages,
+            } => {
+                // After the first fallback the daemon is abandoned for the
+                // rest of the run: never probed again, never waited on again.
+                // The deadline is already payload-derived and generous — 4×
+                // margin over the measured 1,935 tok/s (SPEC §5.4) — so a
+                // *second* expiry on the next page can only mean the daemon
+                // is not keeping up on this machine, and re-probing it would
+                // pay a full deadline (up to ~139 s per page on the stated
+                // 2-core DDR3 target) to save at most one round trip. A
+                // transient stall would have recovered inside the first,
+                // already-generous deadline. Every page served here is
+                // counted so `fallback_pages` reports what an agent actually
+                // wants to know: all pages after the switch were local.
+                if let Some(l) = local.as_mut() {
+                    *fallback_pages += 1;
+                    return l.embed_batch(texts);
                 }
-                // Every other failure stays a hard error: the daemon refused
-                // (model mismatch, protocol error), so quietly re-embedding
-                // locally would hide a real disagreement.
-                Err(e) => Err(e),
-            },
+                match emb.embed_batch(texts) {
+                    Ok(v) => Ok(v),
+                    // SPEC §2.1: the daemon may never make the tool less
+                    // reliable than in-process. A deadline that expired is the
+                    // one failure that is *expected* on this path — one
+                    // `embed_batch` is a whole VecBatch::MAX page (up to
+                    // ~44,800 tokens) — so continuing locally is the correct
+                    // behaviour, not a workaround. Exactly one local backend:
+                    // built on the first timeout and reused, so a pathological
+                    // index pays one load, not one per page, and cannot loop.
+                    Err(e) if remote::is_timeout(&e) => {
+                        let t = std::time::Instant::now();
+                        let mut b = build_local()?;
+                        let out = b.embed_batch(texts)?;
+                        // The load is named in the same line that names the
+                        // reason: `embedder_load` was captured before this
+                        // could happen, so the cost would otherwise be
+                        // invisible inside `embed`.
+                        eprintln!(
+                            "daemon unavailable, running in-process for the rest of this \
+                             run: {e:#} ({} texts, {:.1} KB — page too large for the daemon \
+                             deadline; falling back is correct but costs a duplicate embed, \
+                             +{} ms model load)",
+                            texts.len(),
+                            page_kb(texts),
+                            t.elapsed().as_millis()
+                        );
+                        *local = Some(Box::new(b));
+                        *fallback_pages += 1;
+                        Ok(out)
+                    }
+                    // Every other failure stays a hard error: the daemon
+                    // refused (model mismatch, protocol error), so quietly
+                    // re-embedding locally would hide a real disagreement.
+                    Err(e) => Err(e),
+                }
+            }
         }
     }
     fn chunk_input(&self, path: &str, body: &str) -> String {
@@ -210,7 +247,11 @@ pub(crate) fn select(flag_socket: Option<&std::path::Path>) -> Result<Backend> {
                 emb.model_id(),
                 emb.socket_path().display()
             ));
-            Ok(Backend::Remote { emb, local: None })
+            Ok(Backend::Remote {
+                emb,
+                local: None,
+                fallback_pages: 0,
+            })
         }
         Err(e) => {
             // Exactly one line, naming the reason (SPEC §7.0: no silent

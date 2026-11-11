@@ -416,7 +416,13 @@ must honor.
   any margin, and over it for `--chunk-max-chars 20000` or dense text. Both
   socket directions share the deadline, and an expired deadline on a page
   continues in-process instead of aborting the run (§2.1: the daemon may never
-  make the tool less reliable than in-process).
+  make the tool less reliable than in-process). The first expiry abandons the
+  daemon for the rest of the run — the deadline already carries a 4× margin,
+  so a second expiry means the daemon cannot keep up and re-probing would burn
+  a full deadline per page — and `timings_ms.fallback_pages` (always present,
+  0 = no page fell back) counts the pages embedded locally, so
+  `via_daemon: true` (= "started on the daemon") with `embedder_load: 0` can
+  never misrepresent a mixed-provenance run as a clean daemon measurement.
 
 **Implemented (v0.5.3), and the choices the spec left open:**
 

@@ -366,3 +366,191 @@ fn quick_reranks_end_to_end_with_f2llm() {
     unsafe { std::env::remove_var("EGR_NO_DAEMON") };
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- 9. honest snippet provenance (synthetic) -----------------------------
+
+/// Defect 1 regression: a rerank/static-scored hit whose query tokens appear
+/// in the filler head of the slice must NOT claim a term locator. The old
+/// code ran `lexical_snippet` over the whitespace-joined slice — zero
+/// newlines, so the line math was structurally guaranteed to yield the
+/// chunk-start line (a line-21 target reported `match.line:1,
+/// synthetic:false`, pointing agents at the wrong end of the file).
+#[test]
+fn rerank_only_hit_never_claims_a_term_locator() {
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    let _env = crate::testlock::env();
+    // SAFETY: env lock held; stub rerank backend keeps the run hermetic and
+    // forces the rerank-scored path's `static-only` fallback, which uses the
+    // same snippet_for branch being tested (leg_lex == None).
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("snip-synthetic");
+    let mut text = String::new();
+    for i in 0..20 {
+        // "how"/"we" are query tokens in the filler HEAD of the slice — the
+        // old coincidental-token-match path triggered on exactly this.
+        text.push_str(&format!("how we arrange filler number {i} with widgets\n"));
+    }
+    text.push_str("// implement the frobnication routine for teapots below\n");
+    std::fs::write(dir.join("deep.rs"), text).unwrap();
+    let out = run(&opts_for(
+        "how do we frobnicate the routine for teapots",
+        &dir,
+        100.0,
+        false, // NOT --fast: plan.rerank=true, stub backend skips it
+    ))
+    .unwrap();
+    assert!(!out.results.is_empty());
+    for h in &out.results {
+        assert!(
+            h.leg_lex.is_none(),
+            "precondition: hits here must be rerank/static-scored"
+        );
+        let m = render::snippet_for(h, "how do we frobnicate the routine for teapots");
+        assert!(m.synthetic, "rerank-scored hit must be synthetic, got line {} text {:?}", m.line, m.text);
+        assert_eq!(m.line, h.line, "preview line must be the chunk start");
+    }
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same tree, genuine LEXICAL hit on a deep line: `synthetic:false` must
+/// survive, with `match.line` pointing at the real term. Identifier-ish query
+/// routes with a BM25 quota, so the deep line is found by the lexical leg.
+#[test]
+fn genuine_lexical_hit_on_deep_line_keeps_true_locator() {
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    let _env = crate::testlock::env();
+    // SAFETY: env lock held; stub backend keeps rerank hermetic.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("snip-lexical");
+    let mut text = String::new();
+    for i in 0..20 {
+        text.push_str(&format!("unrelated prose number {i} about teapots\n"));
+    }
+    // Deep term line: line 21 (1-based). Distinctive token, exact-matchable.
+    text.push_str("// lexical_marker_xyzzy the frobnication routine lives here\n");
+    std::fs::write(dir.join("lex.rs"), text).unwrap();
+    let out = run(&opts_for(
+        "lexical_marker_xyzzy frobnication",
+        &dir,
+        100.0,
+        false,
+    ))
+    .unwrap();
+    let hit = out
+        .results
+        .iter()
+        .find(|h| h.leg_lex.is_some())
+        .expect("the lexical leg must find the deep-line chunk");
+    let m = render::snippet_for(hit, "lexical_marker_xyzzy frobnication");
+    assert!(!m.synthetic, "genuine lexical hit must be a locator");
+    assert_eq!(m.line, 21, "match.line must be the real deep line, got {}", m.line);
+    assert!(
+        m.text.contains("lexical_marker_xyzzy"),
+        "snippet must centre on the term: {:?}",
+        m.text
+    );
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- 10. skipped counters counted exactly once ----------------------------
+
+/// Defect 2 regression: pass 1 (census) and pass 2 (retain) both re-classify
+/// every file; seeding pass 2's FileStats from pass 1's double-counted each
+/// skip (one NUL file reported `binary:2`). Invariant: N binary files ->
+/// `skipped.binary == N`.
+#[test]
+fn skipped_counters_are_single_counted() {
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    let _env = crate::testlock::env();
+    // SAFETY: env lock held; stub keeps the rerank off the clock.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("skips");
+    std::fs::write(dir.join("ok.txt"), "good text about teapots and widgets\n").unwrap();
+    std::fs::write(dir.join("blob.bin"), b"a\0b binary\n").unwrap();
+    let out = run(&opts_for("teapots", &dir, 100.0, false)).unwrap();
+    assert_eq!(out.stats.binary, 1, "one NUL file must count binary once");
+    assert_eq!(out.stats.non_utf8, 0);
+
+    // Adding a latin-1 file: non_utf8 == 1, binary still 1 (independence).
+    // 0xE9 alone is invalid UTF-8 but contains no NUL, so the binary sniff
+    // passes it and read_to_string rejects it.
+    std::fs::write(dir.join("latin1.txt"), b"caf\xe9 prose\n").unwrap();
+    let out = run(&opts_for("teapots", &dir, 100.0, false)).unwrap();
+    assert_eq!(out.stats.binary, 1, "binary must stay 1");
+    assert_eq!(out.stats.non_utf8, 1, "latin-1 file must count non_utf8 once");
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- 11. est_seconds describes the work actually done --------------------
+
+/// Defect 4 regression: with a stub rerank backend the rerank is skipped, so
+/// `est_seconds` must exclude the flat ~1.5 s rerank term (before the fix a
+/// stub run reported est_seconds=1.5 with mode=static-only).
+#[test]
+fn est_seconds_excludes_rerank_when_backend_is_stub() {
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    let _env = crate::testlock::env();
+    // SAFETY: env lock held; stub rerank backend forces the skip.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("est-stub");
+    std::fs::write(dir.join("a.txt"), "frobnication routine for teapots\n").unwrap();
+    let out = run(&opts_for("teapots", &dir, 100.0, false)).unwrap();
+    assert_eq!(out.mode, "static-only", "stub backend must skip the rerank");
+    // The rerank term alone (1.5 s flat) dominates the projection, so the
+    // absence check is against the constant: before the fix the stub run
+    // reported est_seconds=1.50 while never running the rerank.
+    assert!(
+        out.est_seconds < 1.5,
+        "est_seconds {} must exclude the 1.5 s rerank term for a stub backend",
+        out.est_seconds
+    );
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- 12. cosine_source provenance ------------------------------------------
+
+/// Defect 3 regression: `cosine` swaps model between modes under the same
+/// key; every hit must name its provenance.
+#[test]
+fn cosine_source_names_the_deciding_model() {
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    let _env = crate::testlock::env();
+    // SAFETY: env lock held; stub rerank backend -> static-only provenance.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("cos-src");
+    std::fs::write(dir.join("a.txt"), "frobnication routine for teapots\n").unwrap();
+    let out = run(&opts_for("teapots", &dir, 100.0, false)).unwrap();
+    assert!(!out.results.is_empty());
+    for h in &out.results {
+        assert_eq!(
+            h.cosine_source, "static",
+            "stub-backend run must label cosine_source=static"
+        );
+    }
+    let fast = run(&opts_for("teapots", &dir, 100.0, true)).unwrap();
+    assert_eq!(fast.mode, "static-only");
+    for h in &fast.results {
+        assert_eq!(h.cosine_source, "static", "--fast must label static");
+    }
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}

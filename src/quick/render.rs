@@ -2,37 +2,42 @@
 //! (`query`, `k`, `files`, `suppressed_same_file`, `results[]` with
 //! `rank`/`path`/`line`/`line_end`/`legs`/`cosine`/`bm25`/`rrf`, plus
 //! `match` at `--detail snippet` / `body` at `--detail full`), so existing
-//! consumers parse both. Additions: top-level `mode` and `est_seconds`.
+//! consumers parse both. Additions: top-level `mode` and `est_seconds`, and
+//! per-hit `cosine_source` naming the model behind `cosine`.
 //!
 //! `line`/`line_end` are REAL source line numbers from the chunker (the
-//! chunks carry them); a slice-based match is described at the slice head
-//! and `match.synthetic` is `true` whenever the citation is the chunk head
-//! rather than a located term — never overclaim precision.
+//! chunks carry them); `match` is only a term locator (`synthetic:false`)
+//! when the lexical leg actually located the hit's chunk — every rerank- or
+//! static-scored hit reports a preview (`synthetic: true`). A slice cannot
+//! locate a token at line granularity, so its precision is never claimed.
 
 use crate::commands::json_str;
 use crate::commands::Detail;
 use crate::search::{lexical_snippet, preview_snippet, MatchSnippet};
 use crate::store::fts_tokens;
 
-use super::{slice_words, Outcome, SLICE_WORDS};
+use super::Outcome;
 
-/// `match` for one hit at `--detail snippet`: centres on the first query
-/// term found in the SLICE when rerank ran (the slice is what was scored),
-/// falling back to the whole-chunk preview shape otherwise.
-fn snippet_for(hit: &super::QuickHit, query: &str) -> MatchSnippet {
-    let tokens = fts_tokens(query);
+/// `match` for one hit at `--detail snippet`.
+///
+/// `synthetic:false` (a true term locator) may ONLY be emitted when the
+/// lexical leg actually supported the hit's chunk — a genuine lexical hit on
+/// the real body. For rerank/static-scored hits (`legs.lexical == null`) the
+/// citation is a PREVIEW (`synthetic: true`), even when a query token
+/// happens to appear inside the rerank slice: `slice_words()` joins on ' ',
+/// so a token found there has no line granularity at all (the old line math
+/// was structurally guaranteed to yield the chunk-start line, wherever the
+/// snippet centred — measured: a line-21 target reported `match.line:1,
+/// synthetic:false`, sending agents to the wrong end of the file).
+pub(crate) fn snippet_for(hit: &super::QuickHit, query: &str) -> MatchSnippet {
     if hit.leg_lex.is_some() {
         // A lexical hit located at chunk granularity is a true locator.
+        let tokens = fts_tokens(query);
         lexical_snippet(&hit.body, hit.line, &tokens)
     } else {
-        // Rerank scored the slice; cite the slice head honestly.
-        let slice = slice_words(&hit.body, SLICE_WORDS);
-        let m = lexical_snippet(&slice, hit.line, &tokens);
-        if m.synthetic {
-            preview_snippet(&slice, hit.line)
-        } else {
-            m
-        }
+        // Rerank/static scored the slice's semantics, not a token position:
+        // cite the chunk's first non-blank line honestly as a preview.
+        preview_snippet(&hit.body, hit.line)
     }
 }
 
@@ -72,6 +77,9 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
             Some(c) => s.push_str(&format!(",\"cosine\":{:.4}", c)),
             None => s.push_str(",\"cosine\":null"),
         }
+        // Always present: names the model behind `cosine` ("rerank" | "static")
+        // so a model swap between modes cannot read as a relevance delta.
+        s.push_str(&format!(",\"cosine_source\":\"{}\"", hit.cosine_source));
         match hit.bm25 {
             Some(b) => s.push_str(&format!(",\"bm25\":{:.4}", b)),
             None => s.push_str(",\"bm25\":null"),

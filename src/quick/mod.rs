@@ -312,6 +312,10 @@ pub(crate) struct QuickHit {
     /// The DECIDING leg's cosine (rerank cosine in `static+rerank` mode,
     /// static cosine in `static-only`), None when no vector leg saw it.
     pub cosine: Option<f32>,
+    /// Which model produced `cosine`: `"rerank"` (f2llm) | `"static"`
+    /// (potion). Same key, two provenances — this field disambiguates so a
+    /// model swap between modes cannot read as a relevance delta.
+    pub cosine_source: &'static str,
     /// Transient-FTS5 bm25 (negated, higher = better), None when BM25 missed.
     pub bm25: Option<f32>,
     /// RRF bookkeeping over the two candidate legs — DO NOT THRESHOLD (same
@@ -378,9 +382,12 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     let plan = route::plan(opts.query, opts.fast);
 
     // ---- pass 1: census, nothing retained (memory model, module docs) --
-    // Both guards fire DURING this walk. The stats from pass 1 are the ones
-    // reported: pass 2's `FileStats` starts from them so the counts are
-    // stable when nothing races the two walks.
+    // Both guards fire DURING this walk. The census's FileStats is a
+    // PROJECTION artifact: the user-facing `skipped` object is owned by pass
+    // 2 alone. Pass 2 re-walks the same tree and re-classifies the same
+    // files, so seeding its counters from pass 1 would double-count every
+    // skip (measured: one NUL file reported `binary:2`). Each counter is
+    // counted exactly once, by the pass that actually reads the bodies.
     let t = std::time::Instant::now();
     let probe = census(&target, opts.no_ignore, opts.budget_s, opts.max_bytes, plan.rerank)?;
     if probe.files == 0 {
@@ -390,10 +397,12 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
             probe.stats.non_utf8, probe.stats.failed
         );
     }
-    let est = route::projected_seconds(probe.est_chunks, plan.rerank);
+    // Projection for the refusal GATE only (it must include the rerank to
+    // refuse honestly). The emitted `est_seconds` is recomputed below from
+    // the work actually done, after backend selection is known.
 
     // ---- pass 2: retain + chunk (only past both gates) ------------------
-    let mut stats = probe.stats;
+    let mut stats = FileStats::default(); // owns the user-facing skip counts
     let (chunks, arena) = retain_tree(&target, opts.no_ignore, &mut stats)?;
     timings.walk = t.elapsed().as_millis() as u64;
     anyhow::ensure!(
@@ -471,13 +480,12 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     order.truncate(route::UNION_CAP);
 
     // RRF bookkeeping over the candidate legs (search's definition, reused
-    // verbatim). Output order does NOT come from this — see QuickHit.rrf.
-    let mut fused =
-        search::rrf_weighted(&static_hits, &bm25_hits, chunks.len().max(1), 1.0, 1.0);
-    fused.sort_by(|a, b| {
-        b.rrf.partial_cmp(&a.rrf)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    // verbatim) — REPORTED for parser parity but never used to order output:
+    // quick's order comes from the deciding leg's score (rerank cosine, or
+    // static cosine under --fast). Only the id->hit map is consumed below;
+    // the returned list's order is not, so it is deliberately not sorted
+    // (the previous sort_by here ordered a list nobody iterated).
+    let fused = search::rrf_weighted(&static_hits, &bm25_hits, chunks.len().max(1), 1.0, 1.0);
     let rrf_of: HashMap<i64, search::FusedHit> =
         fused.iter().map(|h| (h.id, *h)).collect();
     let bm25_of: HashMap<i64, f32> = bm25_hits.iter().copied().collect();
@@ -537,6 +545,12 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
             mode = "static+rerank";
         }
     }
+    // est_seconds describes the work THIS run decided to do: recomputed
+    // from the actual mode, not the pre-selection plan. A stub rerank
+    // backend skips the rerank (mode stays static-only) — keeping the plan's
+    // flat ~1.5 s rerank term in the output would describe work that never
+    // ran (measured before this fix: stub run reported est_seconds=1.5).
+    let est = route::projected_seconds(probe.est_chunks, mode == "static+rerank");
 
     // ---- per-file diversity cap on the FINAL order, then truncate to k ----
     let hits_final: Vec<search::FusedHit> = order
@@ -560,10 +574,12 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     for hit in kept.iter().take(opts.k) {
         let i = (hit.id - 1) as usize;
         let c = &chunks[i];
-        let cosine = rerank_cos
-            .get(&i)
-            .copied()
-            .or_else(|| static_of.get(&hit.id).copied());
+        let reranked = rerank_cos.get(&i).copied();
+        let cosine = reranked.or_else(|| static_of.get(&hit.id).copied());
+        // Provenance for `cosine` under the same key: `static+rerank` emits
+        // the f2llm rerank cosine, `static-only` the potion static cosine.
+        // A model swap must never read as a relevance delta between runs.
+        let cosine_source = if reranked.is_some() { "rerank" } else { "static" };
         results.push(QuickHit {
             path: c.path.clone(),
             line: c.line,
@@ -571,6 +587,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
             leg_vec: hit.leg_vec,
             leg_lex: hit.leg_lex,
             cosine,
+            cosine_source,
             bm25: bm25_of.get(&hit.id).copied(),
             rrf: hit.rrf,
             body: chunk_body(&arena, c).to_string(),

@@ -15,8 +15,31 @@ Rust binary; an MCP wrapper lives in `../egr-mcp/`.
 Violating these is a design regression, not a trade-off. Each has a reason in
 `SPEC.md §2` — challenge the reason with evidence, never with preference.
 
-1. **No daemon.** Start, work, print telemetry, exit. No background process, no
-   watch mode, no server in the binary.
+1. **One daemon, and it owns the models.** `egr serve` is the single
+   long-lived process. Its whole job is to hold the embedding session(s) and
+   **schedule** incoming queries: it decides order, concurrency, and batching —
+   nothing above it does. Clients (`search`, `index`, `quick`) connect; if no
+   daemon is listening they spawn one and, if that fails, fall back to
+   in-process. The daemon may never make the tool less reliable than in-process.
+   **Never more than one daemon per `model_id`.** The unix-socket `bind()` is
+   the mutex — a second `serve` on the same socket exits `EADDRINUSE`, no lock
+   file, no PID check, no race. A second daemon is allowed only with a distinct
+   `model_id` or an explicit `--socket` override, i.e. never by accident.
+
+   Scheduling defaults, measured on 6 cores: **one session, one serial queue,
+   all cores per call**. Concurrency is *anti*-optimization here — two
+   simultaneous queries measured **0.76× throughput** (slower) and +131 MB RSS,
+   because each call already saturates the cores and allocates its own
+   activation arena. Batching separate requests into one call measured **0.58×**
+   (worse) from padding waste. Do not "improve" this with a thread pool or a
+   batcher without new measurements.
+
+   Reason for the reversal: a cold invocation pays **578 ms** of model load
+   (session 329 + tokenizer 248) — 98.8% of a small-corpus search — while a warm
+   run is **6.7 ms**. A daemon makes that 578 ms a one-time cost and makes RSS
+   **constant** instead of multiplicative: 10 parallel in-process searches are
+   10 × ~250 MB; one daemon holding one session is ~290 MB however many callers
+   arrive. That bounded-RAM property is the point, not reduced peak RSS.
 2. **mmap is the only in-memory copy of vectors.** Never load the corpus into RAM.
 3. **Exact brute-force scan, no ANN.** Below ~10M vectors an index is slower,
    fatter, and more code.

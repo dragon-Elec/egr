@@ -34,11 +34,45 @@ Distinguishing properties vs existing code-search tools:
 Each constraint has an in-document reason; challenge the reason with evidence,
 not preference.
 
-1. **No daemon.** Every command is: start, do work, print telemetry, exit.
-   Reason: predictable resource behavior; a long-lived process with caches is
-   how comparable tools balloon to multi-GB RSS on 8 GB machines (observed in
-   the wild with indexed-code tools that keep parse trees and fp32 vectors
-   resident for the project lifetime).
+1. **One daemon owns the models and schedules queries.** `egr serve` is the
+   single long-lived process. Its entire responsibility is (a) hold the
+   embedding session(s) for one `model_id`, (b) **schedule** the work arriving
+   on its socket — order, concurrency, batching are its decisions, not the
+   caller's — and (c) keep resident memory bounded and shared. It knows nothing
+   about paths, chunking, fusion weights, or ranking; all of that stays in the
+   client, so a daemon can never produce a wrong answer, only a clean refusal
+   when `model_id` or protocol version disagrees.
+
+   **At most one daemon per `model_id`.** Enforcement is the unix socket
+   `bind()` itself: it is atomic, so the second `serve` on the same path fails
+   `EADDRINUSE` and exits. No lock file, no PID probe, no race. A second daemon
+   requires an explicitly different `model_id` or `--socket`.
+
+   **Scheduling policy (measured, 6 cores, f2llm-80m):** one session, one serial
+   queue, all cores per call. Concurrency is an anti-optimization at this model
+   size — 2 threads measured **0.76×** throughput (303 ms/query vs 231 ms) and
+   +131 MB RSS; 4 threads **0.75×** and +267 MB. Each call already saturates the
+   cores through intra-op threading, and each concurrent call allocates its own
+   activation arena. Batching independent requests into one inference call also
+   loses (**0.58×**, 28.9 ms/query vs 16.7 ms) to padding waste. The daemon must
+   not adopt a thread pool or a batcher without new measurements contradicting
+   this.
+
+   **Fallback:** client auto-spawns a daemon; if spawn or connect fails it runs
+   in-process exactly as before. `--no-daemon` forces that path. The daemon may
+   never make the tool less reliable than in-process execution.
+
+   Reason for the reversal (previously: "no daemon, start-work-exit"): a cold
+   invocation pays **578 ms** of model load (session 329 + tokenizer 248), which
+   is **98.8%** of a small-corpus search, while a warm call is **6.7 ms** — a
+   **60×** difference. The prior constraint's stated fear was unbounded RSS, and
+   that fear is answered by the opposite property: a daemon makes RSS
+   **constant** rather than multiplicative. Ten parallel in-process searches cost
+   10 × ~250 MB; one daemon holding one session costs ~290 MB regardless of
+   caller count. Bounded-and-shared beats small-and-repeated. Every individual
+   process must still keep its own allocation honest: mmap (§2.2) remains the
+   only in-memory copy of vectors, and the daemon must not accumulate per-request
+   state — no growing result caches, no corpus in RAM, no per-path memo tables.
 2. **Bounded RAM via mmap.** Vector data lives in a memory-mapped flat file
    (mmap: the OS lazily pages a disk file into memory; it evicts pages under
    memory pressure without application cooperation). The kernel page cache is
@@ -333,10 +367,11 @@ Shipped as the default backend (speed profile).
 ## 7. CLI surface (agent-safe by design)
 
 ```
-egr [--root PATH] [--json] [--quiet]
+egr [--root PATH] [--json] [--quiet] [--no-daemon]
     [--embedder stub|gemma|f2llm] [--threads N] [--attention-units N]
     <command>
 
+egr serve  [--detach] [--idle SECONDS] [--stop] [--socket PATH]
 egr index  <path> [--force] [--no-ignore]
                   [--chunk-max-chars N] [--doc-title none|file|parent]
 egr search <query> [--k N] [--path P] [--show]
@@ -348,6 +383,32 @@ egr drop   <path> | --all
 Full agent-facing contract: **`CLI.md`** (invocation, JSON shapes, error
 envelope, measured timings, recipes). This section states the rules the code
 must honor.
+
+### 7.0 `serve` — the model daemon
+
+`serve` is the only long-lived process (§2.1). Contract:
+
+- **Holds** the embedding session for exactly one `model_id`, plus its
+  tokenizer. Nothing else is cached: no store handle across requests, no result
+  cache, no per-path memo tables, no corpus in RAM. Resident set must be flat
+  under sustained load — that property is the reason it exists.
+- **Schedules** all work arriving on its socket. Ordering, concurrency and
+  batching are its decisions, and the measured-correct default is one session
+  with **one serial queue and all cores per call** (§2.1). It may adopt a
+  different policy only with measurements that contradict the 0.76×/0.58×
+  results recorded there.
+- **One instance per `model_id`**, enforced by the atomic socket `bind()`
+  (`EADDRINUSE` → clean exit). Two daemons coexist only with distinct
+  `model_id`s or an explicit `--socket`.
+- **Dumb about semantics**: the socket carries work, not knowledge. Paths,
+  chunking, fusion weights and ranking stay in the client, so a skewed daemon
+  can only refuse, never answer differently.
+- **Invisible when absent**: clients auto-spawn; if spawn or connect fails they
+  run in-process. `--no-daemon` forces in-process. A daemon must never make egr
+  less reliable than it was without one.
+- **Observable when present**: `status` reports pid, uptime, socket path, model
+  and RSS; `serve --stop` terminates it; `--idle` (default 300 s) exits on its
+  own.
 
 ### 7.1 Indexing
 
@@ -477,6 +538,11 @@ Closed since v0.1 — recorded so they are not re-opened as findings:
 Still open, honestly stated:
 
 1. ~~Vector rebuild is full-rebuild semantics~~ — **closed in v0.4.1** (`9feb7f1`): `rebuild_vectors_cached` keys `chunk_vectors` on the blake3 of the *embedded* text (ceremony applied) gated by `model_id`+`dim`, so only misses are embedded. Measured 20.2 s → 0.01 s warm, and a one-file edit re-embeds one chunk. A ceremony or model change invalidates the whole cache by construction (desired: stale vectors cannot be served).
+1. **The `egr serve` daemon is specified but not built** (§2.1). The
+   constraints, scheduling policy, single-instance guarantee and fallback
+   semantics are settled and measured; there is no implementation yet, so every
+   invocation still pays the 578 ms model load. This is the highest-value open
+   item in the project.
 2. **Scoped vector traversal is O(n)** in rowid lookups (arithmetic skipped,
    §6.1); sorted-rowid jump index deferred.
 3. **`resolve()` runs one query per result id** (N ≤ 100; acceptable).
@@ -585,9 +651,9 @@ or read from source, not assumed.
    not worth it for speed.
 10. **GGUF / llama.cpp**: would deliver 5- and 6-bit block quantization, which
     ORT has no kernel for (it does 2/4/8 only). But GGUF is a container, not a
-    runtime — it means shipping llama.cpp as a second binary, against §2.1.
-    And 8-bit blockwise already measured cosine 0.9994 at 81 MB, so the 5/6-bit
-    sweet spot solves a solved problem.
+    runtime — it means shipping llama.cpp as a second binary, against the
+    single-binary shape. And 8-bit blockwise already measured cosine 0.9994 at
+    81 MB, so the 5/6-bit sweet spot solves a solved problem.
 11. **PyO3 / Python CLI**: measured 0.13 s interpreter init against a 530 ms
     total, and it adds a `libpython` dependency to a static binary that must
     run on the i3. Python is used where it belongs: the one-time model factory

@@ -16,8 +16,36 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--embedder stub\|gemma\|f2llm` | force a backend (default: auto). |
 | `--threads <N>` | ONNX intra-op threads, 1..=32. |
 | `--attention-units <N>` | `batch × max_len²` budget, >=10000. Lower = less RAM. |
+| `--no-daemon` | run in-process even if `egr serve` is available. |
 
 ## Commands
+
+### `egr serve [--detach] [--idle SECONDS] [--stop] [--socket PATH]`
+
+The model daemon (§2.1 of `SPEC.md`). Holds one embedding session for one
+`model_id` and schedules all work arriving on its unix socket.
+
+```bash
+egr serve                      # foreground; Ctrl-C to stop
+egr serve --detach --idle 300  # background; exits after 300 s idle (default)
+egr serve --stop               # stop the running daemon
+```
+
+- **One instance per `model_id`.** The socket `bind()` is the mutex; a second
+  `serve` on the same socket exits with `EADDRINUSE`. Distinct `model_id` or an
+  explicit `--socket` is the only way to run two.
+- **Scheduling is its job, not the caller's.** Measured default: one session,
+  one serial queue, all cores per call. Concurrency measured *slower* (0.76× at
+  2 threads) and batching independent requests measured slower (0.58×), so
+  neither is adopted without new evidence.
+- **Clients never require it.** `search`, `index` and `quick` auto-spawn and fall
+  back to in-process if the daemon cannot be reached.
+- **Observable**: `egr status` reports the daemon's pid, uptime, socket, model and
+  RSS. Nothing about it is hidden state.
+
+**Latency effect** (measured, f2llm-80m, coldwarm 128 chunks): a cold search
+pays `embedder_load` ≈ 502 ms of a 508 ms total; a warm in-daemon call is
+**6.7 ms**. That is the entire reason the daemon exists.
 
 ### `egr index <PATH> [--force] [--no-ignore] [--chunk-max-chars N] [--doc-title none|file|parent]`
 

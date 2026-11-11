@@ -185,6 +185,29 @@ pub(crate) fn cmd_search(
     if db_count == 0 {
         bail!("index empty — run `egr index <path>` first");
     }
+    // Query-task provenance (the search-time half of the ceremony-identity
+    // fix): `--query-task` is query-side ceremony only, so a task different
+    // from the one recorded at index time does NOT invalidate the index —
+    // but it changes the query embedding, and for asymmetric models a
+    // task/query mismatch measurably degrades recall. The warning (not an
+    // error: mixed use is legitimate, only silently degraded recall is
+    // not) is the whole point — the mismatch was previously invisible.
+    // Rows absent (old index) are "unknown", and "unknown" is not a
+    // mismatch: there is nothing recorded to contradict.
+    {
+        let idx_task = st.get_meta("query_task")?;
+        let run_task = std::env::var("EGR_QUERY_TASK")
+            .unwrap_or_else(|_| "code retrieval".to_string());
+        if let Some(t) = idx_task {
+            if t != run_task {
+                eprintln!(
+                    "warning: query task {run_task:?} differs from the index's \
+                     recorded {t:?} — the index was embedded under that task; mixed \
+                     use is allowed but may change recall"
+                );
+            }
+        }
+    }
     // N2: consistency check — search must not run on a stale/broken vector file.
     // `read_meta` reads the EGR2 header only, so this works without a backend.
     let vec_meta = store::read_meta(&st.vec_path)

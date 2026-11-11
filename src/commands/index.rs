@@ -5,10 +5,11 @@ use std::path::Path;
 
 use crate::backend;
 use crate::embedder::Embedder;
-use crate::{chunker, store};
+use crate::{ceremony, chunker, store};
 
 use super::fs::{canonical, collect_files, is_noise_dir, under_index_dir, MAX_FILE_BYTES};
 use super::{json_str, FileStats};
+
 
 pub(crate) fn cmd_index(
     root: &Path,
@@ -68,6 +69,13 @@ pub(crate) fn cmd_index(
     embedder_load_ms = emb.load_ms();
     let via_daemon = emb.via_daemon();
     let load = emb.load();
+    // The document ceremony digest must be computed AFTER `cfg.apply()`
+    // (which main ran before dispatch) — it reads the same resolved env the
+    // chunker and the backends read, and the KIND comes from the selected
+    // backend's model_id (auto-detection included), not a re-parse of
+    // EGR_EMBEDDER. One digest per run: identical for every file, so the
+    // skip comparison stays O(1) hashing per run, not per file.
+    let ceremony_digest = ceremony::document_digest(ceremony::Kind::from_model_id(emb.model_id()));
     let t = std::time::Instant::now();
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     store_open_ms = t.elapsed().as_millis() as u64;
@@ -112,7 +120,7 @@ pub(crate) fn cmd_index(
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs() as i64;
         let fpath = f.display().to_string();
-        if st.file_unchanged(&fpath, meta.len() as i64, fmtime, &file_hash)? {
+        if st.file_unchanged(&fpath, meta.len() as i64, fmtime, &file_hash, &ceremony_digest)? {
             stats.unchanged += 1;
             continue;
         }
@@ -128,7 +136,7 @@ pub(crate) fn cmd_index(
                 body: c.text.clone(),
             })
             .collect();
-        st.replace_file(&rpath, meta.len() as i64, fmtime, &file_hash, &rows)?;
+        st.replace_file(&rpath, meta.len() as i64, fmtime, &file_hash, &ceremony_digest, &rows)?;
         stats.updated += 1;
         done_files += 1;
         if show_progress {
@@ -148,6 +156,15 @@ pub(crate) fn cmd_index(
 
     // prune vanished files under this target's scope
     stats.pruned = st.prune_missing_under(&target.display().to_string())?;
+    // Record the effective query task in meta so `search` can warn on a
+    // mismatch (see ceremony::document_digest for why it is NOT in the
+    // skip digest: documents embedded under different tasks are
+    // byte-identical). Always written, zero or value alike — an absent row
+    // and a mismatching one must not be distinguishable states, and a
+    // stamped "" would make the search-time warning claim the index runs a
+    // different task than it does.
+    let qtask = std::env::var("EGR_QUERY_TASK").unwrap_or_else(|_| "code retrieval".to_string());
+    st.set_meta("query_task", &qtask)?;
     // `seconds` keeps its historical meaning: from just before the file loop
     // through the end of the command (phase 1 + phase 2). The `timings_ms`
     // split below refines it without redefining it.

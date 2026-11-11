@@ -24,6 +24,12 @@ tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-
 ignore = "0.4.34"
 toml = "1.2.1"
 
+# tests/serve.rs needs to rewrite index.db directly (the migration test strips
+# the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the
+# binary uses, no new dependency.
+[dev-dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

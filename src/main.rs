@@ -49,8 +49,8 @@ struct Cli {
 
     /// Chunk overlap in lines between consecutive chunks (0..=20, default 0).
     /// A phrase straddling a chunk boundary is otherwise invisible to both
-    /// chunks. Changing it changes chunk boundaries and therefore implies
-    /// a rebuild (--force), for the same reason as --chunk-max-chars.
+    /// chunks. Changing it changes the ceremony digest in the files-table
+    /// skip key, so a re-index re-chunks without --force (0.8.0).
     #[arg(long, global = true, value_name = "N")]
     chunk_overlap_lines: Option<usize>,
 
@@ -76,7 +76,8 @@ enum Cmd {
         #[arg(long)]
         no_ignore: bool,
         /// Chunk size cap in characters (500..=20000, default 2000).
-        /// Changing this changes chunk boundaries, so it implies a rebuild.
+        /// Changing it re-chunks on the next `index` (part of the ceremony
+        /// digest since 0.8.0 — no --force needed).
         #[arg(long, value_name = "CHARS")]
         chunk_max_chars: Option<usize>,
         /// Document ceremony for the embedded text: none | file | parent
@@ -334,8 +335,9 @@ fn main() -> Result<()> {
         } else {
             // Not routed through Config::apply: the knob is chunker-local and
             // read straight from the environment (same pattern as EGR_QUIET).
-            // A different overlap value produces different chunks and
-            // therefore needs a rebuild (--force), like --chunk-max-chars.
+            // A different overlap value produces different chunks; since 0.8.0
+            // it rides in the ceremony digest, so the next `index` re-chunks
+            // without --force.
             // SAFETY: single-threaded, before any embedder or walker thread.
             unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", v.to_string()) };
         }

@@ -51,24 +51,46 @@ fn is_definitely_absent(kind: std::io::ErrorKind) -> bool {
 impl super::Store {
     /// Incremental skip check. Correct for multi-chunk files (REVIEW.md B3):
     /// one file = one row check, never query_row over many.
-    /// Incremental skip check (R1): compare (path,size,mtime,hash) against the
-    /// `files` table. No row (or any mismatch) => changed.
-    pub fn file_unchanged(&self, path: &str, size: i64, mtime: i64, hash: &str) -> Result<bool> {
+    /// Incremental skip check (R1): compare (path,size,mtime,hash,ceremony)
+    /// against the `files` table. No row (or any mismatch) => changed.
+    ///
+    /// `ceremony` is `crate::ceremony::document_digest` — the digest of
+    /// everything that shapes document input (doc-title mode, chunk cap,
+    /// overlap; see that function). It is compared with `IS ?` and not `= ?`
+    /// because an OLD row (pre-0.8.0 index) has NULL there: NULL = anything
+    /// is NULL (never true), so `= ?` would skip-compare the row against
+    /// every digest forever, while `IS ?` makes NULL compare "unknown",
+    /// which is a MISS — the only safe reading for a row whose inputs we
+    /// cannot name. This NULL-vs-unknown rule is the migration: nothing else
+    /// was needed, old indexes just look cold once.
+    pub fn file_unchanged(
+        &self,
+        path: &str,
+        size: i64,
+        mtime: i64,
+        hash: &str,
+        ceremony: &str,
+    ) -> Result<bool> {
         let n: i64 = self.db.query_row(
-            "SELECT count(*) FROM files WHERE path=?1 AND size=?2 AND mtime=?3 AND hash=?4",
-            rusqlite::params![path, size, mtime, hash],
+            "SELECT count(*) FROM files \
+             WHERE path=?1 AND size=?2 AND mtime=?3 AND hash=?4 AND ceremony IS ?5",
+            rusqlite::params![path, size, mtime, hash, ceremony],
             |r| r.get(0),
         )?;
         Ok(n > 0)
     }
 
     /// Atomic per-file replace: delete + insert in ONE transaction (N8).
+    /// `ceremony` is the same document digest `file_unchanged` compares
+    /// against — stamped here so the skip key can never drift from what
+    /// the rows were actually built with.
     pub fn replace_file(
         &mut self,
         path: &str,
         size: i64,
         mtime: i64,
         file_hash: &str,
+        ceremony: &str,
         rows: &[ChunkRow],
     ) -> Result<()> {
         let tx = self.db.transaction()?;
@@ -106,9 +128,10 @@ impl super::Store {
         }
         // R1: upsert the file-level hash so skip decisions catch same-size edits.
         tx.execute(
-            "INSERT INTO files(path,size,mtime,hash) VALUES (?1,?2,?3,?4)
-             ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime, hash=excluded.hash",
-            rusqlite::params![path, size, mtime, file_hash],
+            "INSERT INTO files(path,size,mtime,hash,ceremony) VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime, \
+             hash=excluded.hash, ceremony=excluded.ceremony",
+            rusqlite::params![path, size, mtime, file_hash, ceremony],
         )?;
         tx.commit()?;
         Ok(())

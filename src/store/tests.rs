@@ -79,7 +79,7 @@
                 body: format!("body {i}"),
             })
             .collect();
-        st.replace_file("f.txt", 10, 1, "hash", &rows).unwrap();
+        st.replace_file("f.txt", 10, 1, "hash", &stub_cer(), &rows).unwrap();
 
         rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
         assert!(emb.max_batch <= 64, "max batch {}", emb.max_batch);
@@ -138,8 +138,8 @@
                 body: format!("body {i}"),
             })
             .collect();
-        st.replace_file("a.txt", 10, 1, "ha", &a_rows).unwrap();
-        st.replace_file("b.txt", 10, 1, "hb", &b_rows).unwrap();
+        st.replace_file("a.txt", 10, 1, "ha", &stub_cer(), &a_rows).unwrap();
+        st.replace_file("b.txt", 10, 1, "hb", &stub_cer(), &b_rows).unwrap();
         rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
         // drop a.txt
         st.delete_path("a.txt").unwrap();
@@ -147,6 +147,15 @@
         let vi = crate::search::VectorIndex::open(&st.vec_path).unwrap();
         assert_eq!(vi.count as usize, st.count().unwrap() as usize);
         assert_eq!(vi.count, 25);
+    }
+
+    /// The digest the stub backend would stamp — the same value
+    /// `ceremony::document_digest(Kind::Stub)` produces under whatever env
+    /// the test process has (the stub ignores doc_title, folds only the
+    /// chunker knobs; see `document_digest`). Store tests use the stub, so
+    /// this is the honest digest for every `replace_file` here.
+    fn stub_cer() -> String {
+        crate::ceremony::document_digest(crate::ceremony::Kind::Stub)
     }
 
     #[test]
@@ -157,15 +166,56 @@
         let st = Store::open(&dir, "stub-8", 8).unwrap();
         st.db
             .execute(
-                "INSERT INTO files(path,size,mtime,hash) VALUES ('p',10,1,'h')",
+                "INSERT INTO files(path,size,mtime,hash,ceremony) VALUES ('p',10,1,'h',?1)",
+                rusqlite::params![stub_cer()],
+            )
+            .unwrap();
+        assert!(st.file_unchanged("p", 10, 1, "h", &stub_cer()).unwrap());
+        assert!(!st.file_unchanged("p", 10, 1, "h2", &stub_cer()).unwrap());
+        assert!(!st.file_unchanged("p", 11, 1, "h", &stub_cer()).unwrap());
+        assert!(!st.file_unchanged("p", 10, 2, "h", &stub_cer()).unwrap());
+        assert!(!st.file_unchanged("q", 10, 1, "h", &stub_cer()).unwrap());
+        // A different ceremony digest with identical content is a MISS —
+        // the identity fix: the digest rides in the skip key, not just in
+        // the §9.1 cache key below it.
+        assert!(
+            !st.file_unchanged("p", 10, 1, "h", "some-other-ceremony").unwrap(),
+            "a ceremony change with identical content must re-embed"
+        );
+    }
+
+    /// Migration safety: a row written by a pre-0.8.0 binary has NULL in
+    /// `ceremony`. NULL must read as "unknown", never "matches" — a
+    /// confident skip over a row whose inputs cannot be named is exactly
+    /// the bug this fix closes. `IS ?` gives NULL-that behaviour; `= ?`
+    /// would make the row compare unequal to every digest (a miss) but for
+    /// the WRONG reason and with the wrong precedence if anyone ever
+    /// "fixed" it to `IS NULL` matching.
+    #[test]
+    fn old_row_without_ceremony_is_a_miss() {
+        let dir = std::env::temp_dir().join("egr-test-filehash-null");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.db
+            .execute(
+                "INSERT INTO files(path,size,mtime,hash,ceremony) VALUES ('p',10,1,'h',NULL)",
                 [],
             )
             .unwrap();
-        assert!(st.file_unchanged("p", 10, 1, "h").unwrap());
-        assert!(!st.file_unchanged("p", 10, 1, "h2").unwrap());
-        assert!(!st.file_unchanged("p", 11, 1, "h").unwrap());
-        assert!(!st.file_unchanged("p", 10, 2, "h").unwrap());
-        assert!(!st.file_unchanged("q", 10, 1, "h").unwrap());
+        assert!(
+            !st.file_unchanged("p", 10, 1, "h", &stub_cer()).unwrap(),
+            "a NULL ceremony row must be a miss (unknown inputs), never a skip"
+        );
+        // And re-indexing heals it: replace_file upserts the digest, so the
+        // SAME row now skips honestly on the next identical run.
+        let mut st = st;
+        st.replace_file("p", 10, 1, "h", &stub_cer(), &rows_for("p", &["body"]))
+            .unwrap();
+        assert!(
+            st.file_unchanged("p", 10, 1, "h", &stub_cer()).unwrap(),
+            "after re-indexing, the digest is stamped and the cheap path returns"
+        );
     }
 
     #[test]
@@ -223,7 +273,7 @@
         rows[0].end_line = 5;
         rows[1].start_line = 6;
         rows[1].end_line = 7;
-        st.replace_file("multi.txt", 10, 1, "h", &rows).unwrap();
+        st.replace_file("multi.txt", 10, 1, "h", &stub_cer(), &rows).unwrap();
         let ids: Vec<i64> = {
             let mut q = st.db.prepare("SELECT id FROM chunks ORDER BY start_line").unwrap();
             let rows = q.query_map([], |r| r.get(0)).unwrap();
@@ -272,6 +322,7 @@
             1,
             1,
             "fa",
+            &stub_cer(),
             &rows_for("a.txt", &["alpha body", "beta body"]),
         )
         .unwrap();
@@ -288,6 +339,7 @@
             1,
             2,
             "fb",
+            &stub_cer(),
             &rows_for("a.txt", &["alpha body", "beta body"]),
         )
         .unwrap();
@@ -305,7 +357,7 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["one", "two", "three"]))
+        st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &["one", "two", "three"]))
             .unwrap();
         {
             let mut emb = CountingEmb::raw(8);
@@ -318,6 +370,7 @@
             1,
             2,
             "fb",
+            &stub_cer(),
             &rows_for("a.txt", &["one", "two changed", "three"]),
         )
         .unwrap();
@@ -338,7 +391,7 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["same body"]))
+        st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &["same body"]))
             .unwrap();
         {
             let mut emb = CountingEmb {
@@ -349,7 +402,7 @@
             assert_eq!(emb.texts_seen, 1);
         }
         // same body, different path, same file-title ceremony
-        st.replace_file("b.txt", 1, 1, "fb", &rows_for("b.txt", &["same body"]))
+        st.replace_file("b.txt", 1, 1, "fb", &stub_cer(), &rows_for("b.txt", &["same body"]))
             .unwrap();
         let mut emb = CountingEmb {
             doc_title: true,
@@ -377,14 +430,14 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["same body"]))
+        st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &["same body"]))
             .unwrap();
         {
             let mut emb = CountingEmb::raw(8); // doc_title = false
             rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
             assert_eq!(emb.texts_seen, 1);
         }
-        st.replace_file("b.txt", 1, 1, "fb", &rows_for("b.txt", &["same body"]))
+        st.replace_file("b.txt", 1, 1, "fb", &stub_cer(), &rows_for("b.txt", &["same body"]))
             .unwrap();
         let mut emb = CountingEmb::raw(8);
         let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
@@ -406,7 +459,7 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["some body"]))
+        st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &["some body"]))
             .unwrap();
         {
             let mut emb = CountingEmb::raw(8);
@@ -434,7 +487,7 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["dim probe body"]))
+        st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &["dim probe body"]))
             .unwrap();
         {
             let mut emb = CountingEmb::raw(8);
@@ -468,7 +521,7 @@
             // warm run's hit/miss interleaving is exercised too.
             let bodies: Vec<String> = (0..37u32).map(|i| format!("body text {i}")).collect();
             let refs: Vec<&str> = bodies.iter().map(String::as_str).collect();
-            st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &refs))
+            st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &refs))
                 .unwrap();
             st
         };
@@ -502,7 +555,7 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.js", 1, 1, "h", &rows_for("a.js", bodies))
+        st.replace_file("a.js", 1, 1, "h", &stub_cer(), &rows_for("a.js", bodies))
             .unwrap();
         let ids: Vec<i64> = {
             let mut q = st.db.prepare("SELECT id FROM chunks ORDER BY id").unwrap();
@@ -599,14 +652,14 @@
         let keep = root.join("keep.txt");
         std::fs::write(&keep, "keep me\n").unwrap();
         let keep_s = keep.display().to_string();
-        st.replace_file(&keep_s, 8, 1, "hk", &rows_for(&keep_s, &["keep me"]))
+        st.replace_file(&keep_s, 8, 1, "hk", &stub_cer(), &rows_for(&keep_s, &["keep me"]))
             .unwrap();
 
         // (b) file -> directory: must prune.
         let swapped = root.join("g.txt");
         std::fs::write(&swapped, "old contents here\n").unwrap();
         let swapped_s = swapped.display().to_string();
-        st.replace_file(&swapped_s, 18, 1, "ho", &rows_for(&swapped_s, &["old contents here"]))
+        st.replace_file(&swapped_s, 18, 1, "ho", &stub_cer(), &rows_for(&swapped_s, &["old contents here"]))
             .unwrap();
         std::fs::remove_file(&swapped).unwrap();
         std::fs::create_dir(&swapped).unwrap();
@@ -620,7 +673,7 @@
         std::fs::create_dir(&gone).unwrap();
         std::fs::write(gone.join("inner.txt"), "dir contents\n").unwrap();
         let gone_s = gone.join("inner.txt").display().to_string();
-        st.replace_file(&gone_s, 13, 1, "hg", &rows_for(&gone_s, &["dir contents"]))
+        st.replace_file(&gone_s, 13, 1, "hg", &stub_cer(), &rows_for(&gone_s, &["dir contents"]))
             .unwrap();
         std::fs::remove_dir_all(&gone).unwrap();
         std::fs::write(&gone, "now a file\n").unwrap();
@@ -629,7 +682,7 @@
         let deleted = root.join("deleted.txt");
         std::fs::write(&deleted, "bye\n").unwrap();
         let deleted_s = deleted.display().to_string();
-        st.replace_file(&deleted_s, 4, 1, "hd", &rows_for(&deleted_s, &["bye"]))
+        st.replace_file(&deleted_s, 4, 1, "hd", &stub_cer(), &rows_for(&deleted_s, &["bye"]))
             .unwrap();
         std::fs::remove_file(&deleted).unwrap();
 
@@ -664,13 +717,13 @@
         let link = root.join("link.txt");
         std::os::unix::fs::symlink(&real, &link).unwrap();
         let link_s = link.display().to_string();
-        st.replace_file(&link_s, 10, 1, "hl", &rows_for(&link_s, &["real body"]))
+        st.replace_file(&link_s, 10, 1, "hl", &stub_cer(), &rows_for(&link_s, &["real body"]))
             .unwrap();
         // Symlink to a DIRECTORY is not a file target and must prune.
         let dir_link = root.join("dirlink.txt");
         std::os::unix::fs::symlink(&root, &dir_link).unwrap();
         let dir_link_s = dir_link.display().to_string();
-        st.replace_file(&dir_link_s, 4, 1, "hd", &rows_for(&dir_link_s, &["dir link"]))
+        st.replace_file(&dir_link_s, 4, 1, "hd", &stub_cer(), &rows_for(&dir_link_s, &["dir link"]))
             .unwrap();
 
         let removed = st.prune_missing_under(&root.display().to_string()).unwrap();
@@ -688,7 +741,7 @@
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
-        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["old body"]))
+        st.replace_file("a.txt", 1, 1, "fa", &stub_cer(), &rows_for("a.txt", &["old body"]))
             .unwrap();
         {
             let mut emb = CountingEmb::raw(8);
@@ -703,7 +756,7 @@
         assert_eq!(n, 1, "cache holds one row after the cold run");
         // Replace the content entirely: the old key disappears from this
         // run's key set and its row must be pruned in the same run.
-        st.replace_file("a.txt", 2, 2, "fb", &rows_for("a.txt", &["brand new body"]))
+        st.replace_file("a.txt", 2, 2, "fb", &stub_cer(), &rows_for("a.txt", &["brand new body"]))
             .unwrap();
         let mut emb = CountingEmb::raw(8);
         let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
@@ -727,7 +780,7 @@
         let mut st = Store::open(&dir, "stub-8", 8).unwrap();
         let bodies: Vec<String> = (0..VecBatch::MAX * 3).map(|i| format!("body {i}")).collect();
         let refs: Vec<&str> = bodies.iter().map(String::as_str).collect();
-        st.replace_file("big.txt", 1, 1, "fb", &rows_for("big.txt", &refs))
+        st.replace_file("big.txt", 1, 1, "fb", &stub_cer(), &rows_for("big.txt", &refs))
             .unwrap();
         {
             let mut emb = CountingEmb::raw(8);
@@ -751,7 +804,7 @@
             .map(|i| format!("extra body {i}"))
             .collect();
         let refs2: Vec<&str> = extra.iter().map(String::as_str).collect();
-        st.replace_file("more.txt", 1, 1, "fm", &rows_for("more.txt", &refs2))
+        st.replace_file("more.txt", 1, 1, "fm", &stub_cer(), &rows_for("more.txt", &refs2))
             .unwrap();
         let mut emb = CountingEmb::raw(8);
         rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();

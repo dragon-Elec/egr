@@ -699,7 +699,15 @@ mod tests {
                 body: (*b).to_string(),
             })
             .collect();
-            st.replace_file("doc.txt", 10, 1, "fh", &rows).unwrap();
+            st.replace_file(
+                "doc.txt",
+                10,
+                1,
+                "fh",
+                &crate::ceremony::document_digest(crate::ceremony::Kind::Stub),
+                &rows,
+            )
+            .unwrap();
             // The wrapper's consistency check needs a matching vector file.
             write_vectors(&st.vec_path, 8, &vec![vec![0.0f32; 8]; 2], &[1, 2], "t").unwrap();
         }

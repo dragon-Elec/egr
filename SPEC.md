@@ -95,8 +95,24 @@ not preference.
    value to read, not a claim to trust. A single aggregate `seconds` was
    quoted against projections that never reconciled; the split is what makes
    a cost dispute answerable with one command.
-6. **Unknown flag = hard error.** Out-of-range known flags clamp with a visible
-   warning (agent ergonomics: complete-with-clamp beats error-retry loops).
+6. **Unknown flag = hard error.** Flag-value policy is per class, as
+   implemented (audited v0.7.1 — the previous text claimed a uniform
+   "clamp with a visible warning" that was never true for every flag):
+
+   | flag | out-of-range behaviour |
+   |---|---|
+   | `--k`, `--vector-weight`, `--lexical-weight`, `--chunk-max-chars` | clamp to range, `warning:` line on stderr |
+   | `--per-file` | semantic special case: `0` **disables** the cap (documented meaning, not a clamp) |
+   | `--threads`, `--attention-units`, `--chunk-overlap-lines`, `--embedder`, `--doc-title`, `--detail`, `--budget`, `--max-bytes` | hard error, exit 2 (§7.4 usage class) |
+
+   Why the split: a clamped *weight* or *k* still answers the caller's
+   question ("best 10 you can give me", "lean toward vector"); a rejected
+   *mode selector* (`--embedder bogus`) or a value that would break the
+   run's invariants (`--threads 0`, `--attention-units` below one chunk)
+   means the caller asked for something that does not exist — silently
+   substituting a different mode would run an experiment they did not
+   design. Complete-with-clamp beats error-retry loops only where the
+   clamped value is still the caller's intent.
 7. **A read never creates state.** `search`/`status`/`drop` check for an
    existing index and fail fast (~2 ms) instead of creating `<root>/egr/`; a
    failed search must not make `status` later claim the root is indexed.
@@ -503,7 +519,9 @@ must honor.
   (emoji, CJK symbols) is allowed and warns that only the vector leg will
   answer.
 - `--path` resolves against `--root` (not the process cwd); a vanished
-  `--path` returns `no results` (exit 0), never an error.
+  `--path` returns empty results (exit 0: the §7.4 success object with
+  `results: []` in `--json` mode, `no results` in human mode), never an
+  error.
 - **`timings_ms` is always present** (§2.5) with one key per stage:
   `embedder_load`, `session_load`/`tokenizer_load` (the split inside the load),
   `store_open`, `query_embed`, `vector_scan`, `lexical`, `resolve`, `daemon`,
@@ -551,7 +569,14 @@ prints exactly one object on **stdout** and exits nonzero:
           "hint":"run `egr index <path>` for that root first"}}
 ```
 
-- exit `1` = command failure, exit `2` = argument/usage error.
+- exit `1` = command failure (a searchable request the index/daemon could not
+  answer), exit `2` = usage error — the invocation was malformed, whether
+  clap rejected the flag **name** (unknown flag, missing subcommand) or the
+  value validator rejected the flag **value** (`--embedder bogus`,
+  `--threads 0`, `--detail zzz`). One class, one code: an agent that
+  branches "exit 2 = fix my argv and retry" must not have to know which of
+  the two layers caught the mistake (value errors exited 1 before v0.7.1
+  and misrouted exactly that agent).
 - `message` is the full developer-facing reason (anyhow cause chain included).
 - `hint` is the actionable next step, **stable across commands** by error class
   (empty query / not indexed / model mismatch / inconsistent / not accessible).

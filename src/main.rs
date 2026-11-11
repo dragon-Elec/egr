@@ -378,10 +378,21 @@ fn main() -> Result<()> {
             ..
         } => {
             if let Some(w) = vector_weight {
-                cfg.vector_weight = Some(w.clamp(0.0, 4.0));
+                // SPEC §2.6: clamp with a VISIBLE warning. This was a silent
+                // clamp before v0.7.1 while the spec promised a warning —
+                // a caller tuning fusion had no way to know 9 meant 4.
+                let clamped = w.clamp(0.0, 4.0);
+                if clamped != *w {
+                    eprintln!("warning: --vector-weight clamped {w} -> {clamped}");
+                }
+                cfg.vector_weight = Some(clamped);
             }
             if let Some(w) = lexical_weight {
-                cfg.lexical_weight = Some(w.clamp(0.0, 4.0));
+                let clamped = w.clamp(0.0, 4.0);
+                if clamped != *w {
+                    eprintln!("warning: --lexical-weight clamped {w} -> {clamped}");
+                }
+                cfg.lexical_weight = Some(clamped);
             }
             if let Some(t) = query_task {
                 cfg.query_task = Some(t.clone());

@@ -11,6 +11,10 @@
 //!   2. connect → ping must agree on `model_id` and `dim`.
 //!   3. nothing listening → spawn `serve --detach`, wait ≤5 s, connect once.
 //!   4. any failure at 2–3 → one stderr line naming the reason, in-process.
+//!   5. a **round-trip deadline** on a large index page → the daemon is not
+//!      broken, this page was too big for its budget. The page is embedded
+//!      in-process and the run continues (see [`Backend::embed_batch`]); a
+//!      timeout must never abort an index that would otherwise succeed.
 //!
 //! The reason is never swallowed: a run that silently changed *where the work
 //! happened* would make every later `timings_ms` comparison unreadable.
@@ -38,7 +42,16 @@ pub(crate) enum Backend {
     /// exactly the conflation `timings_ms` exists to prevent. A cold auto-spawn
     /// shows up as `via_daemon=true, embedder_load=0` with a `total` above the
     /// sum of the stages — the residual, where the daemon's own load lives.
-    Remote { emb: RemoteEmbedder },
+    ///
+    /// `local` is the escape hatch for a page the daemon's deadline could not
+    /// cover: it is built lazily, on the first timeout, and `via_daemon` stays
+    /// true because it reports how this invocation *started*. Building it
+    /// eagerly would pay a 578 ms load on every remote run — the exact cost the
+    /// daemon exists to avoid.
+    Remote {
+        emb: RemoteEmbedder,
+        local: Option<Box<Backend>>,
+    },
 }
 
 impl Backend {
@@ -62,7 +75,9 @@ impl Backend {
     pub(crate) fn daemon_ms(&self) -> u64 {
         match self {
             Backend::Local { .. } => 0,
-            Backend::Remote { emb, .. } => emb.socket_ms(),
+            Backend::Remote { emb, local } => {
+                emb.socket_ms() + local.as_ref().map_or(0, |l| l.daemon_ms())
+            }
         }
     }
 
@@ -103,7 +118,52 @@ impl Embedder for Backend {
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         match self {
             Backend::Local { emb, .. } => emb.embed_batch(texts),
-            Backend::Remote { emb, .. } => emb.embed_batch(texts),
+            Backend::Remote { emb, local } => match emb.embed_batch(texts) {
+                Ok(v) => Ok(v),
+                // SPEC §2.1: the daemon may never make the tool less reliable
+                // than in-process. A deadline that expired is the one failure
+                // that is *expected* on this path — one `embed_batch` is a
+                // whole VecBatch::MAX page (up to ~44,800 tokens) — so
+                // continuing locally is the correct behaviour, not a
+                // workaround. Exactly one local backend: built on the first
+                // timeout and reused, so a pathological index pays one load,
+                // not one per page, and cannot loop.
+                Err(e) if remote::is_timeout(&e) => {
+                    if let Some(l) = local.as_mut() {
+                        // Already fell back once: stay local. A second socket
+                        // attempt would pay the same deadline again for a page
+                        // that provably does not fit it, and the daemon may
+                        // still be computing the abandoned request.
+                        eprintln!(
+                            "daemon: {} texts ({:.1} KB) hit the round-trip deadline again; \
+                             staying in-process",
+                            texts.len(),
+                            page_kb(texts)
+                        );
+                        return l.embed_batch(texts);
+                    }
+                    let t = std::time::Instant::now();
+                    let mut b = build_local()?;
+                    let out = b.embed_batch(texts)?;
+                    // The load is named in the same line that names the reason:
+                    // `embedder_load` was captured before this could happen, so
+                    // the cost would otherwise be invisible inside `embed`.
+                    eprintln!(
+                        "daemon unavailable, running in-process: {e:#} ({} texts, {:.1} KB — \
+                         page too large for the daemon deadline; falling back is correct but \
+                         costs a duplicate embed, +{} ms model load)",
+                        texts.len(),
+                        page_kb(texts),
+                        t.elapsed().as_millis()
+                    );
+                    *local = Some(Box::new(b));
+                    Ok(out)
+                }
+                // Every other failure stays a hard error: the daemon refused
+                // (model mismatch, protocol error), so quietly re-embedding
+                // locally would hide a real disagreement.
+                Err(e) => Err(e),
+            },
         }
     }
     fn chunk_input(&self, path: &str, body: &str) -> String {
@@ -150,13 +210,23 @@ pub(crate) fn select(flag_socket: Option<&std::path::Path>) -> Result<Backend> {
                 emb.model_id(),
                 emb.socket_path().display()
             ));
-            Ok(Backend::Remote { emb })
+            Ok(Backend::Remote { emb, local: None })
         }
         Err(e) => {
             // Exactly one line, naming the reason (SPEC §7.0: no silent
             // failures). `{:#}` keeps the cause chain that says *why* — a bare
-            // "daemon unavailable" would be unactionable.
-            eprintln!("daemon unavailable, running in-process: {e:#}");
+            // "daemon unavailable" would be unactionable. A deadline is a
+            // distinct class from "no daemon": the daemon is alive and was
+            // probably working on the request, so the message must not claim
+            // otherwise.
+            if remote::is_timeout(&e) {
+                eprintln!(
+                    "daemon unavailable, running in-process: {e:#} (connect deadline \
+                     expired; the daemon may still be loading its model)"
+                );
+            } else {
+                eprintln!("daemon unavailable, running in-process: {e:#}");
+            }
             build_local()
         }
     }
@@ -170,6 +240,12 @@ fn build_local() -> Result<Backend> {
         load,
         load_ms: t.elapsed().as_millis() as u64,
     })
+}
+
+/// Size of one page in KiB, for the fallback line only. Bytes/1024 keeps this
+/// cheap enough to call on an error path that happens at most once per run.
+fn page_kb(texts: &[String]) -> f64 {
+    texts.iter().map(|t| t.len()).sum::<usize>() as f64 / 1024.0
 }
 
 #[cfg(test)]

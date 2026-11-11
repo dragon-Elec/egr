@@ -48,6 +48,23 @@ egr serve --socket /run/me/egr.sock   # explicit path
 - **Clients never require it.** `search` and `index` auto-spawn and fall back to
   in-process if anything about the daemon fails, with one stderr line naming the
   reason. `--no-daemon` / `EGR_NO_DAEMON=1` skips it entirely.
+- **The embed deadline is payload-derived, not a constant.** One round trip is
+  bounded by `max(30 s, approx_tokens / 480)` where `approx_tokens` is the
+  request's bytes / 3. The 30 s floor is the measured single-page cost; the
+  slope is 4× slower than the measured 1,935 tok/s. Why a constant was wrong:
+  `search` sends one ~15-token query (milliseconds), while `index` sends a whole
+  `VecBatch::MAX` page — up to 64 × ~700 tokens = **44,800 tokens = 23.2 s**,
+  which is 77% of a fixed 30 s budget, and `--chunk-max-chars 20000` or dense
+  text exceeds it outright. Both directions use the same deadline, because the
+  response has to travel back too.
+- **A deadline that expires mid-index continues, it does not abort.** The
+  daemon is alive and was probably still computing; this page was simply too big
+  for its budget. The page is re-embedded in-process (one model load for the
+  run, not one per page) and indexing carries on, so the run stays correct. The
+  cost is a duplicate embed of that page, and the stderr line says so — this is
+  the one fallback that is *expected*, and it is deliberately the only failure
+  that does not end the command. A refusal (model mismatch, protocol error)
+  still fails loudly.
 - **Observable**: `egr status` reports the daemon's pid, uptime, socket and RSS.
   Nothing about it is hidden state.
 

@@ -408,6 +408,15 @@ must honor.
 - **Observable when present**: `status` reports pid, uptime, socket path, model
   and RSS; `serve --stop` terminates it; `--idle` (default 300 s) exits on its
   own.
+- **Bounded by a payload-derived deadline, not a constant.** One round trip gets
+  `max(30 s, approx_tokens / 480)` (bytes/3 as the token estimate, 480 tok/s ≈
+  4× slower than the measured 1,935 tok/s). A constant 30 s was sized on the
+  search path (one ~15-token query) and applied to `index`, where one page is up
+  to 64 × ~700 tokens = 44,800 tokens = **23.2 s** — 77% of the budget before
+  any margin, and over it for `--chunk-max-chars 20000` or dense text. Both
+  socket directions share the deadline, and an expired deadline on a page
+  continues in-process instead of aborting the run (§2.1: the daemon may never
+  make the tool less reliable than in-process).
 
 **Implemented (v0.5.3), and the choices the spec left open:**
 

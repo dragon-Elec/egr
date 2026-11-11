@@ -173,6 +173,12 @@ fn detach_serve_status_and_stop_roundtrip() {
 /// `EGR_NO_DAEMON=1` and `--no-daemon` must produce the same answer as the
 /// daemon path, byte for byte once `timings_ms` is removed. This is SPEC §7.0's
 /// "invisible in behaviour" requirement, checked on the wire.
+///
+/// **Search only.** The index-path twin of this property — that a daemon-built
+/// `vectors.bin` is byte-identical to an in-process-built one — is
+/// `a_daemon_built_index_is_byte_identical_to_an_in_process_one` below. It
+/// needs the opposite fixture order (the index built *through* the daemon), so
+/// the two deliberately do not share `seeded_root`.
 #[test]
 fn results_are_identical_with_and_without_the_daemon() {
     let (env, sock) = seeded_root("identical");
@@ -298,6 +304,142 @@ fn a_stale_socket_is_reclaimed_but_a_live_one_is_not() {
 
     assert!(egr(&env, &["serve", "--stop"]).status.success());
     let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// The index path's daemon-vs-in-process identity, which nothing else proves:
+/// both processes must produce the **same bytes** for the same input files.
+///
+/// Why this is the highest-risk untested seam: `src/ceremony.rs` exists so the
+/// §9.1 cache key (blake3 of the ceremony-decorated text) is identical whether
+/// the client or the backend produced the string. If the two paths drifted, the
+/// same text would key differently — a cache that always misses (slow), or
+/// worse, two vectors under one slot (silently wrong answers, no crash). This
+/// test builds the same corpus twice, once with `--no-daemon` and once through
+/// a live daemon, and compares `vectors.bin` byte for byte.
+///
+/// `index --force` (not `drop --all`) between the two builds is deliberate: a
+/// forced index wipes `<root>/egr`, and with it `chunk_vectors`. `drop --all`
+/// keeps the cache, so the second build would be served the first build's
+/// vectors and prove nothing about the daemon at all. That is why the daemon
+/// build's `cache_misses` is asserted to equal its chunk count.
+#[test]
+fn a_daemon_built_index_is_byte_identical_to_an_in_process_one() {
+    let env = tmp("ident-index");
+    // A few files, not one: the walk order feeds rowid order, and a single file
+    // would hide a path-ordering difference between processes.
+    for (name, body) in [
+        ("alpha.rs", "fn alpha() -> u32 { 41 + 1 }\n// the serial queue owns the model\n"),
+        ("beta.txt", "the execution provider is selected here\nand the tokenizer is loaded once\n"),
+        (
+            "gamma.md",
+            "# notes\n\nthe daemon holds one session per model id\n\nand schedules every request\n",
+        ),
+    ] {
+        std::fs::write(env.root.join(name), body).expect("write corpus");
+    }
+    let sock = env.rt.join("egr").join("stub-256.sock");
+    let vec_path = env.root.join("egr").join("vectors.bin");
+
+    // 1. In-process build — the reference bytes.
+    let local = egr(&env, &["--no-daemon", "index", ".", "--json"]);
+    assert!(local.status.success(), "in-process index failed: {}", stderr(&local));
+    let local_json = stdout(&local);
+    assert!(
+        local_json.contains("\"via_daemon\":false"),
+        "an explicit --no-daemon index must report via_daemon:false: {local_json}"
+    );
+    let local_bytes = std::fs::read(&vec_path).expect("read vectors.bin (in-process)");
+    let local_sha = blake3::hash(&local_bytes).to_hex().to_string();
+
+    // 2. Same files, through a live daemon, from a wiped index (so every chunk
+    //    is a cache miss and the daemon really does the inference).
+    let out = egr(&env, &["serve", "--detach", "--idle", "30"]);
+    assert!(out.status.success(), "serve --detach failed: {}", stderr(&out));
+    assert!(sock.exists(), "the fixture daemon must be listening");
+    let remote = egr(&env, &["index", ".", "--force", "--json"]);
+    assert!(remote.status.success(), "daemon index failed: {}", stderr(&remote));
+    let remote_json = stdout(&remote);
+    assert!(
+        remote_json.contains("\"via_daemon\":true"),
+        "a daemon-served index must report via_daemon:true: {remote_json}"
+    );
+    assert!(
+        remote_json.contains("\"embedder_load\":0"),
+        "no model may load in the client when the daemon embeds: {remote_json}"
+    );
+    // The proof that the identity check is about the daemon, not the cache: a
+    // forced index wiped `chunk_vectors`, so every chunk must be a miss.
+    let (chunks, misses, calls) = (
+        json_usize(&remote_json, "chunks"),
+        json_usize(&remote_json, "cache_misses"),
+        json_usize(&remote_json, "embed_calls"),
+    );
+    assert!(chunks > 0, "the corpus must produce chunks: {remote_json}");
+    assert_eq!(
+        misses, chunks,
+        "a forced index has no cache to hit, so every chunk must be embedded: {remote_json}"
+    );
+    assert!(calls > 0, "the daemon must have been asked to embed: {remote_json}");
+    let remote_bytes = std::fs::read(&vec_path).expect("read vectors.bin (daemon)");
+    let remote_sha = blake3::hash(&remote_bytes).to_hex().to_string();
+
+    // 3. The claim: same input files, same vector bytes, whoever embedded.
+    assert_eq!(
+        local_sha, remote_sha,
+        "vectors.bin differs between the in-process and daemon builds \
+         (in-process {local_sha} {} B, daemon {remote_sha} {} B) — the §9.1 key or \
+         the ceremony drifted between the two paths",
+        local_bytes.len(),
+        remote_bytes.len()
+    );
+
+    // 4. Reverse order: re-index the daemon-built index in-process, WITHOUT
+    //    --force, so `chunk_vectors` survives. Every chunk must be a cache HIT
+    //    — the machine-checkable form of "the two paths key text identically".
+    let back = egr(&env, &["--no-daemon", "index", ".", "--json"]);
+    assert!(back.status.success(), "reverse in-process index failed: {}", stderr(&back));
+    let back_json = stdout(&back);
+    assert!(
+        back_json.contains("\"via_daemon\":false"),
+        "the reverse pass must run in-process: {back_json}"
+    );
+    let b_chunks = json_usize(&back_json, "chunks");
+    let b_hits = json_usize(&back_json, "cache_hits");
+    let b_misses = json_usize(&back_json, "cache_misses");
+    let b_calls = json_usize(&back_json, "embed_calls");
+    assert_eq!(
+        (b_hits, b_misses, b_calls),
+        (b_chunks, 0, 0),
+        "re-indexing a daemon-built index in-process must be a pure cache hit \
+         ({b_chunks} chunks); a miss here means the §9.1 key differs by process: {back_json}"
+    );
+    let back_bytes = std::fs::read(&vec_path).expect("read vectors.bin (reverse)");
+    assert_eq!(
+        back_bytes, remote_bytes,
+        "the reverse re-index must leave vectors.bin unchanged"
+    );
+
+    assert!(egr(&env, &["serve", "--stop"]).status.success());
+    let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// Read one integer field out of the flat `index --json` object. The
+/// hand-rolled reader in `src/proto.rs` is a private module, and the shape here
+/// is one object whose remaining values are strings/floats, so `"key":N` is
+/// unambiguous for the counters this test reads.
+fn json_usize(body: &str, key: &str) -> usize {
+    let needle = format!("\"{key}\":");
+    let start = body
+        .find(&needle)
+        .unwrap_or_else(|| panic!("key {key} missing from {body}"))
+        + needle.len();
+    let digits: String = body[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits
+        .parse()
+        .unwrap_or_else(|_| panic!("key {key} is not an integer in {body}"))
 }
 
 /// Under sustained load the daemon's resident set must stay flat — the property

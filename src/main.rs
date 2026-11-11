@@ -194,6 +194,11 @@ fn main() -> Result<()> {
     // and its message is plain text. That is fine for a human and hostile to
     // an agent that asked for --json. Detect --json from raw argv first so
     // even an argument error can come back as JSON.
+    //
+    // NOTE: `main`'s `Result` exit path is exit 1 (anyhow). Every usage-class
+    // failure (rejected flag name OR value) goes through `usage_fail` below,
+    // which exits 2 — the exit-code taxonomy is not derivable from `main`'s
+    // signature alone; the discipline is "never `?` a usage-class check".
     let wants_json = std::env::args().any(|a| a == "--json");
     let cli = match Cli::try_parse() {
         Ok(c) => c,
@@ -385,15 +390,12 @@ fn main() -> Result<()> {
         _ => {}
     }
     if let Some(e) = flag_err {
-        if json_errors {
-            let msg = format!("{e:#}");
-            println!(
-                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-                json_str(&msg),
-                json_str("fix the arguments; see `egr --help`")
-            );
-        }
-        return Err(e);
+        // A rejected flag VALUE is the same class of mistake as a rejected
+        // flag NAME: usage, exit 2 (SPEC §7.4 taxonomy since v0.7.1). These
+        // used to fall through to the command-failure exit (1), which
+        // misrouted agents that branch on "exit 2 = my invocation was
+        // malformed, fix and retry".
+        usage_fail(json_errors, &e);
     }
     // SAFETY: single-threaded; no embedder or walker exists yet. The backend
     // modules read their settings from the environment, which keeps them free
@@ -434,30 +436,22 @@ fn main() -> Result<()> {
             per_file,
             ..
         } => {
-            // --show is a deprecated alias for --detail full. Parse --detail
-            // FIRST so both can be validated in one pass; --show wins when
-            // both are given (it is the more explicit ask).
-            // NB: no `?` here — the arm's value feeds the `.inspect_err`
-            // JSON-error hook below; an early return would bypass it and
-            // print nothing on stdout (silent failure).
-            let level = match detail.as_str() {
-                "paths" => Ok(Detail::Paths),
-                "snippet" => Ok(Detail::Snippet),
-                "full" => Ok(Detail::Full),
-                other => Err(anyhow::anyhow!(
-                    "--detail must be paths, snippet or full (got '{other}')"
-                )),
+            // --detail is flag-value validation: reject at dispatch with the
+            // usage class (exit 2, SPEC §7.4) instead of letting it flow to
+            // the command-failure path (exit 1).
+            let level = match parse_detail(&detail) {
+                Ok(l) => l,
+                Err(e) => usage_fail(json_errors, &e),
+            };
+            // --show is a deprecated alias for --detail full; it wins when
+            // both are given (the more explicit ask).
+            if show {
+                eprintln!(
+                    "warning: --show is deprecated; use --detail full (snippet adds a 160-char match line per hit)"
+                );
             }
-            .and_then(|level| {
-                if show {
-                    eprintln!(
-                        "warning: --show is deprecated; use --detail full (snippet adds a 160-char match line per hit)"
-                    );
-                }
-                let level = if show { Detail::Full } else { level };
-                cmd_search(&cwd, &query, path.as_deref(), k, level, per_file, cli.json)
-            });
-            level
+            let level = if show { Detail::Full } else { level };
+            cmd_search(&cwd, &query, path.as_deref(), k, level, per_file, cli.json)
         }
         Cmd::Quick {
             query,
@@ -470,22 +464,27 @@ fn main() -> Result<()> {
             max_bytes,
             no_ignore,
         } => {
-            // Same --detail validation as `search` (one definition of the
-            // three levels); no `?` before it so the JSON-error hook fires.
-            match detail.as_str() {
-                "paths" => Ok(Detail::Paths),
-                "snippet" => Ok(Detail::Snippet),
-                "full" => Ok(Detail::Full),
-                other => Err(anyhow::anyhow!(
-                    "--detail must be paths, snippet or full (got '{other}')"
-                )),
+            // Same class of validation as `search`'s flags: a nonpositive
+            // --budget or --max-bytes is a malformed invocation, exit 2
+            // (SPEC §7.4). cmd_quick keeps its own guards for non-argv
+            // callers; this arm is the argv path.
+            if budget <= 0.0 {
+                usage_fail(
+                    json_errors,
+                    &anyhow::anyhow!("--budget must be > 0 (got {budget})"),
+                );
             }
-            .and_then(|level| {
-                cmd_quick(
-                    &query, &path, k, level, per_file, fast, budget, max_bytes, no_ignore,
-                    cli.json,
-                )
-            })
+            if max_bytes == 0 {
+                usage_fail(json_errors, &anyhow::anyhow!("--max-bytes must be > 0 (got 0)"));
+            }
+            let level = match parse_detail(&detail) {
+                Ok(l) => l,
+                Err(e) => usage_fail(json_errors, &e),
+            };
+            cmd_quick(
+                &query, &path, k, level, per_file, fast, budget, max_bytes, no_ignore,
+                cli.json,
+            )
         }
         Cmd::Status => cmd_status(&cwd, cli.json),
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
@@ -556,3 +555,40 @@ mod search;
 mod store;
 #[cfg(test)]
 mod testlock;
+
+/// Emit the §7.4 envelope on stdout (when `--json`) with the usage hint and
+/// exit 2. One definition for every argv-level usage failure: rejected flag
+/// names (via `Cli::try_parse`), rejected flag VALUES (`--embedder bogus`,
+/// `--threads 0`, `--detail zzz`, …) and structural argv errors. Exit 2 is
+/// the documented class for "your invocation is malformed" (SPEC §7.4):
+/// an agent that branches on it must see the SAME code whether clap or the
+// value validator caught the mistake — before v0.7.1 value errors exited 1
+/// and misrouted exactly that agent.
+fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
+    if json_errors {
+        let msg = format!("{e:#}");
+        println!(
+            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+            json_str(&msg),
+            json_str("fix the arguments; see `egr --help`")
+        );
+    } else {
+        // Human mode: clap's own error rendering goes to stderr; match it so
+        // the failure is visible on the same stream a human watches.
+        eprintln!("error: {e:#}");
+    }
+    std::process::exit(2);
+}
+
+/// `--detail`/`--show` level parsing (one definition, used by `search` and
+/// `quick`; a rejected value is a usage error handled by the caller).
+fn parse_detail(s: &str) -> Result<Detail> {
+    match s {
+        "paths" => Ok(Detail::Paths),
+        "snippet" => Ok(Detail::Snippet),
+        "full" => Ok(Detail::Full),
+        other => Err(anyhow::anyhow!(
+            "--detail must be paths, snippet or full (got '{other}')"
+        )),
+    }
+}

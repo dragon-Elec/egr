@@ -32,6 +32,27 @@ struct StageTimings {
 }
 
 impl StageTimings {
+    /// Projection into the shared no-results JSON helper (SPEC §7.4): the
+    /// early-return sites have measured different prefixes of the run, and
+    /// the zeros contract (§2.5) means an unmeasured stage is honestly `0`,
+    /// never omitted. `session_load`/`tokenizer_load` are the backend's own
+    /// split of `embedder_load` (0 when no backend was built or the load
+    /// happened in the daemon's process).
+    fn for_json(&self, session_load: u64, tokenizer_load: u64, via_daemon: bool) -> super::SearchTimingsForJson {
+        super::SearchTimingsForJson {
+            embedder_load: self.embedder_load,
+            session_load,
+            tokenizer_load,
+            store_open: self.store_open,
+            query_embed: self.query_embed,
+            vector_scan: self.vector_scan,
+            lexical: self.lexical,
+            daemon: self.daemon,
+            fallback_pages: self.fallback_pages,
+            via_daemon,
+        }
+    }
+
     /// Human telemetry: stderr only, so stdout stays exactly the result list;
     /// silent under --quiet (`EGR_QUIET`, set by the flag) and skipped in
     /// `--json` runs, where the same numbers are inside the object instead.
@@ -251,9 +272,23 @@ pub(crate) fn cmd_search(
                 Ok(abs) => Some(abs.display().to_string()),
                 Err(_) => {
                     eprintln!("warning: --path {p} not accessible — returning no results");
-                    println!("no results");
-                    if !json {
-                        let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
+                    // SPEC §7.4: in --json mode a no-result run is the success
+                    // shape with `results: []` — the bare text `no results` is
+                    // human output only, and a `JSON.parse(stdout)` caller
+                    // hit a SyntaxError on exit 0 here before v0.7.1.
+                    let load = emb.as_ref().map(|b| b.load()).unwrap_or_default();
+                    let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
+                    if json {
+                        println!("{}",
+                            super::json_no_results(
+                                query,
+                                k,
+                                &timings.for_json(load.session_load_ms, load.tokenizer_load_ms, via),
+                                t_total.elapsed().as_millis() as u64,
+                            )
+                        );
+                    } else {
+                        println!("no results");
                         timings.emit_human(t_total.elapsed().as_millis() as u64, via);
                     }
                     return Ok(());
@@ -297,12 +332,25 @@ pub(crate) fn cmd_search(
 
     let fused = search::rrf_weighted(&vec_hits, &fts_hits, k, vec_w, lex_w);
     if fused.is_empty() {
-        // Existing contract: this is the literal text on stdout (the MCP layer
-        // special-cases it). Human telemetry still goes to stderr — a
-        // no-result run is exactly when "which stage cost what" is asked.
-        println!("no results");
-        if !json {
-            let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
+        // SPEC §7.4: human mode prints the literal `no results` (documented,
+        // useful, and special-cased by the MCP layer pre-0.7.1); --json mode
+        // emits the documented success shape with `results: []` so a
+        // JSON.parse caller cannot hit a SyntaxError on exit 0. Human
+        // telemetry still goes to stderr — a no-result run is exactly when
+        // "which stage cost what" is asked.
+        let load = emb.as_ref().map(|b| b.load()).unwrap_or_default();
+        let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
+        if json {
+            println!("{}",
+                super::json_no_results(
+                    query,
+                    k,
+                    &timings.for_json(load.session_load_ms, load.tokenizer_load_ms, via),
+                    t_total.elapsed().as_millis() as u64,
+                )
+            );
+        } else {
+            println!("no results");
             timings.emit_human(t_total.elapsed().as_millis() as u64, via);
         }
         return Ok(());

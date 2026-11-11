@@ -84,6 +84,59 @@ pub(crate) fn json_str(s: &str) -> String {
     out
 }
 
+/// The `search --json` object for a run with no results (empty fusion or a
+/// vanished `--path`): the documented success shape with `results: []`, not
+/// the bare text `no results`, which a `JSON.parse(stdout)` caller hits as a
+/// SyntaxError on exit 0 (SPEC §7.4). One definition because there are two
+/// early-return sites (`vanished --path`, empty fusion) and a drifted pair
+/// would be a regression no test could localise.
+///
+/// `timings_ms` carries the zeros contract (SPEC §2.5): all keys present,
+/// each stage's real value when it ran, `0` where it was skipped. A caller
+/// can still prove a leg did not run (`embedder_load == 0`) on a no-result
+/// run — the proof does not depend on there being hits.
+pub(crate) fn json_no_results(
+    query: &str,
+    k: usize,
+    t: &SearchTimingsForJson,
+    total_ms: u64,
+) -> String {
+    format!(
+        "{{\"query\":{},\"k\":{},\"files\":0,\"suppressed_same_file\":0,\"results\":[],\"timings_ms\":{{\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"query_embed\":{},\"vector_scan\":{},\"lexical\":{},\"resolve\":0,\"daemon\":{},\"fallback_pages\":{},\"via_daemon\":{},\"total\":{}}}}}",
+        json_str(query),
+        k,
+        t.embedder_load,
+        t.session_load,
+        t.tokenizer_load,
+        t.store_open,
+        t.query_embed,
+        t.vector_scan,
+        t.lexical,
+        t.daemon,
+        t.fallback_pages,
+        t.via_daemon,
+        total_ms
+    )
+}
+
+/// The subset of the per-stage timing split that a no-results early return
+/// has already measured (`search`'s `StageTimings` is private to its module;
+/// this is the projection both early-return sites fill in). Same key set as
+/// the normal object, same zeros-mean-elided rule (SPEC §2.5).
+#[derive(Default, Clone, Copy)]
+pub(crate) struct SearchTimingsForJson {
+    pub(crate) embedder_load: u64,
+    pub(crate) session_load: u64,
+    pub(crate) tokenizer_load: u64,
+    pub(crate) store_open: u64,
+    pub(crate) query_embed: u64,
+    pub(crate) vector_scan: u64,
+    pub(crate) lexical: u64,
+    pub(crate) daemon: u64,
+    pub(crate) fallback_pages: u64,
+    pub(crate) via_daemon: bool,
+}
+
 /// Actionable next step for error classes that do not phrase it inline.
 pub(crate) fn default_hint(message: &str) -> String {
     let m = message.to_ascii_lowercase();

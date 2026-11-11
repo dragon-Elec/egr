@@ -606,8 +606,9 @@ fn cmd_index(
 
     // prune vanished files under this target's scope
     stats.pruned = st.prune_missing_under(&target.display().to_string())?;
-    // rebuild vector file from current DB state — STREAMED (S4):
-    // bounded batches, no all-bodies/all-texts/all-vecs triple copy.
+    // rebuild vector file from current DB state — STREAMED (S4) and
+    // cache-aware (§9.1): bounded batches, only new embedded texts hit the
+    // model, no all-bodies/all-texts/all-vecs triple copy.
     //
     // Progress: an index of a real tree is minutes of silence otherwise, and
     // `indexed: N of M` only appears at the very end — which reads as a hang.
@@ -648,7 +649,11 @@ fn cmd_index(
     } else {
         None
     };
-    store::rebuild_vectors_streaming_with_progress(
+    // Cache-aware rebuild (SPEC §9.1): embeds only chunks whose embedded
+    // text has no valid row in `chunk_vectors` (key = its blake3; model_id
+    // and dim gate every probe). The EGR2 output stays byte-identical to
+    // the uncached path — the two writers share finish_vectors_file.
+    let cache = store::rebuild_vectors_cached(
         &st,
         &mut emb,
         store::VecBatch::MAX,
@@ -665,7 +670,7 @@ fn cmd_index(
 
     if json {
         println!(
-            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{}}}",
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{}}}",
             json_str(&root.display().to_string()),
             stats.seen,
             stats.updated,
@@ -673,16 +678,21 @@ fn cmd_index(
             st.count()?,
             t0.elapsed().as_secs_f32(),
             json_str(emb.model_id()),
-            stats.pruned
+            stats.pruned,
+            cache.hits,
+            cache.misses,
+            cache.pruned
         );
     } else {
         eprintln!(
-            "indexed: {} of {} files | {} | {} chunks | {:.1}s | model={}",
+            "indexed: {} of {} files | {} | {} chunks | {:.1}s | cache {} hit / {} new | model={}",
             stats.updated + stats.unchanged,
             stats.seen,
             stats.skip_summary(),
             st.count()?,
             t0.elapsed().as_secs_f32(),
+            cache.hits,
+            cache.misses,
             emb.model_id()
         );
     }

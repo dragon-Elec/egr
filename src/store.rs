@@ -91,11 +91,26 @@ impl Store {
              CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
                  body, tokenize='porter unicode61');
               CREATE INDEX IF NOT EXISTS idx_chunks_path ON chunks(path);
-              CREATE TABLE IF NOT EXISTS files(
-                  path TEXT PRIMARY KEY,
-                  size INTEGER NOT NULL,
-                  mtime INTEGER NOT NULL,
-                  hash TEXT NOT NULL);"
+             CREATE TABLE IF NOT EXISTS files(
+                 path TEXT PRIMARY KEY,
+                 size INTEGER NOT NULL,
+                 mtime INTEGER NOT NULL,
+                 hash TEXT NOT NULL);
+             -- §9.1 embedding cache: one fp32 vector (raw little-endian
+             -- f32 x dim) per cache key, plus the model identity and width
+             -- the key alone does not encode. The key is blake3-16 of the
+             -- EXACT string handed to the embedder (chunk_input, ceremony
+             -- applied), NOT of the raw body: backends embed
+             -- `title: <file> | text: <body>`, so the same body under a
+             -- different filename is a different vector, and a body-keyed
+             -- cache would silently serve stale vectors. A row is valid
+             -- only when key AND model_id AND dim all match the querying
+             -- run; anything else is a miss.
+             CREATE TABLE IF NOT EXISTS chunk_vectors(
+                 key TEXT PRIMARY KEY,
+                 model_id TEXT NOT NULL,
+                 dim INTEGER NOT NULL,
+                 vec BLOB NOT NULL);"
         )?;
         let get = |key: &str| -> Result<Option<String>> {
             match db.query_row("SELECT value FROM meta WHERE key=?1", [key], |r| {
@@ -533,23 +548,21 @@ pub fn chunk_input<E: crate::embedder::Embedder>(
 }
 
 /// Streamed rebuild of vectors.bin from current DB state (S4).
-/// Two passes: first pass embeds pages and accumulates per-dim max-abs
-/// scales (discarding vectors); second pass re-embeds pages, quantizes and
-/// appends int8 rows. RSS stays O(batch * dim); embed_batch never gets
-/// more than `batch` texts. Atomic tmp+rename.
+/// One embedding pass pages over chunks in rowid order (≤ `batch` per call),
+/// accumulates per-dim max-abs scales and spills fp32 rows to disk;
+/// [`finish_vectors_file`] then quantizes from the spill with no second
+/// inference. RSS stays O(page * dim); embed_batch never gets more than
+/// `batch` texts. Atomic tmp+rename.
 ///
 /// The embedder receives the ceremony-decorated text it needs — the
 /// `E: Embedder` implementation decides whether that means raw bodies
-/// (stub) or `title: <name> | text: <body>` (gemma). Batching requires
-/// **identical inputs across both passes**, so the ceremony is applied
-/// here via `E::embed_page_equivalent` — no, see below: it is applied by
-/// passing (path, body) through a generic `decorate` call on the
-/// embedder trait's per-implementation constructor. Cleanest contract:
-/// rebuild_vectors_streaming always asks the embedder for its per-chunk
-/// input text via E::chunk_input(path, body).
-/// Convenience wrapper kept for the tests and for any caller that does not
-/// want progress reporting. Production (`cmd_index`) uses
-/// [`rebuild_vectors_streaming_with_progress`].
+/// (stub) or `title: <name> | text: <body>` (gemma), via
+/// `E::chunk_input(path, body)`.
+///
+/// Cache-blind (embeds every chunk every run) — the SPEC §9.1 gap.
+/// Production (`cmd_index`) uses [`rebuild_vectors_cached`], which embeds
+/// only chunks whose content hash is absent from `chunk_vectors`. Kept for
+/// the tests (it is the uncached arm of the byte-identity regression test)
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn rebuild_vectors_streaming<E: crate::embedder::Embedder>(
     st: &Store,
@@ -619,6 +632,28 @@ pub fn rebuild_vectors_streaming_with_progress<E: crate::embedder::Embedder>(
         }
         sf.sync_all()?;
     }
+    finish_vectors_file(st, dim, &mut scales, rowids, &spill)
+}
+
+/// Shared tail of every streaming rebuild path (uncached and cached, SPEC
+/// §3/§9.1): write the EGR2 file — header + per-dim scales + rowid map,
+/// then int8 rows quantized from the fp32 spill — as one atomic tmp+rename.
+/// One function so the two paths cannot drift in byte layout;
+/// `vector_file_is_byte_identical_cached_vs_uncached` holds them to it.
+///
+/// `scales` arrives as raw per-dim max-abs and is dead-dim-normalized here.
+/// Callers must pass the max over the COMPLETE vector set being written
+/// (cached + fresh): the scales are what makes int8 representable, and
+/// computing them over only the new rows would change the quantization of
+/// the cached ones (a silent byte-layout change, the exact bug class the
+/// byte-identity test exists to catch).
+fn finish_vectors_file(
+    st: &Store,
+    dim: usize,
+    scales: &mut [f32],
+    rowids: Vec<i64>,
+    spill: &Path,
+) -> Result<()> {
     for s in scales.iter_mut() {
         if *s == 0.0 {
             *s = 1.0;
@@ -634,7 +669,7 @@ pub fn rebuild_vectors_streaming_with_progress<E: crate::embedder::Embedder>(
         f.write_all(&(dim as u32).to_le_bytes())?;
         f.write_all(&n.to_le_bytes())?;
         f.write_all(&[0u8; HEADER_FIXED - 12])?;
-        for s in &scales {
+        for s in scales.iter() {
             f.write_all(&s.to_le_bytes())?;
         }
         for id in &rowids {
@@ -645,7 +680,7 @@ pub fn rebuild_vectors_streaming_with_progress<E: crate::embedder::Embedder>(
     // Pass 2: quantize from the spill — NO second inference.
     {
         let mut f = std::fs::OpenOptions::new().append(true).open(&tmp)?;
-        let mut sf = std::fs::File::open(&spill)?;
+        let mut sf = std::fs::File::open(spill)?;
         let mut row = vec![0u8; dim * 4];
         for _ in 0..n {
             std::io::Read::read_exact(&mut sf, &mut row)?;
@@ -661,8 +696,226 @@ pub fn rebuild_vectors_streaming_with_progress<E: crate::embedder::Embedder>(
         f.sync_all()?;
     }
     std::fs::rename(&tmp, &st.vec_path)?;
-    let _ = std::fs::remove_file(&spill);
+    let _ = std::fs::remove_file(spill);
     Ok(())
+}
+
+/// Cache-aware rebuild of vectors.bin (SPEC §9.1): embed ONLY chunks whose
+/// cache key has no valid row in `chunk_vectors`; serve the rest from the
+/// cache. The output file is byte-identical to what the uncached rebuild
+/// produces for the same DB and embedder — held by
+/// `vector_file_is_byte_identical_cached_vs_uncached`.
+///
+/// **The key is the hash of the EXACT string handed to the embedder**
+/// (`Embedder::chunk_input(path, body)`, ceremony applied), not of the raw
+/// body: f2llm/gemma embed `title: <file> | text: <body>`, so the same body
+/// under a different filename — or under a different `--doc-title` mode —
+/// is a DIFFERENT vector. A body-keyed cache would silently serve stale
+/// vectors on rename. A row is a hit only when key AND model_id AND dim all
+/// match the querying run; the key alone does not encode the model, so the
+/// model_id/dim columns gate every probe. Key format: full blake3 hex (64
+/// chars, same convention as `chunks.hash`) of the embedded text.
+///
+/// Memory bound (SPEC §2.2/§3, non-negotiable): same spill pattern as the
+/// uncached path. Peak RSS is O(page × dim): fp32 rows go to vectors.spill
+/// page by page (never a Vec<Vec<f32>> of the corpus) and the EGR2 writer
+/// streams row-by-row from the spill. The DB holds the only corpus-sized
+/// persistent copy (the cache itself).
+///
+/// One transaction covers the page loop: cache inserts made on earlier
+/// pages are visible to later pages' probes on the same connection, so a
+/// corpus with duplicate embedded texts embeds each distinct text once.
+/// `INSERT OR REPLACE` (not plain INSERT) because the key slot must be
+/// reclaimable — a dim- or model-mismatched row occupying the key is
+/// overwritten by the fresh, valid one.
+///
+/// `progress` receives the same `(done, total)` contract as the uncached
+/// path, over the complete chunk set (cached rows count as done too).
+pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
+    st: &Store,
+    emb: &mut E,
+    batch: usize,
+    mut progress: Option<&mut dyn FnMut(usize, usize)>,
+) -> Result<CacheStats> {
+    let batch = batch.clamp(1, VecBatch::MAX);
+    let dim = emb.dim() as usize;
+    // model_id is a probe gate, not just metadata: it hashes weights AND
+    // tokenizer (SPEC §5.5), so a model change never serves old vectors.
+    let model_id = emb.model_id().to_string();
+    let total = st.count()? as usize;
+    let mut stats = CacheStats::default();
+
+    let spill = st.vec_path.with_extension("spill");
+    let mut scales = vec![0f32; dim];
+    let mut rowids: Vec<i64> = Vec::new();
+    let mut offset = 0usize;
+
+    let tx = st.db.unchecked_transaction()?;
+    // Keys touched by THIS run — the pruning set. A cache row whose key never
+    // appears here is stale (content deleted/edited, or ceremony/model
+    // changed under it) and is deleted after the vector write, so the table
+    // cannot grow forever. Temp table: connection-scoped, survives the
+    // commit below for the prune step.
+    tx.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS cache_keys_run(key TEXT PRIMARY KEY);
+         DELETE FROM cache_keys_run;",
+    )?;
+    {
+        let mut probe = tx.prepare_cached(
+            "SELECT vec FROM chunk_vectors WHERE key=?1 AND model_id=?2 AND dim=?3",
+        )?;
+        let mut ins = tx.prepare_cached(
+            "INSERT OR REPLACE INTO chunk_vectors(key,model_id,dim,vec) VALUES (?1,?2,?3,?4)",
+        )?;
+        let mut mark = tx
+            .prepare_cached("INSERT OR IGNORE INTO cache_keys_run(key) VALUES (?1)")?;
+        let mut sf = std::fs::File::create(&spill)?;
+        loop {
+            let page = st.chunk_page_with_path(offset, batch)?;
+            if page.is_empty() {
+                break;
+            }
+            // Page slot plan: every row's fp32 bytes go into a per-page slot
+            // (cached ones straight from the blob), misses are embedded as
+            // one sub-batch (≤ page.len() ≤ batch ≤ VecBatch::MAX — held by
+            // `cache_respects_batch_bound`) and fill the remaining slots.
+            // The spill is then written in PAGE order: EGR2 row i must be
+            // DB order i, and hits/misses interleave arbitrarily.
+            let mut slots: Vec<Option<Vec<u8>>> = Vec::with_capacity(page.len());
+            let mut texts: Vec<String> = Vec::new();
+            let mut miss: Vec<(usize, String)> = Vec::new(); // (page index, key)
+            for (idx, (id, path, body)) in page.iter().enumerate() {
+                // Cache key = blake3 of the embedded text (see doc comment):
+                // everything that decides the vector — body, path ceremony,
+                // doc-title mode — is baked into this one string.
+                let embedded = chunk_input(emb, path, body);
+                let key = blake3::hash(embedded.as_bytes()).to_hex().to_string();
+                let cached: Option<Vec<u8>> = probe
+                    .query_row(
+                        rusqlite::params![key, model_id, dim as i64],
+                        |r| r.get::<_, Vec<u8>>(0),
+                    )
+                    .map(Some)
+                    .or_else(|e| match e {
+                        rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                        _ => Err(e),
+                    })?;
+                mark.execute(rusqlite::params![key])?;
+                rowids.push(*id);
+                match cached {
+                    Some(blob) => {
+                        // len == dim*4 is implied by the `dim=?` predicate,
+                        // but a truncated/corrupt blob must never reach the
+                        // writer silently (no silent failures).
+                        anyhow::ensure!(
+                            blob.len() == dim * 4,
+                            "chunk_vectors blob for key {key} is {} bytes, expected {} — \
+                             cache corrupt; delete <root>/egr or run `egr index --force`",
+                            blob.len(),
+                            dim * 4
+                        );
+                        for i in 0..dim {
+                            let b = f32::from_le_bytes(
+                                blob[i * 4..i * 4 + 4].try_into().expect("sliced 4 bytes"),
+                            );
+                            if b.abs() > scales[i] {
+                                scales[i] = b.abs();
+                            }
+                        }
+                        stats.hits += 1;
+                        slots.push(Some(blob));
+                    }
+                    None => {
+                        stats.misses += 1;
+                        miss.push((idx, key));
+                        slots.push(None);
+                        texts.push(embedded);
+                    }
+                }
+            }
+            if !texts.is_empty() {
+                let vecs = emb.embed_batch(&texts)?;
+                anyhow::ensure!(
+                    vecs.len() == texts.len(),
+                    "embedder returned {} vectors for {} texts",
+                    vecs.len(),
+                    texts.len()
+                );
+                stats.embedded += vecs.len();
+                for (v, (idx, key)) in vecs.iter().zip(miss.iter()) {
+                    anyhow::ensure!(
+                        v.len() == dim,
+                        "embedder returned a {}-dim vector, expected {dim}",
+                        v.len()
+                    );
+                    let mut blob = Vec::with_capacity(dim * 4);
+                    for i in 0..dim {
+                        if v[i].abs() > scales[i] {
+                            scales[i] = v[i].abs();
+                        }
+                        blob.extend_from_slice(&v[i].to_le_bytes());
+                    }
+                    ins.execute(rusqlite::params![key, model_id, dim as i64, blob])?;
+                    slots[*idx] = Some(
+                        v.iter()
+                            .flat_map(|f| f.to_le_bytes())
+                            .collect::<Vec<u8>>(),
+                    );
+                }
+            }
+            // Spill the page in row order; an empty slot here is a logic
+            // bug, not a runtime condition — fail loudly rather than write
+            // a misaligned corpus.
+            anyhow::ensure!(
+                slots.iter().all(|s| s.is_some()),
+                "internal error: page row left without a vector"
+            );
+            for s in slots.iter() {
+                sf.write_all(s.as_ref().expect("slot checked above"))?;
+            }
+            offset += page.len();
+            if let Some(cb) = progress.as_mut() {
+                cb(offset, total);
+            }
+        }
+        sf.sync_all()?;
+    }
+    tx.commit()?;
+
+    // Scales cover the COMPLETE set (cached + fresh) by construction: hits
+    // contributed theirs from the blobs above, misses from the fresh rows.
+    finish_vectors_file(st, dim, &mut scales, rowids, &spill)?;
+
+    // Prune stale rows: keys this run never touched (deleted/edited content,
+    // or ceremony/model change). After the vector write, same run (§9.1).
+    // `drop` paths do NOT prune — the cache is keyed on embedded text and a
+    // dropped file's vectors should survive for a re-index.
+    stats.pruned = prune_chunk_vectors(&st.db)?;
+    Ok(stats)
+}
+
+/// Telemetry for [`rebuild_vectors_cached`]. `hits + misses == total
+/// chunks`; `embedded == misses` (every miss is embedded exactly once, in
+/// this run). Kept as separate fields so a future writer that embeds a
+/// subset differently cannot silently redefine `embedded`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct CacheStats {
+    pub hits: usize,
+    pub misses: usize,
+    pub embedded: usize,
+    pub pruned: usize,
+}
+
+/// Delete `chunk_vectors` rows whose key was not touched by the current
+/// index run (`cache_keys_run` is filled by [`rebuild_vectors_cached`]).
+/// Without this the table grows forever across edits, deletions and
+/// ceremony/model changes. Returns rows removed. Errors propagate —
+/// never silent (§2.5).
+pub fn prune_chunk_vectors(db: &Connection) -> Result<usize> {
+    Ok(db.execute(
+        "DELETE FROM chunk_vectors WHERE key NOT IN (SELECT key FROM cache_keys_run)",
+        [],
+    )?)
 }
 
 /// Rewrite vectors.bin after a drop WITHOUT re-embedding (S7): copy
@@ -719,9 +972,37 @@ mod tests {
     use crate::embedder::{Embedder, StubEmbedder};
 
 
+    /// Test double: StubEmbedder core + counters (max embed_batch width,
+    /// total texts asked to embed, embed_batch call count) + the two knobs
+    /// the cache key depends on (SPEC §9.1): document ceremony (none = raw
+    /// body, file = `title: <path> | text: <body>`, mirroring f2llm/gemma)
+    /// and a model_id override (a different model must never be served
+    /// another model's vectors). One double, not a parallel one.
     struct CountingEmb {
         inner: StubEmbedder,
         max_batch: usize,
+        texts_seen: usize,
+        calls: usize,
+        /// When true, apply `title: <path> | text: <body>` ceremony like
+        /// f2llm/gemma (SPEC §5); when false, raw body like the stub.
+        /// This is the knob the §9.1 cache key tracks.
+        doc_title: bool,
+        /// Override model_id (default: the stub's own) — a different model
+        /// must never be served another model's vectors.
+        model_override: Option<String>,
+    }
+
+    impl CountingEmb {
+        fn raw(dim: u32) -> Self {
+            Self {
+                inner: StubEmbedder::new(dim),
+                max_batch: 0,
+                texts_seen: 0,
+                calls: 0,
+                doc_title: false,
+                model_override: None,
+            }
+        }
     }
 
     impl Embedder for CountingEmb {
@@ -729,15 +1010,21 @@ mod tests {
             self.inner.dim()
         }
         fn model_id(&self) -> &str {
-            self.inner.model_id()
+            self.model_override.as_deref().unwrap_or_else(|| self.inner.model_id())
         }
         fn chunk_input(&self, path: &str, body: &str) -> String {
-            self.inner.chunk_input(path, body)
+            if self.doc_title {
+                format!("title: {path} | text: {body}")
+            } else {
+                self.inner.chunk_input(path, body)
+            }
         }
         fn embed_batch(&mut self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
             if texts.len() > self.max_batch {
                 self.max_batch = texts.len();
             }
+            self.texts_seen += texts.len();
+            self.calls += 1;
             self.inner.embed_batch(texts)
         }
     }
@@ -747,10 +1034,7 @@ mod tests {
         let dir = std::env::temp_dir().join("egr-test-stream");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut emb = CountingEmb {
-            inner: StubEmbedder::new(8),
-            max_batch: 0,
-        };
+        let mut emb = CountingEmb::raw(8);
         let mut st = Store::open(&dir, emb.model_id(), 8).unwrap();
         let rows: Vec<ChunkRow> = (0..200)
             .map(|i| ChunkRow {
@@ -799,10 +1083,7 @@ mod tests {
         let dir = std::env::temp_dir().join("egr-test-dropcopy");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut emb = CountingEmb {
-            inner: StubEmbedder::new(8),
-            max_batch: 0,
-        };
+        let mut emb = CountingEmb::raw(8);
         let mut st = Store::open(&dir, emb.model_id(), 8).unwrap();
         // two files
         let a_rows: Vec<ChunkRow> = (0..25)
@@ -869,5 +1150,339 @@ mod tests {
         // no word characters → no lexical leg
         assert_eq!(fts_query("..."), "");
         assert_eq!(fts_query("   "), "");
+    }
+
+    // ------------------------------------------------------------------
+    // SPEC §9.1: embedding cache. Key = blake3 of the EMBEDDED text
+    // (ceremony applied), gated by model_id + dim. Store-level doubles
+    // only, driven through the public API.
+    // ------------------------------------------------------------------
+
+    /// Chunk rows with real body hashes, mirroring what cmd_index stores.
+    fn rows_for(path: &str, bodies: &[&str]) -> Vec<ChunkRow> {
+        bodies
+            .iter()
+            .enumerate()
+            .map(|(i, b)| ChunkRow {
+                path: path.into(),
+                start_line: i as u32,
+                end_line: i as u32,
+                hash: blake3::hash(b.as_bytes()).to_hex().to_string(),
+                body: (*b).to_string(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cache_hit_second_run_embeds_nothing() {
+        // A warm re-index of identical content must embed zero chunks. The
+        // second rebuild runs against a re-opened Store — the cache lives
+        // in the DB, not in process memory.
+        let dir = std::env::temp_dir().join("egr-test-cache-warm");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file(
+            "a.txt",
+            1,
+            1,
+            "fa",
+            &rows_for("a.txt", &["alpha body", "beta body"]),
+        )
+        .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8);
+            let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(s.hits, 0, "cold run must be all misses");
+            assert_eq!(s.misses, 2);
+            assert_eq!(emb.texts_seen, 2, "cold run embeds every chunk");
+        }
+        // Same content restored (new file row, identical chunk bodies).
+        st.replace_file(
+            "a.txt",
+            1,
+            2,
+            "fb",
+            &rows_for("a.txt", &["alpha body", "beta body"]),
+        )
+        .unwrap();
+        let mut emb = CountingEmb::raw(8);
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(s.misses, 0, "warm run must embed nothing, got {} misses", s.misses);
+        assert_eq!(s.hits, 2, "warm run serves every chunk from cache");
+        assert_eq!(emb.texts_seen, 0, "model must not see any text on a warm run");
+        assert_eq!(emb.calls, 0, "embed_batch must not be invoked at all");
+    }
+
+    #[test]
+    fn cache_miss_on_changed_text() {
+        let dir = std::env::temp_dir().join("egr-test-cache-edit");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["one", "two", "three"]))
+            .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8);
+            rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(emb.texts_seen, 3);
+        }
+        // one chunk's body changes -> only that one misses
+        st.replace_file(
+            "a.txt",
+            1,
+            2,
+            "fb",
+            &rows_for("a.txt", &["one", "two changed", "three"]),
+        )
+        .unwrap();
+        let mut emb = CountingEmb::raw(8);
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(s.misses, 1, "only the edited chunk must miss");
+        assert_eq!(s.hits, 2, "unchanged chunks stay cached");
+        assert_eq!(emb.texts_seen, 1, "only the edited chunk reaches the model");
+    }
+
+    #[test]
+    fn cache_misses_on_path_change_with_file_ceremony() {
+        // The key must track what the model is SHOWN. With `title: <file>`
+        // ceremony (f2llm/gemma default, SPEC §5), the same body under a
+        // different path is a DIFFERENT embedded text, hence a different
+        // key: serving the cached vector would be a stale-vector bug.
+        let dir = std::env::temp_dir().join("egr-test-cache-renamed");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["same body"]))
+            .unwrap();
+        {
+            let mut emb = CountingEmb {
+                doc_title: true,
+                ..CountingEmb::raw(8)
+            };
+            rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(emb.texts_seen, 1);
+        }
+        // same body, different path, same file-title ceremony
+        st.replace_file("b.txt", 1, 1, "fb", &rows_for("b.txt", &["same body"]))
+            .unwrap();
+        let mut emb = CountingEmb {
+            doc_title: true,
+            ..CountingEmb::raw(8)
+        };
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(
+            s.misses, 1,
+            "path change with file-title ceremony must MISS: the embedded text \
+             changed ('title: b.txt | …' vs 'title: a.txt | …') — a hit would be \
+             a stale vector"
+        );
+        assert_eq!(s.hits, 1, "the original path's chunk stays cached");
+        assert_eq!(emb.texts_seen, 1, "the renamed chunk must be re-embedded");
+    }
+
+    #[test]
+    fn cache_hits_on_path_change_when_ceremony_is_none() {
+        // Same scenario with raw ceremony: the model is shown the body
+        // alone, so the renamed file's chunk is the SAME embedded text and
+        // must HIT. Together with the file-ceremony test above this pins
+        // the real rule: the key tracks the embedded text — not the body,
+        // not the path.
+        let dir = std::env::temp_dir().join("egr-test-cache-renamed-raw");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["same body"]))
+            .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8); // doc_title = false
+            rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(emb.texts_seen, 1);
+        }
+        st.replace_file("b.txt", 1, 1, "fb", &rows_for("b.txt", &["same body"]))
+            .unwrap();
+        let mut emb = CountingEmb::raw(8);
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(
+            s.misses, 0,
+            "same body + raw ceremony must HIT even after a rename: the model \
+             sees the identical string"
+        );
+        assert_eq!(s.hits, 2, "both chunks served from cache");
+        assert_eq!(emb.texts_seen, 0);
+    }
+
+    #[test]
+    fn cache_misses_on_model_id_change() {
+        // The key does not encode the model: model_id (which hashes weights
+        // AND tokenizer, SPEC §5.5) gates every probe. A row stored under a
+        // different model_id is a miss even though the key matches.
+        let dir = std::env::temp_dir().join("egr-test-cache-model");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["some body"]))
+            .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8);
+            rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        }
+        let mut emb = CountingEmb {
+            model_override: Some("stub-8-other:abcdef0123456789:fedcba9876543210".into()),
+            ..CountingEmb::raw(8)
+        };
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(
+            s.misses, 1,
+            "a cache row stored under a different model_id must MISS — the key \
+             does not encode the model"
+        );
+        assert_eq!(s.hits, 0);
+        assert_eq!(emb.texts_seen, 1, "the chunk must be re-embedded for the new model");
+    }
+
+    #[test]
+    fn cache_dim_mismatch_is_a_miss() {
+        // Belt and braces: even a short-dim row under a valid key and
+        // model_id must never be served.
+        let dir = std::env::temp_dir().join("egr-test-cache-dimmismatch");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["dim probe body"]))
+            .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8);
+            rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        }
+        // Corrupt the stored row's dim (key and model_id stay plausible).
+        st.db.execute("UPDATE chunk_vectors SET dim = dim - 1", []).unwrap();
+        let mut emb = CountingEmb::raw(8);
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(
+            s.misses, 1,
+            "a dim-mismatched cache row must be treated as a miss, never served"
+        );
+        assert_eq!(s.hits, 0);
+        assert_eq!(emb.texts_seen, 1);
+    }
+
+    #[test]
+    fn vector_file_is_byte_identical_cached_vs_uncached() {
+        // The regression that matters most (SPEC §3/§9.1): the cached path
+        // must produce EXACTLY the bytes the uncached path produces for
+        // the same DB and embedder. If not, the cache changed semantics —
+        // row order, scales or quantization — and every downstream reader
+        // (drop's row-copy, search) would see a different artifact.
+        let make = |name: &str| {
+            let dir = std::env::temp_dir().join(format!("egr-test-cache-bytes-{name}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+            // 37 rows — prime-ish, so batch 7 pages end mid-corpus and the
+            // warm run's hit/miss interleaving is exercised too.
+            let bodies: Vec<String> = (0..37u32).map(|i| format!("body text {i}")).collect();
+            let refs: Vec<&str> = bodies.iter().map(String::as_str).collect();
+            st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &refs))
+                .unwrap();
+            st
+        };
+        let st_unc = make("unc");
+        let mut emb_unc = CountingEmb::raw(8);
+        rebuild_vectors_streaming(&st_unc, &mut emb_unc, 7).unwrap();
+
+        let st_cache = make("cach");
+        let mut emb_cache = CountingEmb::raw(8);
+        let s = rebuild_vectors_cached(&st_cache, &mut emb_cache, 7, None).unwrap();
+        assert_eq!(s.hits + s.misses, 37);
+        // Run cached twice: the second run is the warm path and must
+        // reproduce the same bytes too.
+        let s2 = rebuild_vectors_cached(&st_cache, &mut emb_cache, 7, None).unwrap();
+        assert_eq!(s2.misses, 0, "second cached run must be all hits");
+
+        let a = std::fs::read(&st_unc.vec_path).unwrap();
+        let b = std::fs::read(&st_cache.vec_path).unwrap();
+        assert_eq!(a, b, "cached and uncached vector files must be byte-identical");
+    }
+
+    #[test]
+    fn stale_cache_rows_are_pruned() {
+        let dir = std::env::temp_dir().join("egr-test-cache-prune");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        st.replace_file("a.txt", 1, 1, "fa", &rows_for("a.txt", &["old body"]))
+            .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8);
+            let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(s.misses, 1);
+            assert_eq!(s.pruned, 0);
+        }
+        let n: i64 = st
+            .db
+            .query_row("SELECT count(*) FROM chunk_vectors", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "cache holds one row after the cold run");
+        // Replace the content entirely: the old key disappears from this
+        // run's key set and its row must be pruned in the same run.
+        st.replace_file("a.txt", 2, 2, "fb", &rows_for("a.txt", &["brand new body"]))
+            .unwrap();
+        let mut emb = CountingEmb::raw(8);
+        let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert_eq!(s.misses, 1);
+        assert_eq!(s.pruned, 1, "the old body's cache row must be pruned");
+        let n: i64 = st
+            .db
+            .query_row("SELECT count(*) FROM chunk_vectors", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "only the current run's key survives");
+    }
+
+    #[test]
+    fn cache_respects_batch_bound() {
+        // SPEC §2/§3: embed_batch must never see more than VecBatch::MAX
+        // texts — on the cold pass (all misses), the warm pass (no calls)
+        // and a mixed hit/miss corpus.
+        let dir = std::env::temp_dir().join("egr-test-cache-batch");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut st = Store::open(&dir, "stub-8", 8).unwrap();
+        let bodies: Vec<String> = (0..VecBatch::MAX * 3).map(|i| format!("body {i}")).collect();
+        let refs: Vec<&str> = bodies.iter().map(String::as_str).collect();
+        st.replace_file("big.txt", 1, 1, "fb", &rows_for("big.txt", &refs))
+            .unwrap();
+        {
+            let mut emb = CountingEmb::raw(8);
+            let s = rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(s.misses, VecBatch::MAX * 3);
+            assert!(
+                emb.max_batch <= VecBatch::MAX,
+                "embed_batch received {} texts, bound is {}",
+                emb.max_batch,
+                VecBatch::MAX
+            );
+        }
+        // warm: zero embeds
+        {
+            let mut emb = CountingEmb::raw(8);
+            rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+            assert_eq!(emb.texts_seen, 0, "warm run must embed nothing");
+        }
+        // mixed: add new content so hits and misses share pages
+        let extra: Vec<String> = (0..VecBatch::MAX + VecBatch::MAX / 2)
+            .map(|i| format!("extra body {i}"))
+            .collect();
+        let refs2: Vec<&str> = extra.iter().map(String::as_str).collect();
+        st.replace_file("more.txt", 1, 1, "fm", &rows_for("more.txt", &refs2))
+            .unwrap();
+        let mut emb = CountingEmb::raw(8);
+        rebuild_vectors_cached(&st, &mut emb, VecBatch::MAX, None).unwrap();
+        assert!(
+            emb.max_batch <= VecBatch::MAX,
+            "embed_batch received {} texts on a mixed hit/miss corpus, bound is {}",
+            emb.max_batch,
+            VecBatch::MAX
+        );
     }
 }

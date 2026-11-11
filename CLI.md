@@ -30,7 +30,10 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
 - `--no-ignore` walks everything.
 - `--force` wipes first; required after a model or chunking change.
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned"}`
+JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned"}`
+
+`cache_misses` is the number of chunks embedded this run (0 on a warm re-index);
+`cache_hits` were served from the by-embedded-text cache (SPEC §9.1).
 
 ### `egr search <QUERY> [--k N] [--path P] [--show] [--vector-weight W] [--lexical-weight W] [--query-task T]`
 

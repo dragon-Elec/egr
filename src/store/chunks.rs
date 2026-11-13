@@ -120,7 +120,12 @@ impl super::Store {
             let mut ins_f = tx.prepare("INSERT INTO chunks_fts(rowid, body) VALUES (?1,?2)")?;
             for r in rows {
                 ins_c.execute(rusqlite::params![
-                    r.path, r.start_line, r.end_line, mtime, size, r.hash
+                    r.path,
+                    r.start_line,
+                    r.end_line,
+                    mtime,
+                    size,
+                    r.hash
                 ])?;
                 let id = tx.last_insert_rowid();
                 ins_f.execute(rusqlite::params![id, r.body])?;
@@ -204,7 +209,10 @@ impl super::Store {
     }
 
     pub fn count(&self) -> Result<u64> {
-        Ok(self.db.query_row("SELECT count(*) FROM chunks", [], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self
+            .db
+            .query_row("SELECT count(*) FROM chunks", [], |r| r.get::<_, i64>(0))?
+            as u64)
     }
 
     /// Paged chunk bodies for streaming rebuild (S4): `SELECT c.id, f.body
@@ -226,7 +234,9 @@ impl super::Store {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
             })?
             .collect();
-        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+        rows.into_iter()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
     }
 
     /// Paged (id, path, body) for ceremony-aware embedding (m2): the
@@ -251,23 +261,27 @@ impl super::Store {
                 ))
             })?
             .collect();
-        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+        rows.into_iter()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
     }
 
     /// Chunk ids whose path is exactly `scope` (a file) or under
     /// `scope/` (a directory). S2: separator-aware, escaped, never
     /// `LIKE 'x%'` matching `xyz/...`.
     pub fn ids_under_scope(&self, scope: &str) -> Result<Vec<i64>> {
-        let mut stmt = self.db.prepare(
-            "SELECT id FROM chunks WHERE path = ?1 OR path LIKE ?2 ESCAPE '~'",
-        )?;
+        let mut stmt = self
+            .db
+            .prepare("SELECT id FROM chunks WHERE path = ?1 OR path LIKE ?2 ESCAPE '~'")?;
         let rows: Vec<rusqlite::Result<i64>> = stmt
             .query_map(
                 rusqlite::params![scope, format!("{}{}", escape_like(scope), "/%")],
                 |r| r.get(0),
             )?
             .collect();
-        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+        rows.into_iter()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
     }
 
     /// All DISTINCT stored paths equal to `p` or under `p/` — for drop on
@@ -283,7 +297,9 @@ impl super::Store {
                 |r| r.get(0),
             )?
             .collect();
-        rows.into_iter().collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+        rows.into_iter()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
     }
 
     /// Resolve ids to (id, path, start_line, end_line). Errors propagate (M2).
@@ -292,9 +308,9 @@ impl super::Store {
     /// alone put readers ~119 lines away from the text that matched).
     pub fn resolve(&self, ids: &[i64]) -> Result<Vec<(i64, String, u32, u32)>> {
         let mut out = Vec::with_capacity(ids.len());
-        let mut stmt = self.db.prepare_cached(
-            "SELECT id, path, start_line, end_line FROM chunks WHERE id=?1",
-        )?;
+        let mut stmt = self
+            .db
+            .prepare_cached("SELECT id, path, start_line, end_line FROM chunks WHERE id=?1")?;
         for &id in ids {
             let r = stmt
                 .query_row(rusqlite::params![id], |row| {
@@ -305,19 +321,25 @@ impl super::Store {
                         row.get::<_, u32>(3)?,
                     ))
                 })
-                .with_context(|| format!("chunk {id} vanished from DB — index inconsistent; rerun `egr index`"))?;
+                .with_context(|| {
+                    format!("chunk {id} vanished from DB — index inconsistent; rerun `egr index`")
+                })?;
             out.push(r);
         }
         Ok(out)
     }
 
     pub fn chunk_body(&self, id: i64) -> Result<String> {
-        Ok(self.db.query_row(
-            "SELECT body FROM chunks_fts WHERE rowid=?1",
-            rusqlite::params![id],
-            |r| r.get(0),
-        )
-        .with_context(|| format!("chunk {id} body missing — index inconsistent; rerun `egr index`"))?)
+        Ok(self
+            .db
+            .query_row(
+                "SELECT body FROM chunks_fts WHERE rowid=?1",
+                rusqlite::params![id],
+                |r| r.get(0),
+            )
+            .with_context(|| {
+                format!("chunk {id} body missing — index inconsistent; rerun `egr index`")
+            })?)
     }
 }
 

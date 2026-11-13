@@ -49,8 +49,7 @@ impl TransientFts {
                     c.line as i64,
                     c.line_end as i64
                 ])?;
-                let body: &str =
-                    &arena[c.offset as usize..(c.offset + c.len) as usize];
+                let body: &str = &arena[c.offset as usize..(c.offset + c.len) as usize];
                 ins_f.execute(rusqlite::params![(i + 1) as i64, body])?;
             }
         }

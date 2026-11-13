@@ -26,10 +26,7 @@ fn verdict(vec_path: &Path, db_dim: &str, total: u64) -> (&'static str, Option<S
     };
     let mut reasons: Vec<String> = Vec::new();
     if meta.count as u64 != total {
-        reasons.push(format!(
-            "row count {} != {total} chunks",
-            meta.count
-        ));
+        reasons.push(format!("row count {} != {total} chunks", meta.count));
     }
     // `meta` stores dim as text (written from `u32`); compare as numbers so a
     // formatted difference (e.g. a leading space) is not a false mismatch. A
@@ -40,10 +37,7 @@ fn verdict(vec_path: &Path, db_dim: &str, total: u64) -> (&'static str, Option<S
         Err(_) => None,
     };
     if db_dim_num != Some(meta.dim) {
-        reasons.push(format!(
-            "vector dim {} != model dim {db_dim}",
-            meta.dim
-        ));
+        reasons.push(format!("vector dim {} != model dim {db_dim}", meta.dim));
     }
     if reasons.is_empty() {
         ("consistent", None)
@@ -77,7 +71,9 @@ pub(crate) fn cmd_status(root: &Path, json: bool) -> Result<()> {
     let (model, dim) = st.stored_backend()?;
     let total = st.count()?;
     let paths: Vec<(String, i64)> = {
-        let mut stmt = st.db.prepare("SELECT path, count(*) FROM chunks GROUP BY path ORDER BY path")?;
+        let mut stmt = st
+            .db
+            .prepare("SELECT path, count(*) FROM chunks GROUP BY path ORDER BY path")?;
         let rows: Vec<rusqlite::Result<(String, i64)>> = stmt
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect();
@@ -188,7 +184,10 @@ mod tests {
         let (v, why) = verdict(&path, "256", 2);
         assert_eq!(v, "inconsistent");
         let why = why.expect("a mismatch must carry a reason");
-        assert!(why.contains("dim 8"), "reason must name the file dim: {why}");
+        assert!(
+            why.contains("dim 8"),
+            "reason must name the file dim: {why}"
+        );
         assert!(why.contains("256"), "reason must name the model dim: {why}");
         // Count mismatch alone still reported.
         let (v, why) = verdict(&path, "8", 5);

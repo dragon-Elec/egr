@@ -25,6 +25,13 @@
 //!   - three graph inputs (`input_ids`, `attention_mask`, `position_ids`);
 //!     no multimodal towers.
 //!   - 320-dim output, no MRL truncation (the model is already this small).
+//!   - **the token cap is NOT a constant in this file.** `crate::limits`
+//!     resolves it (default 2048, `--max-tokens`/`EGR_MAX_TOKENS` override,
+//!     ceiling = `max_position_embeddings: 40960`) and the tokenizer is built
+//!     with that number. A text the cap cuts is recorded as EXACT overflow
+//!     evidence and refused at the caller unless `--allow-truncation`; the old
+//!     `ids.len() >= 2048` check both missed nothing and mislabelled a text
+//!     that fit exactly.
 //!
 //! Batching: length-sorted buckets. Attention cost is O(S²) per row, so a
 //! batch padded to the longest chunk bills every row at that length; sorting
@@ -38,15 +45,12 @@ use ort::value::Tensor;
 use tokenizers::Tokenizer;
 
 use crate::embedder::Embedder;
+use crate::limits::{self, Limits, Truncated};
 
 /// Model output width — fixed by the architecture, not a config value.
 /// `pub(crate)` because a daemon client needs the width to name the socket and
 /// validate responses without loading the model (`remote::identity`).
 pub(crate) const F2LLM_DIM: usize = 320;
-/// Tokenizer truncation ceiling. Chunks are capped well below this by the
-/// chunker; the guard exists so no pathological chunk can spin a 40k-token
-/// inference (the config ships `max_position_embeddings: 40960`).
-const F2LLM_MAX_TOKENS: usize = 2048;
 
 pub struct F2llmEmbedder {
     /// Dropped after the Session's lifetime in every path; ort requires the
@@ -72,6 +76,16 @@ pub struct F2llmEmbedder {
     /// (`retry.rs`, `k8s.yaml`) that a 320-dim code-specialist model uses.
     /// Raw remains reachable via EGR_DOC_TITLE="" for A/B runs.
     doc_title: String,
+    /// Token cap + the model ceiling it was checked against, resolved from
+    /// [`crate::limits`] — the single source of truth. No token constant
+    /// lives in this file; `limits::resolve` refuses a value the model
+    /// cannot attend to instead of silently clamping it.
+    limits: Limits,
+    /// Texts the token cap cut, summed over this embedder's life (§9.8).
+    /// The backends only RECORD here; the policy (`error unless
+    /// --allow-truncation`) lives in `limits::enforce` at the caller, which
+    /// is why the shape is a plain cumulative counter.
+    truncated: Truncated,
 }
 
 fn env_attention_units() -> usize {
@@ -132,32 +146,56 @@ impl F2llmEmbedder {
         timing.session_load_ms = t_session.elapsed().as_millis() as u64;
 
         let t_tokenizer = std::time::Instant::now();
+        // The token cap comes from `limits` (the flag/env/TOML tiers are
+        // already resolved by `Config::apply`) — this file must not hardcode
+        // one. `resolve` refuses a value the model cannot attend to, with the
+        // arithmetic, instead of silently clamping it.
+        let lim = limits::resolve(crate::ceremony::Kind::F2llm)?
+            .context("f2llm must have a token-limit policy")?;
         let mut tokenizer = Tokenizer::from_file(&tok_path)
             .map_err(|e| anyhow::anyhow!("load tokenizer {}: {e}", tok_path.display()))?;
         tokenizer
             .with_truncation(Some(tokenizers::TruncationParams {
-                max_length: F2LLM_MAX_TOKENS,
+                max_length: lim.token_limit,
                 ..Default::default()
             }))
             .map_err(|e| anyhow::anyhow!("set truncation: {e}"))?;
         timing.tokenizer_load_ms = t_tokenizer.elapsed().as_millis() as u64;
 
-        Ok((Self {
-            env,
-            session,
-            tokenizer,
-            model_id,
-            dim: F2LLM_DIM as u32,
-            max_attention_units: env_attention_units(),
-            query_task: std::env::var("EGR_QUERY_TASK")
-                .unwrap_or_else(|_| "code retrieval".to_string()),
-            doc_title: std::env::var("EGR_DOC_TITLE").unwrap_or_else(|_| "file".to_string()),
-        }, timing))
+        Ok((
+            Self {
+                env,
+                session,
+                tokenizer,
+                model_id,
+                dim: F2LLM_DIM as u32,
+                max_attention_units: env_attention_units(),
+                query_task: std::env::var("EGR_QUERY_TASK")
+                    .unwrap_or_else(|_| "code retrieval".to_string()),
+                doc_title: std::env::var("EGR_DOC_TITLE").unwrap_or_else(|_| "file".to_string()),
+                limits: lim,
+                truncated: Truncated::default(),
+            },
+            timing,
+        ))
+    }
+
+    // §9.8 counterpart of `infer`'s record-only counter: fold one slice's
+    // SLICE-LOCAL evidence into `truncated` in CALLER-batch coordinates.
+    // `order_slice` is this slice's portion of the sort permutation
+    // (`order_slice[r]` = caller-batch row of slice row r) and `texts_len`
+    // is the size of the array the caller passed to `embed_batch`, so
+    // `first_row` names the caller's row and `slots` the caller's batch —
+    // Without this the refusal names whatever fell into the same bucket
+    // (the wrong-file repro in the `Truncated` docs).
+    fn remember_cut(&mut self, evidence: Truncated, order_slice: &[usize], texts_len: usize) {
+        let mapped = Truncated::remap(evidence, order_slice, texts_len);
+        limits::accumulate(&mut self.truncated, mapped);
     }
 
     /// One inference over one length-homogeneous batch. Returns one unit
     /// vector per row, last-token pooled.
-    fn infer(&mut self, encodings: &[tokenizers::Encoding]) -> Result<Vec<Vec<f32>>> {
+    fn infer(&mut self, encodings: &[tokenizers::Encoding]) -> Result<(Vec<Vec<f32>>, Truncated)> {
         let batch = encodings.len();
         let max_len = encodings
             .iter()
@@ -166,16 +204,22 @@ impl F2llmEmbedder {
             .unwrap_or(1)
             .max(1);
 
-        let truncated = encodings
-            .iter()
-            .filter(|e| e.get_ids().len() >= F2LLM_MAX_TOKENS)
-            .count();
-        if truncated > 0 {
-            eprintln!(
-                "warning: {truncated} chunk(s) hit the {F2LLM_MAX_TOKENS}-token limit and \
-                 were truncated (SPEC §9.8) — consider smaller chunks"
-            );
-        }
+        // §9.8: an EXACT overflow count, not a length heuristic. The
+        // tokenizer keeps the cut remainder in `overflowing`, so a text that
+        // fits exactly is never flagged and a cut one always is; the old
+        // `ids.len() >= F2LLM_MAX_TOKENS` check could not tell those apart.
+        // RECORD ONLY: `limits::enforce` at the caller (or the daemon's wire
+        // field) turns this into a refusal or a reported number.
+        //
+        // The evidence is SLICE-LOCAL here (row 0 = first row of this
+        // slice); `embed_batch` must fold it through `Truncated::remap` with
+        // the sort permutation before accumulating, or a refusal names the
+        // wrong file (the `Truncated` contract documents the repro).
+
+        let evidence = limits::count_truncations(
+            self.limits.token_limit,
+            encodings.iter().map(limits::row_evidence),
+        );
 
         let mut ids = vec![0i64; batch * max_len];
         let mut mask = vec![0i64; batch * max_len];
@@ -208,10 +252,10 @@ impl F2llmEmbedder {
             pool_idx.push((row, last));
         }
 
-        let ids_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids)
-            .context("ids shape")?;
-        let mask_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask)
-            .context("mask shape")?;
+        let ids_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids).context("ids shape")?;
+        let mask_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask).context("mask shape")?;
         let pos_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), pos)
             .context("position shape")?;
 
@@ -260,7 +304,7 @@ impl F2llmEmbedder {
              index (SPEC §2.5). This means the removed NaN guard WAS load-bearing for this \
              input; report the chunk that triggered it."
         );
-        Ok(out)
+        Ok((out, evidence))
     }
 }
 
@@ -270,6 +314,12 @@ impl Embedder for F2llmEmbedder {
     }
     fn model_id(&self) -> &str {
         &self.model_id
+    }
+    fn truncated(&self) -> Truncated {
+        self.truncated
+    }
+    fn model_name(&self) -> &'static str {
+        self.limits.name
     }
     fn chunk_input(&self, path: &str, body: &str) -> String {
         // F2LLM's card says documents are encoded raw for asymmetric
@@ -282,12 +332,11 @@ impl Embedder for F2llmEmbedder {
             return body.to_string();
         }
         let p = std::path::Path::new(path);
-        let name = p
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(path);
+        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(path);
         let title = match (
-            p.parent().and_then(|d| d.file_name()).and_then(|s| s.to_str()),
+            p.parent()
+                .and_then(|d| d.file_name())
+                .and_then(|s| s.to_str()),
             p.file_name().and_then(|s| s.to_str()),
         ) {
             (Some(dir), Some(file)) if self.doc_title == "parent" => {
@@ -326,13 +375,16 @@ impl Embedder for F2llmEmbedder {
             let len = encodings[order[cursor]].get_ids().len().max(1);
             let candidate_max = batch_max.max(len);
             let rows = cursor - start + 1;
-            let cost = rows.saturating_mul(candidate_max).saturating_mul(candidate_max);
+            let cost = rows
+                .saturating_mul(candidate_max)
+                .saturating_mul(candidate_max);
             if cursor > start && cost > self.max_attention_units {
                 let slice: Vec<tokenizers::Encoding> = order[start..cursor]
                     .iter()
                     .map(|&i| encodings[i].clone())
                     .collect();
-                let vecs = self.infer(&slice)?;
+                let (vecs, evidence) = self.infer(&slice)?;
+                self.remember_cut(evidence, &order[start..cursor], texts.len());
                 for (slot, v) in order[start..cursor].iter().zip(vecs) {
                     out[*slot] = v;
                 }
@@ -347,7 +399,8 @@ impl Embedder for F2llmEmbedder {
                 .iter()
                 .map(|&i| encodings[i].clone())
                 .collect();
-            let vecs = self.infer(&slice)?;
+            let (vecs, evidence) = self.infer(&slice)?;
+            self.remember_cut(evidence, &order[start..], texts.len());
             for (slot, v) in order[start..].iter().zip(vecs) {
                 out[*slot] = v;
             }
@@ -360,4 +413,3 @@ impl Embedder for F2llmEmbedder {
         Ok(out)
     }
 }
-

@@ -34,17 +34,17 @@ mod vectors;
 // Same situation as the existing `cfg_attr(not(test), allow(dead_code))`
 // on chunk_page/rebuild_vectors_streaming: test-only reachability.
 #[allow(unused_imports)] // CacheStats is consumed as an inferred return type, not by name
-pub use cache::{rebuild_vectors_cached, prune_chunk_vectors, CacheStats};
+pub use cache::{CacheStats, prune_chunk_vectors, rebuild_vectors_cached};
 pub use chunks::ChunkRow;
 pub use fts::{escape_like, fts_query, fts_tokens};
 #[allow(unused_imports)] // rebuild paths are reachable only from store tests (see above)
 pub use vectors::{
-    chunk_input, data_offset, read_meta, rebuild_vectors_from_db, rebuild_vectors_streaming,
-    rebuild_vectors_streaming_with_progress, row_offset, scales_bytes, validate, write_vectors,
-    VecBatch,
+    VecBatch, chunk_input, data_offset, read_meta, rebuild_vectors_from_db,
+    rebuild_vectors_streaming, rebuild_vectors_streaming_with_progress, row_offset, scales_bytes,
+    validate, write_vectors,
 };
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
@@ -130,7 +130,7 @@ impl Store {
             }) {
             Ok(v) => Ok(Some(v)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(e.into()),
+            Err(e) => Err(e.into()),
         }
     }
 
@@ -171,7 +171,7 @@ impl Store {
                  key TEXT PRIMARY KEY,
                  model_id TEXT NOT NULL,
                  dim INTEGER NOT NULL,
-                 vec BLOB NOT NULL);"
+                 vec BLOB NOT NULL);",
         )?;
         // Ceremony-digest migration (identity fix, 0.8.0): the file-level
         // skip key gains a `ceremony` column — blake3 (from

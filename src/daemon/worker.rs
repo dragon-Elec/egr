@@ -18,6 +18,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use crate::embedder::Embedder;
+use crate::limits;
 use crate::proto::{self, Response};
 
 /// One queued embed request. The response travels back on the same connection
@@ -155,10 +156,20 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
 /// client gets a structured refusal and falls back in-process, which is
 /// strictly better than a dead daemon.
 fn embed_and_reply(emb: &mut dyn Embedder, dim: u32, job: Job, served: &AtomicU64) {
+    // §9.8: the daemon REPORTS loss and keeps serving; the client owns the
+    // policy (refuse unless --allow-truncation), because only the client knows
+    // whether these texts were a query or indexed chunks. Enforcing here would
+    // make one lossy request fail every other caller queued behind it.
+    let since = limits::mark(&*emb);
     let resp = match emb.embed_batch(&job.texts) {
         Ok(vectors) if vectors.len() == job.texts.len() => {
             served.fetch_add(1, Ordering::Relaxed);
-            Response::Embed { vectors, dim }
+            let truncated = emb.truncated().count.saturating_sub(since);
+            Response::Embed {
+                vectors,
+                dim,
+                truncated,
+            }
         }
         Ok(vectors) => Response::error(
             format!(
@@ -207,7 +218,11 @@ fn wake(path: &std::path::Path) -> Result<()> {
 }
 
 fn short(e: &anyhow::Error) -> String {
-    format!("{e:#}").lines().next().unwrap_or_default().to_string()
+    format!("{e:#}")
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// Resident set in MiB, from `/proc/self/status` (Linux). `None` where that
@@ -289,10 +304,15 @@ mod tests {
         for (i, mut c) in streams.into_iter().enumerate() {
             let body = proto::read_frame(&mut c).unwrap();
             match proto::decode_response(&body).unwrap() {
-                Response::Embed { vectors, dim } => {
+                Response::Embed {
+                    vectors,
+                    dim,
+                    truncated,
+                } => {
                     assert_eq!(dim, 8);
                     assert_eq!(vectors.len(), 1);
                     assert_eq!(vectors[0].len(), 8, "row {i}");
+                    assert_eq!(truncated, 0, "a stub has no token cap to exceed");
                 }
                 other => panic!("expected vectors, got {other:?}"),
             }

@@ -11,9 +11,9 @@
 //! static-scored hit reports a preview (`synthetic: true`). A slice cannot
 //! locate a token at line granularity, so its precision is never claimed.
 
-use crate::commands::json_str;
 use crate::commands::Detail;
-use crate::search::{lexical_snippet, preview_snippet, MatchSnippet};
+use crate::commands::json_str;
+use crate::search::{MatchSnippet, lexical_snippet, preview_snippet};
 use crate::store::fts_tokens;
 
 use super::Outcome;
@@ -48,7 +48,10 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
     s.push_str(&format!(",\"mode\":\"{}\"", out.mode));
     s.push_str(&format!(",\"est_seconds\":{:.2}", out.est_seconds));
     s.push_str(&format!(",\"files\":{}", out.files));
-    s.push_str(&format!(",\"suppressed_same_file\":{}", out.suppressed_same_file));
+    s.push_str(&format!(
+        ",\"suppressed_same_file\":{}",
+        out.suppressed_same_file
+    ));
     s.push_str(&format!(
         ",\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}",
         out.stats.binary, out.stats.too_big, out.stats.non_utf8, out.stats.failed
@@ -69,8 +72,12 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
             (Some(v), Some(l)) => {
                 s.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":{}}}", v, l))
             }
-            (Some(v), None) => s.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":null}}", v)),
-            (None, Some(l)) => s.push_str(&format!(",\"legs\":{{\"vector\":null,\"lexical\":{}}}", l)),
+            (Some(v), None) => {
+                s.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":null}}", v))
+            }
+            (None, Some(l)) => {
+                s.push_str(&format!(",\"legs\":{{\"vector\":null,\"lexical\":{}}}", l))
+            }
             (None, None) => s.push_str(",\"legs\":{\"vector\":null,\"lexical\":null}"),
         }
         match hit.cosine {
@@ -131,7 +138,14 @@ pub(crate) fn render_human(out: &Outcome, query: &str, detail: Detail) {
         return;
     }
     for (rank, hit) in out.results.iter().enumerate() {
-        println!("{:>2}. {}:{}-{} (cos {:>5.3})", rank + 1, hit.path, hit.line, hit.line_end, hit.cosine.unwrap_or(0.0));
+        println!(
+            "{:>2}. {}:{}-{} (cos {:>5.3})",
+            rank + 1,
+            hit.path,
+            hit.line,
+            hit.line_end,
+            hit.cosine.unwrap_or(0.0)
+        );
         match detail {
             Detail::Full => {
                 for line in hit.body.lines().take(12) {

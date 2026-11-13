@@ -25,7 +25,7 @@
 //! changes what the daemon computes, because any ceremony decision it made
 //! could disagree with the client's §9.1 cache key.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// Protocol version. A mismatch is a clean refusal, never a best guess
 /// (§2.1: "a clean refusal when model_id or protocol version disagrees").
@@ -86,6 +86,12 @@ pub enum Response {
     Embed {
         vectors: Vec<Vec<f32>>,
         dim: u32,
+        /// Texts the daemon's token cap cut in THIS batch (§9.8). The daemon
+        /// is deliberately policy-free — it reports the number and keeps
+        /// serving; the client owns the decision (refuse unless
+        /// `--allow-truncation`), because only the client knows whether the
+        /// text was a query or an indexed chunk.
+        truncated: u64,
     },
     Ping {
         version: String,
@@ -291,7 +297,11 @@ pub fn decode_request(body: &[u8]) -> Result<Request> {
 pub fn encode_response(resp: &Response) -> Result<String> {
     let mut out = String::new();
     match resp {
-        Response::Embed { vectors, dim } => {
+        Response::Embed {
+            vectors,
+            dim,
+            truncated,
+        } => {
             out.push_str("{\"vectors\":[");
             for (i, v) in vectors.iter().enumerate() {
                 if i > 0 {
@@ -315,7 +325,10 @@ pub fn encode_response(resp: &Response) -> Result<String> {
                 }
                 out.push(']');
             }
-            out.push_str(&format!("],\"dim\":{dim}}}"));
+            // Always present, 0 on a clean batch: the same zeros contract the
+            // CLI JSON uses, so a client can read "nothing was cut" as a fact
+            // rather than infer it from an absent key.
+            out.push_str(&format!("],\"dim\":{dim},\"truncated\":{truncated}}}"));
         }
         Response::Ping {
             version,
@@ -389,7 +402,17 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
         let dim = field("dim")
             .and_then(|v| v.as_f64())
             .context("embed response has no numeric \"dim\"")? as u32;
-        return Ok(Response::Embed { vectors, dim });
+        // Absent means 0: a pre-truncation-field daemon is still a working
+        // daemon (the field is additive, not a protocol version bump), and
+        // "no field" cannot be distinguished from "nothing was cut" in a way
+        // that would ever matter — an older daemon never cut silently, it
+        // warned on its own stderr.
+        let truncated = field("truncated").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
+        return Ok(Response::Embed {
+            vectors,
+            dim,
+            truncated,
+        });
     }
     if let Some((_, ok)) = obj.iter().find(|(k, _)| k == "ok") {
         return Ok(Response::Shutdown {
@@ -673,7 +696,11 @@ impl Parser<'_> {
                 };
                 out.push(char::from_u32(cp).context("invalid unicode escape")?);
             }
-            other => bail!("invalid escape \\{} at offset {}", other as char, self.i - 1),
+            other => bail!(
+                "invalid escape \\{} at offset {}",
+                other as char,
+                self.i - 1
+            ),
         }
         Ok(())
     }
@@ -753,14 +780,8 @@ mod tests {
 
     #[test]
     fn every_op_and_response_roundtrips() {
-        assert!(matches!(
-            roundtrip_request(&Request::Ping),
-            Request::Ping
-        ));
-        assert!(matches!(
-            roundtrip_request(&Request::Stats),
-            Request::Stats
-        ));
+        assert!(matches!(roundtrip_request(&Request::Ping), Request::Ping));
+        assert!(matches!(roundtrip_request(&Request::Stats), Request::Stats));
         assert!(matches!(
             roundtrip_request(&Request::Shutdown),
             Request::Shutdown
@@ -823,8 +844,12 @@ mod tests {
             }
             vectors.push(v);
         }
-        let encoded = encode_response(&Response::Embed { vectors: vectors.clone(), dim: dim as u32 })
-            .expect("encode");
+        let encoded = encode_response(&Response::Embed {
+            vectors: vectors.clone(),
+            dim: dim as u32,
+            truncated: 0,
+        })
+        .expect("encode");
         assert!(
             encoded.len() > 400_000,
             "expected a large payload, got {} bytes",
@@ -833,9 +858,14 @@ mod tests {
         // Fits comfortably inside the frame limit.
         assert!(encoded.len() < MAX_FRAME);
         match decode_response(encoded.as_bytes()).unwrap() {
-            Response::Embed { vectors: got, dim: d } => {
+            Response::Embed {
+                vectors: got,
+                dim: d,
+                truncated,
+            } => {
                 assert_eq!(d as usize, dim);
                 assert_eq!(got, vectors, "f32 values must survive JSON exactly");
+                assert_eq!(truncated, 0, "key must round-trip even when zero");
             }
             other => panic!("wrong variant: {other:?}"),
         }
@@ -895,8 +925,14 @@ mod tests {
 
     #[test]
     fn json_reader_handles_escapes_and_rejects_garbage() {
-        assert_eq!(parse(r#"{"a":"\u00e9\ud83c\udfaf"}"#).unwrap().as_obj().unwrap()
-            [0].1, Value::Str("é🎯".into()));
+        assert_eq!(
+            parse(r#"{"a":"\u00e9\ud83c\udfaf"}"#)
+                .unwrap()
+                .as_obj()
+                .unwrap()[0]
+                .1,
+            Value::Str("é🎯".into())
+        );
         assert!(parse(r#"{"a":"\ud800"}"#).is_err(), "lone high surrogate");
         assert!(parse("[1,2").is_err(), "unclosed array");
         assert!(parse("{} x").is_err(), "trailing garbage");
@@ -912,6 +948,7 @@ mod tests {
         let r = Response::Embed {
             vectors: vec![vec![1.0, f32::NAN]],
             dim: 2,
+            truncated: 0,
         };
         assert!(encode_response(&r).is_err());
     }

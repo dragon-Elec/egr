@@ -3,9 +3,9 @@
 //! moved in intact from `store/tests.rs` at birth; nothing is shared except
 //! the store's public test surface.
 
-use super::chunks::ChunkRow;
-use super::vectors::{rebuild_vectors_from_db, rebuild_vectors_streaming, VecBatch};
 use super::Store;
+use super::chunks::ChunkRow;
+use super::vectors::{VecBatch, rebuild_vectors_from_db, rebuild_vectors_streaming};
 use crate::embedder::{Embedder, StubEmbedder};
 
 /// The streaming drop rebuild must be byte-identical to the old buffered
@@ -34,7 +34,8 @@ fn drop_rebuild_is_byte_identical_to_buffered_reference() {
                 body: format!("body {tag}{i}"),
             })
             .collect();
-        st.replace_file(name, 10, 1, &format!("hash-{tag}"), "digest-test", &rows).unwrap();
+        st.replace_file(name, 10, 1, &format!("hash-{tag}"), "digest-test", &rows)
+            .unwrap();
     }
     rebuild_vectors_streaming(&st, &mut emb, VecBatch::MAX).unwrap();
     // Snapshot the pre-drop file so both paths see identical inputs.
@@ -82,7 +83,9 @@ fn drop_rebuild_is_byte_identical_to_buffered_reference() {
     assert_eq!(got, want, "streaming drop rebuild must be byte-identical");
     assert!(super::validate(&st.vec_path).is_ok());
     assert_eq!(
-        crate::search::VectorIndex::open(&st.vec_path).unwrap().count,
+        crate::search::VectorIndex::open(&st.vec_path)
+            .unwrap()
+            .count,
         40
     );
     let _ = std::fs::remove_dir_all(&dir);

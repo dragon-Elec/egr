@@ -1,8 +1,9 @@
 //! The §9.1 embedding cache: cache-aware rebuild of vectors.bin, its
 //! telemetry struct, and stale-row pruning.
 
-use super::vectors::{chunk_input, finish_vectors_file, VecBatch};
 use super::Store;
+use super::vectors::{VecBatch, chunk_input, finish_vectors_file};
+use crate::limits;
 use anyhow::Result;
 use rusqlite::Connection;
 use std::io::Write;
@@ -49,6 +50,13 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
     // model_id is a probe gate, not just metadata: it hashes weights AND
     // tokenizer (SPEC §5.5), so a model change never serves old vectors.
     let model_id = emb.model_id().to_string();
+    // §9.8 rule 5: a vector produced from a TRUNCATED text must never be
+    // written under the full text's key, or one `--allow-truncation` run
+    // poisons every later clean run. The salt is empty unless that flag is in
+    // effect, so no clean run's cache changes — and it rides the same
+    // embedded string the key hashes, so both the probe and the insert below
+    // use it by construction.
+    let salt = limits::cache_salt(&model_id);
     let total = st.count()? as usize;
     let mut stats = CacheStats::default();
 
@@ -86,8 +94,8 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
         let mut ins = tx.prepare_cached(
             "INSERT OR REPLACE INTO chunk_vectors(key,model_id,dim,vec) VALUES (?1,?2,?3,?4)",
         )?;
-        let mut mark = tx
-            .prepare_cached("INSERT OR IGNORE INTO cache_keys_run(key) VALUES (?1)")?;
+        let mut mark =
+            tx.prepare_cached("INSERT OR IGNORE INTO cache_keys_run(key) VALUES (?1)")?;
         let mut sf = std::fs::File::create(&spill)?;
         loop {
             let page = st.chunk_page_with_path(offset, batch)?;
@@ -108,12 +116,18 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
                 // everything that decides the vector — body, path ceremony,
                 // doc-title mode — is baked into this one string.
                 let embedded = chunk_input(emb, path, body);
-                let key = blake3::hash(embedded.as_bytes()).to_hex().to_string();
+                // Salt the KEY, never the embedded text: the string handed to
+                // the model must stay byte-identical to the clean run's (the
+                // daemon/client contract and the measured vectors depend on
+                // it). The salt only makes the slot unreachable by a run that
+                // would embed the text in full.
+                let key = blake3::hash(format!("{salt}{embedded}").as_bytes())
+                    .to_hex()
+                    .to_string();
                 let cached: Option<Vec<u8>> = probe
-                    .query_row(
-                        rusqlite::params![key, model_id, dim as i64],
-                        |r| r.get::<_, Vec<u8>>(0),
-                    )
+                    .query_row(rusqlite::params![key, model_id, dim as i64], |r| {
+                        r.get::<_, Vec<u8>>(0)
+                    })
                     .map(Some)
                     .or_else(|e| match e {
                         rusqlite::Error::QueryReturnedNoRows => Ok(None),
@@ -154,9 +168,41 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
             }
             if !texts.is_empty() {
                 let t_embed = std::time::Instant::now();
+                // §9.8: this is the call site that CAN attribute the loss —
+                // the page's chunk paths are known here, so a refusal names
+                // the exact file instead of "text 3 of this batch". The
+                // backends only record; the policy (`error unless
+                // --allow-truncation`) is enforced here, once, with `mark`
+                // taken immediately before the call so `since` counts only
+                // this batch.
+                let since = limits::mark(&*emb);
                 let vecs = emb.embed_batch(&texts)?;
                 embed_ns += t_embed.elapsed().as_nanos();
                 embed_calls += 1;
+                let mut e = match limits::enforce(&*emb, since, None) {
+                    Ok(()) => None,
+                    Err(e) => Some(e),
+                };
+                if let Some(err) = e.as_mut() {
+                    // Name the offending chunk's file: "an indexed chunk" is
+                    // unactionable when the remedy (lower --chunk-max-chars, or
+                    // fix that one file) is per-file.
+                    //
+                    // `first_row` is a row of the EMBEDDED batch (`texts`),
+                    // which holds only the page's MISSES — indexing `page`
+                    // with it would name a file whose chunk was a cache hit.
+                    // `miss` carries each miss's page index for exactly this
+                    // mapping (the zip in the write-back loop below uses it).
+                    if let Some(r) = err.downcast_mut::<limits::TruncationRefusal>() {
+                        r.named = miss
+                            .get(r.info.first_row)
+                            .and_then(|(page_idx, _)| page.get(*page_idx))
+                            .map(|(_, p, _)| format!("a chunk of {p}"));
+                    }
+                }
+                if let Some(err) = e {
+                    return Err(err);
+                }
                 anyhow::ensure!(
                     vecs.len() == texts.len(),
                     "embedder returned {} vectors for {} texts",
@@ -178,11 +224,7 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
                         blob.extend_from_slice(&v[i].to_le_bytes());
                     }
                     ins.execute(rusqlite::params![key, model_id, dim as i64, blob])?;
-                    slots[*idx] = Some(
-                        v.iter()
-                            .flat_map(|f| f.to_le_bytes())
-                            .collect::<Vec<u8>>(),
-                    );
+                    slots[*idx] = Some(v.iter().flat_map(|f| f.to_le_bytes()).collect::<Vec<u8>>());
                 }
             }
             // Spill the page in row order; an empty slot here is a logic
@@ -220,8 +262,7 @@ pub fn rebuild_vectors_cached<E: crate::embedder::Embedder>(
     // Subtracting inference rather than timing each of those separately keeps
     // this to two `Instant`s per call and means a slow path I did not
     // anticipate still lands in `vectors` instead of vanishing.
-    stats.vectors_ms = (t_vectors.elapsed().as_millis() as u64)
-        .saturating_sub(stats.embed_ms);
+    stats.vectors_ms = (t_vectors.elapsed().as_millis() as u64).saturating_sub(stats.embed_ms);
     Ok(stats)
 }
 

@@ -188,7 +188,10 @@ not preference.
   closed): a 60-line group of max-size pieces cannot emit a 242k-char chunk
   that the tokenizer would silently truncate. Configurable via
   `--chunk-max-chars` / `EGR_CHUNK_MAX_CHARS` (500..=20000); the piece cap and
-  the whole-chunk cap are the same value by construction so they cannot drift.
+  the whole-chunk cap are the same value by construction so they cannot
+  drift. The range is the FLAG's range, not a promise the model will take it:
+  the value must also fit the token limit (see `--max-tokens`) — the default
+  2048-token limit caps it at 2016 chars.
 - Off-by-one fixed: a piece at exactly the cap no longer keeps a trailing
   newline and emits `cap+1`.
 - **No AST, no language detection.** This is the property that makes minified

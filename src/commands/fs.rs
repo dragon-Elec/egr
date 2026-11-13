@@ -68,7 +68,11 @@ pub(crate) fn collect_files(
         .same_file_system(false)
         .follow_links(false);
     if no_ignore {
-        builder.ignore(false).git_ignore(false).git_global(false).git_exclude(false);
+        builder
+            .ignore(false)
+            .git_ignore(false)
+            .git_global(false)
+            .git_exclude(false);
     }
     // S1: exclude only the real index dir and .git, by exact path, at WALK
     // time (so stats.seen never counts index artifacts).

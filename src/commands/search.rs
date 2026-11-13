@@ -1,13 +1,14 @@
 //! `egr search`: hybrid BM25 + vector retrieval, fusion and rendering.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
 use crate::backend::{self, Backend};
 use crate::embedder::Embedder;
+use crate::limits;
 use crate::{search, store};
 
-use super::{json_str, Detail};
+use super::{Detail, json_str};
 
 /// Per-stage wall time for one `search` (milliseconds). Zeros are meaningful:
 /// they mean the stage did not run (SPEC §2.5). One struct so the JSON and the
@@ -38,7 +39,12 @@ impl StageTimings {
     /// never omitted. `session_load`/`tokenizer_load` are the backend's own
     /// split of `embedder_load` (0 when no backend was built or the load
     /// happened in the daemon's process).
-    fn for_json(&self, session_load: u64, tokenizer_load: u64, via_daemon: bool) -> super::SearchTimingsForJson {
+    fn for_json(
+        &self,
+        session_load: u64,
+        tokenizer_load: u64,
+        via_daemon: bool,
+    ) -> super::SearchTimingsForJson {
         super::SearchTimingsForJson {
             embedder_load: self.embedder_load,
             session_load,
@@ -63,8 +69,14 @@ impl StageTimings {
         eprintln!(
             "timings: embedder_load={} store_open={} query_embed={} vector_scan={} \
              lexical={} resolve={} daemon={} fallback_pages={} via_daemon={via_daemon} total={total_ms}",
-            self.embedder_load, self.store_open, self.query_embed, self.vector_scan,
-            self.lexical, self.resolve, self.daemon, self.fallback_pages
+            self.embedder_load,
+            self.store_open,
+            self.query_embed,
+            self.vector_scan,
+            self.lexical,
+            self.resolve,
+            self.daemon,
+            self.fallback_pages
         );
     }
 }
@@ -156,9 +168,7 @@ pub(crate) fn cmd_search(
         // out of the picture rather than wonder why recall looks odd.
         // (Only when a vector leg exists; with `--vector-weight 0` the same
         // query simply has no way to match and returns `no results` below.)
-        eprintln!(
-            "note: query {query:?} has no keyword tokens — searching by meaning only"
-        );
+        eprintln!("note: query {query:?} has no keyword tokens — searching by meaning only");
     }
     // A read must never create state. `Store::open` does create_dir_all, so a
     // mistyped or not-yet-indexed root used to leave an empty `<root>/egr/`
@@ -217,8 +227,8 @@ pub(crate) fn cmd_search(
     // mismatch: there is nothing recorded to contradict.
     {
         let idx_task = st.get_meta("query_task")?;
-        let run_task = std::env::var("EGR_QUERY_TASK")
-            .unwrap_or_else(|_| "code retrieval".to_string());
+        let run_task =
+            std::env::var("EGR_QUERY_TASK").unwrap_or_else(|_| "code retrieval".to_string());
         if let Some(t) = idx_task {
             if t != run_task {
                 eprintln!(
@@ -246,7 +256,15 @@ pub(crate) fn cmd_search(
     let t_query = std::time::Instant::now();
     let qvec: Option<Vec<f32>> = match &mut emb {
         Some(e) => {
+            // §9.8: a query cut by the token cap searches for a DIFFERENT
+            // thing than the caller typed, and the result would look like a
+            // confident answer. There is no chunk path to name here — the
+            // label says "the query", which is exactly what the caller sent.
+            // `since` is taken immediately before the call so only this
+            // embed's loss counts.
+            let since = limits::mark(&*e);
             let mut q = e.embed_batch(&[e.query_input(query)])?[0].clone();
+            limits::enforce(&*e, since, Some("the query".to_string()))?;
             // Unit-normalize the query ONCE so the scan's dot/norm is a true
             // cosine (the emitted `cosine` field is only comparable across
             // hits if the query side has norm 1; rows are normalized per-scan
@@ -302,11 +320,16 @@ pub(crate) fn cmd_search(
                     let load = emb.as_ref().map(|b| b.load()).unwrap_or_default();
                     let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
                     if json {
-                        println!("{}",
+                        println!(
+                            "{}",
                             super::json_no_results(
                                 query,
                                 k,
-                                &timings.for_json(load.session_load_ms, load.tokenizer_load_ms, via),
+                                &timings.for_json(
+                                    load.session_load_ms,
+                                    load.tokenizer_load_ms,
+                                    via
+                                ),
                                 t_total.elapsed().as_millis() as u64,
                             )
                         );
@@ -364,7 +387,8 @@ pub(crate) fn cmd_search(
         let load = emb.as_ref().map(|b| b.load()).unwrap_or_default();
         let via = emb.as_ref().map(|b| b.via_daemon()).unwrap_or(false);
         if json {
-            println!("{}",
+            println!(
+                "{}",
                 super::json_no_results(
                     query,
                     k,
@@ -421,10 +445,8 @@ pub(crate) fn cmd_search(
     // ranks below a rank-8 both-legs = 2/68 = 0.0294).
     // 1-based per-leg ranks live in FusedHit; the raw per-leg scores feed the
     // emitted `cosine`/`bm25` fields.
-    let vec_score: std::collections::HashMap<i64, f32> =
-        vec_hits.iter().copied().collect();
-    let lex_score: std::collections::HashMap<i64, f32> =
-        fts_hits.iter().copied().collect();
+    let vec_score: std::collections::HashMap<i64, f32> = vec_hits.iter().copied().collect();
+    let lex_score: std::collections::HashMap<i64, f32> = fts_hits.iter().copied().collect();
     // Query tokens for snippet centring (same tokenization as the FTS leg).
     let tokens = store::fts_tokens(query);
     if json {
@@ -437,8 +459,7 @@ pub(crate) fn cmd_search(
         out.push_str(&json_str(query));
         out.push_str(",\"k\":");
         out.push_str(&k.to_string());
-        let files: std::collections::HashSet<&String> =
-            resolved.iter().map(|rc| &rc.1).collect();
+        let files: std::collections::HashSet<&String> = resolved.iter().map(|rc| &rc.1).collect();
         out.push_str(",\"files\":");
         out.push_str(&files.len().to_string());
         out.push_str(",\"suppressed_same_file\":");
@@ -459,18 +480,15 @@ pub(crate) fn cmd_search(
             ));
             // legs: 1-based per-leg rank, null when that leg missed the chunk.
             match (h.leg_vec, h.leg_lex) {
-                (Some(v), Some(l)) => out.push_str(&format!(
-                    ",\"legs\":{{\"vector\":{},\"lexical\":{}}}",
-                    v, l
-                )),
-                (Some(v), None) => out.push_str(&format!(
-                    ",\"legs\":{{\"vector\":{},\"lexical\":null}}",
-                    v
-                )),
-                (None, Some(l)) => out.push_str(&format!(
-                    ",\"legs\":{{\"vector\":null,\"lexical\":{}}}",
-                    l
-                )),
+                (Some(v), Some(l)) => {
+                    out.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":{}}}", v, l))
+                }
+                (Some(v), None) => {
+                    out.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":null}}", v))
+                }
+                (None, Some(l)) => {
+                    out.push_str(&format!(",\"legs\":{{\"vector\":null,\"lexical\":{}}}", l))
+                }
                 (None, None) => out.push_str(",\"legs\":{\"vector\":null,\"lexical\":null}"),
             }
             match (h.leg_vec, vec_score.get(id)) {

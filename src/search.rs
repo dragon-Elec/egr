@@ -9,7 +9,7 @@
 //! Bounds: `open` validates exact file size before any slicing (N1) —
 //! scan can never panic on truncated files, it errors at open.
 
-use crate::store::{row_offset, scales_bytes, validate, HEADER_FIXED};
+use crate::store::{HEADER_FIXED, row_offset, scales_bytes, validate};
 use anyhow::Result;
 use memmap2::Mmap;
 use std::path::Path;
@@ -98,7 +98,12 @@ impl VectorIndex {
         allowed: Option<&std::collections::HashSet<i64>>,
     ) -> Result<Vec<(i64, f32)>> {
         let dim = self.dim as usize;
-        anyhow::ensure!(query.len() == dim, "query dim {} != index dim {}", query.len(), dim);
+        anyhow::ensure!(
+            query.len() == dim,
+            "query dim {} != index dim {}",
+            query.len(),
+            dim
+        );
         let scales = self.scales();
         let base = row_offset(self.dim, self.count, 0);
         let mut scored: Vec<(u32, f32)> = Vec::with_capacity(self.count as usize);
@@ -161,7 +166,6 @@ impl VectorIndex {
         // rowid index in the milestone-2 plan for that.
         self.scan_inner(query, top_k, Some(allowed))
     }
-
 }
 
 /// The lexical (BM25) leg on its own: run the sanitized FTS5 MATCH and return
@@ -370,11 +374,7 @@ const SNIPPET_MAX: usize = 160;
 /// elide with `…`. `line` is the absolute line of the centred line.
 /// FTS5's `snippet()` is not available on this read path (body comes from the
 /// FTS table but we need our own window + absolute line math anyway).
-pub fn lexical_snippet(
-    body: &str,
-    start_line: u32,
-    tokens: &[String],
-) -> MatchSnippet {
+pub fn lexical_snippet(body: &str, start_line: u32, tokens: &[String]) -> MatchSnippet {
     // Case-insensitive first occurrence of any token (earliest offset wins;
     // at the same offset the longer token). Byte-safe: comparison is per
     // char, because `str::to_lowercase` can change byte lengths and would
@@ -422,7 +422,11 @@ pub fn lexical_snippet(
             }
             // Absolute line number of the centred line.
             let line_no = body[..pos].matches('\n').count() as u32 + start_line;
-            MatchSnippet { line: line_no, text, synthetic: false }
+            MatchSnippet {
+                line: line_no,
+                text,
+                synthetic: false,
+            }
         }
         None => {
             // Lexical hit whose body does not literally contain a query token
@@ -436,17 +440,17 @@ pub fn lexical_snippet(
 /// Preview snippet for a vector-only hit: first non-blank body line, hard
 /// cap 160 chars. `synthetic: true` — this is a preview, not a locator.
 pub fn preview_snippet(body: &str, start_line: u32) -> MatchSnippet {
-    let raw = body
-        .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("");
+    let raw = body.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     let mut text: String = raw.chars().take(SNIPPET_MAX).collect();
     if raw.chars().count() > SNIPPET_MAX {
         text.push('…');
     }
-    MatchSnippet { line: start_line, text, synthetic: true }
+    MatchSnippet {
+        line: start_line,
+        text,
+        synthetic: true,
+    }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -476,7 +480,10 @@ mod tests {
         for (i, want) in rows.iter().enumerate() {
             let got = idx.dequant_row(i as u32).unwrap();
             for (g, w) in got.iter().zip(want.iter()) {
-                assert!((g - w).abs() <= 1.0 / 127.0 + 1e-6, "row {i}: {got:?} vs {want:?}");
+                assert!(
+                    (g - w).abs() <= 1.0 / 127.0 + 1e-6,
+                    "row {i}: {got:?} vs {want:?}"
+                );
             }
         }
         assert_eq!(idx.rowid(0).unwrap(), 101);
@@ -520,7 +527,10 @@ mod tests {
         let r = VectorIndex::open(&path);
         assert!(r.is_err(), "open must fail on truncated file");
         let msg = r.unwrap_err().to_string();
-        assert!(msg.contains("truncated") || msg.contains("corrupt"), "msg: {msg}");
+        assert!(
+            msg.contains("truncated") || msg.contains("corrupt"),
+            "msg: {msg}"
+        );
     }
 
     /// B2 regression: rowids need not be dense or start at 1.
@@ -553,13 +563,7 @@ mod tests {
         // Median-expectation check the spec measured: a rank-1 single-leg
         // hit (1/61 = 0.0164) must score BELOW a hypothetical rank-8
         // both-legs hit (2/68 = 0.0294) — i.e. rrf alone lies.
-        let both_legs = rrf_weighted(
-            &[(9i64, 0.1)],
-            &[(9, 0.1)],
-            10,
-            1.0,
-            1.0,
-        );
+        let both_legs = rrf_weighted(&[(9i64, 0.1)], &[(9, 0.1)], 10, 1.0, 1.0);
         // Force the rank-8 shape: 7 lex hits above id 9.
         let mut lex = Vec::new();
         for i in 0..7i64 {
@@ -581,7 +585,10 @@ mod tests {
             single.rrf
         );
         // ...but the legs field tells the truth.
-        assert_eq!(single.leg_lex, None, "vector-only hit must report null lexical leg");
+        assert_eq!(
+            single.leg_lex, None,
+            "vector-only hit must report null lexical leg"
+        );
         assert_eq!(b.leg_lex, Some(8));
         assert_eq!(b.leg_vec, Some(1));
         let _ = both_legs;
@@ -600,7 +607,11 @@ mod tests {
             .collect();
         // ids 0-4 in fileA, 5-9 in fileB.
         let path_of = |id: i64| {
-            Some(if id < 5 { "a.rs".to_string() } else { "b.rs".to_string() })
+            Some(if id < 5 {
+                "a.rs".to_string()
+            } else {
+                "b.rs".to_string()
+            })
         };
         let (out, suppressed) = per_file_cap(&fused, path_of, 3);
         // Spec arithmetic check: with only 2 files and cap 3, "10 results"
@@ -614,9 +625,15 @@ mod tests {
             *counts.entry(path_of(h.id).unwrap()).or_insert(0usize) += 1;
         }
         // 5 per file: the cap kept 3 of each first, then backfilled the rest.
-        assert_eq!(counts["a.rs"], 5, "cap + backfill on a 2-file corpus: {counts:?}");
+        assert_eq!(
+            counts["a.rs"], 5,
+            "cap + backfill on a 2-file corpus: {counts:?}"
+        );
         assert_eq!(counts["b.rs"], 5);
-        assert_eq!(suppressed, 4, "10 rows, 2 files: 5 per file minus cap 3 → 4 pushed to overflow");
+        assert_eq!(
+            suppressed, 4,
+            "10 rows, 2 files: 5 per file minus cap 3 → 4 pushed to overflow"
+        );
         // Backfill order: kept rows first (rank order), then overflow (rank order).
         let ids: Vec<i64> = out.iter().map(|h| h.id).collect();
         assert_eq!(
@@ -714,8 +731,13 @@ mod tests {
         // The backend-free open path, exactly as cmd_search uses it when
         // --vector-weight 0.
         let st = crate::store::Store::open_existing(&root).unwrap().unwrap();
-        let hits = lexical_hits(&st.db, &crate::store::fts_query("execution provider"), None, 10)
-            .unwrap();
+        let hits = lexical_hits(
+            &st.db,
+            &crate::store::fts_query("execution provider"),
+            None,
+            10,
+        )
+        .unwrap();
         assert_eq!(hits.len(), 1, "one chunk matches both tokens: {hits:?}");
         assert!(hits[0].1 > 0.0, "bm25 must be a real, positive score");
         let fused = rrf_weighted(&[], &hits, 10, 0.0, 1.0);
@@ -753,7 +775,11 @@ mod tests {
             10,
         )
         .unwrap();
-        assert_eq!(exact.len(), 1, "an exact stored-path scope must keep its row");
+        assert_eq!(
+            exact.len(),
+            1,
+            "an exact stored-path scope must keep its row"
+        );
     }
 
     /// Lexical hit: snippet centres on the query term, ≤160 chars, synthetic=false.
@@ -766,9 +792,16 @@ mod tests {
         }
         body.push_str("execution provider lives here");
         let s = lexical_snippet(&body, 41, &["provider".to_string()]);
-        assert!(!s.synthetic, "term-centred snippet is a locator, not a preview");
+        assert!(
+            !s.synthetic,
+            "term-centred snippet is a locator, not a preview"
+        );
         assert!(s.text.contains("provider"), "snippet: {:?}", s.text);
-        assert!(s.text.chars().count() <= 160, "len: {}", s.text.chars().count());
+        assert!(
+            s.text.chars().count() <= 160,
+            "len: {}",
+            s.text.chars().count()
+        );
         // The matched line is within the chunk; here everything is one line.
         assert_eq!(s.line, 41);
     }

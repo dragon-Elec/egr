@@ -62,8 +62,16 @@ fn slice_line_numbers_match_source() {
     for c in &chunks {
         let start_0 = c.line as usize - 1;
         let end_0 = c.line_end as usize;
-        assert!(start_0 < src_lines.len(), "chunk start {} beyond EOF", start_0);
-        assert!(end_0 <= src_lines.len() + 1, "chunk end {} beyond EOF+1", end_0);
+        assert!(
+            start_0 < src_lines.len(),
+            "chunk start {} beyond EOF",
+            start_0
+        );
+        assert!(
+            end_0 <= src_lines.len() + 1,
+            "chunk end {} beyond EOF+1",
+            end_0
+        );
         let body = chunk_body(&arena, c);
         let ctext = body.lines().next().unwrap_or(""); // first line
         assert_eq!(
@@ -242,11 +250,7 @@ fn fast_mode_is_static_only_zero_rerank() {
     // SAFETY: env lock held; stub backend so a slow f2llm never loads.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("fastmode");
-    std::fs::write(
-        dir.join("f.rs"),
-        "pub fn chunk_limit() -> usize { 2000 }\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("f.rs"), "pub fn chunk_limit() -> usize { 2000 }\n").unwrap();
     let out = run(&opts_for("chunk limit", &dir, 100.0, true)).unwrap();
     assert_eq!(out.mode, "static-only");
     assert_eq!(out.timings.rerank, 0, "--fast must not rerank");
@@ -309,8 +313,19 @@ fn quick_finds_zero_shared_token_paraphrase() {
         .unwrap();
     }
     // Query shares NO >=3-char token with healthcheck.rs.
-    let out = run(&opts_for("stop sending traffic to sick nodes", &dir, 100.0, true)).unwrap();
-    let top: Vec<&str> = out.results.iter().map(|r| r.path.as_str()).take(2).collect();
+    let out = run(&opts_for(
+        "stop sending traffic to sick nodes",
+        &dir,
+        100.0,
+        true,
+    ))
+    .unwrap();
+    let top: Vec<&str> = out
+        .results
+        .iter()
+        .map(|r| r.path.as_str())
+        .take(2)
+        .collect();
     assert!(
         top.iter().any(|p| p.ends_with("healthcheck.rs")),
         "healthcheck.rs must appear in the top-2, got: {top:?}"
@@ -360,7 +375,10 @@ fn quick_reranks_end_to_end_with_f2llm() {
     assert!(
         out.results[0].path.ends_with("probe_gate.rs"),
         "f2llm rerank must put the right file first, got: {:?}",
-        out.results.iter().map(|r| r.path.clone()).collect::<Vec<_>>()
+        out.results
+            .iter()
+            .map(|r| r.path.clone())
+            .collect::<Vec<_>>()
     );
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
     unsafe { std::env::remove_var("EGR_NO_DAEMON") };
@@ -409,7 +427,11 @@ fn rerank_only_hit_never_claims_a_term_locator() {
             "precondition: hits here must be rerank/static-scored"
         );
         let m = render::snippet_for(h, "how do we frobnicate the routine for teapots");
-        assert!(m.synthetic, "rerank-scored hit must be synthetic, got line {} text {:?}", m.line, m.text);
+        assert!(
+            m.synthetic,
+            "rerank-scored hit must be synthetic, got line {} text {:?}",
+            m.line, m.text
+        );
         assert_eq!(m.line, h.line, "preview line must be the chunk start");
     }
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
@@ -450,7 +472,11 @@ fn genuine_lexical_hit_on_deep_line_keeps_true_locator() {
         .expect("the lexical leg must find the deep-line chunk");
     let m = render::snippet_for(hit, "lexical_marker_xyzzy frobnication");
     assert!(!m.synthetic, "genuine lexical hit must be a locator");
-    assert_eq!(m.line, 21, "match.line must be the real deep line, got {}", m.line);
+    assert_eq!(
+        m.line, 21,
+        "match.line must be the real deep line, got {}",
+        m.line
+    );
     assert!(
         m.text.contains("lexical_marker_xyzzy"),
         "snippet must centre on the term: {:?}",
@@ -488,7 +514,10 @@ fn skipped_counters_are_single_counted() {
     std::fs::write(dir.join("latin1.txt"), b"caf\xe9 prose\n").unwrap();
     let out = run(&opts_for("teapots", &dir, 100.0, false)).unwrap();
     assert_eq!(out.stats.binary, 1, "binary must stay 1");
-    assert_eq!(out.stats.non_utf8, 1, "latin-1 file must count non_utf8 once");
+    assert_eq!(
+        out.stats.non_utf8, 1,
+        "latin-1 file must count non_utf8 once"
+    );
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
     let _ = std::fs::remove_dir_all(&dir);
 }

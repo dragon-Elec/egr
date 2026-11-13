@@ -58,15 +58,16 @@ pub(crate) mod route;
 #[cfg(test)]
 mod tests;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::collections::HashMap;
 use std::path::Path;
 
 use crate::backend;
 use crate::chunker;
-use crate::commands::fs::{canonical, collect_files, MAX_FILE_BYTES};
 use crate::commands::FileStats;
+use crate::commands::fs::{MAX_FILE_BYTES, canonical, collect_files};
 use crate::embedder::Embedder;
+use crate::limits;
 use crate::search;
 use crate::store;
 
@@ -207,7 +208,9 @@ fn census(
                  — narrow <path> to a smaller subtree; or run `egr index <path>` once \
                  and use `egr search` after that (later queries cost ~ms each); or \
                  raise --budget",
-                budget_remaining as u64, last_est as u64, bytes / (1024 * 1024)
+                budget_remaining as u64,
+                last_est as u64,
+                bytes / (1024 * 1024)
             );
         }
     }
@@ -352,7 +355,12 @@ impl std::fmt::Debug for Outcome {
 }
 
 fn dot(a: &[f32], b: &[f32]) -> Result<f32> {
-    anyhow::ensure!(a.len() == b.len(), "vector width mismatch {} != {}", a.len(), b.len());
+    anyhow::ensure!(
+        a.len() == b.len(),
+        "vector width mismatch {} != {}",
+        a.len(),
+        b.len()
+    );
     Ok(a.iter().zip(b.iter()).map(|(x, y)| x * y).sum())
 }
 
@@ -369,7 +377,10 @@ fn normalize(v: &mut [f32]) {
 
 /// `slice_words(body, SLICE_WORDS)` — the rerank unit. See `SLICE_WORDS`.
 pub(crate) fn slice_words(body: &str, words: usize) -> String {
-    body.split_whitespace().take(words).collect::<Vec<&str>>().join(" ")
+    body.split_whitespace()
+        .take(words)
+        .collect::<Vec<&str>>()
+        .join(" ")
 }
 
 pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
@@ -389,12 +400,21 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     // skip (measured: one NUL file reported `binary:2`). Each counter is
     // counted exactly once, by the pass that actually reads the bodies.
     let t = std::time::Instant::now();
-    let probe = census(&target, opts.no_ignore, opts.budget_s, opts.max_bytes, plan.rerank)?;
+    let probe = census(
+        &target,
+        opts.no_ignore,
+        opts.budget_s,
+        opts.max_bytes,
+        plan.rerank,
+    )?;
     if probe.files == 0 {
         bail!(
             "no text to search: {} files, {} binary, {} >32MB, {} non-utf8, {} failed",
-            probe.stats.seen, probe.stats.binary, probe.stats.too_big,
-            probe.stats.non_utf8, probe.stats.failed
+            probe.stats.seen,
+            probe.stats.binary,
+            probe.stats.too_big,
+            probe.stats.non_utf8,
+            probe.stats.failed
         );
     }
     // Projection for the refusal GATE only (it must include the rerank to
@@ -435,10 +455,9 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         idx = page_end;
     }
     let d = plan.static_depth.min(scored.len());
-    scored.select_nth_unstable_by(
-        d.saturating_sub(1),
-        |a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal),
-    );
+    scored.select_nth_unstable_by(d.saturating_sub(1), |a, b| {
+        b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
+    });
     scored.truncate(d);
     scored.sort_by(|a, b| {
         b.1.partial_cmp(&a.1)
@@ -446,8 +465,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
             .then(a.0.cmp(&b.0)) // deterministic tie-break
     });
     // leg ids are chunk-idx+1, matching the transient FTS rowids below.
-    let static_hits: Vec<(i64, f32)> =
-        scored.iter().map(|(i, s)| (*i as i64 + 1, *s)).collect();
+    let static_hits: Vec<(i64, f32)> = scored.iter().map(|(i, s)| (*i as i64 + 1, *s)).collect();
     timings.static_ms = t.elapsed().as_millis() as u64;
 
     // ---- transient BM25 leg (in-memory FTS5, discarded at exit) ----------
@@ -486,8 +504,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     // the returned list's order is not, so it is deliberately not sorted
     // (the previous sort_by here ordered a list nobody iterated).
     let fused = search::rrf_weighted(&static_hits, &bm25_hits, chunks.len().max(1), 1.0, 1.0);
-    let rrf_of: HashMap<i64, search::FusedHit> =
-        fused.iter().map(|h| (h.id, *h)).collect();
+    let rrf_of: HashMap<i64, search::FusedHit> = fused.iter().map(|h| (h.id, *h)).collect();
     let bm25_of: HashMap<i64, f32> = bm25_hits.iter().copied().collect();
 
     // ---- optional f2llm rerank on slices, ONE embed_batch ----------------
@@ -518,7 +535,17 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
                     &slice_words(chunk_body(&arena, &chunks[i]), SLICE_WORDS),
                 ));
             }
+            // §9.8: the rerank leg embeds [query] + slices in ONE call, so
+            // it can lose text exactly like `search` can — and it did: a
+            // 9014-token query was cut to 2048 and reranked at exit 0 as if
+            // the caller had typed the whole thing (measured, `egr quick`
+            // with a 3000-char CJK-Extension-B query). The label names both
+            // possible offenders: a slice is `slice_words(body, 110)`, which
+            // is short for space-separated text but is the WHOLE chunk for a
+            // script that has no spaces.
+            let since = limits::mark(&b);
             let v = b.embed_batch(&texts)?;
+            limits::enforce(&b, since, Some("the query or a rerank slice".to_string()))?;
             anyhow::ensure!(
                 v.len() == order.len() + 1,
                 "rerank returned {} vectors for {} texts",
@@ -557,10 +584,12 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         .iter()
         .map(|&i| {
             let id = i as i64 + 1;
-            rrf_of
-                .get(&id)
-                .copied()
-                .unwrap_or(search::FusedHit { id, rrf: 0.0, leg_vec: None, leg_lex: None })
+            rrf_of.get(&id).copied().unwrap_or(search::FusedHit {
+                id,
+                rrf: 0.0,
+                leg_vec: None,
+                leg_lex: None,
+            })
         })
         .collect();
     let static_of: HashMap<i64, f32> = static_hits.iter().copied().collect();
@@ -579,7 +608,11 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         // Provenance for `cosine` under the same key: `static+rerank` emits
         // the f2llm rerank cosine, `static-only` the potion static cosine.
         // A model swap must never read as a relevance delta between runs.
-        let cosine_source = if reranked.is_some() { "rerank" } else { "static" };
+        let cosine_source = if reranked.is_some() {
+            "rerank"
+        } else {
+            "static"
+        };
         results.push(QuickHit {
             path: c.path.clone(),
             line: c.line,

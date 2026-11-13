@@ -10,10 +10,16 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
-use commands::{cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, default_hint, json_str, Detail};
+use commands::{
+    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, default_hint, json_str,
+};
 
 #[derive(Parser)]
-#[command(name = "egr", version, about = "embedding grep: hybrid BM25+vector semantic search")]
+#[command(
+    name = "egr",
+    version,
+    about = "embedding grep: hybrid BM25+vector semantic search"
+)]
 struct Cli {
     /// Index root (default: for `index`, the target itself; otherwise the cwd).
     /// Chunks live in <root>/egr/.
@@ -47,6 +53,22 @@ struct Cli {
     #[arg(long, global = true, value_name = "UNITS")]
     attention_units: Option<usize>,
 
+    /// Per-text token cap (1..=the model's positional ceiling; default 2048).
+    /// A text over the cap is REFUSED with the arithmetic, never silently
+    /// cut, unless --allow-truncation is given. `EGR_MAX_TOKENS` is the env
+    /// form. Raising it is a quadratic RAM/time decision (attention is O(S²));
+    /// --attention-units bounds the batch a row is packed into, not one
+    /// oversized row.
+    #[arg(long, global = true, value_name = "N")]
+    max_tokens: Option<usize>,
+
+    /// Opt into lossy embedding: cut a text that exceeds the token cap
+    /// instead of refusing, and report how many were cut (`index --json`
+    /// grows a "truncated" count). Deliberately has no config-file form: an
+    /// escape hatch must not be persistable by accident.
+    #[arg(long, global = true)]
+    allow_truncation: bool,
+
     /// Chunk overlap in lines between consecutive chunks (0..=20, default 0).
     /// A phrase straddling a chunk boundary is otherwise invisible to both
     /// chunks. Changing it changes the ceremony digest in the files-table
@@ -75,7 +97,9 @@ enum Cmd {
         /// Ignore .gitignore/.ignore rules (index everything).
         #[arg(long)]
         no_ignore: bool,
-        /// Chunk size cap in characters (500..=20000, default 2000).
+        /// Chunk size cap in characters (500..=20000, default 2000); must
+        /// also fit the token limit — see --max-tokens (the default 2048-token
+        /// limit caps this at 2016 chars).
         /// Changing it re-chunks on the next `index` (part of the ceremony
         /// digest since 0.8.0 — no --force needed).
         #[arg(long, value_name = "CHARS")]
@@ -238,6 +262,14 @@ fn main() -> Result<()> {
         // SAFETY: single-threaded, before any daemon or worker exists.
         unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
     }
+    if cli.allow_truncation {
+        // `--max-tokens` rides the Config tiers (file/env/flag); this one
+        // deliberately has no config-file form (limits.rs's module doc: an
+        // escape hatch must not be persistable by accident). One definition
+        // of the predicate, in `limits::allow_truncation`.
+        // SAFETY: single-threaded, before any daemon or worker exists.
+        unsafe { std::env::set_var(limits::ENV_ALLOW_TRUNCATION, "1") };
+    }
     // U2/U3: canonicalize the root ONCE, at the boundary. Every path
     // comparison in the codebase (walk exclusion, --path scope, drop
     // candidates, prune prefix) is form-sensitive; a relative --root produced
@@ -292,7 +324,11 @@ fn main() -> Result<()> {
     // Report where settings came from — a silent config file is a silent lie
     // when a user wonders why a backend changed.
     if !cfg.sources.is_empty() && std::env::var_os("EGR_QUIET").is_none() {
-        let list: Vec<String> = cfg.sources.iter().map(|p| p.display().to_string()).collect();
+        let list: Vec<String> = cfg
+            .sources
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
         eprintln!("config: {}", list.join(", "));
     }
 
@@ -304,18 +340,14 @@ fn main() -> Result<()> {
             Some(b) => cfg.backend = b,
             None => {
                 flag_err.get_or_insert_with(|| {
-                    anyhow::anyhow!(
-                        "--embedder must be one of: stub, gemma, f2llm (got '{v}')"
-                    )
+                    anyhow::anyhow!("--embedder must be one of: stub, gemma, f2llm (got '{v}')")
                 });
             }
         }
     }
     if let Some(v) = cli.threads {
         if v == 0 || v > 32 {
-            flag_err.get_or_insert_with(|| {
-                anyhow::anyhow!("--threads must be 1..=32 (got {v})")
-            });
+            flag_err.get_or_insert_with(|| anyhow::anyhow!("--threads must be 1..=32 (got {v})"));
         } else {
             cfg.threads = Some(v);
         }
@@ -330,6 +362,32 @@ fn main() -> Result<()> {
             });
         } else {
             cfg.attention_units = Some(v);
+        }
+    }
+    if let Some(v) = cli.max_tokens {
+        // Flag-layer bounds only: the backend may still be Auto, so the REAL
+        // per-model ceiling is `limits::resolve`'s job once a model is
+        // chosen. Validating against the resolved backend here still turns
+        // `--embedder f2llm --max-tokens 100000` into a usage error (exit 2)
+        // instead of a model-open failure.
+        let ceil = match cfg.backend {
+            // The stub hashes text: no tokenizer, so no per-model ceiling.
+            // `resolve` warns that the variable is inert there rather than
+            // refusing a value it cannot judge.
+            config::Backend::Stub => limits::CEILING_MAX,
+            b => limits::ceiling_for(b.as_str()),
+        };
+        if v == 0 || v > ceil {
+            flag_err.get_or_insert_with(|| {
+                anyhow::anyhow!(
+                    "--max-tokens must be 1..={ceil} for backend '{}' (got {v}) — the ceiling \
+                     is that model's max_position_embeddings, and attention cost grows with \
+                     the SQUARE of sequence length",
+                    cfg.backend.as_str()
+                )
+            });
+        } else {
+            cfg.max_tokens = Some(v);
         }
     }
     if let Some(v) = cli.chunk_overlap_lines {
@@ -365,9 +423,7 @@ fn main() -> Result<()> {
                     Some(d) => cfg.doc_title = Some(d),
                     None => {
                         flag_err.get_or_insert_with(|| {
-                            anyhow::anyhow!(
-                                "--doc-title must be none, file or parent (got '{m}')"
-                            )
+                            anyhow::anyhow!("--doc-title must be none, file or parent (got '{m}')")
                         });
                     }
                 }
@@ -552,6 +608,7 @@ fn main() -> Result<()> {
 }
 
 // module refs
+mod artifacts;
 mod backend;
 mod ceremony;
 mod chunker;
@@ -560,6 +617,7 @@ mod config;
 mod daemon;
 mod embedder;
 mod f2llm;
+mod limits;
 mod ortenv;
 mod proto;
 mod quick;

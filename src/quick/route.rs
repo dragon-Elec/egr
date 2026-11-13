@@ -43,9 +43,14 @@ pub(crate) fn identifierish(q: &str) -> bool {
     let mixed_case = has_upper && has_lower;
     let screaming = chars.iter().all(|c| !c.is_lowercase());
     // camelCase: an uppercase letter at a non-word-start position.
-    let camel = t
-        .char_indices()
-        .any(|(i, c)| c.is_uppercase() && i > 0 && t[..i].chars().last().is_some_and(|p| p.is_lowercase() || p.is_numeric()));
+    let camel = t.char_indices().any(|(i, c)| {
+        c.is_uppercase()
+            && i > 0
+            && t[..i]
+                .chars()
+                .last()
+                .is_some_and(|p| p.is_lowercase() || p.is_numeric())
+    });
     let digit_in_word = t.chars().any(|c| c.is_numeric()) && t.split_whitespace().count() <= 2;
     has_sep || camel || mixed_case || (screaming && t.len() <= 40) || digit_in_word
 }
@@ -76,7 +81,11 @@ pub(crate) fn projected_seconds(chunks: f64, rerank: bool) -> f64 {
     let static_s = chunks / 880.0;
     // Rerank: fixed ~1.5 s (one batch of ≤28 slices ≈ 150 tokens each) plus a
     // small per-slice term; measured 1.5–2.6 s over the measured range.
-    let rerank_s = if rerank { 1.5 + 0.02 * chunks.min(28.0) } else { 0.0 };
+    let rerank_s = if rerank {
+        1.5 + 0.02 * chunks.min(28.0)
+    } else {
+        0.0
+    };
     // walk+chunk measured 0.01 s at 2 MB; ~10 MB/s is the honest floor.
     let walk_s = chunks * 8.0 / 700_000.0;
     static_s + rerank_s + walk_s

@@ -73,7 +73,11 @@ impl PotionEmbedder {
         // (§5.5). This run is headed for a foreign tree; a swapped artifact
         // would change every cosine, so pin it before the session load.
         let sums = dir.join("SHA256SUMS");
-        anyhow::ensure!(sums.is_file(), "{} missing — artifact integrity contract absent", sums.display());
+        anyhow::ensure!(
+            sums.is_file(),
+            "{} missing — artifact integrity contract absent",
+            sums.display()
+        );
         let mut expected = std::collections::HashMap::new();
         for line in std::fs::read_to_string(&sums)?.lines() {
             let line = line.trim();
@@ -87,10 +91,9 @@ impl PotionEmbedder {
         }
         for (name, want) in &expected {
             let p = dir.join(name);
-            let mut f =
-                std::fs::File::open(&p).with_context(|| format!("hash {}", p.display()))?;
-            use std::io::Read;
+            let mut f = std::fs::File::open(&p).with_context(|| format!("hash {}", p.display()))?;
             use sha2::{Digest, Sha256};
+            use std::io::Read;
             let mut sha = Sha256::new();
             let mut buf = vec![0u8; 1 << 20];
             loop {
@@ -117,7 +120,9 @@ impl PotionEmbedder {
         // Shared process environment — one ort env per process (see
         // crate::ortenv); potion + f2llm coexist in `quick`.
         let env = crate::ortenv::shared().clone();
-        let threads = match std::env::var("EGR_THREADS").ok().and_then(|v| v.parse::<usize>().ok())
+        let threads = match std::env::var("EGR_THREADS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
         {
             Some(n) => n.clamp(1, 32),
             None => (std::thread::available_parallelism()
@@ -135,9 +140,8 @@ impl PotionEmbedder {
             .commit_from_file(&onnx)
             .map_err(|e| anyhow::anyhow!("load {}: {e}", onnx.display()))?;
 
-        let mut tokenizer =
-            tokenizers::Tokenizer::from_file(&tok_path)
-                .map_err(|e| anyhow::anyhow!("load tokenizer {}: {e}", tok_path.display()))?;
+        let mut tokenizer = tokenizers::Tokenizer::from_file(&tok_path)
+            .map_err(|e| anyhow::anyhow!("load tokenizer {}: {e}", tok_path.display()))?;
         // See module docs: the config ships max_length=512 and most chunks
         // exceed it; the graph accepts any sequence length, so truncation
         // would be a silent recall cut, not a safety rail. (No
@@ -146,7 +150,11 @@ impl PotionEmbedder {
         tokenizer
             .with_truncation(None)
             .map_err(|e| anyhow::anyhow!("clear truncation: {e}"))?;
-        Ok(Self { env, session, tokenizer })
+        Ok(Self {
+            env,
+            session,
+            tokenizer,
+        })
     }
 
     fn infer(&mut self, encodings: &[tokenizers::Encoding]) -> Result<Vec<Vec<f32>>> {
@@ -154,7 +162,12 @@ impl PotionEmbedder {
         if batch == 0 {
             return Ok(Vec::new());
         }
-        let max_len = encodings.iter().map(|e| e.get_ids().len()).max().unwrap_or(0).max(1);
+        let max_len = encodings
+            .iter()
+            .map(|e| e.get_ids().len())
+            .max()
+            .unwrap_or(0)
+            .max(1);
         anyhow::ensure!(max_len >= 1, "empty encoding");
         let mut ids = vec![0i64; batch * max_len];
         let mut mask = vec![0i64; batch * max_len];
@@ -167,10 +180,10 @@ impl PotionEmbedder {
                 mask[base + col] = row_mask[col] as i64;
             }
         }
-        let ids_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids)
-            .context("ids shape")?;
-        let mask_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask)
-            .context("mask shape")?;
+        let ids_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids).context("ids shape")?;
+        let mask_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask).context("mask shape")?;
         let inputs = ort::inputs![
             "input_ids" => Tensor::from_array(ids_arr).context("ids tensor")?,
             "attention_mask" => Tensor::from_array(mask_arr).context("mask tensor")?,

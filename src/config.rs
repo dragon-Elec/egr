@@ -108,6 +108,11 @@ pub struct Config {
     pub threads: Option<usize>,
     pub attention_units: Option<usize>,
     pub chunk_max_chars: Option<usize>,
+    /// Per-text token cap (`EGR_MAX_TOKENS`, SPEC §9.8). This is the only
+    /// knob the file tier carries for the token budget; `--allow-truncation`
+    /// is deliberately absent from the file, because an escape hatch must
+    /// not be persistable by accident (see `limits.rs`).
+    pub max_tokens: Option<usize>,
     pub doc_title: Option<DocTitle>,
     pub vector_weight: Option<f32>,
     pub lexical_weight: Option<f32>,
@@ -127,6 +132,7 @@ impl Default for Config {
             threads: None,
             attention_units: None,
             chunk_max_chars: None,
+            max_tokens: None,
             doc_title: None,
             vector_weight: None,
             lexical_weight: None,
@@ -217,6 +223,18 @@ impl Config {
                         .clamp(500, 20_000) as usize;
                     self.chunk_max_chars = Some(n);
                 }
+                "max_tokens" => {
+                    // The per-MODEL ceiling is not known here (the backend may
+                    // still be Auto), so this clamps to the largest shipped
+                    // ceiling and leaves the real per-model check to
+                    // `limits::resolve`, which refuses with the arithmetic.
+                    let n = val
+                        .as_integer()
+                        .with_context(|| ctx("max_tokens"))?
+                        .clamp(1, crate::limits::CEILING_MAX as i64)
+                        as usize;
+                    self.max_tokens = Some(n);
+                }
                 "doc_title" => {
                     let v = val.as_str().with_context(|| ctx("doc_title"))?;
                     self.doc_title = Some(DocTitle::parse(v).with_context(|| {
@@ -275,6 +293,15 @@ impl Config {
         if let Some(v) = env_usize("EGR_CHUNK_MAX_CHARS") {
             self.chunk_max_chars = Some(v.clamp(500, 20_000));
         }
+        if std::env::var_os(crate::limits::ENV_TOKEN_LIMIT).is_some() {
+            // Just "the env tier outranks the file tier": `max_tokens` stays
+            // None so `apply` will not overwrite the variable, and
+            // `limits::resolve` — the one owner of this knob's validation —
+            // is what sees the value. Clamping here would silently repair a
+            // junk or over-ceiling value that `resolve` is supposed to
+            // refuse, with the arithmetic, at model open.
+            self.max_tokens = None;
+        }
         if let Ok(v) = std::env::var("EGR_DOC_TITLE") {
             if let Some(d) = DocTitle::parse(&v) {
                 self.doc_title = Some(d);
@@ -320,6 +347,9 @@ impl Config {
             }
             if let Some(v) = self.chunk_max_chars {
                 std::env::set_var("EGR_CHUNK_MAX_CHARS", v.to_string());
+            }
+            if let Some(v) = self.max_tokens {
+                std::env::set_var(crate::limits::ENV_TOKEN_LIMIT, v.to_string());
             }
             if let Some(v) = self.doc_title {
                 std::env::set_var("EGR_DOC_TITLE", v.as_env());
@@ -381,6 +411,7 @@ mod tests {
         assert!(c.threads.is_none());
         assert!(c.attention_units.is_none());
         assert!(c.chunk_max_chars.is_none());
+        assert!(c.max_tokens.is_none());
         assert!(c.doc_title.is_none());
         assert!(c.vector_weight.is_none());
         assert!(c.lexical_weight.is_none());

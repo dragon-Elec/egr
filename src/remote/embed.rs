@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use crate::ceremony::{Ceremony, Kind};
 use crate::embedder::Embedder;
+use crate::limits::{self, Truncated};
 use crate::proto::{self, EmbedKind, Request, Response};
 
 /// Deadline for one embed round trip: proportional to the payload, with a
@@ -81,6 +82,20 @@ pub(crate) struct RemoteEmbedder {
     pub(super) socket_ms: AtomicU64,
     /// Texts sent. Used by tests and by the failure message; cheap.
     pub(super) sent: AtomicU64,
+    /// Texts a daemon reported as cut by ITS token cap (§9.8), summed over
+    /// this invocation. The daemon counts per batch; the client accumulates,
+    /// because the client is the side that reports `index --json` — a number
+    /// that lived only in the daemon would be invisible to every caller.
+    pub(super) truncated: AtomicU64,
+    /// The client's OWN resolved token limit, for the refusal message only.
+    /// Resolved once at [`RemoteEmbedder::connect`], never at message time:
+    /// `limits::resolve` reads the environment and can fail, and a failure
+    /// swallowed inside a Display path would be exactly the silent failure
+    /// the crate forbids. The daemon's real limit may differ (it was started
+    /// under a different environment); the refusal says so and names
+    /// `egr serve --stop` as the remedy, which is why a mismatch here is a
+    /// message, never a wrong vector.
+    pub(super) limit: usize,
 }
 
 impl RemoteEmbedder {
@@ -117,6 +132,13 @@ impl RemoteEmbedder {
             }
             other => anyhow::bail!("unexpected ping reply: {other:?}"),
         }
+        // Resolve the client's own token limit HERE, once, so it cannot fail
+        // (or be silently swallowed) inside `truncated()` on an error path.
+        // A bad `EGR_MAX_TOKENS` is refused at connect: the in-process path
+        // refuses it at model open, so both arms fail at the same stage.
+        let limit = limits::resolve(kind_of(model_id))?
+            .map(|l| l.token_limit)
+            .unwrap_or(limits::DEFAULT_TOKEN_LIMIT);
         Ok(Self {
             socket: socket.to_path_buf(),
             model_id: model_id.to_string(),
@@ -124,6 +146,8 @@ impl RemoteEmbedder {
             ceremony: Ceremony::from_env(kind_of(model_id)),
             socket_ms: AtomicU64::new(0),
             sent: AtomicU64::new(0),
+            truncated: AtomicU64::new(0),
+            limit,
         })
     }
 
@@ -180,6 +204,20 @@ impl Embedder for RemoteEmbedder {
     fn model_id(&self) -> &str {
         &self.model_id
     }
+    fn truncated(&self) -> Truncated {
+        // The daemon reports a count, not the `slots`/`first_row` detail —
+        // the client did not tokenize anything and inventing those fields
+        // would be a fiction. `limit` comes from the limit resolved at
+        // connect (see the field's comment).
+        Truncated {
+            count: self.truncated.load(Ordering::Relaxed),
+            limit: self.limit,
+            ..Truncated::default()
+        }
+    }
+    fn via_daemon(&self) -> bool {
+        true
+    }
     fn chunk_input(&self, path: &str, body: &str) -> String {
         // Client-side ceremony: identical to the in-process backend's, so the
         // §9.1 cache key (blake3 of this exact string) matches either way.
@@ -199,8 +237,7 @@ impl Embedder for RemoteEmbedder {
         } else {
             EmbedKind::Document
         };
-        self.sent
-            .fetch_add(texts.len() as u64, Ordering::Relaxed);
+        self.sent.fetch_add(texts.len() as u64, Ordering::Relaxed);
         let timeout = embed_timeout(texts);
         match self.round_trip(
             &Request::Embed {
@@ -210,12 +247,21 @@ impl Embedder for RemoteEmbedder {
             },
             timeout,
         )? {
-            Response::Embed { vectors, dim } => {
+            Response::Embed {
+                vectors,
+                dim,
+                truncated,
+            } => {
                 anyhow::ensure!(
                     dim == self.dim,
                     "daemon answered dim {dim}, expected {}",
                     self.dim
                 );
+                // §9.8: the daemon only reports; the policy is applied by the
+                // caller through `limits::enforce`, which reads this counter.
+                // Accumulate BEFORE returning, so the count is visible even
+                // when a later validation in this arm fails.
+                self.truncated.fetch_add(truncated, Ordering::Relaxed);
                 anyhow::ensure!(
                     vectors.len() == texts.len(),
                     "daemon answered {} vectors for {} texts",

@@ -241,12 +241,13 @@ mod tests {
         assert_eq!(path, explicit);
         // …and without `--socket` the name comes from the sanitizer.
         let auto = resolve("f2llm-80m-q8:aaa:bbb", None).unwrap();
-        assert!(auto
-            .file_name()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .starts_with("f2llm-80m-q8_aaa_bbb"));
+        assert!(
+            auto.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("f2llm-80m-q8_aaa_bbb")
+        );
         if let Some(dir) = auto.parent() {
             let _ = std::fs::remove_dir_all(dir);
         }

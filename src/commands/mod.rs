@@ -172,7 +172,11 @@ impl FileStats {
                 parts.push(format!("{n} {label}"));
             }
         }
-        if parts.is_empty() { "no skips".into() } else { parts.join(", ") }
+        if parts.is_empty() {
+            "no skips".into()
+        } else {
+            parts.join(", ")
+        }
     }
     fn warn_on_skips(&self) {
         for (n, label) in [

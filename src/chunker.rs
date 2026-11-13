@@ -28,7 +28,12 @@ pub const CHUNK_MAX_CHARS: usize = 2000;
 /// Probe-harness ablation surface (spec §10): the chunk cap is a config
 /// value, and sweeping it must not require a rebuild. Invalid values fall
 /// back to the constant rather than silently disabling the cap.
-fn chunk_max_chars() -> usize {
+///
+/// `pub(crate)` because the §9.8 token preflight must reason about the cap
+/// the chunker will ACTUALLY use, not the raw argv — a second parse of
+/// `EGR_CHUNK_MAX_CHARS` at the call site would be a second definition of
+/// the same knob, free to drift.
+pub(crate) fn chunk_max_chars() -> usize {
     std::env::var("EGR_CHUNK_MAX_CHARS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
@@ -375,7 +380,11 @@ mod tests {
         let src = "function f(){return 1}".repeat(600); // 12,000 chars, 1 line
         let chunks = chunk(&src);
         let cap = chunk_max_chars();
-        assert!(chunks.len() >= 3, "expected several chunks, got {}", chunks.len());
+        assert!(
+            chunks.len() >= 3,
+            "expected several chunks, got {}",
+            chunks.len()
+        );
         for c in &chunks {
             assert!(
                 c.text.chars().count() <= cap,
@@ -384,10 +393,17 @@ mod tests {
             );
         }
         let covered: usize = chunks.iter().map(|c| c.text.chars().count()).sum();
-        assert!(covered as f64 >= src.chars().count() as f64 * 0.99, "covered {covered}");
+        assert!(
+            covered as f64 >= src.chars().count() as f64 * 0.99,
+            "covered {covered}"
+        );
         // every chunk maps to the single physical line's pseudo-pieces
         // (pseudo-line numbers are the split piece index — §4 known gap)
-        assert!(chunks.iter().all(|c| c.start_line >= 1 && c.end_line >= c.start_line));
+        assert!(
+            chunks
+                .iter()
+                .all(|c| c.start_line >= 1 && c.end_line >= c.start_line)
+        );
     }
 
     #[test]
@@ -398,7 +414,10 @@ mod tests {
         assert_eq!(CHUNK_OVERLAP_LINES, 0, "default constant must be 0");
         let env = EnvGuard::set(&[("EGR_CHUNK_OVERLAP_LINES", None)]);
         assert_eq!(chunk_overlap_lines(), 0, "env unset must yield 0");
-        let src = (0..200).map(|i| format!("call_{}();", i)).collect::<Vec<_>>().join("\n");
+        let src = (0..200)
+            .map(|i| format!("call_{}();", i))
+            .collect::<Vec<_>>()
+            .join("\n");
         assert_eq!(chunk(&src), chunk(&src)); // determinism (derive PartialEq)
         drop(env);
     }
@@ -406,7 +425,10 @@ mod tests {
     #[test]
     fn overlap_repeats_last_lines_and_keeps_line_numbers_real() {
         let _env = EnvGuard::set(&[("EGR_CHUNK_OVERLAP_LINES", Some("2"))]);
-        let src = (1..=200).map(|i| format!("L{}", i)).collect::<Vec<_>>().join("\n");
+        let src = (1..=200)
+            .map(|i| format!("L{}", i))
+            .collect::<Vec<_>>()
+            .join("\n");
         let cs = chunk(&src);
         // Independently derived from the 1-based file lines: chunk 1 is the
         // first 60 lines, so chunk 2 begins by repeating lines 59 and 60.
@@ -425,8 +447,7 @@ mod tests {
         // `sed -n '<start>,<end>p'` depends on.
         let file_lines: Vec<&str> = src.split('\n').collect();
         for c in &cs {
-            let want = file_lines[(c.start_line - 1) as usize..c.end_line as usize]
-                .join("\n");
+            let want = file_lines[(c.start_line - 1) as usize..c.end_line as usize].join("\n");
             assert_eq!(c.text, want, "chunk {}..{}", c.start_line, c.end_line);
         }
     }
@@ -434,7 +455,10 @@ mod tests {
     #[test]
     fn overlap_does_not_duplicate_at_file_start() {
         let _env = EnvGuard::set(&[("EGR_CHUNK_OVERLAP_LINES", Some("5"))]);
-        let src: String = (1..=200).map(|i| format!("x{}", i)).collect::<Vec<_>>().join("\n");
+        let src: String = (1..=200)
+            .map(|i| format!("x{}", i))
+            .collect::<Vec<_>>()
+            .join("\n");
         let cs = chunk(&src);
         assert_eq!(cs[0].start_line, 1, "first chunk starts at line 1");
         assert_eq!(cs[0].text.split('\n').next().unwrap(), "x1");
@@ -445,7 +469,10 @@ mod tests {
         // 61 lines, overlap 2: chunk 1 holds 1..=60; only 1 tail line (61)
         // remains, which is <= 2, so no follow-up of pure copies may exist.
         let _env = EnvGuard::set(&[("EGR_CHUNK_OVERLAP_LINES", Some("2"))]);
-        let src: String = (1..=61).map(|i| format!("v{}", i)).collect::<Vec<_>>().join("\n");
+        let src: String = (1..=61)
+            .map(|i| format!("v{}", i))
+            .collect::<Vec<_>>()
+            .join("\n");
         let cs = chunk(&src);
         // 61 lines, overlap 2: chunk 1 holds 1..=60, leaving exactly ONE tail
         // line (61). Since 1 <= overlap, the follow-up chunk carries NO copies
@@ -457,16 +484,26 @@ mod tests {
         assert_eq!(cs[0].end_line, 60);
         assert_eq!(cs[1].start_line, 61, "no copies: cites only its own line");
         assert_eq!(cs[1].end_line, 61);
-        assert_eq!(cs[1].text, "v61", "chunk 2 is exactly the remaining tail line");
+        assert_eq!(
+            cs[1].text, "v61",
+            "chunk 2 is exactly the remaining tail line"
+        );
         assert!(cs[0].text.ends_with("v60"));
 
         // 62 lines: two tail lines remain, still <= overlap, still zero copies
         // — and never a chunk made only of overlap lines.
-        let src62: String = (1..=62).map(|i| format!("v{}", i)).collect::<Vec<_>>().join("\n");
+        let src62: String = (1..=62)
+            .map(|i| format!("v{}", i))
+            .collect::<Vec<_>>()
+            .join("\n");
         let cs62 = chunk(&src62);
         assert_eq!(cs62.len(), 2, "62 lines overlap-2: {} chunks", cs62.len());
         assert_eq!(cs62[1].text, "v61\nv62");
-        assert!(cs.iter().chain(cs62.iter()).all(|c| c.text.split('\n').count() >= 1));
+        assert!(
+            cs.iter()
+                .chain(cs62.iter())
+                .all(|c| c.text.split('\n').count() >= 1)
+        );
     }
 
     #[test]
@@ -492,12 +529,19 @@ mod tests {
         // overlap must never cost content: every raw line survives somewhere
         for i in 0..240 {
             let needle = format!("_{}", i);
-            assert!(cs.iter().any(|c| c.text.contains(&needle)), "line {} lost", i);
+            assert!(
+                cs.iter().any(|c| c.text.contains(&needle)),
+                "line {} lost",
+                i
+            );
         }
         // and when overlap DID fit, adjacency held: consecutive chunks must
         // really overlap (that is the point of the knob)
         let overlapped = cs.windows(2).any(|w| w[1].start_line <= w[0].end_line);
-        assert!(overlapped, "no overlapping spans found, overlap never engaged");
+        assert!(
+            overlapped,
+            "no overlapping spans found, overlap never engaged"
+        );
     }
 
     #[test]
@@ -506,7 +550,10 @@ mod tests {
         // progress; without it this input loops forever. A chunker that can
         // hang on a small file would hang every index run — ship-blocker.
         let _env = EnvGuard::set(&[("EGR_CHUNK_OVERLAP_LINES", Some("20"))]);
-        let src: String = (1..=5).map(|i| format!("t{}", i)).collect::<Vec<_>>().join("\n");
+        let src: String = (1..=5)
+            .map(|i| format!("t{}", i))
+            .collect::<Vec<_>>()
+            .join("\n");
         let cs = chunk(&src); // reaching here at all proves termination
         assert!(!cs.is_empty(), "must produce >= 1 chunk");
         assert!(cs.len() <= 2, "5 lines cannot yield {} chunks", cs.len());

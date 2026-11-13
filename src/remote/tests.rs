@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use crate::ceremony::{Ceremony, Kind};
 use crate::daemon::server::{self, Bound};
-use crate::embedder::{Embedder, StubEmbedder, STUB_DIM};
+use crate::embedder::{Embedder, STUB_DIM, StubEmbedder};
 use crate::proto::{self, Request};
 
 use super::embed::{RemoteEmbedder, embed_timeout};
@@ -132,7 +132,10 @@ fn status_reports_not_running_for_an_absent_daemon() {
     assert!(json.starts_with("{\"running\":false"), "{json}");
     assert!(json.ends_with('}'), "{json}");
     assert!(json.contains("\"pid\":null"), "{json}");
-    assert!(json.contains("absent.sock"), "the path is reported anyway: {json}");
+    assert!(
+        json.contains("absent.sock"),
+        "the path is reported anyway: {json}"
+    );
     assert_eq!(
         json.matches('{').count(),
         json.matches('}').count(),
@@ -162,10 +165,14 @@ fn status_reports_a_live_daemon() {
     });
     let json = status_json(Some(&socket));
     assert!(json.starts_with("{\"running\":true"), "{json}");
-    assert!(json.contains(&format!("\"pid\":{}", std::process::id())), "{json}");
-    assert!(json.contains(&format!("\"socket\":{}", crate::commands::json_str(
-        &socket.display().to_string()
-    ))));
+    assert!(
+        json.contains(&format!("\"pid\":{}", std::process::id())),
+        "{json}"
+    );
+    assert!(json.contains(&format!(
+        "\"socket\":{}",
+        crate::commands::json_str(&socket.display().to_string())
+    )));
     let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
     proto::write_frame(&mut s, proto::encode_request(&Request::Shutdown).as_bytes()).unwrap();
     let _ = proto::read_frame(&mut s).unwrap();
@@ -201,10 +208,7 @@ fn identity_of_the_stub_is_fixed() {
     let _env = crate::testlock::env();
     // SAFETY: test-local.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
-    assert_eq!(
-        identity().unwrap(),
-        (format!("stub-{STUB_DIM}"), STUB_DIM)
-    );
+    assert_eq!(identity().unwrap(), (format!("stub-{STUB_DIM}"), STUB_DIM));
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
 }
 
@@ -218,6 +222,8 @@ fn query_and_document_kinds_are_distinguished() {
         ceremony: Ceremony::from_env(Kind::Stub),
         socket_ms: AtomicU64::new(0),
         sent: AtomicU64::new(0),
+        truncated: AtomicU64::new(0),
+        limit: crate::limits::DEFAULT_TOKEN_LIMIT,
     };
     assert_eq!(c.query_input("x"), "x", "stub ceremony is raw");
     // Stub is raw in both directions, so a single text cannot be labelled
@@ -232,6 +238,8 @@ fn query_and_document_kinds_are_distinguished() {
         ceremony: Ceremony::from_env(Kind::F2llm),
         socket_ms: AtomicU64::new(0),
         sent: AtomicU64::new(0),
+        truncated: AtomicU64::new(0),
+        limit: crate::limits::DEFAULT_TOKEN_LIMIT,
     };
     let q = f2.query_input("find auth");
     assert!(f2.ceremony_is_query(&[q.clone()]));
@@ -277,7 +285,9 @@ fn embed_timeout_grows_with_payload_and_keeps_a_floor() {
 #[test]
 fn a_socket_deadline_is_recognised_through_the_error_chain() {
     let io = std::io::Error::new(std::io::ErrorKind::WouldBlock, "read timed out");
-    assert!(is_timeout(&anyhow::Error::new(io).context("read frame body")));
+    assert!(is_timeout(
+        &anyhow::Error::new(io).context("read frame body")
+    ));
     let io = std::io::Error::new(std::io::ErrorKind::TimedOut, "send timed out");
     assert!(is_timeout(&anyhow::Error::new(io)));
     let absent = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
@@ -302,12 +312,14 @@ fn a_busy_refusal_is_distinct_from_a_timeout_and_other_refusals() {
         "daemon refused the embed request: embed queue is full (32 pending pages) \
          — this daemon is saturated, not broken — the client falls back in-process"
     );
-    assert!(is_busy(&busy), "the queue-full refusal must classify as busy");
+    assert!(
+        is_busy(&busy),
+        "the queue-full refusal must classify as busy"
+    );
     assert!(!is_timeout(&busy), "a busy refusal is NOT a timeout");
     // Hard refusals are neither busy nor timeouts and stay hard errors.
-    let mismatch = anyhow::anyhow!(
-        "daemon refused the embed request: model mismatch: request is for 'other'"
-    );
+    let mismatch =
+        anyhow::anyhow!("daemon refused the embed request: model mismatch: request is for 'other'");
     assert!(!is_busy(&mismatch));
     assert!(!is_timeout(&mismatch));
     // And a genuine timeout is not busy either — the two classes are disjoint.
@@ -321,5 +333,9 @@ fn short_error_is_one_bounded_line() {
     assert_eq!(short(&e), "first line");
     let long = "x".repeat(500);
     let s = short(&anyhow::anyhow!("{long}"));
-    assert!(s.ends_with('…') && s.chars().count() <= 201, "{}", s.chars().count());
+    assert!(
+        s.ends_with('…') && s.chars().count() <= 201,
+        "{}",
+        s.chars().count()
+    );
 }

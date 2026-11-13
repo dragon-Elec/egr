@@ -47,9 +47,9 @@ pub(crate) fn identity() -> Result<(String, u32)> {
         Ok("stub") => Kind::Stub,
         Ok("f2llm") => Kind::F2llm,
         Ok("gemma") => Kind::Gemma,
-        Ok(other) => anyhow::bail!(
-            "EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'"
-        ),
+        Ok(other) => {
+            anyhow::bail!("EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'")
+        }
         // Same auto order as `build_embedder` (SPEC §5): f2llm, then gemma,
         // then stub. A client that disagreed here would name the wrong socket.
         Err(_) => {
@@ -177,7 +177,11 @@ pub(crate) fn spawn(socket: &Path, idle_s: u64) -> Result<()> {
             anyhow::bail!(
                 "spawned daemon (pid {}) did not answer: {e}{} (log: {})",
                 child.id(),
-                if killed { "; killed" } else { "; could not kill" },
+                if killed {
+                    "; killed"
+                } else {
+                    "; could not kill"
+                },
                 log.display()
             );
         }
@@ -269,7 +273,8 @@ pub(crate) fn is_timeout(e: &anyhow::Error) -> bool {
 /// daemon and client both quote in their docs is the honest cross-binary
 /// contract available.
 pub(crate) fn is_busy(e: &anyhow::Error) -> bool {
-    e.chain().any(|c| c.to_string().contains("embed queue is full"))
+    e.chain()
+        .any(|c| c.to_string().contains("embed queue is full"))
 }
 
 /// True when the error means "there is no daemon", not "something went wrong".
@@ -286,7 +291,10 @@ fn query_stats(socket: &Path) -> Result<(u32, u64, u64, u64)> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-    proto::write_frame(&mut stream, proto::encode_request(&Request::Stats).as_bytes())?;
+    proto::write_frame(
+        &mut stream,
+        proto::encode_request(&Request::Stats).as_bytes(),
+    )?;
     let body = proto::read_frame(&mut stream)?;
     match proto::decode_response(&body)? {
         Response::Stats {
@@ -327,7 +335,10 @@ pub(crate) fn stop(explicit_socket: Option<&Path>) -> Result<bool> {
     };
     if let Err(e) = (|| -> Result<()> {
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        proto::write_frame(&mut stream, proto::encode_request(&Request::Shutdown).as_bytes())?;
+        proto::write_frame(
+            &mut stream,
+            proto::encode_request(&Request::Shutdown).as_bytes(),
+        )?;
         let body = proto::read_frame(&mut stream)?;
         match proto::decode_response(&body)? {
             Response::Shutdown { ok: true } => Ok(()),

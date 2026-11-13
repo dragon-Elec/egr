@@ -17,7 +17,10 @@ use std::path::Path;
 
 /// Which backend's template to apply. `Stub` is raw; the two real backends
 /// have different training templates and must never share one.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// `Debug` is required by `limits::Limits` (the resolved policy is printed in
+/// refusal messages during development) — a derive on the consumer cannot work
+/// without it here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Stub,
     Gemma,
@@ -57,7 +60,9 @@ fn document_title(path: &str, doc_title: &str) -> String {
     let p = Path::new(path);
     let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(path);
     match (
-        p.parent().and_then(|d| d.file_name()).and_then(|s| s.to_str()),
+        p.parent()
+            .and_then(|d| d.file_name())
+            .and_then(|s| s.to_str()),
         p.file_name().and_then(|s| s.to_str()),
     ) {
         (Some(dir), Some(file)) if doc_title == "parent" => format!("{dir}/{file}"),
@@ -76,15 +81,9 @@ fn document_title(path: &str, doc_title: &str) -> String {
 pub fn document(kind: Kind, doc_title: &str, path: &str, body: &str) -> String {
     match kind {
         Kind::Stub => body.to_string(),
-        Kind::Gemma => format!(
-            "title: {} | text: {body}",
-            document_title(path, doc_title)
-        ),
+        Kind::Gemma => format!("title: {} | text: {body}", document_title(path, doc_title)),
         Kind::F2llm if doc_title.is_empty() => body.to_string(),
-        Kind::F2llm => format!(
-            "title: {} | text: {body}",
-            document_title(path, doc_title)
-        ),
+        Kind::F2llm => format!("title: {} | text: {body}", document_title(path, doc_title)),
     }
 }
 
@@ -318,7 +317,11 @@ mod tests {
         assert_ne!(document_digest(Kind::F2llm), base);
         assert_ne!(document_digest(Kind::F2llm), d);
         unsafe { std::env::remove_var("EGR_DOC_TITLE") };
-        assert_eq!(document_digest(Kind::F2llm), base, "restored env = restored digest");
+        assert_eq!(
+            document_digest(Kind::F2llm),
+            base,
+            "restored env = restored digest"
+        );
 
         unsafe { std::env::set_var("EGR_CHUNK_MAX_CHARS", "500") };
         let cap = document_digest(Kind::F2llm);
@@ -334,7 +337,11 @@ mod tests {
         unsafe { std::env::remove_var("EGR_CHUNK_MAX_CHARS") };
 
         unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", "3") };
-        assert_ne!(document_digest(Kind::F2llm), base, "overlap change must change the digest");
+        assert_ne!(
+            document_digest(Kind::F2llm),
+            base,
+            "overlap change must change the digest"
+        );
         unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", "99") };
         assert_eq!(
             document_digest(Kind::F2llm),
@@ -357,8 +364,14 @@ mod tests {
         assert_ne!(document_digest(Kind::Gemma), base);
         // And from_model_id resolves the kind of every shipped model_id shape.
         assert!(matches!(Kind::from_model_id("stub-256"), Kind::Stub));
-        assert!(matches!(Kind::from_model_id("f2llm-80m-q8:abc:def"), Kind::F2llm));
-        assert!(matches!(Kind::from_model_id("gemma-2-q8:abc:def"), Kind::Gemma));
+        assert!(matches!(
+            Kind::from_model_id("f2llm-80m-q8:abc:def"),
+            Kind::F2llm
+        ));
+        assert!(matches!(
+            Kind::from_model_id("gemma-2-q8:abc:def"),
+            Kind::Gemma
+        ));
         // Unrecognized model ids (future backends) conservatively digest as
         // Stub — the model swap gate blocks the dangerous direction anyway
         // (a real backend embedding under a Stub digest would collide with

@@ -4,8 +4,8 @@
 //!
 //! Layout (all little-endian) — see the module doc in `super`.
 
-use super::{Store, StoreMeta, HEADER_FIXED, MAGIC};
-use anyhow::{bail, Result};
+use super::{HEADER_FIXED, MAGIC, Store, StoreMeta};
+use anyhow::{Result, bail};
 use std::io::Write;
 use std::path::Path;
 
@@ -99,7 +99,10 @@ pub fn read_meta(path: &Path) -> Result<StoreMeta> {
 pub fn validate(path: &Path) -> Result<StoreMeta> {
     let meta = read_meta(path)?;
     if meta.dim == 0 || meta.dim > 4096 {
-        bail!("vector file dim {} out of sane range — file corrupt; rerun `egr index`", meta.dim);
+        bail!(
+            "vector file dim {} out of sane range — file corrupt; rerun `egr index`",
+            meta.dim
+        );
     }
     let size = std::fs::metadata(path)?.len() as usize;
     let expect = data_offset(meta.dim, meta.count) + (meta.count as usize) * (meta.dim as usize);
@@ -127,11 +130,7 @@ impl VecBatch {
 /// The stub uses the raw body; gemma applies its document ceremony
 /// (`title: <file> | text: <body>`). Both passes of the streaming rebuild
 /// call this so a rebuild is byte-identical.
-pub fn chunk_input<E: crate::embedder::Embedder>(
-    e: &E,
-    path: &str,
-    body: &str,
-) -> String {
+pub fn chunk_input<E: crate::embedder::Embedder>(e: &E, path: &str, body: &str) -> String {
     e.chunk_input(path, body)
 }
 

@@ -140,6 +140,35 @@ impl Embedder for Backend {
             Backend::Remote { emb, .. } => emb.model_id(),
         }
     }
+    fn truncated(&self) -> crate::limits::Truncated {
+        // A mixed run (daemon pages, then local fallback pages) must report
+        // BOTH loss counters: a fallback that came back clean does not erase
+        // what the daemon cut, and vice versa. `limits::accumulate` gives the
+        // one fold that keeps count right while the detail describes the most
+        // recent cut.
+        match self {
+            Backend::Local { emb, .. } => emb.truncated(),
+            Backend::Remote { emb, local, .. } => {
+                let mut total = emb.truncated();
+                if let Some(l) = local {
+                    crate::limits::accumulate(&mut total, l.truncated());
+                }
+                total
+            }
+        }
+    }
+    fn model_name(&self) -> &'static str {
+        match self {
+            Backend::Local { emb, .. } => emb.model_name(),
+            Backend::Remote { emb, .. } => emb.model_name(),
+        }
+    }
+    fn via_daemon(&self) -> bool {
+        // `Backend::via_daemon` (inherent) is the same predicate and stays the
+        // telemetry definition; the trait method is what a REFUSAL message
+        // needs, because `limits::enforce` sees the embedder, not the enum.
+        Backend::via_daemon(self)
+    }
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         match self {
             Backend::Local { emb, .. } => emb.embed_batch(texts),
@@ -343,7 +372,11 @@ mod tests {
             idle: Duration::from_secs(5),
         };
         std::thread::spawn(move || {
-            server::serve(listener, cfg, Box::new(crate::embedder::StubEmbedder::new(STUB_DIM)))
+            server::serve(
+                listener,
+                cfg,
+                Box::new(crate::embedder::StubEmbedder::new(STUB_DIM)),
+            )
         })
     }
 

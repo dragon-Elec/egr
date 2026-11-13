@@ -21,6 +21,14 @@
 
 use anyhow::{Context, Result};
 
+use crate::artifacts::verify_artifacts;
+// The identity/integrity helpers moved to `artifacts.rs` (35 KB cap, pure
+// split): re-exported so `crate::embedder::{model_id_for, cached_identity}`
+// — used by f2llm.rs and remote/lifecycle.rs — keeps working unchanged.
+pub(crate) use crate::artifacts::cached_identity;
+pub use crate::artifacts::model_id_for;
+use crate::limits::{self, Limits, Truncated};
+
 /// v1 stub dim — kept as the fallback backend's dim.
 pub const STUB_DIM: u32 = 256;
 
@@ -47,6 +55,30 @@ pub trait Embedder: Send + Sync {
     /// `task: code retrieval | query: <text>`.
     fn query_input(&self, query: &str) -> String {
         query.to_string()
+    }
+    /// Cumulative token-cap losses since this embedder was built (§9.8),
+    /// as ONE snapshot shape for the whole crate.
+    ///
+    /// Backends RECORD here and nothing else. The policy lives in
+    /// [`limits::enforce`], which runs at callers that can attribute the
+    /// loss (the index rebuild knows the chunk paths; `search` knows it sent
+    /// the query); a daemon answers with the count on the wire instead,
+    /// because its client owns the policy. The default is the zero value:
+    /// the stub hashes text and cannot truncate, and a test double must not
+    /// be forced to carry telemetry it does not have.
+    fn truncated(&self) -> Truncated {
+        Truncated::default()
+    }
+    /// Human model name for messages, from `model_id` by default — the id
+    /// carries artifact hashes (`f2llm-80m-q8:<hash>:<hash>`) and is
+    /// unreadable in a hint.
+    fn model_name(&self) -> &'static str {
+        limits::model_name_for(self.model_id())
+    }
+    /// True when a daemon answered this invocation (SPEC §7.0). Default
+    /// false: an in-process embedder has no daemon to name in a remedy.
+    fn via_daemon(&self) -> bool {
+        false
     }
 }
 
@@ -115,12 +147,6 @@ impl Embedder for StubEmbedder {
 // m2: gemma-2 q8 backend
 // ============================================================================
 
-/// Hard cap on tokens per embedding call. gemma's config ships an unbounded
-/// model_max_length (10^19), so without an explicit truncation a
-/// pathological chunk would tokenize into a giant inference. 2048 is well
-/// past the chunker's whole-chunk cap (~2000 chars ≈ 700 tokens worst case)
-/// and far under the 262k positional max — headroom, not a real constraint.
-const GEMMA_MAX_TOKENS: usize = 2048;
 /// Output = first 256 of 768 dims (MRL), re-normalized after truncation.
 const GEMMA_MRL_DIM: usize = 256;
 const GEMMA_FULL_DIM: usize = 768;
@@ -153,9 +179,16 @@ pub struct GemmaEmbedder {
     doc_title_parent: bool,
     /// Attention-unit budget (AFT local_embed.rs): batch × max_len² caps
     /// transient attention memory. 4M units ≈ ≤2.5GB peak at 512 tokens;
-    /// our 2048-token cap would allow (2048² × 1 = 4.19M) per single row,
-    /// so batches of long chunks split to single rows automatically.
+    /// our default 2048-token cap would allow (2048² × 1 = 4.19M) per single
+    /// row, so batches of long chunks split to single rows automatically.
     max_attention_units: usize,
+    /// Token cap + model ceiling, resolved from [`crate::limits`] — the ONE
+    /// translation between a char budget and a token budget. No token
+    /// constant lives in this file.
+    limits: Limits,
+    /// Cumulative texts the cap cut (§9.8). Summed, not per-batch: a whole
+    /// index is one number to report.
+    truncated: Truncated,
 }
 
 /// EGR_ATTENTION_UNITS override for the probe harness; default 1_000_000.
@@ -199,17 +232,17 @@ impl GemmaEmbedder {
         // same weights with a different tokenizer produce different
         // vectors, so both must be pinned for the swap gate to hold.
         // The suffix is a blake3 prefix, not sha256 (X3).
-        let model_id = format!(
-            "gemma-2-q8:{}:{}",
-            hashes.weights, hashes.tokenizer
-        );
+        let model_id = format!("gemma-2-q8:{}:{}", hashes.weights, hashes.tokenizer);
 
         // AFT-proven session policy: Level3, half-core intra threads capped
         // at 8, arena shrinkage off for query-sized runs (CLI process: each
         // run exits; RSS lifetime is seconds).
         let t_session = std::time::Instant::now();
         let env = crate::ortenv::shared().clone();
-        let threads = match std::env::var("EGR_THREADS").ok().and_then(|v| v.parse::<usize>().ok()) {
+        let threads = match std::env::var("EGR_THREADS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+        {
             Some(n) => n.clamp(1, 32),
             None => (std::thread::available_parallelism()
                 .map(|p| p.get())
@@ -229,13 +262,19 @@ impl GemmaEmbedder {
         timing.session_load_ms = t_session.elapsed().as_millis() as u64;
 
         let t_tokenizer = std::time::Instant::now();
+        // The token cap comes from `limits` (flag/env/TOML already resolved
+        // by `Config::apply`) — this file must not hardcode one. `resolve`
+        // refuses a value the model cannot attend to, with the arithmetic,
+        // instead of silently clamping it.
+        let lim = limits::resolve(crate::ceremony::Kind::Gemma)?
+            .context("gemma must have a token-limit policy")?;
         let mut tokenizer = Tokenizer::from_file(&tok_path)
             .map_err(|e| anyhow::anyhow!("load tokenizer {}: {e}", tok_path.display()))?;
         // gemma config ships an unbounded model_max_length; force real
-        // truncation so no inference can exceed the attention budget.
+        // truncation so no inference can exceed the configured cap.
         tokenizer
             .with_truncation(Some(tokenizers::TruncationParams {
-                max_length: GEMMA_MAX_TOKENS,
+                max_length: lim.token_limit,
                 ..Default::default()
             }))
             .map_err(|e| anyhow::anyhow!("set truncation: {e}"))?;
@@ -257,29 +296,33 @@ impl GemmaEmbedder {
             Err(_) => GEMMA_MRL_DIM,
         };
 
-        Ok((Self {
-            env,
-            session,
-            tokenizer,
-            model_id,
-            dim: mrl_dim as u32,
-            mrl_dim,
-            // Ceremony knobs: config values in the TOML tier; env overrides
-            // are the probe-harness ablation surface.
-            query_task: std::env::var("EGR_QUERY_TASK")
-                .unwrap_or_else(|_| "code retrieval".to_string()),
-            doc_title_parent: matches!(
-                std::env::var("EGR_DOC_TITLE").as_deref(),
-                Ok("parent")
-            ),
-            max_attention_units,
-        }, timing))
+        Ok((
+            Self {
+                env,
+                session,
+                tokenizer,
+                model_id,
+                dim: mrl_dim as u32,
+                mrl_dim,
+                // Ceremony knobs: config values in the TOML tier; env overrides
+                // are the probe-harness ablation surface.
+                query_task: std::env::var("EGR_QUERY_TASK")
+                    .unwrap_or_else(|_| "code retrieval".to_string()),
+                doc_title_parent: matches!(std::env::var("EGR_DOC_TITLE").as_deref(), Ok("parent")),
+                max_attention_units,
+                limits: lim,
+                truncated: Truncated::default(),
+            },
+            timing,
+        ))
     }
 
     /// One inference over one tokenized batch. Pads to the batch-longest,
     /// feeds empty multimodal tensors, extracts sentence_embedding [B, 768],
-    /// MRL-truncates to 256 and re-normalizes.
-    fn infer(&mut self, encodings: &[tokenizers::Encoding]) -> Result<Vec<Vec<f32>>> {
+    /// MRL-truncates to 256 and re-normalizes. Returns the vectors plus the
+    /// slice-local truncation evidence (`embed_batch` remaps it into
+    /// caller-batch rows before accumulating — the `Truncated` contract).
+    fn infer(&mut self, encodings: &[tokenizers::Encoding]) -> Result<(Vec<Vec<f32>>, Truncated)> {
         use ort::value::Tensor;
 
         let batch = encodings.len();
@@ -290,20 +333,20 @@ impl GemmaEmbedder {
             .unwrap_or(1)
             .max(1);
 
-        // §9.8 telemetry: a chunk that hit the token cap has lost its tail.
-        // The chunker's whole-chunk cap should make this impossible for
-        // ordinary text; if it fires, it is visible (no silent truncation,
-        // §2.5).
-        let truncated = encodings
-            .iter()
-            .filter(|e| e.get_ids().len() >= GEMMA_MAX_TOKENS)
-            .count();
-        if truncated > 0 {
-            eprintln!(
-                "warning: {truncated} chunk(s) hit the {GEMMA_MAX_TOKENS}-token limit and \
-                 were truncated (SPEC §9.8) — consider smaller chunks"
-            );
-        }
+        // §9.8: an EXACT overflow count, not a length heuristic. The
+        // tokenizer keeps the cut remainder in `overflowing`, so a text that
+        // fits exactly is never flagged and a cut one always is; the old
+        // `ids.len() >= GEMMA_MAX_TOKENS` check could not tell those apart.
+        // RECORD ONLY: `limits::enforce` at the caller (or the daemon's wire
+        // field) turns this into a refusal or a reported number.
+        //
+        // The evidence is SLICE-LOCAL here (row 0 = first row of this
+        // slice); `embed_batch` folds it through `Truncated::remap` with the
+        // identity offset before accumulating (the `Truncated` contract).
+        let evidence = limits::count_truncations(
+            self.limits.token_limit,
+            encodings.iter().map(limits::row_evidence),
+        );
 
         let mut ids = vec![0i64; batch * max_len];
         let mut mask = vec![0i64; batch * max_len];
@@ -317,10 +360,10 @@ impl GemmaEmbedder {
             }
         }
 
-        let ids_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids)
-            .context("ids shape")?;
-        let mask_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask)
-            .context("mask shape")?;
+        let ids_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids).context("ids shape")?;
+        let mask_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask).context("mask shape")?;
         let empty = || ndarray::Array2::<f32>::from_shape_vec((0, 512), vec![]).unwrap();
 
         let inputs = ort::inputs![
@@ -331,16 +374,16 @@ impl GemmaEmbedder {
             "audio_features" => Tensor::from_array(empty()).context("aud tensor")?,
         ];
 
-        let outputs = self
-            .session
-            .run(inputs)
-            .context("gemma inference")?;
+        let outputs = self.session.run(inputs).context("gemma inference")?;
         let emb = outputs["sentence_embedding"]
             .try_extract_tensor::<f32>()
             .context("extract sentence_embedding")?;
         let shape = emb.0.to_vec();
         let data = emb.1;
-        anyhow::ensure!(shape.len() == 2 && shape[1] as usize == GEMMA_FULL_DIM, "unexpected output shape {shape:?}");
+        anyhow::ensure!(
+            shape.len() == 2 && shape[1] as usize == GEMMA_FULL_DIM,
+            "unexpected output shape {shape:?}"
+        );
 
         // MRL truncate + re-normalize. Output rows are graph-pooled and
         // unit-norm; truncation shrinks the norm, renorm restores it.
@@ -356,7 +399,7 @@ impl GemmaEmbedder {
             }
             out.push(v);
         }
-        Ok(out)
+        Ok((out, evidence))
     }
 }
 
@@ -367,17 +410,25 @@ impl Embedder for GemmaEmbedder {
     fn model_id(&self) -> &str {
         &self.model_id
     }
+    fn truncated(&self) -> Truncated {
+        self.truncated
+    }
+    fn model_name(&self) -> &'static str {
+        self.limits.name
+    }
     fn chunk_input(&self, path: &str, body: &str) -> String {
         let p = std::path::Path::new(path);
-        let name = p
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(path);
+        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(path);
         // The card's document prompt is `title: {title or filename} | text:`.
         // A bare basename throws away directory context (pops/k8s.yaml` vs
         // `data/alerts.yaml`); `parent` keeps the last two components.
         let title = if self.doc_title_parent {
-            match (p.parent().and_then(|d| d.file_name()).and_then(|s| s.to_str()), p.file_name().and_then(|s| s.to_str())) {
+            match (
+                p.parent()
+                    .and_then(|d| d.file_name())
+                    .and_then(|s| s.to_str()),
+                p.file_name().and_then(|s| s.to_str()),
+            ) {
                 (Some(dir), Some(file)) => format!("{dir}/{file}"),
                 _ => name.to_string(),
             }
@@ -401,22 +452,43 @@ impl Embedder for GemmaEmbedder {
 
         // AFT's attention-unit budget, adapted: split order-preserving so a
         // batch of long chunks can't balloon peak RSS. cost = rows × max².
+        // Each `infer` slice reports SLICE-LOCAL truncation evidence; the
+        // identity offset `rows[r] = start + r` remaps it into the caller's
+        // rows and `texts.len()` makes `slots` the batch the CALLER passed
+        // (the `Truncated` contract — without the offset a later slice
+        // names the wrong text in a refusal).
         let mut result = Vec::with_capacity(encodings.len());
         let mut start = 0usize;
         let mut batch_max = 0usize;
         for (i, enc) in encodings.iter().enumerate() {
             let len = enc.get_ids().len().max(1);
             let candidate_max = batch_max.max(len);
-            let cost = (i - start + 1).saturating_mul(candidate_max).saturating_mul(candidate_max);
+            let cost = (i - start + 1)
+                .saturating_mul(candidate_max)
+                .saturating_mul(candidate_max);
             if i > start && cost > self.max_attention_units {
-                result.extend(self.infer(&encodings[start..i])?);
+                let (vecs, evidence) = self.infer(&encodings[start..i])?;
+                let rows: Vec<usize> = (start..i).collect();
+                limits::accumulate(
+                    &mut self.truncated,
+                    Truncated::remap(evidence, &rows, texts.len()),
+                );
+                result.extend(vecs);
                 start = i;
                 batch_max = len;
             } else {
                 batch_max = candidate_max;
             }
         }
-        result.extend(self.infer(&encodings[start..])?);
+        {
+            let (vecs, evidence) = self.infer(&encodings[start..])?;
+            let rows: Vec<usize> = (start..encodings.len()).collect();
+            limits::accumulate(
+                &mut self.truncated,
+                Truncated::remap(evidence, &rows, texts.len()),
+            );
+            result.extend(vecs);
+        }
         Ok(result)
     }
 }
@@ -458,6 +530,20 @@ impl Embedder for ActiveEmbedder {
             ActiveEmbedder::Stub(e) => e.embed_batch(texts),
             ActiveEmbedder::Gemma(e) => e.embed_batch(texts),
             ActiveEmbedder::F2llm(e) => e.embed_batch(texts),
+        }
+    }
+    fn truncated(&self) -> Truncated {
+        match self {
+            ActiveEmbedder::Stub(e) => e.truncated(),
+            ActiveEmbedder::Gemma(e) => e.truncated(),
+            ActiveEmbedder::F2llm(e) => e.truncated(),
+        }
+    }
+    fn model_name(&self) -> &'static str {
+        match self {
+            ActiveEmbedder::Stub(e) => e.model_name(),
+            ActiveEmbedder::Gemma(e) => e.model_name(),
+            ActiveEmbedder::F2llm(e) => e.model_name(),
         }
     }
     fn chunk_input(&self, path: &str, body: &str) -> String {
@@ -513,13 +599,12 @@ pub fn build_embedder() -> Result<(ActiveEmbedder, LoadTimings)> {
         }
         Ok("f2llm") => {
             status_line("embedder: f2llm-80m-q8 (EGR_EMBEDDER override)");
-            let (e, t) =
-                crate::f2llm::F2llmEmbedder::open_in_timed(&f2llm_dir())?;
+            let (e, t) = crate::f2llm::F2llmEmbedder::open_in_timed(&f2llm_dir())?;
             Ok((ActiveEmbedder::F2llm(e), t))
         }
-        Ok(other) => anyhow::bail!(
-            "EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'"
-        ),
+        Ok(other) => {
+            anyhow::bail!("EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'")
+        }
         Err(_) => {
             // auto: prefer F2LLM (smaller + faster) when present, then gemma,
             // then stub. Every branch prints the choice (§2.5: no silent
@@ -553,210 +638,6 @@ pub fn build_embedder() -> Result<(ActiveEmbedder, LoadTimings)> {
     }
 }
 
-// ----------------------------------------------------------------------------
-// Artifact verification (W3, X1–X3, X6)
-// ----------------------------------------------------------------------------
-
-/// Identity hashes proved while verifying integrity: blake3 prefixes of the
-/// weights blob and the tokenizer. NOT sha256 — SHA256SUMS carries sha256
-/// for *integrity*; these carry *identity* for `model_id` (X3/X6). Both are
-/// computed in the same single read, so verification costs one pass per
-/// file (X1: no subprocess, no double read, nothing discarded).
-struct ArtifactHashes {
-    weights: String,
-    tokenizer: String,
-}
-
-/// Derive a swap-gate identity for a self-contained artifact directory:
-/// `f2llm-80m-q8:<blake3-16-weights>:<blake3-16-tokenizer>`.
-///
-/// Hashing 88 MB (77 MB model + 11 MB tokenizer) on every `search` costs
-/// far more than the query itself — a search's inference is ~30 ms while
-/// re-hashing is ~200 ms. So identity is cached keyed on (size, mtime),
-/// the same staleness contract `make` uses: any write changes mtime, so a
-/// replaced artifact invalidates the entry. A missing/corrupt cache falls
-/// back to a full hash — the cache can only make us faster, never wrong.
-pub fn model_id_for(dir: &std::path::Path, onnx: &std::path::Path) -> Result<String> {
-    let tok_path = dir.join("tokenizer.json");
-    let w = cached_identity(onnx)?;
-    let t = cached_identity(&tok_path)?;
-    Ok(format!("f2llm-80m-q8:{}:{}", &w[..16], &t[..16]))
-}
-
-/// blake3 hex of one file, cached on (len, mtime_nanos) in
-/// `<dir>/.egr-identity`. Cache miss/corruption → full hash.
-///
-/// Second caller: `remote::identity()` — a daemon client must name the same
-/// `model_id` (and therefore the same socket) that the daemon will load,
-/// without loading anything itself. Same file, same hash, so the two can
-/// never disagree about which model a socket belongs to.
-pub(crate) fn cached_identity(path: &std::path::Path) -> Result<String> {
-    use std::io::Write;
-
-    let md = std::fs::metadata(path)
-        .with_context(|| format!("stat {} for identity hash", path.display()))?;
-    let len = md.len();
-    let mtime = md
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-
-    let cache_path = path
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("."))
-        .join(".egr-identity");
-    let key = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("artifact");
-
-    // Cache format: one line per artifact, `name\tlen\tmtime\tblake3hex`.
-    let mut entries: Vec<String> = Vec::new();
-    let mut hit: Option<String> = None;
-    if let Ok(text) = std::fs::read_to_string(&cache_path) {
-        for line in text.lines() {
-            let mut f = line.split('\t');
-            let (Some(n), Some(l), Some(m), Some(h)) =
-                (f.next(), f.next(), f.next(), f.next())
-            else {
-                continue;
-            };
-            if n == key {
-                if l == len.to_string() && m == mtime.to_string() && h.len() >= 16 {
-                    hit = Some(h.to_string());
-                }
-                // keep the line either way; rewritten below when stale
-                entries.push(line.to_string());
-            } else {
-                entries.push(line.to_string());
-            }
-        }
-    }
-    if let Some(h) = hit {
-        return Ok(h);
-    }
-
-    // Miss: hash once, then record. Cache failure is not fatal (§2.5 only
-    // forbids *silent* failure — an unwritable cache just means we re-hash).
-    let (_sha, b3) = hash_file(path, true)?;
-    let line = format!("{key}\t{len}\t{mtime}\t{b3}");
-    entries.retain(|l| !l.starts_with(&format!("{key}\t")));
-    entries.push(line);
-    if let Ok(mut f) = std::fs::File::create(&cache_path) {
-        let _ = f.write_all(entries.join("\n").as_bytes());
-        let _ = f.write_all(b"\n");
-    }
-    Ok(b3)
-}
-
-/// Verify load-bearing artifacts against SHA256SUMS (hard error on missing
-/// or mismatch) and reference artifacts against SHA256SUMS.reference
-/// (verified only when present — X2: the fp32 ground-truth pair is never
-/// loaded by egr and must not be a startup dependency).
-fn verify_artifacts(dir: &std::path::Path) -> Result<ArtifactHashes> {
-    let sums = dir.join("SHA256SUMS");
-    anyhow::ensure!(
-        sums.is_file(),
-        "{} missing — artifact integrity contract absent (SPEC §5). \
-         Regenerate it from the model directory or redownload.",
-        sums.display()
-    );
-
-    let mut hashes = ArtifactHashes {
-        weights: String::new(),
-        tokenizer: String::new(),
-    };
-    for (expect, name) in parse_sums(&sums)? {
-        let path = dir.join(&name);
-        anyhow::ensure!(
-            path.is_file(),
-            "{} listed in SHA256SUMS is missing — redownload the model (SPEC §5)",
-            path.display()
-        );
-        let tracked = matches!(
-            name.as_str(),
-            "model_quantized.onnx_data" | "tokenizer.json"
-        );
-        let (sha, blake) = hash_file(&path, tracked)?;
-        anyhow::ensure!(
-            sha.eq_ignore_ascii_case(&expect),
-            "artifact checksum mismatch for {}: expected sha256 {expect}, got {sha} \
-             — redownload the model (SPEC §5)",
-            path.display()
-        );
-        match name.as_str() {
-            "model_quantized.onnx_data" => hashes.weights = blake[..16].to_string(),
-            "tokenizer.json" => hashes.tokenizer = blake[..16].to_string(),
-            _ => {}
-        }
-    }
-    anyhow::ensure!(
-        !hashes.weights.is_empty() && !hashes.tokenizer.is_empty(),
-        "SHA256SUMS must list model_quantized.onnx_data and tokenizer.json"
-    );
-
-    let reference = dir.join("SHA256SUMS.reference");
-    if reference.is_file() {
-        // X2: reference artifacts (fp32 ground truth) are never loaded by
-        // egr and are deliberately NOT verified on startup — re-hashing
-        // 1.08GB on every CLI run would tax searches for data we never
-        // read. The file remains a standard manifest (`sha256sum -c` from
-        // the model dir) for anyone auditing the download.
-        let _ = reference;
-    }
-
-    Ok(hashes)
-}
-
-fn parse_sums(path: &std::path::Path) -> Result<Vec<(String, String)>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("read {}", path.display()))?;
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let (Some(expect), Some(name)) = (parts.next(), parts.next()) else {
-            anyhow::bail!("malformed line in {}: {line:?}", path.display());
-        };
-        out.push((expect.to_string(), name.to_string()));
-    }
-    Ok(out)
-}
-
-/// One read, sha256 always (integrity), blake3 when `identity` is set
-/// (model_id). Returns (sha256_hex, blake3_hex_or_empty).
-fn hash_file(path: &std::path::Path, identity: bool) -> Result<(String, String)> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-
-    let mut f = std::fs::File::open(path).with_context(|| format!("hash {}", path.display()))?;
-    let mut sha = Sha256::new();
-    let mut b3 = blake3::Hasher::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        sha.update(&buf[..n]);
-        if identity {
-            b3.update(&buf[..n]);
-        }
-    }
-    let sha_hex: String = sha.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    let b3_hex = if identity {
-        b3.finalize().to_hex().to_string()
-    } else {
-        String::new()
-    };
-    Ok((sha_hex, b3_hex))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -780,7 +661,10 @@ mod tests {
     #[test]
     fn stub_chunk_input_is_raw_body() {
         let e = StubEmbedder::new(8);
-        assert_eq!(e.chunk_input("/some/path.rs", "fn main() {}"), "fn main() {}");
+        assert_eq!(
+            e.chunk_input("/some/path.rs", "fn main() {}"),
+            "fn main() {}"
+        );
         assert_eq!(e.query_input("hello"), "hello");
     }
 
@@ -789,13 +673,15 @@ mod tests {
     #[test]
     #[ignore = "requires gemma-2 q8 artifacts in models/embeddinggemma-2"]
     fn gemma_backend_end_to_end() {
-        let mut e = super::GemmaEmbedder::open_timed()
-            .expect("open gemma")
-            .0;
+        let mut e = super::GemmaEmbedder::open_timed().expect("open gemma").0;
         assert_eq!(e.dim(), 256);
         assert!(e.model_id().starts_with("gemma-2-q8:"));
         // X6: two hash components — weights and tokenizer
-        assert_eq!(e.model_id().matches(':').count(), 2, "model_id must pin weights:tokenizer");
+        assert_eq!(
+            e.model_id().matches(':').count(),
+            2,
+            "model_id must pin weights:tokenizer"
+        );
 
         let decorated: Vec<String> = vec![
             e.chunk_input(
@@ -815,47 +701,5 @@ mod tests {
             e.query_input("find auth"),
             "task: code retrieval | query: find auth"
         );
-    }
-
-    /// X2: the fp32 reference pair must not be a startup dependency —
-    /// verification only requires what SHA256SUMS (load-bearing) lists.
-    #[test]
-    fn reference_sums_are_optional() {
-        let dir = std::env::temp_dir().join("egr-test-sums-optional");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        // one tiny load-bearing artifact + tokenizer, both real hashes
-        std::fs::write(dir.join("model_quantized.onnx_data"), b"weights").unwrap();
-        std::fs::write(dir.join("tokenizer.json"), b"{}").unwrap();
-        let sha = |p: &std::path::Path| {
-            use sha2::{Digest, Sha256};
-            let mut h = Sha256::new();
-            h.update(std::fs::read(p).unwrap());
-            h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
-        };
-        let sums = format!(
-            "{}  model_quantized.onnx_data\n{}  tokenizer.json\n",
-            sha(&dir.join("model_quantized.onnx_data")),
-            sha(&dir.join("tokenizer.json")),
-        );
-        std::fs::write(dir.join("SHA256SUMS"), sums).unwrap();
-        // reference file lists a file that does NOT exist and a corrupt
-        // hash — reference artifacts are never verified on startup (X2),
-        // so neither may block opening.
-        std::fs::write(
-            dir.join("SHA256SUMS.reference"),
-            format!("{}  model.onnx\n{}  model.onnx_data\n", "0".repeat(64), "1".repeat(64)),
-        )
-        .unwrap();
-
-        let hashes = verify_artifacts(&dir).expect("verify without reference files");
-        assert_eq!(hashes.weights.len(), 16);
-        assert_eq!(hashes.tokenizer.len(), 16);
-
-        // and a corrupt load-bearing artifact must fail
-        std::fs::write(dir.join("model_quantized.onnx_data"), b"tampered").unwrap();
-        assert!(verify_artifacts(&dir).is_err(), "tampered artifact must be rejected");
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

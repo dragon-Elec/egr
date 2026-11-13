@@ -77,7 +77,7 @@ pub(crate) fn bind(path: &Path) -> Result<Bound> {
                     Ok(_) => {
                         return Ok(Bound::AlreadyRunning {
                             socket: path.to_path_buf(),
-                        })
+                        });
                     }
                     Err(c) if c.kind() == std::io::ErrorKind::ConnectionRefused => {
                         if attempt == 0 {
@@ -530,7 +530,10 @@ mod tests {
         assert!(path.exists(), "dropping a listener leaves the file behind");
         match bind(&path).unwrap() {
             Bound::Listening(l) => {
-                assert!(UnixStream::connect(&path).is_ok(), "rebound socket must accept");
+                assert!(
+                    UnixStream::connect(&path).is_ok(),
+                    "rebound socket must accept"
+                );
                 drop(l);
             }
             Bound::AlreadyRunning { .. } => panic!("a dead socket is not running"),
@@ -730,7 +733,10 @@ mod tests {
         match proto::decode_response(&body).unwrap() {
             Response::Error { message, hint } => {
                 assert!(message.contains("embed queue is full"), "{message}");
-                assert!(hint.contains("--no-daemon"), "hint must be actionable: {hint}");
+                assert!(
+                    hint.contains("--no-daemon"),
+                    "hint must be actionable: {hint}"
+                );
             }
             other => panic!("expected a busy refusal, got {other:?}"),
         }
@@ -741,6 +747,7 @@ mod tests {
         let resp = Response::Embed {
             vectors: vec![Vec::new()],
             dim: 0,
+            truncated: 0,
         };
         worker::reply(j1.stream, &resp).unwrap();
         worker::reply(j2.stream, &resp).unwrap();
@@ -760,7 +767,10 @@ mod tests {
         let path = dir.join("r.sock");
         assert!(!wait_ready_once(&path), "an absent socket is not ready");
         let l = UnixListener::bind(&path).unwrap();
-        assert!(!wait_ready_once(&path), "a bound but silent listener is not ready");
+        assert!(
+            !wait_ready_once(&path),
+            "a bound but silent listener is not ready"
+        );
         // Answer like the daemon does.
         let p = path.clone();
         let srv = std::thread::spawn(move || {

@@ -1,15 +1,15 @@
 //! `egr index`: walk, chunk, store, then rebuild the vector file.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 use crate::backend;
 use crate::embedder::Embedder;
+use crate::limits;
 use crate::{ceremony, chunker, store};
 
-use super::fs::{canonical, collect_files, is_noise_dir, under_index_dir, MAX_FILE_BYTES};
-use super::{json_str, FileStats};
-
+use super::fs::{MAX_FILE_BYTES, canonical, collect_files, is_noise_dir, under_index_dir};
+use super::{FileStats, json_str};
 
 pub(crate) fn cmd_index(
     root: &Path,
@@ -44,9 +44,7 @@ pub(crate) fn cmd_index(
     // a second line of defense for direct-file targets without inflating
     // `seen` (walk is the single source of truth for counting).
     files.retain(|f| {
-        !is_noise_dir(f)
-            && !under_index_dir(root, f)
-            && !f.starts_with(&target.join("target"))
+        !is_noise_dir(f) && !under_index_dir(root, f) && !f.starts_with(&target.join("target"))
     });
     // The scan phase ends here. `--force`'s wipe lives outside every stage on
     // purpose: it is rebuild prep, it is rare, and folding it into `walk`
@@ -76,6 +74,19 @@ pub(crate) fn cmd_index(
     // EGR_EMBEDDER. One digest per run: identical for every file, so the
     // skip comparison stays O(1) hashing per run, not per file.
     let ceremony_digest = ceremony::document_digest(ceremony::Kind::from_model_id(emb.model_id()));
+    // §9.8: the translation that never existed between the chunker (CHARS)
+    // and the model (TOKENS). Runs BEFORE any embedding and before the vector
+    // rebuild, so `--chunk-max-chars 20000` on a 2048-token model refuses in
+    // ~2 ms with the arithmetic instead of silently cutting every chunk's
+    // tail. `chunk_max_chars()` is the EFFECTIVE cap (post-clamp, post-env),
+    // not the raw argv: a second parse of the knob here would be a second
+    // definition free to drift.
+    //
+    // The stub resolves to None (it hashes text; there is no tokenizer), so
+    // this is a no-op for stub runs and every test that uses them.
+    if let Some(l) = limits::resolve(ceremony::Kind::from_model_id(emb.model_id()))? {
+        limits::preflight(&l, chunker::chunk_max_chars(), via_daemon)?;
+    }
     let t = std::time::Instant::now();
     let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
     store_open_ms = t.elapsed().as_millis() as u64;
@@ -120,7 +131,13 @@ pub(crate) fn cmd_index(
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs() as i64;
         let fpath = f.display().to_string();
-        if st.file_unchanged(&fpath, meta.len() as i64, fmtime, &file_hash, &ceremony_digest)? {
+        if st.file_unchanged(
+            &fpath,
+            meta.len() as i64,
+            fmtime,
+            &file_hash,
+            &ceremony_digest,
+        )? {
             stats.unchanged += 1;
             continue;
         }
@@ -136,7 +153,14 @@ pub(crate) fn cmd_index(
                 body: c.text.clone(),
             })
             .collect();
-        st.replace_file(&rpath, meta.len() as i64, fmtime, &file_hash, &ceremony_digest, &rows)?;
+        st.replace_file(
+            &rpath,
+            meta.len() as i64,
+            fmtime,
+            &file_hash,
+            &ceremony_digest,
+            &rows,
+        )?;
         stats.updated += 1;
         done_files += 1;
         if show_progress {
@@ -202,9 +226,7 @@ pub(crate) fn cmd_index(
         } else {
             String::new()
         };
-        eprint!(
-            "\r  embedding {done}/{total} chunks ({pct:.0}%){eta}      "
-        );
+        eprint!("\r  embedding {done}/{total} chunks ({pct:.0}%){eta}      ");
         let _ = std::io::Write::flush(&mut std::io::stderr());
     };
     let cb: Option<&mut dyn FnMut(usize, usize)> = if show_progress {
@@ -216,12 +238,7 @@ pub(crate) fn cmd_index(
     // text has no valid row in `chunk_vectors` (key = its blake3; model_id
     // and dim gate every probe). The EGR2 output stays byte-identical to
     // the uncached path — the two writers share finish_vectors_file.
-    let cache = store::rebuild_vectors_cached(
-        &st,
-        &mut emb,
-        store::VecBatch::MAX,
-        cb,
-    )?;
+    let cache = store::rebuild_vectors_cached(&st, &mut emb, store::VecBatch::MAX, cb)?;
     // Read AFTER the rebuild: the daemon's socket counter accumulated one round
     // trip per embedded page. 0 on the in-process path.
     let daemon_ms = emb.daemon_ms();
@@ -259,7 +276,7 @@ pub(crate) fn cmd_index(
         // `total` is the command. `total - walk - embed - vectors - load -
         // open` is the `--force` wipe plus output formatting and teardown.
         println!(
-            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"daemon\":{},\"fallback_pages\":{},\"via_daemon\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
+            "{{\"root\":{},\"files_seen\":{},\"files_updated\":{},\"files_unchanged\":{},\"chunks\":{},\"seconds\":{:.2},\"model\":{},\"pruned\":{},\"cache_hits\":{},\"cache_misses\":{},\"cache_pruned\":{},\"embed_calls\":{},\"truncated\":{},\"timings_ms\":{{\"walk\":{},\"embed\":{},\"vectors\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"store_open\":{},\"daemon\":{},\"fallback_pages\":{},\"via_daemon\":{},\"total\":{}}},\"skipped\":{{\"binary\":{},\"too_big\":{},\"non_utf8\":{},\"failed\":{}}}}}",
             json_str(&root.display().to_string()),
             stats.seen,
             stats.updated,
@@ -272,6 +289,10 @@ pub(crate) fn cmd_index(
             cache.misses,
             cache.pruned,
             cache.embed_calls,
+            // §9.8: always present, 0 on a clean run — the same zeros contract
+            // as cache_hits: a consumer reads "nothing was cut" as a fact on
+            // the wire instead of inferring it from an absent key.
+            emb.truncated().count,
             (walk_ns / 1_000_000) as u64,
             cache.embed_ms,
             cache.vectors_ms,
@@ -290,8 +311,17 @@ pub(crate) fn cmd_index(
         );
     } else {
         let seconds = t_loop.elapsed().as_secs_f32();
+        // §9.8: a lossy run says so on the human line too — `--allow-truncation`
+        // means the caller accepted the loss, but a human who inherited the
+        // index deserves to see the number that made it lossy.
+        let truncated = emb.truncated().count;
+        let loss = if truncated > 0 {
+            format!(" | {truncated} truncated")
+        } else {
+            String::new()
+        };
         eprintln!(
-            "indexed: {} of {} files | {} | {} chunks | {:.1}s | cache {} hit / {} new | model={}",
+            "indexed: {} of {} files | {} | {} chunks | {:.1}s | cache {} hit / {} new | model={}{loss}",
             stats.updated + stats.unchanged,
             stats.seen,
             stats.skip_summary(),

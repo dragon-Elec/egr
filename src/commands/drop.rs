@@ -1,6 +1,6 @@
 //! `egr drop`: unambiguous removal of a path (or the whole index).
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
 use crate::store;
@@ -21,7 +21,9 @@ pub(crate) fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -
         bail!("not indexed: {}", root.display());
     };
     let (model, dim) = st.stored_backend()?;
-    let dim: u32 = dim.parse().with_context(|| format!("corrupt index dim {dim:?}"))?;
+    let dim: u32 = dim
+        .parse()
+        .with_context(|| format!("corrupt index dim {dim:?}"))?;
     if all {
         let n = st.drop_all()?;
         store::write_vectors(&st.vec_path, dim, &[], &[], &model)?;
@@ -70,10 +72,7 @@ pub(crate) fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -
             bail!("not indexed: {p}");
         }
         if json {
-            println!(
-                "{{\"dropped\":{n},\"paths\":{}}}",
-                matches.len()
-            );
+            println!("{{\"dropped\":{n},\"paths\":{}}}", matches.len());
         } else {
             println!("dropped {n} chunks from {} path(s)", matches.len());
         }

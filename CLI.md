@@ -16,6 +16,8 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--embedder stub\|gemma\|f2llm` | force a backend (default: auto). |
 | `--threads <N>` | ONNX intra-op threads, 1..=32. |
 | `--attention-units <N>` | `batch × max_len²` budget, >=10000. Lower = less RAM. |
+| `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
+| `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
 | `--no-daemon` | run in-process even if `egr serve` is available (`EGR_NO_DAEMON=1` does the same). |
 
 ## Commands
@@ -103,6 +105,10 @@ That 40–100× gap is the entire reason the daemon exists.
 
 ### `egr index <PATH> [--force] [--no-ignore] [--chunk-max-chars N] [--doc-title none|file|parent]`
 
+`--chunk-max-chars` is clamped to 500..=20000; must also fit the token
+limit — see `--max-tokens` (the default 2048-token limit caps this at
+2016 chars).
+
 Incremental by size+mtime+content-hash. Prunes vanished files. Live progress on
 a tty (suppressed by `--json`/`--quiet`/non-tty).
 
@@ -119,8 +125,17 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
   §9.1 cache serves re-chunked-but-identical texts for free). A row from a
   pre-0.8.0 index has no digest and therefore always re-embeds once —
   never a silent skip.
+- **The chunk cap is checked against the model's token budget BEFORE any
+  embedding.** A char cap is not a token cap, and a model's limit is in
+  tokens: with the default 2048-token limit, any `--chunk-max-chars` above
+  2016 is refused up front with the arithmetic (chars ÷ the measured
+  chars/token floor, plus ceremony) and the three ways out — a smaller cap,
+  `--max-tokens`, or `--allow-truncation`. Before 0.9.0 the cap was the
+  advertised knob and a large value silently cut the tail of every chunk
+  (the loss surfaced only as a warning inside the backend, which is
+  invisible when the model lives in the daemon's `serve.log`).
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","fallback_pages","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
+JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","truncated","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","fallback_pages","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
 
 `daemon`/`via_daemon` mean the same as in `search`: an `index` whose embedding
 ran in the daemon reports `embedder_load: 0, via_daemon: true`, and `embed`
@@ -147,6 +162,13 @@ prints the same per-category `warning:` lines on stderr.
 `cache_hits` were served from the by-embedded-text cache (SPEC §9.1).
 `embed_calls` is the number of `embed_batch` calls those misses produced — 0 on
 a warm re-index, so "nothing was embedded" is checkable without a stopwatch.
+
+`truncated` is how many texts the token cap CUT during this run (always present,
+`0` on a clean run — the same zeros contract as the cache counters). It is
+nonzero only with `--allow-truncation`; without that flag a text the cap would
+cut is a hard error instead, and the refusal names the file and the arithmetic.
+The count travels from the daemon when one embedded, so a daemon-run index
+reports the same number an in-process run would.
 
 Since 0.8.0 those zeros are a *complete* no-op proof: the files-table skip
 key carries a ceremony digest (`--chunk-max-chars`, `--chunk-overlap-lines`,
@@ -216,6 +238,10 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   `Http` finds `HttpApiClient`. Porter stemming still applies (`running` finds
   `runs`). The tradeoff is looseness — `cat` also matches `category` — accepted
   because every token must match (AND) and the vector leg sits beside it.
+- A query longer than the model's token cap is **refused** (exit 1) unless
+  `--allow-truncation`: a cut query is a search for different words than the
+  caller typed, and the answer would look confident. The refusal says
+  `refusing to embed the query` and names the limit.
 - `--query-task` is **query-side ceremony only**: it shapes the query
   embedding, never the indexed documents, so changing it does not invalidate
   an index (and is deliberately absent from the ceremony digest that governs
@@ -527,7 +553,7 @@ or the request is refused rather than answered.
 Responses:
 
 ```json
-{"vectors":[[0.1,-0.2,…]],"dim":320}
+{"vectors":[[0.1,-0.2,…]],"dim":320,"truncated":0}
 {"version":"0.5.3","model_id":"…","pid":4021,"uptime_s":17,"dim":320}
 {"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"model_id":"…"}
 {"ok":true}

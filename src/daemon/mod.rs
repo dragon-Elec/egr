@@ -219,7 +219,11 @@ mod tests {
         let mut uniq = names.clone();
         uniq.sort();
         uniq.dedup();
-        assert_eq!(uniq.len(), ids.len(), "socket names must not collide: {names:?}");
+        assert_eq!(
+            uniq.len(),
+            ids.len(),
+            "socket names must not collide: {names:?}"
+        );
     }
 
     /// `serve --json` shapes, tested at the unit that produces them: the

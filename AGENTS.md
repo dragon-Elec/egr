@@ -142,6 +142,55 @@ inside the file on purpose: DB and vectors are one artifact and cannot drift.
 chunks are re-embedded — and a model or ceremony change invalidates everything,
 by design.
 
+## Subagent context — the machine and shared environment
+
+Every lane (fixer/explorer/oracle) starts cold. This section is the shared
+context that used to live only in dispatcher briefs. Read it first; it is
+cheaper than rediscovering any of it. **Snapshots below are dated — verify
+before trusting a stale one.**
+
+**The box.** i5-12400F, **6 physical cores / 12 threads** (`nproc` says 12;
+the model plateau is ~6 intra-op threads), ~7.6 GB RAM shared with a desktop,
+AMD RX 580 GPU (no ROCm — CPU inference only). **No AVX-512; has AVX2 +
+AVX-VNNI.**
+
+**OOM discipline (this box has OOMed repeatedly — non-negotiable):**
+- **One model session per process.** Never fp32+int8 or two models together.
+- `free -h` before each heavy run; stop if <1 GB available.
+- **Arm every command with a timeout.** A wedged process looks identical to a
+  working one. Kill and diagnose anything whose log stops advancing for 2 min.
+- Bucketed batch, capped `batch × seq²` — see `EGR_ATTENTION_UNITS`.
+
+**Environment traps:**
+- `env -u ORT_DYLIB_PATH` for every cargo/python command. A stale 1.24 ORT
+  dylib is exported; egr statically links ORT 1.31 and misbehaves against it.
+- `/tmp/opencode/` is the approved scratch space (pre-created). Repo-local
+  scratch dies with the repo; use /tmp/opencode for probes.
+- **Do not run `probe/run.sh`** unless asked — it pins all six cores for
+  minutes (3 backends × full corpus).
+
+**Python environments (2026-11-13 snapshot):**
+- System `python3`: **onnxruntime 1.27.0 + numpy 2.5.0** — the ONNX inference
+  path for probes (ORT is the same engine egr links; version skew 1.27 vs 1.31
+  exists but does not change measurement shape).
+- `/tmp/opencode/ettin-probe/venv/` — python 3.12, system-site-packages
+  (+ onnxruntime, tokenizers 0.23). Created for the ettin probe.
+- No permanent torch env on this box. If a job needs torch for **export
+  only**, create a venv and install `torch --index-url
+  https://download.pytorch.org/whl/cpu` (CPU wheel ~176 MB, NOT the CUDA
+  multi-GB wheel). Torch numbers are never the shipped-path number.
+- `../egr-mcp/.venv` — fastmcp 4.1.7 (the MCP wrapper's env; version matters:
+  fastmcp 2.x/4.x APIs differ).
+
+**Probe corpus** (`probe/`): 39 files across source/prose/ops/data/logs +
+`queries.tsv` (4 columns: query, category, expected path, note) and `run.sh`.
+The queries are written against this corpus — for any retrieval-quality probe,
+use these queries and these files, or state why you did not.
+
+**Keep this section current.** When a probe creates a venv, finds a new trap,
+or measures a box constant, add it here (dated). This is the only file that
+travels to every lane.
+
 ## Working agreements
 
 - **Read before writing.** `SPEC.md` §9 lists known gaps; do not "discover" one

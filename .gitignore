@@ -6,3 +6,9 @@ models/embeddinggemma-2/*
 !models/embeddinggemma-2/SHA256SUMS
 # identity-hash cache (regenerated on demand from size+mtime)
 models/*/.egr-identity
+!models/ettin-17m/
+models/ettin-17m/*
+!models/ettin-17m/SHA256SUMS
+!models/ettin-32m/
+models/ettin-32m/*
+!models/ettin-32m/SHA256SUMS

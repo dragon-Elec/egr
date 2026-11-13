@@ -1,0 +1,8 @@
+# Datasets are large (138 MB) and re-downloadable from CoIR — keep the
+# scripts that fetch/build them, not the parquet files.
+*.parquet
+
+# Derived pools/subset JSONs: ~2.5 MB of reproducible output from the
+# harness run over the parquet files above.
+pools_*.json
+subset_*.json

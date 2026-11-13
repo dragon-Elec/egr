@@ -1,0 +1,163 @@
+{
+ "tag": "m32_i8",
+ "model": "m32",
+ "onnx": "model_quint8_avx2.onnx",
+ "load_ms": 238.72744100299315,
+ "timings": {
+  "chunk": {
+   "sub_batches_28": 22,
+   "per_query_ms": {
+    "0": [
+     7674.5,
+     7654.6,
+     7725.7
+    ],
+    "1": [
+     7671.8,
+     7670.6,
+     7659.7
+    ],
+    "2": [
+     7612.2,
+     7580.3,
+     7585.6
+    ]
+   },
+   "min_ms": 7580.3,
+   "median_ms": 7659.7,
+   "single_pair_ms": {
+    "min": 583.5,
+    "median": 585.3
+   }
+  },
+  "slice": {
+   "sub_batches_28": 9,
+   "per_query_ms": {
+    "0": [
+     1521.3,
+     1511.4,
+     1588.6
+    ],
+    "1": [
+     1496.8,
+     1487.6,
+     1542.6
+    ],
+    "2": [
+     1495.9,
+     1535.5,
+     1513.3
+    ]
+   },
+   "min_ms": 1487.6,
+   "median_ms": 1513.3,
+   "single_pair_ms": {
+    "min": 100.6,
+    "median": 101.0
+   }
+  }
+ },
+ "ranks": {
+  "q0_chunk": {
+   "rank": 22,
+   "query": "repeated rejected logins using well-known account names from",
+   "correct_score": 6.234,
+   "best_distractor": 8.04
+  },
+  "q0_slice": {
+   "rank": 22,
+   "query": "repeated rejected logins using well-known account names from",
+   "correct_score": 5.769,
+   "best_distractor": 7.604
+  },
+  "q1_chunk": {
+   "rank": 5,
+   "query": "swapping a temporary ticket for permanent keys",
+   "correct_score": 6.746,
+   "best_distractor": 7.51
+  },
+  "q1_slice": {
+   "rank": 2,
+   "query": "swapping a temporary ticket for permanent keys",
+   "correct_score": 6.779,
+   "best_distractor": 7.907
+  },
+  "q2_chunk": {
+   "rank": 14,
+   "query": "where to start when the site is failing",
+   "correct_score": 5.483,
+   "best_distractor": 7.197
+  },
+  "q2_slice": {
+   "rank": 5,
+   "query": "where to start when the site is failing",
+   "correct_score": 5.401,
+   "best_distractor": 6.049
+  },
+  "q3_chunk": {
+   "rank": 1,
+   "query": "docker push registry.example.com",
+   "correct_score": 9.858,
+   "best_distractor": 6.634
+  },
+  "q3_slice": {
+   "rank": 1,
+   "query": "docker push registry.example.com",
+   "correct_score": 9.949,
+   "best_distractor": 5.836
+  },
+  "q4_chunk": {
+   "rank": 1,
+   "query": "reciprocal rank fusion",
+   "correct_score": 11.304,
+   "best_distractor": 7.787
+  },
+  "q4_slice": {
+   "rank": 1,
+   "query": "reciprocal rank fusion",
+   "correct_score": 8.731,
+   "best_distractor": 7.601
+  },
+  "q5_chunk": {
+   "rank": 5,
+   "query": "how is the amount of everything added up",
+   "correct_score": 6.79,
+   "best_distractor": 7.722
+  },
+  "q5_slice": {
+   "rank": 9,
+   "query": "how is the amount of everything added up",
+   "correct_score": 5.377,
+   "best_distractor": 6.848
+  },
+  "q6_chunk": {
+   "rank": 1,
+   "query": "livenessProbe healthz",
+   "correct_score": 9.88,
+   "best_distractor": 8.209
+  },
+  "q6_slice": {
+   "rank": 1,
+   "query": "livenessProbe healthz",
+   "correct_score": 9.076,
+   "best_distractor": 7.826
+  },
+  "q7_chunk": {
+   "rank": 1,
+   "query": "EGR2 calibration scales",
+   "correct_score": 10.057,
+   "best_distractor": 8.796
+  },
+  "q7_slice": {
+   "rank": 1,
+   "query": "EGR2 calibration scales",
+   "correct_score": 9.936,
+   "best_distractor": 8.632
+  }
+ },
+ "n_tokens": {
+  "chunk": 2018,
+  "slice": 678
+ },
+ "peak_rss_mb": 538.4
+}

@@ -337,7 +337,7 @@ does **not** explain quick's ordering either: `quick`'s output order comes
 from the decided leg's score (f2llm rerank cosine, or potion static cosine
 under `--fast`), not from the fusion sum.
 
-### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--budget SECONDS] [--no-ignore]`
+### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--budget SECONDS] [--rerank-slice-words N] [--union-cap N] [--static-depth N|auto] [--bm25-quota N|auto] [--no-ignore]`
 
 One-shot semantic retrieval over a tree that has **never been indexed**: walk
 it, chunk it, rank, print, exit. No index directory, no persistent state,
@@ -358,6 +358,25 @@ Query-shape routing is deterministic: identifier-ish queries (`/`, `::`,
 snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
 language gets depth 25 and the semantic side leads (equal-weight fusion
 measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
+
+**Ranking knobs (four flags; each has an `EGR_`-prefixed env twin, and a flag
+beats the env beats the default).** These are candidate-selection / input-shape
+knobs, not ceremony: `quick` is a no-index, read-only path that persists
+nothing, so none of them enters `ceremony::document_digest`.
+- `--rerank-slice-words N` (default 110; env `EGR_RERANK_SLICE_WORDS`): rerank
+  slice length in words. **`0` reranks the WHOLE chunk** (no slicing). This is
+  the one that changes the text reaching the embedder (slices are embedded) — it
+  is exempt from the ceremony digest only because `quick` writes no cache. A
+  negative value is a usage error (exit 2).
+- `--union-cap N` (default 28; env `EGR_UNION_CAP`): cap on the deduped
+  static ∪ BM25 candidate union. Must be `1..=200`; out of range is exit 2 with
+  the reason.
+- `--static-depth N|auto` (default `auto`; env `EGR_STATIC_DEPTH`): static
+  (potion) candidate depth. `auto` routes by query shape (15 identifier /
+  25 natural language); an explicit N (>= 1) overrides both shapes.
+- `--bm25-quota N|auto` (default `auto`; env `EGR_BM25_QUOTA`): BM25 candidate
+  quota. `auto` routes by shape (10 identifier / 0 natural language); an
+  explicit N (0 disables the transient FTS build) overrides both.
 
 - Result shape is `search`'s contract exactly (`query`, `k`, `files`,
   `suppressed_same_file`, `results[]` with `rank`/`path`/`line`/`line_end`/

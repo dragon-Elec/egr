@@ -71,11 +71,13 @@ use crate::limits;
 use crate::search;
 use crate::store;
 
-/// Rerank slice length in words (~110 words ≈ 150 tokens). Measured against
-/// whole-chunk rerank on the same query set: sliced 8/12 rank-1 at 2.59 s vs
-/// whole 3/12 at 4.62 s — slicing is both faster (f2llm truncates at 2048
-/// tokens) and better (whole chunks are ~700 tokens of padding around the
-/// signal). Slices are cut from the chunk head.
+/// Rerank slice length in words (~110 words ≈ 150 tokens) — the DEFAULT; the
+/// live value comes from `--rerank-slice-words` / `EGR_RERANK_SLICE_WORDS`.
+/// Measured against whole-chunk rerank on the same query set: sliced 8/12
+/// rank-1 at 2.59 s vs whole 3/12 at 4.62 s — slicing is both faster (f2llm
+/// truncates at 2048 tokens) and better (whole chunks are ~700 tokens of
+/// padding around the signal). Slices are cut from the chunk head. `0` means
+/// "use the whole chunk" (no slicing); see `slice_words`.
 pub(crate) const SLICE_WORDS: usize = 110;
 
 /// Default retained-text ceiling, overridable by `--max-bytes`. 64 MB of
@@ -99,6 +101,11 @@ pub(crate) struct QuickOptions<'a> {
     /// O(1)-guard ceiling on retained text (bytes on disk of accepted files).
     pub max_bytes: u64,
     pub no_ignore: bool,
+    /// Rerank slice length in words; `0` = whole chunk (no slicing).
+    pub rerank_slice_words: usize,
+    /// Explicit overrides for the query-shape router (static depth, BM25
+    /// quota, union cap). `None` = the shape default (`auto`).
+    pub overrides: route::Overrides,
 }
 
 /// One chunk of one file, with REAL source line numbers from the chunker —
@@ -144,6 +151,7 @@ fn census(
     budget_remaining: f64,
     max_bytes: u64,
     rerank: bool,
+    union_cap: usize,
 ) -> Result<Census> {
     let mut stats = FileStats::default();
     let chunk_cap = chunker::CHUNK_MAX_CHARS as f64;
@@ -202,7 +210,7 @@ fn census(
                 max_bytes / (1024 * 1024)
             );
         }
-        if route::projected_seconds(last_est, rerank) > budget_remaining {
+        if route::projected_seconds(last_est, rerank, union_cap) > budget_remaining {
             bail!(
                 "budget exceeded: quick projects over {}s at ~{} chunks ({} MB of text) \
                  — narrow <path> to a smaller subtree; or run `egr index <path>` once \
@@ -375,8 +383,23 @@ fn normalize(v: &mut [f32]) {
     }
 }
 
-/// `slice_words(body, SLICE_WORDS)` — the rerank unit. See `SLICE_WORDS`.
+/// `slice_words(body, n)` — the rerank unit. `n == 0` means the whole chunk
+/// (no slicing): the candidate text handed to the embedder is then the full
+/// chunk body. A positive `n` keeps the first `n` whitespace-separated words.
+///
+/// NOTE: this string REACHES THE EMBEDDER (rerank slices are embedded), so
+/// `--rerank-slice-words` is an input-shape knob in the same class as
+/// `--chunk-max-chars`. It is deliberately NOT in `ceremony::document_digest`
+/// because `quick` is a no-index, read-only path: the slice feeds a transient
+/// in-memory `embed_batch` and is never persisted, so there is no cache key
+/// for a change to miss (the daemon holds no per-text cache across requests —
+/// `daemon/mod.rs`). The digest exists to invalidate the `index` side, where a
+/// change to embedded text MUST re-embed; if a future change ever persists a
+/// rerank slice, this knob must move into `document_digest`.
 pub(crate) fn slice_words(body: &str, words: usize) -> String {
+    if words == 0 {
+        return body.to_string();
+    }
     body.split_whitespace()
         .take(words)
         .collect::<Vec<&str>>()
@@ -390,7 +413,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         bail!("empty query — provide search terms");
     }
     let target = canonical(opts.target)?;
-    let plan = route::plan(opts.query, opts.fast);
+    let plan = route::plan_with(opts.query, opts.fast, &opts.overrides);
 
     // ---- pass 1: census, nothing retained (memory model, module docs) --
     // Both guards fire DURING this walk. The census's FileStats is a
@@ -406,6 +429,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         opts.budget_s,
         opts.max_bytes,
         plan.rerank,
+        plan.union_cap,
     )?;
     if probe.files == 0 {
         bail!(
@@ -482,7 +506,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
 
     // ---- union with per-leg quotas (NOT fused-then-cut) -------------------
     let mut seen = std::collections::HashSet::new();
-    let mut order: Vec<usize> = Vec::with_capacity(route::UNION_CAP);
+    let mut order: Vec<usize> = Vec::with_capacity(plan.union_cap);
     for (id, _) in &static_hits {
         let i = *id as usize - 1;
         if seen.insert(i) {
@@ -491,11 +515,11 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     }
     for (id, _) in &bm25_hits {
         let i = *id as usize - 1;
-        if seen.insert(i) && order.len() < route::UNION_CAP {
+        if seen.insert(i) && order.len() < plan.union_cap {
             order.push(i);
         }
     }
-    order.truncate(route::UNION_CAP);
+    order.truncate(plan.union_cap);
 
     // RRF bookkeeping over the candidate legs (search's definition, reused
     // verbatim) — REPORTED for parser parity but never used to order output:
@@ -532,7 +556,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
             for &i in &order {
                 texts.push(b.chunk_input(
                     &chunks[i].path,
-                    &slice_words(chunk_body(&arena, &chunks[i]), SLICE_WORDS),
+                    &slice_words(chunk_body(&arena, &chunks[i]), opts.rerank_slice_words),
                 ));
             }
             // §9.8: the rerank leg embeds [query] + slices in ONE call, so
@@ -577,7 +601,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     // backend skips the rerank (mode stays static-only) — keeping the plan's
     // flat ~1.5 s rerank term in the output would describe work that never
     // ran (measured before this fix: stub run reported est_seconds=1.5).
-    let est = route::projected_seconds(probe.est_chunks, mode == "static+rerank");
+    let est = route::projected_seconds(probe.est_chunks, mode == "static+rerank", plan.union_cap);
 
     // ---- per-file diversity cap on the FINAL order, then truncate to k ----
     let hits_final: Vec<search::FusedHit> = order

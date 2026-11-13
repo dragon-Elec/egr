@@ -62,7 +62,11 @@ fn exit_code_taxonomy_per_class() {
     )
     .expect("write corpus");
     let out = egr(&root, &["--no-daemon", "index", ".", "--json"]);
-    assert!(out.status.success(), "index failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "index failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let cases: &[(&str, &[&str], i32)] = &[
         // (label, argv, expected exit) — all validated --json invocations.
@@ -72,7 +76,11 @@ fn exit_code_taxonomy_per_class() {
             &["--embedder", "bogus", "search", "doc", "--json"],
             2,
         ),
-        ("bad --threads value", &["--threads", "0", "search", "doc", "--json"], 2),
+        (
+            "bad --threads value",
+            &["--threads", "0", "search", "doc", "--json"],
+            2,
+        ),
         (
             "bad --detail value",
             &["--no-daemon", "search", "doc", "--detail", "zzz", "--json"],
@@ -88,7 +96,28 @@ fn exit_code_taxonomy_per_class() {
             &["quick", "doc", ".", "--budget=0", "--json"],
             2,
         ),
-        ("successful search", &["--no-daemon", "search", "execution provider", "--json"], 0),
+        (
+            "bad --union-cap value (quick)",
+            &["quick", "doc", ".", "--union-cap", "0", "--json"],
+            2,
+        ),
+        (
+            "bad --static-depth value (quick)",
+            &["quick", "doc", ".", "--static-depth", "0", "--json"],
+            2,
+        ),
+        (
+            "bad --rerank-slice-words value (quick)",
+            // `=` form so clap's hyphen detection does not swallow the value:
+            // the negative reaches OUR validator (exit 2 with the hint).
+            &["quick", "doc", ".", "--rerank-slice-words=-1", "--json"],
+            2,
+        ),
+        (
+            "successful search",
+            &["--no-daemon", "search", "execution provider", "--json"],
+            0,
+        ),
     ];
 
     for (label, argv, want) in cases {
@@ -141,11 +170,12 @@ fn exit_code_taxonomy_per_class() {
 #[test]
 fn clamped_weights_warn_on_stderr() {
     let root = tmp("clampwarn");
-    std::fs::write(root.join("doc.txt"), "the execution provider is selected here\n").expect("write corpus");
-    let out = egr(
-        &root,
-        &["--no-daemon", "index", ".", "--json"],
-    );
+    std::fs::write(
+        root.join("doc.txt"),
+        "the execution provider is selected here\n",
+    )
+    .expect("write corpus");
+    let out = egr(&root, &["--no-daemon", "index", ".", "--json"]);
     assert!(out.status.success());
     let out = egr(
         &root,
@@ -157,7 +187,11 @@ fn clamped_weights_warn_on_stderr() {
             "--json",
         ],
     );
-    assert!(out.status.success(), "clamp is not an error: {}", out.status);
+    assert!(
+        out.status.success(),
+        "clamp is not an error: {}",
+        out.status
+    );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         stderr.contains("warning: --vector-weight clamped 9 -> 4"),

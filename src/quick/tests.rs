@@ -96,6 +96,77 @@ fn opts_for<'a>(query: &'a str, path: &'a Path, budget_s: f64, fast: bool) -> Qu
         budget_s,
         max_bytes: DEFAULT_MAX_BYTES,
         no_ignore: false,
+        rerank_slice_words: SLICE_WORDS,
+        overrides: route::Overrides::default(),
+    }
+}
+
+/// Default identity: the router with NO overrides must be byte-identical to
+/// the pre-flag behaviour for both query shapes, and `--rerank-slice-words`
+/// defaulting to 110 must equal the old hardcoded `SLICE_WORDS` path. This is
+/// the "defaults stay byte-identical" pin.
+#[test]
+fn defaults_are_byte_identical_to_pre_flag_behaviour() {
+    // Router: explicit `auto` (Overrides::default) == the shape defaults.
+    let ident = route::plan_with("getUserById", false, &route::Overrides::default());
+    assert_eq!(ident.static_depth, 15);
+    assert_eq!(ident.bm25_quota, 10);
+    assert_eq!(ident.union_cap, route::UNION_CAP);
+    assert!(ident.rerank);
+    let nl = route::plan_with(
+        "how does the chunker split",
+        false,
+        &route::Overrides::default(),
+    );
+    assert_eq!(nl.static_depth, 25);
+    assert_eq!(nl.bm25_quota, 0);
+    assert_eq!(nl.union_cap, route::UNION_CAP);
+    // Slice default: `slice_words(body, 110)` is the old behaviour verbatim.
+    let body = (0..200)
+        .map(|i| format!("w{i}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let sliced = slice_words(&body, SLICE_WORDS);
+    assert_eq!(sliced.split_whitespace().count(), 110);
+}
+
+/// `--rerank-slice-words 0` = use the WHOLE chunk: no slicing, the entire
+/// body reaches the embedder. A positive N still slices to N words.
+#[test]
+fn slice_words_zero_means_whole_chunk() {
+    let body = (0..300)
+        .map(|i| format!("tok{i}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let whole = slice_words(&body, 0);
+    assert_eq!(whole, body, "0 must return the whole chunk verbatim");
+    assert_eq!(whole.split_whitespace().count(), 300);
+    let five = slice_words(&body, 5);
+    assert_eq!(five.split_whitespace().count(), 5);
+    assert_eq!(five, "tok0 tok1 tok2 tok3 tok4");
+}
+
+/// `--rerank-slice-words`, `--union-cap`, `--static-depth` and
+/// `--bm25-quota` reach the plan: an explicit value overrides the router for
+/// BOTH query shapes (that is the contract — the knob exists to override).
+#[test]
+fn explicit_overrides_win_over_routing_for_both_shapes() {
+    let ov = route::Overrides {
+        static_depth: Some(40),
+        bm25_quota: Some(7),
+        union_cap: Some(50),
+    };
+    for q in ["getUserById", "how does the chunker split words"] {
+        let p = route::plan_with(q, false, &ov);
+        assert_eq!(
+            p.static_depth, 40,
+            "explicit depth overrides both shapes ({q})"
+        );
+        assert_eq!(
+            p.bm25_quota, 7,
+            "explicit quota overrides both shapes ({q})"
+        );
+        assert_eq!(p.union_cap, 50);
     }
 }
 
@@ -273,13 +344,19 @@ fn routing_is_deterministic() {
     assert!(!route::identifierish(
         "what keeps ailing pods from being sent traffic until they answer"
     ));
-    let ident = route::plan("getUserById", false);
+    let ident = route::plan_with("getUserById", false, &route::Overrides::default());
     assert_eq!(ident.static_depth, 15);
     assert_eq!(ident.bm25_quota, 10);
-    let nl = route::plan("how does the chunker split", false);
+    assert_eq!(ident.union_cap, route::UNION_CAP);
+    let nl = route::plan_with(
+        "how does the chunker split",
+        false,
+        &route::Overrides::default(),
+    );
     assert_eq!(nl.static_depth, 25);
     assert_eq!(nl.bm25_quota, 0);
-    assert!(!route::plan("x", true).rerank);
+    assert_eq!(nl.union_cap, route::UNION_CAP);
+    assert!(!route::plan_with("x", true, &route::Overrides::default()).rerank);
 }
 
 // ---- 5. zero-shared-token semantic retrieval ----------------------------

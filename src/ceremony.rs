@@ -189,6 +189,20 @@ impl Ceremony {
 ///   - `model_id`: stored as its own `meta` row and gated separately
 ///     (`Store::init` hard-errors on a model swap); folding it here would
 ///     double-key the same invalidation.
+///   - `quick`'s candidate-selection knobs (`--union-cap`, `--static-depth`,
+///     `--bm25-quota`): they only decide WHICH chunks are considered, never
+///     the text of an embedded chunk, so they cannot change a persisted
+///     vector. Including them would force a pointless full re-embed whenever
+///     a user retunes ranking. **Do NOT add them.**
+///   - `quick`'s `--rerank-slice-words`: it DOES change text reaching the
+///     embedder (reranker slices are embedded), so by the rule above it would
+///     belong here — EXCEPT `quick` is a no-index, read-only path (SPEC §2.7):
+///     slices feed one transient in-memory `embed_batch`, nothing is
+///     persisted, and the daemon keeps no per-text cache across requests
+///     (`daemon/mod.rs`), so there is no cache key a change could miss. It is
+///     therefore exempt ONLY for as long as quick persists nothing; if a
+///     future change persists a rerank slice, move it into the input list
+///     below AND bump the version prefix.
 ///
 /// Version tag: a digest input list that changes shape (new knob, changed
 /// default) MUST bump this prefix so an index built one commit earlier is

@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 use commands::{
     Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, default_hint, json_str,
+    resolve_knobs,
 };
 
 #[derive(Parser)]
@@ -181,6 +182,26 @@ enum Cmd {
         /// Ignore .gitignore/.ignore rules (search everything).
         #[arg(long)]
         no_ignore: bool,
+        /// Rerank slice length in words (default 110). `0` reranks the
+        /// WHOLE chunk (no slicing). This changes the text reaching the
+        /// embedder — but `quick` persists nothing, so it is not a ceremony
+        /// digest input (see ceremony.rs).
+        #[arg(long, value_name = "N")]
+        rerank_slice_words: Option<i64>,
+        /// Cap on the deduped static ∪ BM25 candidate union (default 28;
+        /// range 1..=200). Candidate-selection only.
+        #[arg(long, value_name = "N")]
+        union_cap: Option<usize>,
+        /// Static (potion) candidate depth: `auto` (default) routes by query
+        /// shape (15 identifier / 25 natural language); an explicit N
+        /// overrides both shapes. Candidate-selection only.
+        #[arg(long, value_name = "N|auto")]
+        static_depth: Option<String>,
+        /// BM25 candidate quota: `auto` (default) routes by query shape
+        /// (10 identifier / 0 natural language); an explicit N overrides
+        /// both. 0 disables the transient FTS build. Candidate-selection only.
+        #[arg(long, value_name = "N|auto")]
+        bm25_quota: Option<String>,
     },
     /// Index status: paths, chunk counts, model, consistency verdict.
     Status,
@@ -532,6 +553,10 @@ fn main() -> Result<()> {
             budget,
             max_bytes,
             no_ignore,
+            rerank_slice_words,
+            union_cap,
+            static_depth,
+            bm25_quota,
         } => {
             // Same class of validation as `search`'s flags: a nonpositive
             // --budget or --max-bytes is a malformed invocation, exit 2
@@ -550,8 +575,33 @@ fn main() -> Result<()> {
                 Ok(l) => l,
                 Err(e) => usage_fail(json_errors, &e),
             };
+            // The four ranking knobs are flag-value validation too: a bad
+            // value (negative slice, out-of-range cap, `0` depth, junk) is a
+            // malformed invocation, exit 2 (SPEC §7.4) — NOT the
+            // command-failure exit 1. Resolved here so `cmd_quick` receives
+            // validated values and non-argv callers (tests) get the same
+            // guards via the same `resolve_knobs`.
+            let (rerank_slice_words, overrides) = match resolve_knobs(
+                rerank_slice_words,
+                union_cap,
+                static_depth,
+                bm25_quota,
+            ) {
+                Ok(v) => v,
+                Err(e) => usage_fail(json_errors, &e),
+            };
             cmd_quick(
-                &query, &path, k, level, per_file, fast, budget, max_bytes, no_ignore,
+                &query,
+                &path,
+                k,
+                level,
+                per_file,
+                fast,
+                budget,
+                max_bytes,
+                no_ignore,
+                rerank_slice_words,
+                overrides,
                 cli.json,
             )
         }

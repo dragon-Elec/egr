@@ -1,5 +1,12 @@
 # eval-gate: ettin-17m vs f2llm-80m — 2026-11-14
 
+> **SUPERSEDED (ettin-17m columns only) 2026-11-15.** This run's ettin-17m
+> numbers used the buggy numpy score head (GELU applied pre-projection, fixed
+> in 8daab91). See **`RE-FIXED.md`** for the corrected re-run: the dataset-gate
+> PASS stands (top1/MRR up, 1 fewer break vs f2llm), but the probe-stratum
+> "no regression" claim here is retracted (fixed head: 34/48 top3, 7 breaks vs
+> f2llm). f2llm-80m columns are unaffected and remain valid.
+
 Runtime for every number: ONNX Runtime 1.27 CPU, Python 3.12, intra=6/inter=1,
 one model per process, `env -u ORT_DYLIB_PATH`, attention-budget sub-batching
 (rows×max_len² ≤ 1e6 = egr's EGR_ATTENTION_UNITS). Datasets: CoIR

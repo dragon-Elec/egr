@@ -131,9 +131,16 @@ class Ettin:
         self.w4, self.b4 = d4["linear.weight"], d4["linear.bias"]
 
     def head(self, lh):
+        # Linear-then-GELU, matching the sentence-transformers Dense module and
+        # the fused ONNX graph (bench/ettin-reranker/FUSED-EXPORT.md): the old
+        # `x * 0.5 * (1+erf(x/\u221a2)) @ self.d2.T` bound GELU to the INPUT of
+        # the projection (equal precedence, left-assoc), differing from the
+        # real head by up to 1.51 in score on probe pairs — large enough to
+        # reorder near-tied docs. Fixed 2026-11-15.
         erf = np.vectorize(math.erf)
         x = lh[:, 0, :]
-        x = x * 0.5 * (1.0 + erf(x / math.sqrt(2.0))) @ self.d2.T
+        x = x @ self.d2.T
+        x = x * 0.5 * (1.0 + erf(x / math.sqrt(2.0)))
         x = (x - x.mean(-1, keepdims=True)) / np.sqrt(x.var(-1, keepdims=True) + 1e-5)
         x = x * self.ln_w + self.ln_b
         return (x @ self.w4.T + self.b4).ravel()

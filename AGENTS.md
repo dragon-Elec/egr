@@ -142,7 +142,43 @@ inside the file on purpose: DB and vectors are one artifact and cannot drift.
 chunks are re-embedded — and a model or ceremony change invalidates everything,
 by design.
 
-## Subagent context — the machine and shared environment
+## Probe and benchmark harness discipline
+
+Every rule below was paid for by a real failure on this project.
+
+- **Dry-run a harness on ONE input before launching it over the full set.**
+  Both quick-sweep launch failures (a wrong `cd` depth, a heredoc-stdin
+  conflict) and the worst one — 300 runs reading the wrong TSV column, i.e.
+  `egr quick "semantic"` fifty times per setting — would have been caught by
+  a single run whose output was actually looked at. "It terminated" is not
+  "it worked"; inspect one result record before the loop starts.
+- **Never discard a driven process's stderr.** `2>/dev/null` on a harness is
+  how a Rust panic (exit 101) reads as silent success. Log stderr to a file,
+  check per-run exit codes, and don't use `set -e` in the driver — one failed
+  query should be recorded as a failure, not kill the sweep invisibly.
+- **Heredocs eat stdin.** `python3 - <<EOF` inside a pipeline starves the
+  pipe. Put the parser in a real file next to the harness.
+- **Bash heredocs eat stdin** is the small version of a general rule: drivers
+  that glue processes together (pipes, TSV column reads, tmp-file handoffs)
+  deserve a sanity check in the script itself — e.g. assert the first parsed
+  record contains a plausible query, and exit early if it doesn't.
+- **Verify input schemas, don't assume them.** `probe/queries.tsv` is
+  `stratum, category, query, expected_path` — three harness bugs traced to
+  reading it as `query, category, expected`. When a harness reads a file,
+  print the first parsed row before the first real run.
+
+## Process-rule propagation
+
+`ctx_memory`-pinned rules do NOT travel to cold-start subagents — AGENTS.md
+is the only file every lane reads. Critical process rules belong in AGENTS.md
+so they can't be silently dropped by a future lane. Staging is the clearest
+instance: benchmark/probe artifacts must be copied into `bench/` in the repo
+**immediately after the run that produced them finishes** — `/tmp` gets
+wiped on reboot and has already destroyed hours of measurements once. Same
+rule for scripts: `/tmp` scratch is for disposable intermediates only;
+anything whose numbers get cited survives in `bench/`.
+
+
 
 Every lane (fixer/explorer/oracle) starts cold. This section is the shared
 context that used to live only in dispatcher briefs. Read it first; it is
@@ -157,9 +193,17 @@ AVX-VNNI.**
 **OOM discipline (this box has OOMed repeatedly — non-negotiable):**
 - **One model session per process.** Never fp32+int8 or two models together.
 - `free -h` before each heavy run; stop if <1 GB available.
+- **Check `ps aux --sort=-rss | head` before loading a model too.** The box
+  idles ~2 GB from its ceiling: a browser, orphaned opencode instances and
+  stale daemons eat the margin. A model lane that trusts `free -h` alone can
+  still OOM because 500 MB of harness data lands on top of an already-tight
+  floor. Kill leftover processes before loading, not after the OOM.
 - **Arm every command with a timeout.** A wedged process looks identical to a
   working one. Kill and diagnose anything whose log stops advancing for 2 min.
-- Bucketed batch, capped `batch × seq²` — see `EGR_ATTENTION_UNITS`.
+- Bucketed batch, capped `batch × seq²` — see `EGR_ATTENTION_UNITS`. This is
+  the rule the ettin probe learned the hard way (`bundle.min.js` as one
+  60k-char chunk → 28.6 GB arena request). Any probe that tokenizes real files
+  must cap input length before batch, not after.
 
 **Environment traps:**
 - `env -u ORT_DYLIB_PATH` for every cargo/python command. A stale 1.24 ORT

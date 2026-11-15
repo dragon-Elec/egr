@@ -295,7 +295,15 @@ fn a_stale_socket_is_reclaimed_but_a_live_one_is_not() {
 
     // A live socket first: the new daemon must report "already running" and
     // leave the file alone. (Rebinding is the stale case, tested next.)
-    let revived = egr(&env, &["serve", "--detach", "--idle", "30"]);
+    // The corpse is <2 s old - younger than the production start grace - so
+    // the age gate (tests/socket_race.rs) correctly protects it as a possible
+    // starter; the fixture pins the grace off so this test stays about the
+    // RECLAIM, which is what it existed for.
+    let revived = egr_with(
+        &env,
+        &["serve", "--detach", "--idle", "30"],
+        &[("EGR_TEST_START_GRACE_MS", "0")],
+    );
     assert!(
         revived.status.success(),
         "a stale socket must not prevent a daemon from starting: {}",

@@ -37,9 +37,18 @@ egr serve --socket /run/me/egr.sock   # explicit path
 - **One instance per `model_id`.** The socket `bind()` is the mutex; a second
   `serve` on the same socket finds it and **exits 0** with a message naming it —
   the daemon the caller asked for already exists, so that is success, not an
-  error. A stale socket file (a crash left the node) is detected with a
-  `connect` probe and removed only when it is *also* a socket, never a file the
-  user put there.
+  error. A refused socket node is reclaimed only when it is *also* a socket
+  **and older than the 2 s start grace** — a younger refused node is presumed
+  to be a daemon mid-start (`bind()` done, `listen()` not yet) and is left
+  alone, with a message saying so. `serve --stop` applies the same gate
+  before removing a refused node. This closes the start-window race where a
+  competing `serve` could unlink a live daemon's node and leave two daemons
+  on one path (~875 MB stranded).
+- **A daemon that loses its socket path exits loudly.** If another process
+  unlinks a running daemon's node and rebinds the path, the daemon notices
+  within ~1 s, logs `socket path … was replaced — this daemon's node was
+  unlinked; exiting` and exits: it is unreachable by that point, and exit
+  frees its memory instead of squatting on it.
 - **Scheduling is its job, not the caller's.** One session, **one serial queue,
   all cores per call** (§2.1, measured). Control ops (`ping`, `stats`,
   `shutdown`) are answered on the listener thread, so `status` and `--stop`

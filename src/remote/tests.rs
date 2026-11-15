@@ -181,12 +181,15 @@ fn status_reports_a_live_daemon() {
 }
 
 /// `stop` on a path with no listener is `Ok(false)`, and on a stale node it
-/// removes the file so the next `serve` can bind cleanly.
+/// removes the file so the next `serve` can bind cleanly. The fixture node is
+/// fresh, so the start-grace gate is pinned off here; the gate itself — young
+/// nodes left alone — is covered in `daemon::stale`'s tests.
 #[test]
 fn stop_is_idempotent_and_cleans_stale_nodes() {
     let _env = crate::testlock::env();
     // SAFETY: test-local.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    unsafe { std::env::set_var("EGR_TEST_START_GRACE_MS", "0") };
     let dir = tmp("stop");
     let socket = dir.join("gone.sock");
     assert!(!stop(Some(&socket)).unwrap(), "nothing to stop");
@@ -197,6 +200,7 @@ fn stop_is_idempotent_and_cleans_stale_nodes() {
     assert!(!stop(Some(&socket)).unwrap());
     assert!(!socket.exists(), "a stale node must be removed");
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    unsafe { std::env::remove_var("EGR_TEST_START_GRACE_MS") };
     let _ = std::fs::remove_dir_all(&dir);
 }
 

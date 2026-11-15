@@ -23,6 +23,7 @@
 
 pub(crate) mod server;
 pub(crate) mod socket;
+pub(crate) mod stale;
 pub(crate) mod worker;
 
 use anyhow::{Context, Result};

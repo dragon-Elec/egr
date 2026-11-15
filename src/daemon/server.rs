@@ -2,8 +2,8 @@
 //!
 //! `bind()` is the mutex (SPEC §2.1/§7.0): it is atomic, so a second `serve` on
 //! the same path gets `EADDRINUSE` with no lock file, no PID probe and no race.
-//! A stale socket file (a crash left it) is detected with a `connect` probe and
-//! only then unlinked — never a live one.
+//! A refused node is only unlinked once the age gate in [`super::stale`] has
+//! proven it a corpse — never a daemon mid-start, never a live one.
 //!
 //! Control-plane ops (`ping`, `stats`, `shutdown`) are answered **on this
 //! thread**, not queued: they are microseconds of work, and a caller asking
@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::socket;
+use super::stale::{self, Node};
 use super::worker::{self, Job, Stop, Worker};
 use crate::embedder::Embedder;
 use crate::proto::{self, Request, Response};
@@ -67,69 +68,57 @@ pub(crate) fn bind(path: &Path) -> Result<Bound> {
             Ok(Bound::Listening(l))
         }
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            // Something exists at the path. Two shapes: a live listener (the
-            // daemon already exists → success) or a stale file (unlink it).
-            // Probe twice, 50 ms apart, because `bind` and `listen` are
-            // adjacent instructions in the other process: a single probe could
-            // land in that window and mistake a starting daemon for a corpse.
-            for attempt in 0..2 {
-                match UnixStream::connect(path) {
-                    Ok(_) => {
-                        return Ok(Bound::AlreadyRunning {
-                            socket: path.to_path_buf(),
-                        });
-                    }
-                    Err(c) if c.kind() == std::io::ErrorKind::ConnectionRefused => {
-                        if attempt == 0 {
-                            std::thread::sleep(Duration::from_millis(50));
-                        }
-                    }
-                    Err(c) => {
-                        anyhow::bail!(
-                            "socket {} exists but cannot be probed: {c} — remove it if no \
-                             daemon is running",
-                            path.display()
-                        );
-                    }
+            // A live daemon (success) or a refused node — and a refusal is
+            // NOT proof of a corpse: it is also the bind→listen window of a
+            // starting daemon (see `stale`'s module docs). The age gate
+            // decides; every arm below leaves young nodes alone.
+            match stale::classify(path)? {
+                Node::Live => Ok(Bound::AlreadyRunning {
+                    socket: path.to_path_buf(),
+                }),
+                Node::Starting { age } => {
+                    // Presumed mid-start: unlinking here is the original
+                    // race. Back off and name the remedy; the node is left
+                    // in place whatever happens next.
+                    anyhow::bail!(
+                        "a daemon appears to be starting at {} (socket node {} ms old, younger \
+                         than the {} s start grace, nothing listening yet) — not removing it; if \
+                         this is wrong, remove the socket file and retry",
+                        path.display(),
+                        age.as_millis(),
+                        stale::START_GRACE.as_secs()
+                    );
                 }
-            }
-            // `connect` cannot tell "stale socket node" from "regular file":
-            // Linux answers ECONNREFUSED for any non-listening path. Unlinking
-            // on that evidence alone would delete a file the user put there
-            // (the probe would say the same thing about `notes.txt`). Require
-            // the node to actually be a socket before removing it — that is
-            // the difference between cleaning up after a crash and deleting
-            // someone's data.
-            {
-                use std::os::unix::fs::FileTypeExt;
-                let md = std::fs::symlink_metadata(path)
-                    .with_context(|| format!("stat {}", path.display()))?;
-                anyhow::ensure!(
-                    md.file_type().is_socket(),
+                Node::NotSocket => anyhow::bail!(
                     "{} exists, is not a socket, and nothing answers there — refusing to \
                      remove a file that is not ours; move it or pass a different --socket",
                     path.display()
-                );
-            }
-            // Proven stale: nobody holds it. Unlink and rebind once. The inode
-            // is captured before the unlink so a replacement can be detected.
-            let stale_ino = std::fs::metadata(path).map(|m| (m.dev(), m.ino())).ok();
-            match std::fs::remove_file(path) {
-                Ok(()) => eprintln!("serve: removed stale socket {}", path.display()),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(e)
-                        .with_context(|| format!("remove stale socket {}", path.display()));
+                ),
+                Node::Stale => {
+                    // Refused, older than the start grace, a socket node:
+                    // proven stale. Unlink and rebind once; the inode is
+                    // captured before the unlink so a replacement can be
+                    // detected.
+                    let stale_ino = std::fs::metadata(path).map(|m| (m.dev(), m.ino())).ok();
+                    match std::fs::remove_file(path) {
+                        Ok(()) => eprintln!("serve: removed stale socket {}", path.display()),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(e) => {
+                            return Err(e).with_context(|| {
+                                format!("remove stale socket {}", path.display())
+                            });
+                        }
+                    }
+                    let listener = UnixListener::bind(path).with_context(|| {
+                        format!(
+                            "rebind {} after removing stale socket (ino {stale_ino:?})",
+                            path.display()
+                        )
+                    })?;
+                    socket::restrict_socket(path)?;
+                    Ok(Bound::Listening(listener))
                 }
             }
-            let listener = UnixListener::bind(path).with_context(|| {
-                format!(
-                    "rebind {} after removing stale socket (ino {stale_ino:?})",
-                    path.display()
-                )
-            })?;
-            socket::restrict_socket(path)?;
-            Ok(Bound::Listening(listener))
         }
         Err(e) => Err(e).with_context(|| {
             format!(
@@ -168,6 +157,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
             let worker_done = worker_done.clone();
             let idle = cfg.idle;
             let socket = cfg.socket.clone();
+            let bound_id = bound_id;
             move || {
                 let stop = worker::run(
                     rx,
@@ -178,6 +168,12 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
                         served,
                         worker_done,
                         socket,
+                        bound_id,
+                        // A spawned daemon EXITS on orphan detection: its
+                        // listener is wedged in `accept()` on a node no
+                        // client can name, and no in-process signal can
+                        // unblock it (see `Worker::self_exit`).
+                        self_exit: true,
                     },
                 );
                 // If this send fails the listener is already gone; its own
@@ -521,8 +517,13 @@ mod tests {
 
     /// A bound-then-dropped socket leaves the node behind: that is the stale
     /// case, and it must be removed and rebound, with the new listener live.
+    /// The fixture node is milliseconds old, so the start-grace gate is
+    /// pinned off (`EGR_TEST_START_GRACE_MS=0`); the gate itself — young
+    /// nodes refused, never unlinked — is `stale`'s own module's tests.
     #[test]
     fn stale_socket_file_is_removed_and_rebound() {
+        let _env = crate::testlock::env();
+        unsafe { std::env::set_var("EGR_TEST_START_GRACE_MS", "0") };
         let dir = tmp("stale2");
         let path = dir.join("s.sock");
         let l = UnixListener::bind(&path).unwrap();
@@ -538,6 +539,7 @@ mod tests {
             }
             Bound::AlreadyRunning { .. } => panic!("a dead socket is not running"),
         }
+        unsafe { std::env::remove_var("EGR_TEST_START_GRACE_MS") };
         let _ = std::fs::remove_dir_all(&dir);
     }
 

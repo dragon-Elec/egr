@@ -19,6 +19,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::ceremony::Kind;
+use crate::daemon::stale::{self, Node};
 use crate::embedder::{self, STUB_DIM};
 use crate::proto::{self, Request, Response};
 
@@ -317,18 +318,52 @@ pub(crate) fn stop(explicit_socket: Option<&Path>) -> Result<bool> {
     let mut stream = match std::os::unix::net::UnixStream::connect(&socket) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        // A stale node (nobody listening) is not a running daemon either.
+        // A refused node is not proof of a corpse: it is also the answer
+        // during a daemon's bind→listen window (server.rs's `bind` raced
+        // exactly this, 2026-11-15: two daemons ended up listening on one
+        // path string with distinct inodes). The same age gate decides: an
+        // OLD refused node is stale and removed (crash cleanup, unchanged),
+        // a YOUNG one is presumed starting and left alone.
         Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-            eprintln!(
-                "note: {} is a stale socket (no listener); removing it",
-                socket.display()
-            );
-            match std::fs::remove_file(&socket) {
-                Ok(()) => return Ok(false),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-                Err(e) => {
-                    return Err(e).with_context(|| format!("remove {}", socket.display()));
+            match stale::classify(&socket)? {
+                // The gate's probe answered where our connect refused: a
+                // daemon took the path in the gap. Reach for it ONCE more —
+                // no loop, the second answer is reported, never chased.
+                Node::Live => match std::os::unix::net::UnixStream::connect(&socket) {
+                    Ok(s) => s,
+                    Err(e) => anyhow::bail!(
+                        "a daemon appeared at {} between the refusal and the probe but \
+                         cannot be reached ({e}) — try again",
+                        socket.display()
+                    ),
+                },
+                Node::Stale => {
+                    eprintln!(
+                        "note: {} is a stale socket (no listener); removing it",
+                        socket.display()
+                    );
+                    match std::fs::remove_file(&socket) {
+                        Ok(()) => return Ok(false),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+                        Err(e) => {
+                            return Err(e).with_context(|| format!("remove {}", socket.display()));
+                        }
+                    }
                 }
+                Node::Starting { age } => {
+                    eprintln!(
+                        "note: a daemon appears to be starting at {} (node {} ms old, nothing \
+                         listening yet) — leaving the socket alone",
+                        socket.display(),
+                        age.as_millis()
+                    );
+                    return Ok(false);
+                }
+                Node::NotSocket => anyhow::bail!(
+                    "{} is not a socket (nothing answers there) — refusing to remove it; \
+                     move it or pass a different --socket",
+                    socket.display()
+                ),
             }
         }
         Err(e) => return Err(e).with_context(|| format!("connect {}", socket.display())),

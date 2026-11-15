@@ -1,0 +1,5 @@
+ae1ad54bfe4fdb73f203b9b85b400be8dbc5d84db2ca1bfa8fd9866f8d13980b  bench/cosqa/corpus/corpus-00000-of-00001.parquet
+95fe31bf2bc16fb55053275a15d374da0f22e5f0aa53c5c83dd350e6a39ab38f  bench/cosqa/data/test-00000-of-00001.parquet
+0565c6779ce3fe10c4f66a8fd258b5ca6b4124c511081a611331884624c3f475  bench/cosqa/data/train-00000-of-00001.parquet
+818ffbba7cbbcb08f10b06082402c6801c4c45148f29f2b094dbb22cfe64b3de  bench/cosqa/data/valid-00000-of-00001.parquet
+052b54069b0553ea89e61a15bdce26f35265adeec337c0d9b7e30c2d4d1e1d30  bench/cosqa/queries/queries-00000-of-00001.parquet

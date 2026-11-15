@@ -227,7 +227,9 @@ AVX-VNNI.**
   fastmcp 2.x/4.x APIs differ).
 
 **Probe corpus** (`probe/`): 39 files across source/prose/ops/data/logs +
-`queries.tsv` (4 columns: query, category, expected path, note) and `run.sh`.
+`queries.tsv` (4 columns: `stratum, category, query, expected_path` — the
+correct order; an older version of this line said query-first and cost three
+harness bugs) and `run.sh`.
 The queries are written against this corpus — for any retrieval-quality probe,
 use these queries and these files, or state why you did not.
 

@@ -620,7 +620,15 @@ fn main() -> Result<()> {
             // canonicalization errors by not depending on them (already done
             // above, harmlessly). Its exit code is a value, not an error: a
             // second `serve` finding a live daemon is success.
-            let code = daemon::run(
+            //
+            // NOTE: no bare `?` here. `?` inside a match arm is `return
+            // Err(..)` from main, which BYPASSES the `.inspect_err` chained
+            // onto this match — the `--json` error envelope is constraint 10
+            // ("every failure in --json mode is one JSON object on stdout")
+            // and a serve bind failure that skipped it produced exit 1 with
+            // EMPTY stdout, the exact worst failure shape the bounce tests
+            // exist for. Handle the error inside the arm instead.
+            let code = match daemon::run(
                 daemon::ServeArgs {
                     detach: detach && !stop,
                     idle_s: idle,
@@ -629,7 +637,28 @@ fn main() -> Result<()> {
                     json: cli.json,
                 },
                 cli.quiet,
-            )?;
+            ) {
+                Ok(code) => code,
+                Err(e) => {
+                    if json_errors {
+                        let full = format!("{e:#}");
+                        let class_hint = default_hint(&full);
+                        let hint = if class_hint.starts_with("run with --help") {
+                            full.rsplit_once(" — ")
+                                .map(|(_, h)| h.to_string())
+                                .unwrap_or(class_hint)
+                        } else {
+                            class_hint
+                        };
+                        println!(
+                            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+                            json_str(&full),
+                            json_str(&hint)
+                        );
+                    }
+                    return Err(e);
+                }
+            };
             std::process::exit(code);
         }
     }

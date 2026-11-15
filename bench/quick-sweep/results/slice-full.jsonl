@@ -1,50 +1,50 @@
-{"query": "semantic", "expected": "swapping a temporary ticket for permanent keys", "rank": null, "total_ms": 2160, "rerank_ms": 2056, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "keeping a session alive without asking the person to sign in again", "rank": null, "total_ms": 2110, "rerank_ms": 2013, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "the control users press to hand off authentication to another service", "rank": null, "total_ms": 2054, "rerank_ms": 1959, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "chopping an overgrown record into safe segments keeping symbols intact", "rank": null, "total_ms": 2083, "rerank_ms": 1988, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "why measuring by raw octets is wrong for foreign alphabets", "rank": null, "total_ms": 2114, "rerank_ms": 2017, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "linking stored coordinates to their originating records", "rank": null, "total_ms": 2121, "rerank_ms": 2029, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "how do complementary orderings of answers cooperate", "rank": null, "total_ms": 2105, "rerank_ms": 2012, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "shrinking a numeric list while its separations stay meaningful", "rank": null, "total_ms": 2123, "rerank_ms": 2029, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "where to start when the site is failing", "rank": null, "total_ms": 2296, "rerank_ms": 2203, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "after uploading, how do we know the change took effect", "rank": null, "total_ms": 2150, "rerank_ms": 2050, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "what keeps ailing pods from being sent traffic until they answer", "rank": null, "total_ms": 2066, "rerank_ms": 1973, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "things i need to restock in the pantry", "rank": null, "total_ms": 2101, "rerank_ms": 2007, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "baking instructions for a sweet dessert", "rank": null, "total_ms": 2329, "rerank_ms": 2234, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "numbers showing processor load over time", "rank": null, "total_ms": 2131, "rerank_ms": 2035, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "record of a meltdown with clocks on every line", "rank": null, "total_ms": 2195, "rerank_ms": 2099, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "pulling headlines and anchors from a remote site", "rank": null, "total_ms": 2249, "rerank_ms": 2150, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "where selected items persist between visits", "rank": null, "total_ms": 2616, "rerank_ms": 2513, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "preventing a burst of keystrokes from spamming the other machine", "rank": null, "total_ms": 2477, "rerank_ms": 2382, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "repeating a failed network call with increasing pause", "rank": null, "total_ms": 2726, "rerank_ms": 2621, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "how is the amount of everything added up", "rank": null, "total_ms": 2320, "rerank_ms": 2217, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "access_token refresh_token", "rank": null, "total_ms": 3411, "rerank_ms": 3315, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "token_endpoint grant_type", "rank": null, "total_ms": 3978, "rerank_ms": 3403, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "maxUnavailable maxSurge", "rank": null, "total_ms": 4031, "rerank_ms": 3656, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "livenessProbe healthz", "rank": null, "total_ms": 3477, "rerank_ms": 3378, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "kubectl rollout status", "rank": null, "total_ms": 3147, "rerank_ms": 3046, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "docker push registry.example.com", "rank": null, "total_ms": 3217, "rerank_ms": 3123, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "reciprocal rank fusion", "rank": null, "total_ms": 3144, "rerank_ms": 3051, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "HashMap total_cmp", "rank": null, "total_ms": 3040, "rerank_ms": 2942, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "is_char_boundary", "rank": null, "total_ms": 3110, "rerank_ms": 3015, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "max_chars", "rank": null, "total_ms": 2984, "rerank_ms": 2891, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "EGR2 calibration scales", "rank": null, "total_ms": 3022, "rerank_ms": 2929, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "Matryoshka leading coordinates", "rank": null, "total_ms": 3037, "rerank_ms": 2943, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "BeautifulSoup html.parser", "rank": null, "total_ms": 2958, "rerank_ms": 2864, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "localStorage basket", "rank": null, "total_ms": 2966, "rerank_ms": 2871, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "dark chocolate bar", "rank": null, "total_ms": 2901, "rerank_ms": 2808, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "180 C 35 minutes", "rank": null, "total_ms": 2955, "rerank_ms": 2859, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "rss_mb latency_ms", "rank": null, "total_ms": 3025, "rerank_ms": 2931, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "queue depth saturated", "rank": null, "total_ms": 2974, "rerank_ms": 2878, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "on-call incident severity", "rank": null, "total_ms": 2936, "rerank_ms": 2843, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "signin onclick", "rank": null, "total_ms": 2905, "rerank_ms": 2812, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "which peripheral kept dropping and coming back", "rank": null, "total_ms": 2027, "rerank_ms": 1932, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "the machine punished a heavy compilation by terminating it", "rank": null, "total_ms": 2022, "rerank_ms": 1929, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "the disk turned unwritable following metadata damage", "rank": null, "total_ms": 2158, "rerank_ms": 2066, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "repeated rejected logins using well-known account names from a single origin", "rank": null, "total_ms": 2212, "rerank_ms": 2117, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "background dump finished and how big was it", "rank": null, "total_ms": 2241, "rerank_ms": 2147, "mode": "static+rerank", "est_s": 1.9}
-{"query": "semantic", "expected": "excessive heat triggered an emergency halt", "rank": null, "total_ms": 2172, "rerank_ms": 2077, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "Out of memory: Killed process", "rank": null, "total_ms": 3111, "rerank_ms": 3014, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "Failed password for invalid user", "rank": null, "total_ms": 3359, "rerank_ms": 3252, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "device descriptor read/64", "rank": null, "total_ms": 3666, "rerank_ms": 3573, "mode": "static+rerank", "est_s": 1.9}
-{"query": "lexical", "expected": "Call Trace", "rank": null, "total_ms": 3612, "rerank_ms": 3497, "mode": "static+rerank", "est_s": 1.9}
+{"query": "swapping a temporary ticket for permanent keys", "expected": "auth_server.rs", "rank": 4, "total_ms": 2257, "rerank_ms": 2153, "mode": "static+rerank", "est_s": 1.9}
+{"query": "keeping a session alive without asking the person to sign in again", "expected": "auth_server.rs", "rank": 9, "total_ms": 1951, "rerank_ms": 1855, "mode": "static+rerank", "est_s": 1.9}
+{"query": "the control users press to hand off authentication to another service", "expected": "login_page.ts", "rank": 6, "total_ms": 2280, "rerank_ms": 2184, "mode": "static+rerank", "est_s": 1.9}
+{"query": "chopping an overgrown record into safe segments keeping symbols intact", "expected": "chunker.rs", "rank": 1, "total_ms": 9724, "rerank_ms": 9594, "mode": "static+rerank", "est_s": 1.9}
+{"query": "why measuring by raw octets is wrong for foreign alphabets", "expected": "chunker.rs", "rank": 2, "total_ms": 3404, "rerank_ms": 3309, "mode": "static+rerank", "est_s": 1.9}
+{"query": "linking stored coordinates to their originating records", "expected": "store.rs", "rank": 3, "total_ms": 2595, "rerank_ms": 2500, "mode": "static+rerank", "est_s": 1.9}
+{"query": "how do complementary orderings of answers cooperate", "expected": "hybrid_search.rs", "rank": 1, "total_ms": 2040, "rerank_ms": 1934, "mode": "static+rerank", "est_s": 1.9}
+{"query": "shrinking a numeric list while its separations stay meaningful", "expected": "embeddings.md", "rank": 3, "total_ms": 2167, "rerank_ms": 2073, "mode": "static+rerank", "est_s": 1.9}
+{"query": "where to start when the site is failing", "expected": "runbook.md", "rank": 4, "total_ms": 2893, "rerank_ms": 2795, "mode": "static+rerank", "est_s": 1.9}
+{"query": "after uploading, how do we know the change took effect", "expected": "deploy.sh", "rank": null, "total_ms": 1775, "rerank_ms": 1676, "mode": "static+rerank", "est_s": 1.9}
+{"query": "what keeps ailing pods from being sent traffic until they answer", "expected": "k8s.yaml", "rank": null, "total_ms": 1869, "rerank_ms": 1769, "mode": "static+rerank", "est_s": 1.9}
+{"query": "things i need to restock in the pantry", "expected": "shopping.txt", "rank": 1, "total_ms": 2083, "rerank_ms": 1989, "mode": "static+rerank", "est_s": 1.9}
+{"query": "baking instructions for a sweet dessert", "expected": "recipe.md", "rank": 1, "total_ms": 1931, "rerank_ms": 1837, "mode": "static+rerank", "est_s": 1.9}
+{"query": "numbers showing processor load over time", "expected": "metrics.csv", "rank": 2, "total_ms": 3001, "rerank_ms": 2908, "mode": "static+rerank", "est_s": 1.9}
+{"query": "record of a meltdown with clocks on every line", "expected": "app.log", "rank": 8, "total_ms": 2560, "rerank_ms": 2466, "mode": "static+rerank", "est_s": 1.9}
+{"query": "pulling headlines and anchors from a remote site", "expected": "scraper.py", "rank": 1, "total_ms": 2262, "rerank_ms": 2169, "mode": "static+rerank", "est_s": 1.9}
+{"query": "where selected items persist between visits", "expected": "bundle.min.js", "rank": 9, "total_ms": 2235, "rerank_ms": 2138, "mode": "static+rerank", "est_s": 1.9}
+{"query": "preventing a burst of keystrokes from spamming the other machine", "expected": "bundle.min.js", "rank": null, "total_ms": 1937, "rerank_ms": 1841, "mode": "static+rerank", "est_s": 1.9}
+{"query": "repeating a failed network call with increasing pause", "expected": "bundle.min.js|lib/retry.rs", "rank": null, "total_ms": 1923, "rerank_ms": 1829, "mode": "static+rerank", "est_s": 1.9}
+{"query": "how is the amount of everything added up", "expected": "bundle.min.js", "rank": null, "total_ms": 2432, "rerank_ms": 2336, "mode": "static+rerank", "est_s": 1.9}
+{"query": "access_token refresh_token", "expected": "auth_server.rs", "rank": 1, "total_ms": 1303, "rerank_ms": 1207, "mode": "static+rerank", "est_s": 1.9}
+{"query": "token_endpoint grant_type", "expected": "auth_server.rs", "rank": 1, "total_ms": 1185, "rerank_ms": 1085, "mode": "static+rerank", "est_s": 1.9}
+{"query": "maxUnavailable maxSurge", "expected": "k8s.yaml", "rank": 1, "total_ms": 882, "rerank_ms": 788, "mode": "static+rerank", "est_s": 1.9}
+{"query": "livenessProbe healthz", "expected": "k8s.yaml", "rank": 1, "total_ms": 1434, "rerank_ms": 1338, "mode": "static+rerank", "est_s": 1.9}
+{"query": "kubectl rollout status", "expected": "deploy.sh", "rank": 1, "total_ms": 1896, "rerank_ms": 1802, "mode": "static+rerank", "est_s": 1.9}
+{"query": "docker push registry.example.com", "expected": "deploy.sh", "rank": 1, "total_ms": 1323, "rerank_ms": 1226, "mode": "static+rerank", "est_s": 1.9}
+{"query": "reciprocal rank fusion", "expected": "hybrid_search.rs", "rank": 1, "total_ms": 2328, "rerank_ms": 2232, "mode": "static+rerank", "est_s": 1.9}
+{"query": "HashMap total_cmp", "expected": "hybrid_search.rs", "rank": 1, "total_ms": 1990, "rerank_ms": 1891, "mode": "static+rerank", "est_s": 1.9}
+{"query": "is_char_boundary", "expected": "chunker.rs", "rank": 1, "total_ms": 2274, "rerank_ms": 2180, "mode": "static+rerank", "est_s": 1.9}
+{"query": "max_chars", "expected": "chunker.rs", "rank": 1, "total_ms": 1491, "rerank_ms": 1397, "mode": "static+rerank", "est_s": 1.9}
+{"query": "EGR2 calibration scales", "expected": "store.rs", "rank": 2, "total_ms": 2715, "rerank_ms": 2620, "mode": "static+rerank", "est_s": 1.9}
+{"query": "Matryoshka leading coordinates", "expected": "embeddings.md", "rank": 1, "total_ms": 2455, "rerank_ms": 2359, "mode": "static+rerank", "est_s": 1.9}
+{"query": "BeautifulSoup html.parser", "expected": "scraper.py", "rank": 1, "total_ms": 2426, "rerank_ms": 2331, "mode": "static+rerank", "est_s": 1.9}
+{"query": "localStorage basket", "expected": "bundle.min.js", "rank": 1, "total_ms": 2408, "rerank_ms": 2311, "mode": "static+rerank", "est_s": 1.9}
+{"query": "dark chocolate bar", "expected": "shopping.txt", "rank": 2, "total_ms": 2282, "rerank_ms": 2188, "mode": "static+rerank", "est_s": 1.9}
+{"query": "180 C 35 minutes", "expected": "recipe.md", "rank": 1, "total_ms": 2309, "rerank_ms": 2213, "mode": "static+rerank", "est_s": 1.9}
+{"query": "rss_mb latency_ms", "expected": "metrics.csv", "rank": 1, "total_ms": 1911, "rerank_ms": 1811, "mode": "static+rerank", "est_s": 1.9}
+{"query": "queue depth saturated", "expected": "app.log", "rank": 1, "total_ms": 2305, "rerank_ms": 2207, "mode": "static+rerank", "est_s": 1.9}
+{"query": "on-call incident severity", "expected": "runbook.md", "rank": 1, "total_ms": 2419, "rerank_ms": 2323, "mode": "static+rerank", "est_s": 1.9}
+{"query": "which peripheral kept dropping and coming back", "expected": "dmesg.log", "rank": 3, "total_ms": 2377, "rerank_ms": 2282, "mode": "static+rerank", "est_s": 1.9}
+{"query": "the machine punished a heavy compilation by terminating it", "expected": "dmesg.log", "rank": 4, "total_ms": 2550, "rerank_ms": 2453, "mode": "static+rerank", "est_s": 1.9}
+{"query": "the disk turned unwritable following metadata damage", "expected": "dmesg.log", "rank": 1, "total_ms": 2291, "rerank_ms": 2191, "mode": "static+rerank", "est_s": 1.9}
+{"query": "repeated rejected logins using well-known account names from a single origin", "expected": "syslog.log", "rank": 1, "total_ms": 1674, "rerank_ms": 1576, "mode": "static+rerank", "est_s": 1.9}
+{"query": "background dump finished and how big was it", "expected": "app.log", "rank": 1, "total_ms": 2737, "rerank_ms": 2639, "mode": "static+rerank", "est_s": 1.9}
+{"query": "excessive heat triggered an emergency halt", "expected": "dmesg.log", "rank": 1, "total_ms": 3242, "rerank_ms": 3143, "mode": "static+rerank", "est_s": 1.9}
+{"query": "Out of memory: Killed process", "expected": "dmesg.log|syslog.log", "rank": null, "total_ms": 2658, "rerank_ms": 2562, "mode": "static+rerank", "est_s": 1.9}
+{"query": "Failed password for invalid user", "expected": "syslog.log", "rank": 1, "total_ms": 2132, "rerank_ms": 2035, "mode": "static+rerank", "est_s": 1.9}
+{"query": "device descriptor read/64", "expected": "dmesg.log", "rank": 1, "total_ms": 1957, "rerank_ms": 1862, "mode": "static+rerank", "est_s": 1.9}
+{"query": "Call Trace", "expected": "dmesg.log", "rank": 6, "total_ms": 1291, "rerank_ms": 1196, "mode": "static+rerank", "est_s": 1.9}
+{"query": "signin onclick", "expected": "login_page.ts", "rank": 1, "total_ms": 2679, "rerank_ms": 2577, "mode": "static+rerank", "est_s": 1.9}

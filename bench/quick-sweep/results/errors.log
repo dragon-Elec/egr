@@ -151,6 +151,10 @@ embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
+daemon: connect /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock: No such file or directory (os error 2) — starting one
+daemon unavailable, running in-process: spawned daemon (pid 87061) did not answer: daemon did not answer ping within 5s (no reply: read frame length: Resource temporarily unavailable (os error 11)); killed (log: /home/ray/.local/state/egr/serve.log)
+embedder: f2llm-80m-q8 (/media/ray/data/maintainance/basic-RE/egr/models/f2llm80)
+daemon: connect /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock: Connection refused (os error 111) — starting one
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
@@ -184,6 +188,11 @@ embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
+embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
+embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
+embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
+parse fail: Expecting value: line 1 column 1 (char 0)
+  PARSE FAIL: signin onclick
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)
 embedder: f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc (daemon /run/user/1000/egr/f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock)

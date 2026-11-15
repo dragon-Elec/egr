@@ -20,6 +20,16 @@ LOG="$OUT/errors.log"
 mkdir -p "$OUT"
 : > "$LOG"
 
+# sanity: verify the query column is a real question BEFORE launching anything
+# (the 2026-11-15 buggy launches read the wrong column and ran
+#  `egr quick "semantic"` 50x per file; a 1-line guard up front prevents a
+#  full-sweep repeat — "it terminated" is not "it worked").
+q1=$(awk -F'\t' 'NR==1{print $3}' "$Q")
+echo "sanity: first query = \"$q1\""
+if [ "$q1" = "semantic" ] || [ "$q1" = "lexical" ]; then
+  echo "BAD COLUMN (query column reads stratum?) - aborting"; exit 1
+fi
+
 SETTINGS=(
   "slice110|"
   "slice250|--rerank-slice-words 250"
@@ -49,10 +59,5 @@ for setting in "${SETTINGS[@]}"; do
   done < "$Q"
 done
 rm -f "$OUT/_one.json"
-
-# sanity: verify the query column is a real question before launching
-q1=$(awk -F"\t" "NR==1{print $3}" probe/queries.tsv)
-echo "sanity: first query = \"$q1\""
-[ "$q1" = "semantic" ] || [ "$q1" = "lexical" ] && { echo "BAD COLUMN - aborting"; exit 1; }
 
 python3 "$HERE/summarize.py" "$OUT"

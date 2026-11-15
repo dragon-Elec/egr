@@ -1,0 +1,12 @@
+[package]
+name = "burn-import"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+burn = { version = "0.22", features = ["flex", "vulkan"], default-features = false }
+burn-store = "0.22"
+burn-flex = { version = "0.22", features = ["rayon"] }
+
+[build-dependencies]
+burn-onnx = { version = "0.22", features = ["import"] }

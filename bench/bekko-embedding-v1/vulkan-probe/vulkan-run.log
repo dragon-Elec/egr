@@ -1,0 +1,10 @@
+device: Device<Cube(Wgpu(WgpuDevice { kind: DefaultDevice, backend: Vulkan }))>
+load: 1.705356681s
+warmup done
+32x700: 9.690818117s (433 us/tok)
+32x512: 2.264715247s (138 us/tok)
+32x128: 5.953928667s (1454 us/tok)
+8x700: 1.161150478s (207 us/tok)
+28x160: 1.707587728s (381 us/tok)
+system RSS after bench: 145 MB
+VRAM used at exit:  bytes

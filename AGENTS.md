@@ -96,6 +96,31 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   comment that restates the code is noise; a comment that records "measured 4.2×
   faster, here is how" prevents a future regression.
 
+## Rust practices
+
+- **Best practices, concise.** Follow idiomatic Rust: `Result` + `?` over
+  `unwrap` in non-test code, `clippy`-clean shapes, no `pub` wider than the
+  module needs, `#[derive]` over hand-rolled impls where it reads the same.
+  Prefer the standard-library answer over a new dependency (see dependency
+  rule above) — but when a problem is genuinely easier with a macro
+  (`macro_rules!`), use the macro; there is no rule against macros here,
+  only against silent failure.
+- **The single binary is multi-language input by contract.** egr scans
+  *arbitrary text* — any language, prose, logs, CSVs, minified bundles — with
+  no syntax-tree parsing (constraint #4). Never add a language-specific
+  parser or a "this file is language X" branch. New backends/features must
+  keep working on a file of unknown type.
+- **Debug logs are written WITH the code, not after.** When you write a
+  non-obvious branch, a fallback, a retry, a race guard, a clamp — put the
+  `eprintln!`/warning line in the same edit, naming what happened and the
+  values that decided it. Never come back later to "add logging"; a lane
+  that ships a silent branch and promises logs later is shipping an
+  unobservable branch. Debug output goes to **stderr**, never stdout (stdout
+  is the JSON contract, constraint #10), and is suppressed by `--quiet`.
+  Noise check: a log that fires on every hit is telemetry and belongs in the
+  JSON; a log that fires on the weird path is a debug log and belongs in the
+  code.
+
 ## Build & test
 
 ```bash

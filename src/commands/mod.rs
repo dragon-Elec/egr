@@ -144,6 +144,15 @@ pub(crate) fn default_hint(message: &str) -> String {
         "pass real search terms".into()
     } else if m.contains("nothing can match") {
         "set at least one of --vector-weight / --lexical-weight above 0".into()
+    } else if is_daemon_loss(&m) {
+        // A daemon that died, refused, or never came up mid-request is a
+        // SPEC §7.0 daemon problem, not a usage mistake: the model is fine and
+        // the SAME command embedded in-process would succeed. The remedy is to
+        // retry (the daemon auto-respawns) or bypass the daemon entirely. This
+        // class is what a `--json` caller needs when the socket drops under it
+        // — without it the hint was the generic "run with --help for usage",
+        // which sends an agent to the wrong place entirely.
+        "retry; if it keeps failing, pass --no-daemon to embed in-process".into()
     } else if m.contains("not indexed") || m.contains("index empty") {
         "run `egr index <path>` for that root first".into()
     } else if m.contains("refusing to mix") {
@@ -155,6 +164,26 @@ pub(crate) fn default_hint(message: &str) -> String {
     } else {
         "run with --help for usage".into()
     }
+}
+
+/// True when a failure message describes losing or failing to reach the
+/// daemon mid-request (SPEC §7.0). The marker strings are the ones the daemon
+/// client and lifecycle actually emit (`src/remote/`): a connect failure, a
+/// mid-run hangup or truncated frame, the spawn/ping deadline, or a structured
+/// daemon refusal. Kept as one predicate so `default_hint` and any future
+/// caller classify the class identically.
+fn is_daemon_loss(m: &str) -> bool {
+    const MARKERS: &[&str] = &[
+        "daemon",
+        "connection closed before any request",
+        "connection refused",
+        "read frame",
+        "declared frame length",
+        "truncated frame",
+        "did not answer",
+        "did not come up",
+    ];
+    MARKERS.iter().any(|k| m.contains(k))
 }
 
 impl FileStats {

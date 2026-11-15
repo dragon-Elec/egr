@@ -242,6 +242,10 @@ AVX-VNNI.**
 **Environment traps:**
 - `env -u ORT_DYLIB_PATH` for every cargo/python command. A stale 1.24 ORT
   dylib is exported; egr statically links ORT 1.31 and misbehaves against it.
+- Toolchain: rustc **1.100.0** (updated from 1.95.0 on 2026-11-15 via `rustup update`).
+  If a running cargo build dies with `could not execute process rustc ...
+  No such file or directory`, a `rustup update` swapped the toolchain mid-build —
+  just relaunch; cargo rebuilds only what the new rustc fingerprints invalidate.
 - `/tmp/opencode/` is the approved scratch space (pre-created). Repo-local
   scratch dies with the repo; use /tmp/opencode for probes.
 - **Do not run `probe/run.sh`** unless asked — it pins all six cores for

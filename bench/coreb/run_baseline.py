@@ -11,15 +11,20 @@ Scoring (per the CoREB graded scheme):
     (rel=1 is a same-problem HARD NEGATIVE, not a positive).
   - recall@10 on rel=2 only: (# rel=2 docs in top-10) / (# rel=2 docs total).
   - mean latency from egr's timings_ms.total.
+  - a breakdown by sub_query_type (abbreviated / full_description /
+    algorithm_search / description_search) to localize where the stack fails.
 
 Discipline (AGENTS.md / probe harness rules):
   - every run: explicit timeout (120s), stderr kept in results/errors.log,
     per-run rc checked; one failure is recorded, not fatal.
   - dry-run one query and inspect the record before the loop.
   - --limit N runs a deterministic first-N subset (default: full set).
+  - --stride N keeps every Nth query (default 1 = all); for a memory-tight box,
+    --limit 4 gives the full set at stride 4 (~280 queries) and the run is
+    labelled a stride-4 subset in BASELINE.md.
 
 Usage:
-  python3 bench/coreb/run_baseline.py [--release v2603] [--limit N]
+  python3 bench/coreb/run_baseline.py [--release v2603] [--limit N] [--stride N]
                                       [--k 10] [--corpus-dir /tmp/opencode/coreb-corpus]
 """
 import argparse
@@ -77,6 +82,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", default="v2603")
     ap.add_argument("--limit", type=int, default=0, help="first-N deterministic subset (0 = full set)")
+    ap.add_argument("--stride", type=int, default=1, help="keep every Nth query (1 = all)")
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--corpus-dir", default=WORKDIR)
     ap.add_argument("--egr", default=EGR)
@@ -105,15 +111,21 @@ def main():
     for _, r in qrels.iterrows():
         rel_by_q.setdefault(r["query_id"], {})[r["doc_id"]] = int(r["relevance"])
 
+    # sub_query_type per query, for the failure-localization breakdown.
+    subtype_by_q = dict(zip(queries["query_id"], queries["sub_query_type"]))
+
     qids = list(queries["query_id"])
     if args.limit:
         qids = qids[: args.limit]
+    if args.stride > 1:
+        qids = qids[:: args.stride]
 
     outpath = os.path.join(OUTDIR, f"baseline_{args.release}_t2c.jsonl")
     with open(outpath, "w") as fout:
         for i, qid in enumerate(qids):
             qtext = str(queries.loc[queries["query_id"] == qid, "query"].iloc[0])
-            rec = {"query_id": qid, "query": qtext}
+            rec = {"query_id": qid, "query": qtext,
+                   "sub_query_type": subtype_by_q.get(qid)}
             t0 = time.time()
             try:
                 p = subprocess.run(
@@ -163,6 +175,8 @@ def main():
     n = len(rows)
     ndcgs, recalls, lats = [], [], []
     n_fail = 0
+    # per-sub_query_type accumulators: [n, ndcg_sum, recall_sum]
+    by_type = {}
     for r in rows:
         rels = rel_by_q.get(r["query_id"], {})
         gains_all = sorted(rels.values(), reverse=True)
@@ -174,11 +188,20 @@ def main():
         ideal = [gmap[g] for g in gains_all[: args.k]]
         d_ = dcg(got)
         i_ = dcg(ideal)
-        ndcgs.append(d_ / i_ if i_ > 0 else 0.0)
+        nd = d_ / i_ if i_ > 0 else 0.0
+        ndcgs.append(nd)
         rel2 = {d for d, g in rels.items() if g == 2}
+        rc = 0.0
         if rel2:
             hit = sum(1 for d in r["ranked"][: args.k] if d in rel2)
-            recalls.append(hit / len(rel2))
+            rc = hit / len(rel2)
+            recalls.append(rc)
+        t = r.get("sub_query_type") or "unknown"
+        acc = by_type.setdefault(t, [0, 0.0, 0.0, 0])
+        acc[0] += 1
+        acc[1] += nd
+        acc[2] += rc
+        acc[3] += 1 if rel2 else 0
         if r.get("rc", 0) != 0:
             n_fail += 1
         if r.get("total_ms"):
@@ -187,9 +210,13 @@ def main():
     def mean(x):
         return sum(x) / len(x) if x else 0.0
 
+    subset = "full" if not args.limit else f"first {args.limit}"
+    if args.stride > 1:
+        subset += f" at stride {args.stride}"
+
     summary = {
         "release": args.release,
-        "subset": "full" if not args.limit else f"first {args.limit}",
+        "subset": subset,
         "n_queries": n,
         "n_scored": len(ndcgs),
         "n_failed": n_fail,
@@ -198,6 +225,18 @@ def main():
         "mean_total_ms": round(mean(lats), 1),
         "mean_total_s": round(mean(lats) / 1000.0, 2),
     }
+    # per-type table (only types that actually occurred in this subset)
+    type_rows = []
+    for t in sorted(by_type):
+        n_t, nd_sum, rc_sum, n_rel2 = by_type[t]
+        type_rows.append((t, n_t, nd_sum / n_t if n_t else 0.0,
+                          rc_sum / n_rel2 if n_rel2 else 0.0, n_rel2))
+    summary["per_sub_query_type"] = [
+        {"sub_query_type": t, "n": n_t,
+         "graded_ndcg@10": round(nd, 4),
+         "recall@10_rel2": round(rc, 4), "n_rel2": nr}
+        for t, n_t, nd, rc, nr in type_rows
+    ]
     print(json.dumps(summary, indent=2), flush=True)
 
     md = os.path.join(OUTDIR, "BASELINE.md")
@@ -207,7 +246,16 @@ def main():
         f.write("(one file per doc, named by code_id). Graded scheme: rel=2 gain 2.0, rel=1 gain 0.5.\n\n")
         f.write("| metric | value |\n|---|---|\n")
         for k, v in summary.items():
+            if k == "per_sub_query_type":
+                continue
             f.write(f"| {k} | {v} |\n")
+        f.write("\n## By sub_query_type\n\n")
+        f.write("recall@10_rel2 is conditioned on rel=2 relevant docs existing for the\n")
+        f.write("query (n_rel2 = how many scored queries in that type had any).\n\n")
+        f.write("| sub_query_type | n | graded ndcg@10 | rel2 recall@10 | n_rel2 |\n")
+        f.write("|---|---|---|---|---|\n")
+        for t, n_t, nd, rc, nr in type_rows:
+            f.write(f"| {t} | {n_t} | {nd:.4f} | {rc:.4f} | {nr} |\n")
         f.write(f"\nCorpus: {nfiles} files, {total_bytes/1e6:.2f} MB.\n")
         f.write(f"Per-query ranks: `{os.path.relpath(outpath, REPO)}`.\n")
         f.write(f"Errors (if any): `{os.path.relpath(LOG, REPO)}`.\n")

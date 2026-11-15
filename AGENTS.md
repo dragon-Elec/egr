@@ -105,11 +105,12 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   rule above) — but when a problem is genuinely easier with a macro
   (`macro_rules!`), use the macro; there is no rule against macros here,
   only against silent failure.
-- **The single binary is multi-language input by contract.** egr scans
-  *arbitrary text* — any language, prose, logs, CSVs, minified bundles — with
-  no syntax-tree parsing (constraint #4). Never add a language-specific
-  parser or a "this file is language X" branch. New backends/features must
-  keep working on a file of unknown type.
+- **Development language is not locked to Rust.** Rust owns everything the
+  shipped binary executes (the single static binary is the contract); Python
+  owns build-time tooling and harnesses that drive `egr --json` (rule in
+  SPEC.md §14.6). Prototypes may use whatever is fastest. Do not translate
+  working tooling between languages for ideology — but anything the shipped
+  path executes must land in Rust before it ships.
 - **Debug logs are written WITH the code, not after.** When you write a
   non-obvious branch, a fallback, a retry, a race guard, a clamp — put the
   `eprintln!`/warning line in the same edit, naming what happened and the

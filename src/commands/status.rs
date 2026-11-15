@@ -1,8 +1,9 @@
 //! `egr status`: index inventory and the DB/vector-file consistency verdict.
 
 use anyhow::Result;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::remote::DaemonInfo;
 use crate::store;
 
 use super::json_str;
@@ -128,6 +129,64 @@ pub(crate) fn cmd_status(root: &Path, json: bool) -> Result<()> {
         println!("  ... and {} more paths", paths.len() - 40);
     }
     print_daemon_human(&daemon);
+    Ok(())
+}
+
+/// `status --fleet` (SPEC §7.0, fleet observability): every daemon in the
+/// default socket dirs, one glance — the answer to "what is eating my RAM
+/// and how do I kill it" when an f2llm and a gemma daemon (or several
+/// explicit-socket ones) are up at once.
+///
+/// Absence is an answer, never an error: zero daemons is exit 0 with an
+/// explicit "no daemons running" (an empty `fleet` array in --json), the
+/// same rule as `daemon.running:false` in the per-root status. Daemons on
+/// an explicit `--socket` outside the default dirs are not listed (a
+/// filesystem-wide scan would be slow and permission-noisy); help text and
+/// CLI.md say so.
+pub(crate) fn cmd_status_fleet(json: bool) -> Result<()> {
+    let fleet = crate::remote::scan_fleet();
+    let running: Vec<(&PathBuf, &DaemonInfo)> = fleet
+        .iter()
+        .filter_map(|(s, i)| i.as_ref().map(|i| (s, i)))
+        .collect();
+    if json {
+        let mut items = String::new();
+        for (i, (socket, info)) in running.iter().enumerate() {
+            if i > 0 {
+                items.push(',');
+            }
+            items.push_str(&info.json_obj(socket));
+        }
+        // Nodes that exist but did not answer ride along as `null` entries:
+        // `[{...},{...},null]` keeps the array one-object-per-socket and the
+        // skip visible on the machine path too (a note on stderr alone
+        // would be invisible to a `2>/dev/null` caller).
+        for _ in 0..fleet.len() - running.len() {
+            if !items.is_empty() {
+                items.push(',');
+            }
+            items.push_str("null");
+        }
+        println!("{{\"fleet\":[{items}]}}");
+        return Ok(());
+    }
+    for (socket, info) in running.iter() {
+        println!(
+            "daemon: {} (model {}, pid {}, uptime {}s, rss {} MB, {} requests)",
+            socket.display(),
+            info.model_id,
+            info.pid,
+            info.uptime_s,
+            info.rss_mb,
+            info.requests_served
+        );
+    }
+    for (socket, _) in fleet.iter().filter(|(_, i)| i.is_none()) {
+        println!("daemon: {} not answering (left alone)", socket.display());
+    }
+    if fleet.is_empty() {
+        println!("no daemons running");
+    }
     Ok(())
 }
 

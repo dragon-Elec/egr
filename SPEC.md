@@ -404,12 +404,12 @@ egr [--root PATH] [--json] [--quiet] [--no-daemon]
     [--embedder stub|gemma|f2llm] [--threads N] [--attention-units N]
     <command>
 
-egr serve  [--detach] [--idle SECONDS] [--stop] [--socket PATH]
+egr serve  [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH]
 egr index  <path> [--force] [--no-ignore]
                   [--chunk-max-chars N] [--doc-title none|file|parent]
 egr search <query> [--k N] [--path P] [--show]
                    [--vector-weight W] [--lexical-weight W] [--query-task T]
-egr status
+egr status [--fleet]
 egr drop   <path> | --all
 ```
 
@@ -441,6 +441,20 @@ must honor.
 - **Observable when present**: `status` reports pid, uptime, socket path, model
   and RSS; `serve --stop` terminates it; `--idle` (default 300 s) exits on its
   own.
+- **Fleet observability**: socket location is deterministic — the two default
+  dirs above, BOTH scanned, because a daemon lives in whichever dir its parent
+  process resolved — so no registry exists or is needed: the socket dirs ARE
+  the truth. `status --fleet` lists every daemon found there (path, model,
+  pid, uptime, RSS, requests served) via the `stats` control op — same ~2 ms,
+  no queue wait — and `serve --stop --all` stops each daemon it answered,
+  reporting every per-daemon outcome. `--all` is mutually exclusive with
+  `--socket`, the same no-guessing rule as `drop <path> | --all`. Nodes that
+  do not answer are reported ("not answering") and left alone, never
+  unlinked: a refused node may be mid-start (the age-gate race), and a fleet
+  report is a read. Zero daemons is exit 0 with an explicit empty answer.
+  Daemons on an explicit `--socket` outside the default dirs are not swept;
+  a filesystem-wide scan would be slow and permission-noisy — probe one with
+  `status` + `EGR_SOCKET`.
 - **Bounded by a payload-derived deadline, not a constant.** One round trip gets
   `max(30 s, approx_tokens / 480)` (bytes/3 as the token estimate, 480 tok/s ≈
   4× slower than the measured 1,935 tok/s). A constant 30 s was sized on the

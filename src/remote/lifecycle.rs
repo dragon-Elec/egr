@@ -15,7 +15,7 @@
 //! one, so a lifecycle change cannot alter how a vector is produced.
 
 use anyhow::{Context, Result};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::ceremony::Kind;
@@ -216,7 +216,7 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
         Ok(socket) => {
             socket_display = crate::commands::json_str(&socket.display().to_string());
             match query_stats(&socket) {
-                Ok((pid, uptime_s, rss_mb, served)) => {
+                Ok((pid, uptime_s, rss_mb, served, _model_id)) => {
                     body = format!(
                         "{{\"running\":true,\"pid\":{pid},\"uptime_s\":{uptime_s},\
                          \"rss_mb\":{rss_mb},\"requests_served\":{served}"
@@ -288,7 +288,39 @@ fn is_absent(e: &anyhow::Error) -> bool {
     })
 }
 
-fn query_stats(socket: &Path) -> Result<(u32, u64, u64, u64)> {
+/// Full stats answer of one daemon, as `status --fleet` and `serve --stop
+/// --all` need it: the `stats` control op's fields plus the socket path.
+/// `model_id` comes from the daemon itself (the `stats` reply), not from a
+/// filename guess.
+#[derive(Debug)]
+pub(crate) struct DaemonInfo {
+    pub pid: u32,
+    pub uptime_s: u64,
+    pub rss_mb: u64,
+    pub requests_served: u64,
+    pub model_id: String,
+    pub socket: PathBuf,
+}
+
+impl DaemonInfo {
+    /// The `--json` object for one fleet entry: the field order matches the
+    /// per-root `status` daemon object (running/pid/uptime_s/rss_mb/
+    /// requests_served) plus `model_id` and `socket`, so a parser that
+    /// already reads `status`'s `daemon` needs only the two new keys.
+    pub(crate) fn json_obj(&self, socket: &Path) -> String {
+        format!(
+            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"model_id\":{},\"socket\":{}}}",
+            self.pid,
+            self.uptime_s,
+            self.rss_mb,
+            self.requests_served,
+            crate::commands::json_str(&self.model_id),
+            crate::commands::json_str(&socket.display().to_string())
+        )
+    }
+}
+
+fn query_stats(socket: &Path) -> Result<(u32, u64, u64, u64, String)> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
@@ -303,11 +335,152 @@ fn query_stats(socket: &Path) -> Result<(u32, u64, u64, u64)> {
             uptime_s,
             rss_mb,
             requests_served,
+            model_id,
             ..
-        } => Ok((pid, uptime_s, rss_mb, requests_served)),
+        } => Ok((pid, uptime_s, rss_mb, requests_served, model_id)),
         Response::Error { message, .. } => anyhow::bail!("{message}"),
         other => anyhow::bail!("unexpected stats reply: {other:?}"),
     }
+}
+
+/// The fleet scan (SPEC §7.0, fleet observability): every `*.sock` node in
+/// the default socket dirs, probed with the `stats` CONTROL op — answered on
+/// the daemon's listener thread, so it costs no queue wait even under load
+/// (SPEC §7.0's rule that `status` must not wait behind an index batch).
+///
+/// **A read, and nothing else.** Nodes are listed, never removed: a refused
+/// node may be a daemon between `bind()` and `listen()` (the 2026-11-15 race
+/// behind `stale.rs`'s age gate), and a scan that unlinked would be a read
+/// that destroys state. The node is reported as `None` (`"not answering"`);
+/// the next `serve --stop`/bind owns any decision about it.
+///
+/// A `Some` entry with `None` stats is a node that exists but did not answer
+/// `stats`; the socket path is kept so the report can name it.
+pub(crate) fn scan_fleet() -> Vec<(PathBuf, Option<DaemonInfo>)> {
+    scan_fleet_dirs(&crate::daemon::socket::fleet_dirs())
+}
+
+/// The scan over an explicit dir list — the seam the unit tests drive, so
+/// the directory-candidate rule (both XDG and /tmp, plus the test override)
+/// and the probe rule stay independently testable.
+pub(crate) fn scan_fleet_dirs(dirs: &[PathBuf]) -> Vec<(PathBuf, Option<DaemonInfo>)> {
+    let mut out: Vec<(PathBuf, Option<DaemonInfo>)> = Vec::new();
+    for dir in dirs {
+        // Unreadable dir: report nothing for it, loudly — a fleet list that
+        // silently dropped a directory would under-report what is eating
+        // RAM, the exact question this scan exists to answer.
+        let entries = match std::fs::read_dir(dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                if !crate::commands::quiet() {
+                    eprintln!(
+                        "fleet: cannot list {} ({}) — daemons there are not reported",
+                        dir.display(),
+                        short(&anyhow::Error::new(e))
+                    );
+                }
+                continue;
+            }
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().map(|e| e != "sock").unwrap_or(true) {
+                continue;
+            }
+            match query_stats(&path) {
+                Ok((pid, uptime_s, rss_mb, requests_served, model_id)) => {
+                    out.push((
+                        path.clone(),
+                        Some(DaemonInfo {
+                            pid,
+                            uptime_s,
+                            rss_mb,
+                            requests_served,
+                            model_id,
+                            socket: path,
+                        }),
+                    ));
+                }
+                // Skip with a note, never a failure: a refused/young node may
+                // be a starting daemon (stale.rs's grace), a corpse, or
+                // someone's file that happens to end in .sock — the scan decides nothing.
+                Err(e) => {
+                    if !crate::commands::quiet() {
+                        eprintln!(
+                            "fleet: {} not answering ({}) — left alone",
+                            path.display(),
+                            short(&e)
+                        );
+                    }
+                    out.push((path, None));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `serve --stop --all` (SPEC §7.0): ask EVERY answered fleet daemon to stop
+/// and wait for each socket to go. Reuses [`stop`] per daemon — one request,
+/// one bounded wait — so the drain semantics stay identical to stopping one.
+///
+/// Nodes that did not answer are skipped (see [`scan_fleet`]): a refused node
+/// may be mid-start, and `stop` on it is the gate's decision to make, made by
+/// the per-model `serve --stop`, not by a fleet sweep. A daemon whose stop
+/// fails is reported as `StopOutcome::Failed` and the sweep continues — one
+/// wedged daemon must not shield the others from being stopped.
+#[derive(Debug)]
+pub(crate) enum StopAllOutcome {
+    /// The daemon acknowledged shutdown and its socket went away.
+    Stopped,
+    /// It answered stats but refused the stop: the sweep continues, the
+    /// caller reports the message.
+    Failed(String),
+    /// Skipped without a stop attempt (did not answer stats).
+    NotAnswering,
+}
+
+pub(crate) fn stop_all(quiet: bool) -> Vec<(PathBuf, StopAllOutcome)> {
+    stop_all_dirs(&crate::daemon::socket::fleet_dirs(), quiet)
+}
+
+/// The sweep over an explicit dir list — the seam the unit tests drive, so
+/// a test sweep can never touch the developer's real `/tmp/egr-<uid>`
+/// daemons (the same isolation rule `EGR_TEST_FLEET_DIRS` gives the scan).
+pub(crate) fn stop_all_dirs(dirs: &[PathBuf], quiet: bool) -> Vec<(PathBuf, StopAllOutcome)> {
+    let fleet = scan_fleet_dirs(dirs);
+    let mut out: Vec<(PathBuf, StopAllOutcome)> = Vec::new();
+    for (socket, info) in fleet {
+        let Some(info) = info else {
+            out.push((socket, StopAllOutcome::NotAnswering));
+            continue;
+        };
+        // Printing what is about to be stopped BEFORE asking it — even for
+        // one daemon — follows the same no-guessing rule as `drop`: a
+        // destructive request must be confirmable against what was reported.
+        if !quiet {
+            eprintln!(
+                "serve: stopping {} (model {}, pid {}, rss {} MB, {} requests)",
+                info.socket.display(),
+                info.model_id,
+                info.pid,
+                info.rss_mb,
+                info.requests_served
+            );
+        }
+        let outcome = match stop(Some(&info.socket)) {
+            Ok(true) => StopAllOutcome::Stopped,
+            // `Ok(false)` cannot happen for an answered socket: it means the
+            // node vanished between stats and shutdown, which `stop` reports
+            // as a NotFound/bail through this same path — treat it as
+            // "already gone", which is the requested end state.
+            Ok(false) => StopAllOutcome::Stopped,
+            Err(e) => StopAllOutcome::Failed(short(&e)),
+        };
+        out.push((info.socket, outcome));
+    }
+    out
 }
 
 /// `serve --stop` (SPEC §7.0): ask the daemon to stop and wait for the socket

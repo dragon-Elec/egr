@@ -22,7 +22,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 
 ## Commands
 
-### `egr serve [--detach] [--idle SECONDS] [--stop] [--socket PATH]`
+### `egr serve [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH]`
 
 The model daemon (§2.1 of `SPEC.md`). Holds one embedding session for one
 `model_id` and schedules all work arriving on its unix socket.
@@ -31,9 +31,20 @@ The model daemon (§2.1 of `SPEC.md`). Holds one embedding session for one
 egr serve                      # foreground; Ctrl-C to stop
 egr serve --detach --idle 300  # background; exits after 300 s idle (default)
 egr serve --stop               # stop the running daemon
+egr serve --stop --all         # stop EVERY daemon the fleet scan finds
 egr serve --socket /run/me/egr.sock   # explicit path
 ```
 
+- **`--stop --all` stops the whole fleet.** The same socket-dir scan as
+  `status --fleet`: every node that ANSWERS `stats` is reported (path,
+  model, pid, RSS) and then asked to `shutdown` — one request per daemon,
+  reported one per line. Nodes that do not answer are skipped by name and
+  left alone (a refused node may be a daemon mid-start; removal decisions
+  belong to the per-socket `--stop`/bind, not to a sweep). Zero daemons is
+  exit 0 with `serve: no daemons running`. `--all` is mutually exclusive
+  with `--socket` — a sweep decides its own targets; `--socket` pins the
+  stop to one daemon (the `drop <path>|--all` no-guessing rule). Daemons
+  on an explicit `--socket` outside the default dirs are NOT swept.
 - **One instance per `model_id`.** The socket `bind()` is the mutex; a second
   `serve` on the same socket finds it and **exits 0** with a message naming it —
   the daemon the caller asked for already exists, so that is success, not an
@@ -474,6 +485,35 @@ daemon *would* be, which is the string an agent needs to debug "why is this
 slow". `rss_mb` is 0 on a platform without `/proc/self/status` (unknown, not a
 number invented). `egr status` on an unindexed root reports the same `daemon`
 object alongside `indexed:false`.
+
+### `egr status --fleet`
+
+The one-glance fleet answer (SPEC §7.0, fleet observability): lists EVERY
+daemon across BOTH default socket dirs — `$XDG_RUNTIME_DIR/egr/` **and**
+`/tmp/egr-<uid>/` (a daemon lives in whichever its parent process resolved)
+— with path, model, pid, uptime, RSS and requests served. Same ~2 ms, no
+model load: it is the same `stats` control op the per-root status uses.
+
+```bash
+$ egr status --fleet
+daemon: /run/user/1000/egr/f2llm-80m-q8_….sock (model f2llm-80m-q8:…:…, pid 4021, uptime 432s, rss 232 MB, 117 requests)
+daemon: /tmp/egr-1000/gemma-2-q8_….sock (model gemma-2-q8:…:…, pid 4188, uptime 112s, rss 587 MB, 12 requests)
+```
+
+JSON: `{"fleet":[{"running":true,"pid":4021,"uptime_s":432,"rss_mb":232,"requests_served":117,"model_id":"f2llm-80m-q8:…:…","socket":"…"}, …]}`
+
+Zero daemons: exit 0 — human `no daemons running`, JSON `{"fleet":[]}`.
+Absence is an answer, not an error.
+
+Nodes that exist but do not answer are reported as `not answering (left`
+`alone)` (JSON: a `null` entry) — never unlinked: a refused node may be a
+daemon between `bind()` and `listen()` (the start-grace race), and `status`
+is a read. `serve --stop --all` skips them too, by name.
+
+**Honest limitation:** daemons started with `serve --socket PATH` outside
+the default dirs are NOT listed — a filesystem-wide scan would be slow and
+permission-noisy. Probe one of those with a plain `egr status` and
+`EGR_SOCKET=<path>`.
 
 ### `egr drop <PATH> | --all`
 

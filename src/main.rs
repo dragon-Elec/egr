@@ -11,8 +11,8 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 use commands::{
-    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, default_hint, json_str,
-    resolve_knobs,
+    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, default_hint,
+    json_str, resolve_knobs,
 };
 
 #[derive(Parser)]
@@ -207,7 +207,15 @@ enum Cmd {
         bm25_quota: Option<String>,
     },
     /// Index status: paths, chunk counts, model, consistency verdict.
-    Status,
+    Status {
+        /// List EVERY daemon found in the default socket dirs
+        /// (`$XDG_RUNTIME_DIR/egr/` and `/tmp/egr-<uid>/`) with pid, model,
+        /// uptime, RSS and requests served — one glance at the whole fleet.
+        /// Daemons on an explicit `--socket` outside those dirs are NOT
+        /// listed; probe one with a plain `egr status` and `EGR_SOCKET`.
+        #[arg(long)]
+        fleet: bool,
+    },
     /// Remove a path (or everything with --all) from the index.
     Drop {
         path: Option<String>,
@@ -231,6 +239,12 @@ enum Cmd {
         /// message, not an error.
         #[arg(long)]
         stop: bool,
+        /// With --stop: stop EVERY daemon the fleet scan answers in the
+        /// default socket dirs, not just this model's. Mutually exclusive
+        /// with --socket (the sweep decides its own targets; --socket pins
+        /// the stop to one daemon — exactly one of the two, never both).
+        #[arg(long, requires = "stop", conflicts_with = "socket")]
+        all: bool,
         /// Explicit socket path, overriding `$XDG_RUNTIME_DIR/egr/` and
         /// `/tmp/egr-<uid>/` (also settable as EGR_SOCKET for clients).
         #[arg(long, value_name = "PATH")]
@@ -608,12 +622,19 @@ fn main() -> Result<()> {
                 cli.json,
             )
         }
-        Cmd::Status => cmd_status(&cwd, cli.json),
+        Cmd::Status { fleet } => {
+            if fleet {
+                cmd_status_fleet(cli.json)
+            } else {
+                cmd_status(&cwd, cli.json)
+            }
+        }
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
         Cmd::Serve {
             detach,
             idle,
             stop,
+            all,
             socket,
         } => {
             // `serve` is the one command that is not about a root: skip root
@@ -633,6 +654,7 @@ fn main() -> Result<()> {
                     detach: detach && !stop,
                     idle_s: idle,
                     stop,
+                    stop_all: all,
                     socket: backend::socket_override(socket.as_deref()),
                     json: cli.json,
                 },

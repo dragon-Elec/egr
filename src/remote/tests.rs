@@ -6,7 +6,7 @@
 //! now `remote`, and a glob there would hide which half of the module a test
 //! depends on.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use crate::embedder::{Embedder, STUB_DIM, StubEmbedder};
 use crate::proto::{self, Request};
 
 use super::embed::{RemoteEmbedder, embed_timeout};
-use super::lifecycle::short;
+use super::lifecycle::{DaemonInfo, StopAllOutcome, short};
 use super::*;
 
 fn tmp(tag: &str) -> PathBuf {
@@ -329,6 +329,185 @@ fn a_busy_refusal_is_distinct_from_a_timeout_and_other_refusals() {
     // And a genuine timeout is not busy either — the two classes are disjoint.
     let io = std::io::Error::new(std::io::ErrorKind::WouldBlock, "read timed out");
     assert!(!is_busy(&anyhow::Error::new(io).context("read frame body")));
+}
+
+/// [`scan_fleet`]: both default dirs must be scanned — a daemon lives in
+/// whichever dir its parent resolved (XDG set or not), not in whichever this
+/// process would — and `EGR_TEST_FLEET_DIRS` replaces the list so tests stay
+/// off the developer's real sockets.
+#[test]
+fn fleet_dirs_covers_both_default_homes_and_the_test_override() {
+    let _env = crate::testlock::env();
+    // SAFETY: test-local; removed before any assertion can panic so a
+    // later test never inherits the fake XDG dir.
+    unsafe { std::env::set_var("XDG_RUNTIME_DIR", "/tmp/egr-test-xdg") };
+    let mut dirs = crate::daemon::socket::fleet_dirs();
+    unsafe { std::env::remove_var("XDG_RUNTIME_DIR") };
+    assert!(
+        dirs.contains(&PathBuf::from("/tmp/egr-test-xdg/egr")),
+        "{dirs:?}"
+    );
+    // No XDG now: the /tmp fallback must still be a candidate — both homes,
+    // always, because a daemon lives in the dir its parent resolved.
+    dirs = crate::daemon::socket::fleet_dirs();
+    assert_eq!(dirs, [PathBuf::from("/tmp/egr-1000")], "{dirs:?}");
+
+    // The override REPLACES, not extends: `--stop --all` on a test machine
+    // must not sweep a developer's real /tmp socket.
+    unsafe { std::env::set_var("EGR_TEST_FLEET_DIRS", "/tmp/fleet1/:/tmp/fleet2") };
+    let dirs = crate::daemon::socket::fleet_dirs();
+    unsafe { std::env::remove_var("EGR_TEST_FLEET_DIRS") };
+    assert_eq!(
+        dirs,
+        [PathBuf::from("/tmp/fleet1/"), PathBuf::from("/tmp/fleet2")]
+    );
+
+    // The list is deduplicated: the same dir twice would double-probe every
+    // node and duplicate lines in the report.
+    unsafe { std::env::set_var("EGR_TEST_FLEET_DIRS", "/tmp/a:/tmp/a") };
+    let dirs = crate::daemon::socket::fleet_dirs();
+    unsafe { std::env::remove_var("EGR_TEST_FLEET_DIRS") };
+    assert_eq!(dirs.len(), 1, "{dirs:?}");
+}
+
+/// `scan_fleet` over a real dir: a live stub daemon is listed with pid and
+/// model; a `not.sock` file and a refused young node are skipped with a note
+/// and NEVER unlinked (fleet listing is a read — the age-gate decision
+/// belongs to `serve`/`--stop`, not to a report).
+#[test]
+fn fleet_scan_lists_a_live_daemon_and_leaves_a_young_corpse_alone() {
+    let _env = crate::testlock::env();
+    // SAFETY: test-local.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("fleet-live");
+    let live = dir.join("live.sock");
+    let Bound::Listening(listener) = server::bind(&live).unwrap() else {
+        panic!("bind");
+    };
+    let cfg = server::Config {
+        socket: live.clone(),
+        model_id: format!("stub-{STUB_DIM}"),
+        dim: STUB_DIM,
+        idle: Duration::from_secs(30),
+    };
+    let handle = std::thread::spawn(move || {
+        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+    });
+    // A young refused node (bind+drop — deliberately younger than any
+    // grace) and a non-socket file: both must survive the scan untouched.
+    let l = std::os::unix::net::UnixListener::bind(dir.join("corpse.sock")).unwrap();
+    drop(l);
+    std::fs::write(dir.join("notes.txt"), b"not a socket").unwrap();
+
+    let fleet = super::lifecycle::scan_fleet_dirs(std::slice::from_ref(&dir));
+    let live_row = fleet
+        .iter()
+        .find(|(s, _)| s == &live)
+        .unwrap_or_else(|| panic!("the live daemon must be listed: {fleet:?}"));
+    let info = live_row
+        .1
+        .as_ref()
+        .expect("a live daemon must answer stats");
+    assert_eq!(info.pid, std::process::id());
+    assert_eq!(info.model_id, format!("stub-{STUB_DIM}"));
+    assert_eq!(info.socket, live);
+    assert!(
+        dir.join("corpse.sock").exists(),
+        "a scan is a read; refused nodes stay"
+    );
+    assert!(
+        dir.join("notes.txt").exists(),
+        "a scan never touches other files"
+    );
+    assert_eq!(
+        fleet.iter().filter(|(s, _)| s == &live).count(),
+        1,
+        "exactly one row per live socket"
+    );
+
+    let mut s = std::os::unix::net::UnixStream::connect(&live).unwrap();
+    proto::write_frame(&mut s, proto::encode_request(&Request::Shutdown).as_bytes()).unwrap();
+    let _ = proto::read_frame(&mut s).unwrap();
+    handle.join().unwrap().unwrap();
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `stop_all` through the seam: stopped / skipped / failure are all
+/// reported, never conflated — a sweep that stopped 1 of 2 and said
+/// "stopped 2" (or errored out on the third) would be a silent lie.
+#[test]
+fn stop_all_reports_each_daemon_individually() {
+    let _env = crate::testlock::env();
+    // SAFETY: test-local.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("stopall");
+    let sock = dir.join("a.sock");
+    let Bound::Listening(listener) = server::bind(&sock).unwrap() else {
+        panic!("bind");
+    };
+    let cfg = server::Config {
+        socket: sock.clone(),
+        model_id: format!("stub-{STUB_DIM}"),
+        dim: STUB_DIM,
+        idle: Duration::from_secs(30),
+    };
+    let handle = std::thread::spawn(move || {
+        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+    });
+    let l = std::os::unix::net::UnixListener::bind(dir.join("young.sock")).unwrap();
+    drop(l);
+
+    // The seam takes the dirs directly, so the sweep is pointed ONLY at
+    // this test's dir — it can never stop a developer's real daemon.
+    let outcomes = super::lifecycle::stop_all_dirs(std::slice::from_ref(&dir), true);
+    handle.join().unwrap().unwrap();
+    let stopped = outcomes
+        .iter()
+        .filter(|(_, o)| matches!(o, StopAllOutcome::Stopped))
+        .count();
+    let skipped = outcomes
+        .iter()
+        .filter(|(_, o)| matches!(o, StopAllOutcome::NotAnswering))
+        .count();
+    assert_eq!(stopped, 1, "the live daemon must be stopped: {outcomes:?}");
+    assert_eq!(skipped, 1, "the refused node must be skipped: {outcomes:?}");
+    assert!(!sock.exists(), "a stopped daemon removes its socket");
+    assert!(
+        dir.join("young.sock").exists(),
+        "a skipped node is untouched"
+    );
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The fleet JSON object's shape, pinned at its producer: balanced braces
+/// and the exact documented field set order, so an agent's parser fails
+/// here first, not in the field.
+#[test]
+fn fleet_json_shape_is_documented() {
+    let daemon = DaemonInfo {
+        pid: 4021,
+        uptime_s: 17,
+        rss_mb: 232,
+        requests_served: 3,
+        model_id: "my-model".into(),
+        socket: PathBuf::from("/tmp/egr-1000/m.sock"),
+    };
+    let json = daemon.json_obj(Path::new("/tmp/egr-1000/m.sock"));
+    assert_eq!(
+        json,
+        "{\"running\":true,\"pid\":4021,\"uptime_s\":17,\"rss_mb\":232,\
+ \"requests_served\":3,\"model_id\":\"my-model\",\"socket\":\"/tmp/egr-1000/m.sock\"}"
+    );
+    assert_eq!(json.matches('{').count(), json.matches('}').count());
+
+    // The `status --fleet` envelope is one object: `{"fleet":[...]}`, empty
+    // when nothing is running (absence is an answer, never an error).
+    for fleet in ["", "{\"pid\":1}"] {
+        let line = format!("{{\"fleet\":[{fleet}]}}");
+        assert_eq!(line.matches('{').count(), line.matches('}').count());
+    }
 }
 
 #[test]

@@ -35,6 +35,10 @@ pub(crate) struct ServeArgs {
     pub detach: bool,
     pub idle_s: u64,
     pub stop: bool,
+    /// `--stop --all`: stop every answered fleet daemon, not just this
+    /// model's. Mutually exclusive with `--socket` (enforced by clap), so
+    /// `socket` is always `None` when this is set.
+    pub stop_all: bool,
     pub socket: Option<PathBuf>,
     /// `--json`: machine output on stdout. `serve` is a command like any other,
     /// so a caller that asked for JSON must not get a bare path (SPEC §7.4's
@@ -47,6 +51,17 @@ pub(crate) struct ServeArgs {
 /// request ("have a daemon for this model") is satisfied either way.
 pub(crate) fn run(args: ServeArgs, quiet: bool) -> Result<i32> {
     if args.stop {
+        if args.stop_all {
+            // --socket is clap-refused next to --all; the note guards the
+            // non-argv callers of `run` (tests) the same way.
+            if args.socket.is_some() {
+                anyhow::bail!(
+                    "--stop --all and --socket are mutually exclusive: the sweep decides its \
+                     own targets; --socket pins the stop to one daemon"
+                );
+            }
+            return stop_all_daemons(quiet, args.json);
+        }
         return stop_daemon(args.socket.as_deref(), quiet, args.json);
     }
     if args.detach {
@@ -84,6 +99,70 @@ fn stop_daemon(socket: Option<&Path>, quiet: bool, json: bool) -> Result<i32> {
         // message, because "I stopped nothing" must never be mistaken for
         // "I stopped something".
         eprintln!("serve: not running (no daemon to stop)");
+    }
+    Ok(0)
+}
+
+/// `--stop --all`: list, then stop, every daemon the fleet scan answers.
+/// Per-daemon outcomes are reported one by one; the exit mirrors
+/// [`stop_daemon`]'s single-daemon rule (nothing to stop is 0, a real
+/// failure is 1 through `Err`). Skipped nodes are named — "I did not stop
+/// everything" must be as visible as "I stopped something".
+fn stop_all_daemons(quiet: bool, json: bool) -> Result<i32> {
+    use crate::remote::StopAllOutcome;
+    let results = crate::remote::stop_all(quiet);
+    if json {
+        let mut stopped = 0usize;
+        let mut failed = 0usize;
+        let mut list = String::new();
+        for (socket, outcome) in &results {
+            if !list.is_empty() {
+                list.push(',');
+            }
+            let socket_str = crate::commands::json_str(&socket.display().to_string());
+            match outcome {
+                StopAllOutcome::Stopped => {
+                    stopped += 1;
+                    list.push_str(&format!("{{\"socket\":{socket_str},\"stopped\":true}}"));
+                }
+                StopAllOutcome::Failed(msg) => {
+                    failed += 1;
+                    list.push_str(&format!(
+                        "{{\"socket\":{socket_str},\"stopped\":false,\"error\":{}}}",
+                        crate::commands::json_str(msg)
+                    ));
+                }
+                StopAllOutcome::NotAnswering => {
+                    list.push_str(&format!("{{\"socket\":{socket_str},\"stopped\":false}}"));
+                }
+            }
+        }
+        println!("{{\"stopped\":{stopped},\"failed\":{failed},\"fleet\":[{list}]}}");
+    } else {
+        if results.is_empty() {
+            // The sweep's RESULT is this line — stdout, not stderr, because a
+            // caller checks the command's output to learn whether any
+            // daemon needed stopping (same reasoning as `print_socket`).
+            println!("serve: no daemons running");
+            return Ok(0);
+        }
+        for (socket, outcome) in &results {
+            match outcome {
+                StopAllOutcome::Stopped => println!("serve: stopped {}", socket.display()),
+                StopAllOutcome::Failed(msg) => {
+                    eprintln!("serve: could not stop {} — {}", socket.display(), msg)
+                }
+                StopAllOutcome::NotAnswering => println!(
+                    "serve: skipped {} (not answering; possibly starting — left alone)",
+                    socket.display()
+                ),
+            }
+        }
+        let answered = results
+            .iter()
+            .filter(|(_, o)| !matches!(o, StopAllOutcome::NotAnswering))
+            .count();
+        println!("serve: stopped {answered} of {} daemon(s)", results.len());
     }
     Ok(0)
 }

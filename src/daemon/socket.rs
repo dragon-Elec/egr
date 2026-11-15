@@ -195,6 +195,42 @@ pub(crate) fn resolve(model_id: &str, explicit: Option<&Path>) -> Result<PathBuf
     Ok(dir.join(name))
 }
 
+/// Socket-dir candidates for the fleet scan (`status --fleet`, `serve
+/// --stop --all`): the daemon's two default homes (SPEC §7.0) —
+/// `$XDG_RUNTIME_DIR/egr` when set AND `/tmp/egr-<uid>` — both, because a
+/// daemon lives in whichever dir its *parent* process resolved, not in
+/// whichever this one would. `EGR_TEST_FLEET_DIRS` (colon-separated)
+/// REPLACES the list for tests, the way `EGR_SOCKET` replaces resolution:
+/// the real `/tmp/egr-<uid>` can hold a developer's live daemon that a
+/// test must never list — and that `--stop --all` must never stop.
+///
+/// Read-only by construction: unlike [`resolve`], this never creates a
+/// directory — the fleet scan is a read and must stay one (SPEC §2.7).
+pub(crate) fn fleet_dirs() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut add = |p: PathBuf| {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    };
+    match std::env::var("EGR_TEST_FLEET_DIRS") {
+        Ok(list) if !list.trim().is_empty() => {
+            for d in list.split(':') {
+                if !d.is_empty() {
+                    add(PathBuf::from(d));
+                }
+            }
+        }
+        _ => {
+            if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR") {
+                add(PathBuf::from(rt).join("egr"));
+            }
+            add(tmp_dir());
+        }
+    }
+    out
+}
+
 /// `serve.log` for a detached daemon (SPEC §7.0: stdio must go somewhere
 /// durable, never to a terminal that may be gone). Falls back to `/tmp` when
 /// the state directory is unusable — a daemon that cannot log must still be

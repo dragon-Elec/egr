@@ -1,9 +1,10 @@
-# egr — embedding grep · SPEC v0.4
+# egr — embedding grep · SPEC v0.9
 
-Status: **shipped through v0.4.0** — CLI surface complete, two real embedding
-backends, MCP server shipped, agent-facing error contract. This document is
-the contract of record: audit the implementation against it, and treat any
-place the code and this document disagree as a finding (§12.7).
+Status: **shipped through v0.8.x** — CLI surface complete (index/search/status/
+drop/quick/serve), two real embedding backends plus potion (quick's static gate),
+MCP server shipped, agent-facing error contract. This document is the
+contract of record: audit the implementation against it, and treat any place
+the code and this document disagree as a finding (§12.7).
 
 ---
 
@@ -45,8 +46,21 @@ not preference.
 
    **At most one daemon per `model_id`.** Enforcement is the unix socket
    `bind()` itself: it is atomic, so the second `serve` on the same path fails
-   `EADDRINUSE` and exits. No lock file, no PID probe, no race. A second daemon
+   `EADDRINUSE` and exits. No lock file, no PID probe. A second daemon
    requires an explicitly different `model_id` or `--socket`.
+
+   **The stale-socket edge (2026-11-15):** `EADDRINUSE` is only half the
+   mutex. A refused connect on an existing node used to be read as "the
+   daemon died" and the node unlinked — but refused is also the answer in a
+   *starting* daemon's bind→listen window, so under load a second serve could
+   unlink a first serve's fresh node and rebind, leaving two listeners on the
+   same path string (distinct inodes; observed once: ~180 MB + ~695 MB
+   orphaned pair, plus a "removed stale socket" line in serve.log). The
+   cleanup path therefore requires **age + refusal** before any stale verdict
+   (a refused node younger than the grace window is presumed starting, never
+   unlinked), and the daemon self-checks that the path still names its inode
+   while it runs — a daemon that loses its node logs loudly and self-exits
+   instead of squatting. The same rule applies to `serve --stop`.
 
    **Scheduling policy (measured, 6 cores, f2llm-80m):** one session, one serial
    queue, all cores per call. Concurrency is an anti-optimization at this model
@@ -659,6 +673,8 @@ Still open, honestly stated:
    `EGR_MCP_INDEX_TIMEOUT`. Not wrong, just a known ceiling.
 10. **Gemma's 8k context is unused** — chunks are ~500 tokens. Feeding it
     longer text would need a different chunker; not planned.
+11. **`status --check` staleness reporting** (`indexed_at` + warn when the
+    tree moved on) — designed, unbuilt.
 
 ## 10. Probe harness (the model gate)
 
@@ -822,3 +838,65 @@ Rules the wrapper must keep (each has a test):
 - `k` clamped 1..=100 in the wrapper too.
 - Verified: 29 tests against the real binary; live in-memory MCP round trip
   returns structured content for all four tools.
+
+## 14. `quick` — one-shot, no-index retrieval (v0.6.0+)
+
+`egr quick <QUERY> <PATH>` answers a semantic query over a tree that has
+**never been indexed**: walk, chunk, rank, print, exit. No index directory is
+created (a read must never create state, §2.7 — doubly so for a command whose
+whole value is touching a foreign tree), nothing is written into the target.
+It exists for trees you will not query twice, where `egr index` costs minutes
+and the cache cannot amortize them.
+
+Contract points (full flag surface and JSON shapes: **CLI.md §quick** — that
+section is normative for flags and output; this section states the rules the
+code must honor):
+
+1. **Two-stage cascade, measured.** Stage 1 — a static filter
+   (`potion-code-16M-v2`, 16 MB, ~880 chunks/s, order-blind, no attention)
+   scores EVERY chunk; a union of static top-K and a transient BM25 top-N
+   (deduped, default cap 28) is kept. Stage 2 — the normal embed backend
+   reranks the survivors over ~110-word slices in ONE `embed_batch` call, so
+   a warm daemon pays off. The cascade is what makes index-free possible: the
+   static pass is cheap enough to score the whole tree and the expensive
+   model only ever sees the survivors.
+2. **Knobs are flags, never consts** (flag > env > default, `EGR_` twins):
+   `--rerank-slice-words` (default 110, `0` = whole chunk), `--union-cap`
+   (default 28), `--static-depth` (`auto`: 15 identifier / 25 natural
+   language, deterministic query-shape routing), `--bm25-quota` (`auto`:
+   10 / 0 — equal-weight fusion measured 4× worse on paraphrases). None
+   enters `ceremony::document_digest`: quick persists nothing, so there is no
+   cache key a change could miss; `--rerank-slice-words` changes embedded
+   text and is exempt for exactly that documented reason.
+3. **Strict per-file cap** (`--per-file`, default 1, `0` disables): at most N
+   chunks per distinct path, later duplicates **dropped, never backfilled**,
+   counted in `suppressed_same_file`. Deliberately different from
+   `search --per-file` (default 3, backfilling): search promises k rows from
+   a known index and backfill protects that recall; quick ranks a never-seen
+   tree where a backfilled duplicate spends a top-k slot on a second chunk of
+   an already-listed file (measured: 71 of 1123 CoREB queries had one doc at
+   two ranks inside one top-10 before this cap). Do not "harmonize" the two
+   without re-reading this.
+4. **Budget and memory gates run before any body is read** — a pass-1 census
+   (stat only, nothing retained) projects the run against `--budget`
+   (default 10 s) and `--max-bytes` (default 64 MB) and aborts with an
+   actionable error (~1 s on a 15 GB tree). Never subsamples — a recall lie.
+   Retained text exists exactly once (one arena; chunks are `(offset,len)`
+   into it); peak RSS is O(retained text + models), ~197 MB on a 2 MB tree.
+5. **`--fast`** skips stage 2 entirely (`mode: "static-only"`, `rerank=0
+   embedder_load=0` in `timings_ms` — the zero-means-elided contract, §7.2):
+   a quick-look mode under potion-cosine ordering, not an adjudication mode.
+6. **The stage-2 reranker seat is decided by egr's own eval gate**, never by
+   public leaderboards alone — every strong-looking candidate so far was
+   contaminated or in-domain on the benchmarks that made it look good
+   (f2llm: CoIR zs50; LateOn: cosqa/csn verbatim in its training data).
+   Quality verdicts cite committed rank files under `bench/`; RAM and latency
+   claims must be measured in the shipped Rust path (a Python probe's peak
+   includes an interpreter the binary never pays).
+7. Walk behavior matches `index` exactly (same walker, same ignore stack,
+   skip categories counted and named); an all-binary tree is exit 1 with
+   counts, never exit-0 "no results".
+
+7. Walk behavior matches `index` exactly (same walker, same ignore stack,
+   skip categories counted and named); an all-binary tree is exit 1 with
+   counts, never exit-0 "no results".

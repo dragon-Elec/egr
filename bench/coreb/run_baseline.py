@@ -193,8 +193,12 @@ def main():
         rel2 = {d for d, g in rels.items() if g == 2}
         rc = 0.0
         if rel2:
-            hit = sum(1 for d in r["ranked"][: args.k] if d in rel2)
-            rc = hit / len(rel2)
+            # UNIQUE-doc recall: `egr quick` can return the same doc id more
+            # than once in one top-k (multiple chunks of the same file), and
+            # counting occurrences let one query score 2.0 on a 1-rel pool.
+            # Count the distinct retrieved rel2 docs, capped by pool size.
+            hit = len({d for d in r["ranked"][: args.k] if d in rel2})
+            rc = min(hit, len(rel2)) / len(rel2)
             recalls.append(rc)
         t = r.get("sub_query_type") or "unknown"
         acc = by_type.setdefault(t, [0, 0.0, 0.0, 0])

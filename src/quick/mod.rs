@@ -362,6 +362,54 @@ impl std::fmt::Debug for Outcome {
     }
 }
 
+/// Strict per-file cap: walk the list in rank order, keep at most `cap` rows
+/// per path, and **drop the rest — no backfill**. Returns (selected, dropped),
+/// where `dropped` is the count reported as `suppressed_same_file`.
+///
+/// **Why `quick` uses this and `search` keeps `search::per_file_cap`.** They
+/// answer different questions. `search` ranks chunks of a persistent index and
+/// promises `k` rows; `per_file_cap`'s backfill restores rows so recall never
+/// drops — correct there, because the caller asked for `k` and a distinct-file
+/// row is a recall guarantee. `quick` ranks chunks of a tree the caller has
+/// never seen and wants DISTINCT ANSWERS: a row it drops is a duplicate chunk
+/// of a file already in the list, so backfilling it spends a top-k slot on the
+/// same file the caller just read. Measured on the CoREB 1744-doc corpus: 71 of
+/// 1123 queries had one doc id at two ranks inside a single top-10
+/// (`code_v202601_00015` at ranks 4 and 7) because one file's 2–3 chunks each
+/// took a slot — exactly the distinct answers backfill pushes out.
+/// `cap == 0` disables the cap (identity), matching `per_file_cap`.
+fn cap_paths(
+    fused: &[search::FusedHit],
+    path_of: impl Fn(i64) -> Option<String>,
+    cap: usize,
+) -> (Vec<search::FusedHit>, usize) {
+    if cap == 0 {
+        return (fused.to_vec(), 0);
+    }
+    let mut per_path: HashMap<String, usize> = HashMap::new();
+    let mut kept = Vec::with_capacity(fused.len());
+    let mut suppressed = 0usize;
+    for hit in fused {
+        let Some(p) = path_of(hit.id) else {
+            // Unknown path: keep the row (an unmappable id is an error the
+            // caller surfaces separately) but never let it block the cap —
+            // the same rule as `search::per_file_cap`.
+            kept.push(*hit);
+            continue;
+        };
+        let c = per_path.entry(p).or_insert(0);
+        if *c < cap {
+            *c += 1;
+            kept.push(*hit);
+        } else {
+            // Dropped for good: no overflow list, no backfill (see the docs
+            // above — a backfilled duplicate is the bug this exists to fix).
+            suppressed += 1;
+        }
+    }
+    (kept, suppressed)
+}
+
 fn dot(a: &[f32], b: &[f32]) -> Result<f32> {
     anyhow::ensure!(
         a.len() == b.len(),
@@ -603,7 +651,10 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     // ran (measured before this fix: stub run reported est_seconds=1.5).
     let est = route::projected_seconds(probe.est_chunks, mode == "static+rerank", plan.union_cap);
 
-    // ---- per-file diversity cap on the FINAL order, then truncate to k ----
+    // ---- strict per-file cap on the FINAL order, then truncate to k -------
+    // `cap_paths` is STRICT (at most one row per path, later rows DROPPED, no
+    // backfill) — unlike `search`'s `per_file_cap`, which backfills so recall
+    // never drops. See the function's docs for why the two paths differ.
     let hits_final: Vec<search::FusedHit> = order
         .iter()
         .map(|&i| {
@@ -617,7 +668,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         })
         .collect();
     let static_of: HashMap<i64, f32> = static_hits.iter().copied().collect();
-    let (kept, suppressed_same_file) = search::per_file_cap(
+    let (kept, suppressed_same_file) = cap_paths(
         &hits_final,
         |id| chunks.get((id - 1) as usize).map(|c| c.path.clone()),
         opts.per_file,

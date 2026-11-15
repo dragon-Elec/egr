@@ -394,6 +394,16 @@ nothing, so none of them enters `ceremony::document_digest`.
   a slice cannot locate a token at line granularity, so precision is
   never overclaimed. The `rrf` field is emitted for parser parity but does
   NOT explain quick's ordering (output order is the deciding leg's score).
+- `--per-file N` (**default 1**, `0` disables): STRICT per-path cap. At most
+  N chunks per distinct path; later chunks of a repeated path are **dropped**,
+  not backfilled, so the top-k is distinct answers. This differs from
+  `egr search --per-file` (default 3), which backfills the overflow so recall
+  never drops — correct there, where `k` rows are promised from a known index,
+  but wrong for `quick`, which ranks a never-seen tree and would spend a slot
+  on a second chunk of a file already in the list (measured: 71 of 1123 CoREB
+  queries had one doc at two ranks inside a single top-10). Top-level
+  `suppressed_same_file` counts the dropped rows; `files` counts distinct
+  paths in the output.
 - **Budget gate (time)**: a pass-1 census (stat + count only, NOTHING
   retained) projects the run and aborts the walk the moment the projection
   exceeds `--budget` (default 10 s) → exit 1, JSON error with three hints:

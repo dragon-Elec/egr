@@ -660,3 +660,51 @@ fn cosine_source_names_the_deciding_model() {
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- strict per-file dedup (BUG A: CoREB duplicate doc ids) --------------
+
+/// `cap_paths` is STRICT: it DROPS later rows of a repeated path rather than
+/// backfilling them, so `quick`'s top-k is distinct answers. This is the exact
+/// CoREB failure (one doc id at two ranks inside a top-10); the counterexample
+/// is `search::per_file_cap`, which backfills (see `search.rs` tests).
+#[test]
+fn cap_paths_drops_duplicates_without_backfill() {
+    let fused: Vec<search::FusedHit> = (0..6)
+        .map(|i| search::FusedHit {
+            id: i,
+            rrf: 1.0 / (60.0 + i as f32),
+            leg_vec: Some(i as usize + 1),
+            leg_lex: None,
+        })
+        .collect();
+    // ids 0,2,4 in fileA; 1,3,5 in fileB (interleaved).
+    let path_of = |id: i64| {
+        Some(if id % 2 == 0 {
+            "a.rs".to_string()
+        } else {
+            "b.rs".to_string()
+        })
+    };
+    // cap 1 (quick's default): exactly one row per path, rank order, no backfill.
+    let (out, suppressed) = cap_paths(&fused, path_of, 1);
+    assert_eq!(
+        out.iter().map(|h| h.id).collect::<Vec<_>>(),
+        vec![0, 1],
+        "first row of each path only"
+    );
+    assert_eq!(suppressed, 4, "2 kept, 6 in, 4 dropped for good");
+    // cap 2: two per path, still no backfill.
+    let (out, suppressed) = cap_paths(&fused, path_of, 2);
+    assert_eq!(
+        out.iter().map(|h| h.id).collect::<Vec<_>>(),
+        vec![0, 1, 2, 3]
+    );
+    assert_eq!(suppressed, 2);
+    // cap 0 disables the cap entirely (identity).
+    let (out, suppressed) = cap_paths(&fused, path_of, 0);
+    assert_eq!(
+        out.iter().map(|h| h.id).collect::<Vec<_>>(),
+        (0..6).collect::<Vec<_>>()
+    );
+    assert_eq!(suppressed, 0);
+}

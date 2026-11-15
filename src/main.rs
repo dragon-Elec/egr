@@ -161,8 +161,11 @@ enum Cmd {
         /// meaning as `egr search --detail`.
         #[arg(long, value_name = "LEVEL", default_value = "paths")]
         detail: String,
-        /// Max results per distinct file (default 3; 0 disables).
-        #[arg(long, value_name = "N", default_value_t = 3)]
+        /// Max results per distinct file (default 1; 0 disables). `quick`
+        /// DROPS later rows of a repeated path (no backfill) so the top-k is
+        /// distinct answers — unlike `search`, which backfills. Raise this to
+        /// see several chunks of one file.
+        #[arg(long, value_name = "N", default_value_t = 1)]
         per_file: usize,
         /// Static filter + BM25 only, no f2llm rerank (~1.1 s at 2 MB).
         /// Quality ceiling: ranking is potion-cosine, which is noisier

@@ -23,8 +23,16 @@ Violating these is a design regression, not a trade-off. Each has a reason in
    in-process. The daemon may never make the tool less reliable than in-process.
    **Never more than one daemon per `model_id`.** The unix-socket `bind()` is
    the mutex — a second `serve` on the same socket exits `EADDRINUSE`, no lock
-   file, no PID check, no race. A second daemon is allowed only with a distinct
+   file, no PID check. A second daemon is allowed only with a distinct
    `model_id` or an explicit `--socket` override, i.e. never by accident.
+   One edge, fixed 2026-11-15: `EADDRINUSE` alone is not the whole mutex —
+   a refused connect on a fresh node used to read as "stale corpse" and got
+   unlinked, but refused is also the answer while a starter sits between
+   bind and listen, so under load a second serve could steal the path
+   (observed once: two listeners, same path, distinct inodes, ~875 MB
+   orphaned). Now a refused node younger than 2 s is presumed STARTING and
+   never unlinked (see `src/daemon/stale.rs`), and a daemon that loses its
+   node to an unlink anyway logs loudly and self-exits instead of squatting.
 
    Scheduling defaults, measured on 6 cores: **one session, one serial queue,
    all cores per call**. Concurrency is *anti*-optimization here — two

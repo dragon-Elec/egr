@@ -45,6 +45,15 @@ struct Cli {
     #[arg(long, global = true, value_name = "NAME")]
     embedder: Option<String>,
 
+    /// Which inference runtime executes the forward: ort | burn (default: ort).
+    /// `burn` needs a binary built with `--features burn-rt`; asking for it on a
+    /// default build is a loud error naming the feature, never a silent
+    /// fallback. The runtime is NOT part of the index's model identity: same
+    /// weights and ceremony ⇒ same `model_id`, so switching runtimes never
+    /// forces a re-index (the ADR-001 §8 gates cover the numerics).
+    #[arg(long, global = true, value_name = "RT")]
+    infer_runtime: Option<String>,
+
     /// ONNX intra-op threads (default: half the cores, capped at 8).
     #[arg(long, global = true, value_name = "N")]
     threads: Option<usize>,
@@ -378,7 +387,20 @@ fn main() -> Result<()> {
             Some(b) => cfg.backend = b,
             None => {
                 flag_err.get_or_insert_with(|| {
-                    anyhow::anyhow!("--embedder must be one of: stub, gemma, f2llm (got '{v}')")
+                    anyhow::anyhow!(
+                        "--embedder must be one of: {} (got '{v}')",
+                        crate::models::registry::cli_names()
+                    )
+                });
+            }
+        }
+    }
+    if let Some(v) = &cli.infer_runtime {
+        match infer::RuntimeKind::parse_public(v) {
+            Some(k) => cfg.infer_runtime = Some(k),
+            None => {
+                flag_err.get_or_insert_with(|| {
+                    anyhow::anyhow!("--infer-runtime must be ort or burn (got '{v}')")
                 });
             }
         }
@@ -721,7 +743,9 @@ mod config;
 mod daemon;
 mod embedder;
 mod f2llm;
+mod infer;
 mod limits;
+mod models;
 mod ortenv;
 mod proto;
 mod quick;

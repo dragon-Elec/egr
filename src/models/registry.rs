@@ -1,0 +1,409 @@
+//! The MODEL REGISTRY: one entry per model, no dispatch chains.
+//!
+//! Adding a model is one entry in [`MODELS`] plus its constructor — nothing
+//! else in the crate learns its name. Adding a RUNTIME is one
+//! [`crate::infer::InferenceRuntime`] impl; every model that lists it in
+//! `runtimes` gets it. The two axes are independent on purpose (see
+//! `src/infer/mod.rs`).
+//!
+//! Each entry carries the five things that used to be scattered across
+//! `embedder.rs`, `f2llm.rs`, `remote/lifecycle.rs` and `limits.rs`:
+//!   1. **artifacts** — dir (env + default), tokenizer name, and the weight
+//!      file *per runtime*, because ort loads ONNX while burn loads
+//!      safetensors;
+//!   2. **identity** — how `model_id` is derived. This is the swap gate's input
+//!      and it is deliberately RUNTIME-INDEPENDENT: it hashes the canonical
+//!      weights blob + the tokenizer, never the runtime's own copy of the
+//!      weights. Swapping ort→burn on an existing index therefore does NOT
+//!      re-index (same weights, same ceremony ⇒ same identity). ADR-001 §8
+//!      gates the numerics; the swap gate is not the place to re-litigate them,
+//!      and a runtime in the hash would silently invalidate every index the day
+//!      a second runtime is enabled.
+//!   3. **dim**, **ceremony kind**, **pooling** — what the caller validates and
+//!      what the input text must be decorated as. Ceremony itself still has
+//!      exactly one definition (`ceremony.rs`); the registry only names which
+//!      `Kind` an entry uses.
+//!   4. **runtimes** — an explicit support list, so asking for an unsupported
+//!      pair fails naming both sides instead of loading something wrong.
+//!
+//! One known wart, documented rather than hidden: `config::Backend` (the
+//! config-file vocabulary, with `profile` expansion) is a closed enum, so a new
+//! model needs one arm there too. That is a file-tier parsing table, not a
+//! dispatch chain — the embedder, daemon, search and index paths all go through
+//! this registry and never mention a model by name.
+
+use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
+
+use crate::ceremony::Kind;
+use crate::embedder::{Embedder, GemmaEmbedder, LoadTimings, STUB_DIM};
+use crate::infer::{GraphInputs, Pooling, RuntimeKind};
+
+/// Builds the model's embedder for one runtime.
+pub type OpenFn = fn(&'static ModelSpec, RuntimeKind) -> Result<(Box<dyn Embedder>, LoadTimings)>;
+/// Derives `(model_id, dim)` WITHOUT loading a model — the daemon client needs
+/// this to name a socket and open a store.
+pub type IdentityFn = fn(&'static ModelSpec) -> Result<(String, u32)>;
+
+pub struct ModelSpec {
+    /// Human name for messages (`f2llm-80m`).
+    pub name: &'static str,
+    /// `EGR_EMBEDDER` / `--embedder` value (`f2llm`).
+    pub cli_name: &'static str,
+    /// Env override for the artifact directory, if this model has one.
+    pub dir_env: Option<&'static str>,
+    /// Default artifact directory, relative to the crate root.
+    pub default_dir: &'static str,
+    /// Tokenizer file inside `dir()` (all shipped models ship one).
+    pub tokenizer: &'static str,
+    /// Weight file per runtime. A runtime missing here cannot run this model.
+    pub weights: &'static [(RuntimeKind, &'static str)],
+    /// Files required for EVERY runtime, checked before any load. The identity
+    /// anchor lives here: `model_int8.onnx` is the canonical weights blob, so
+    /// it must be present even on a burn run (see the module doc, point 2).
+    pub always_required: &'static [&'static str],
+    /// Output width. Advisory for a model whose width is a knob (gemma MRL):
+    /// `identity()` returns the effective one.
+    pub dim: u32,
+    /// Which ceremony template decorates input (`ceremony.rs`). The f2llm/gemma
+    /// constructors read it, so the registry stays the one statement of "this
+    /// model's documents are decorated THIS way".
+    pub ceremony: Kind,
+    /// How the model pools. The constructor passes it into the runtime's
+    /// [`crate::infer::LoadRequest`], so a backend never has to guess and a
+    /// wrong pairing fails at load instead of producing wrong vectors.
+    pub pooling: Pooling,
+    /// Extra ONNX graph inputs the export declares (ignored by other runtimes).
+    pub graph: GraphInputs,
+    pub runtimes: &'static [RuntimeKind],
+    /// Participates in auto-detection. `false` for the stub, which is the
+    /// documented fallback rather than a detected model.
+    pub auto_detect: bool,
+    pub open: OpenFn,
+    pub identity: IdentityFn,
+}
+
+impl ModelSpec {
+    /// Resolved artifact directory: the model's env override, else the default
+    /// under the crate root.
+    pub fn dir(&self) -> PathBuf {
+        if let Some(key) = self.dir_env {
+            if let Ok(dir) = std::env::var(key) {
+                return dir.into();
+            }
+        }
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(self.default_dir)
+    }
+
+    pub fn tokenizer_path(&self, dir: &Path) -> PathBuf {
+        dir.join(self.tokenizer)
+    }
+
+    /// Path of this runtime's weight file, if the model ships one for it.
+    pub fn weights_for(&self, dir: &Path, kind: RuntimeKind) -> Option<PathBuf> {
+        self.weights
+            .iter()
+            .find(|(rt, _)| *rt == kind)
+            .map(|(_, name)| dir.join(name))
+    }
+
+    /// True when every artifact this runtime needs is on disk. A missing file
+    /// is not an error here (auto-detection asks); the OPEN path is where a
+    /// missing artifact must fail loudly, with a path.
+    pub fn ready(&self, kind: RuntimeKind) -> bool {
+        let dir = self.dir();
+        let weights = match self.weights_for(&dir, kind) {
+            Some(p) => p,
+            None => return false,
+        };
+        weights.is_file()
+            && self.tokenizer_path(&dir).is_file()
+            && self.always_required.iter().all(|f| dir.join(f).is_file())
+    }
+}
+
+/// Registry order IS auto-detection order: preferred model first, the stub last
+/// as the documented fallback (SPEC §5: f2llm, then gemma, then stub). A client
+/// that disagreed with this order would name the wrong socket, which is why
+/// [`pick`] is the only reader.
+pub static MODELS: &[ModelSpec] = &[
+    ModelSpec {
+        name: "f2llm-80m",
+        cli_name: "f2llm",
+        dir_env: Some("EGR_F2LLM_DIR"),
+        default_dir: "models/f2llm80",
+        tokenizer: "tokenizer.json",
+        weights: &[
+            (RuntimeKind::Ort, "model_int8.onnx"),
+            (RuntimeKind::Burn, "model.safetensors"),
+        ],
+        // The ONNX int8 blob is the identity anchor for every index built to
+        // date; requiring it under burn is what keeps `model_id` — and
+        // therefore the swap gate — identical across runtimes.
+        always_required: &["model_int8.onnx"],
+        dim: crate::f2llm::F2LLM_DIM as u32,
+        ceremony: Kind::F2llm,
+        pooling: Pooling::LastToken,
+        graph: GraphInputs {
+            position_ids: true,
+            zero_multimodal: false,
+        },
+        runtimes: &[RuntimeKind::Ort, RuntimeKind::Burn],
+        auto_detect: true,
+        open: open_f2llm,
+        identity: identity_f2llm,
+    },
+    ModelSpec {
+        name: "gemma-2-q8",
+        cli_name: "gemma",
+        dir_env: None,
+        default_dir: "models/embeddinggemma-2",
+        tokenizer: "tokenizer.json",
+        // gemma's q8 weights are a graph file plus an external-data blob; both
+        // are required, and both are listed in `always_required`.
+        weights: &[(RuntimeKind::Ort, "model_quantized.onnx")],
+        always_required: &["model_quantized.onnx", "model_quantized.onnx_data"],
+        dim: 256,
+        ceremony: Kind::Gemma,
+        pooling: Pooling::GraphPooled,
+        graph: GraphInputs {
+            position_ids: false,
+            zero_multimodal: true,
+        },
+        // burn for gemma is ADR-001 §8's long pole and not this lane's work; it
+        // lands through this same seam without touching the registry shape.
+        runtimes: &[RuntimeKind::Ort],
+        auto_detect: true,
+        open: open_gemma,
+        identity: identity_gemma,
+    },
+    ModelSpec {
+        name: "stub",
+        cli_name: "stub",
+        dir_env: None,
+        default_dir: "",
+        tokenizer: "",
+        weights: &[],
+        always_required: &[],
+        dim: STUB_DIM,
+        ceremony: Kind::Stub,
+        pooling: Pooling::Hash,
+        graph: GraphInputs {
+            position_ids: false,
+            zero_multimodal: false,
+        },
+        runtimes: &[RuntimeKind::Ort],
+        auto_detect: false,
+        open: open_stub,
+        identity: |_| Ok((format!("stub-{STUB_DIM}"), STUB_DIM)),
+    },
+];
+
+/// The stub entry — the fallback, not a detected model.
+pub fn stub_spec() -> &'static ModelSpec {
+    MODELS
+        .iter()
+        .find(|s| s.cli_name == "stub")
+        .expect("the registry always carries the stub arm")
+}
+
+pub fn by_cli_name(name: &str) -> Option<&'static ModelSpec> {
+    MODELS.iter().find(|s| s.cli_name == name)
+}
+
+/// Valid `--embedder`/`EGR_EMBEDDER` names, in registry order, for the loud
+/// error a typo must produce.
+pub fn cli_names() -> String {
+    MODELS
+        .iter()
+        .map(|s| s.cli_name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The model auto-detection picks for this runtime: registry order, first entry
+/// whose artifacts are present. The stub is returned when nothing else is — an
+/// answer, not an error (a fresh box must still be able to run tests).
+pub fn pick(kind: RuntimeKind) -> &'static ModelSpec {
+    MODELS
+        .iter()
+        .find(|s| s.auto_detect && s.ready(kind))
+        .unwrap_or_else(|| stub_spec())
+}
+
+// ---------------------------------------------------------------------------
+// Per-model constructors + identity
+// ---------------------------------------------------------------------------
+
+fn open_stub(
+    _spec: &'static ModelSpec,
+    _kind: RuntimeKind,
+) -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    Ok((
+        Box::new(crate::embedder::StubEmbedder::new(STUB_DIM)),
+        LoadTimings::default(),
+    ))
+}
+
+fn open_f2llm(
+    spec: &'static ModelSpec,
+    kind: RuntimeKind,
+) -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    let (e, t) = crate::f2llm::F2llmEmbedder::open_in_timed(spec, kind)?;
+    Ok((Box::new(e), t))
+}
+
+fn identity_f2llm(spec: &'static ModelSpec) -> Result<(String, u32)> {
+    let dir = spec.dir();
+    let onnx = dir.join("model_int8.onnx");
+    anyhow::ensure!(
+        onnx.is_file(),
+        "F2LLM artifacts are missing from {} — cannot identify the model. \
+         Restore models/f2llm80/ (see its README) or set EGR_F2LLM_DIR.",
+        dir.display()
+    );
+    Ok((crate::embedder::model_id_for(&dir, &onnx)?, spec.dim))
+}
+
+fn open_gemma(
+    _spec: &'static ModelSpec,
+    _kind: RuntimeKind,
+) -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    let (e, t) = GemmaEmbedder::open_timed()?;
+    Ok((Box::new(e), t))
+}
+
+fn identity_gemma(spec: &'static ModelSpec) -> Result<(String, u32)> {
+    let dir = spec.dir();
+    for f in spec.always_required {
+        anyhow::ensure!(
+            dir.join(f).is_file(),
+            "gemma artifacts are missing from {} ({f} absent) — cannot identify the model",
+            dir.display()
+        );
+    }
+    // Same components `verify_artifacts` hashes for identity: the weights blob
+    // and the tokenizer (SPEC §5.5), through `cached_identity` so the second
+    // invocation is a stat rather than a 313 MB read.
+    let w = crate::embedder::cached_identity(&dir.join("model_quantized.onnx_data"))?;
+    let t = crate::embedder::cached_identity(&spec.tokenizer_path(&dir))?;
+    // Mirrors the 128/256/512/768 gate in `GemmaEmbedder::open_in_timed`; an
+    // invalid value errors on both paths, and a disagreement is caught by the
+    // daemon ping's dim comparison.
+    let dim = match std::env::var("EGR_MRL_DIM") {
+        Ok(v) => v
+            .parse::<u32>()
+            .with_context(|| format!("EGR_MRL_DIM={v:?} is not a number"))?,
+        Err(_) => spec.dim,
+    };
+    Ok((format!("gemma-2-q8:{}:{}", &w[..16], &t[..16]), dim))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infer::RuntimeKind;
+
+    /// The registry is the single constructor path, so its invariants are the
+    /// contract every command depends on. Checked here rather than in a command
+    /// test because this is where a new model would break them.
+    #[test]
+    fn registry_invariants_hold() {
+        // The stub is present, is last, and is not auto-detected.
+        let stub = stub_spec();
+        assert_eq!(stub.cli_name, "stub");
+        assert!(!stub.auto_detect, "the stub is a fallback, not a detection");
+        assert_eq!(MODELS.last().map(|s| s.cli_name), Some("stub"));
+
+        // Names are unique and non-empty — a duplicate would make `--embedder`
+        // ambiguous, and `cli_names()` is an error message.
+        let mut names: Vec<&str> = MODELS.iter().map(|s| s.cli_name).collect();
+        names.sort_unstable();
+        let before = names.len();
+        names.dedup();
+        assert_eq!(before, names.len(), "duplicate cli_name in the registry");
+        assert!(MODELS.iter().all(|s| !s.cli_name.is_empty()));
+
+        // Every auto-detectable model must ship a tokenizer and at least one
+        // runtime weight, or `ready()` would claim it and `open` would fail
+        // after the status line already said it was chosen.
+        for spec in MODELS.iter().filter(|s| s.auto_detect) {
+            assert!(!spec.tokenizer.is_empty(), "{}: no tokenizer", spec.name);
+            assert!(!spec.weights.is_empty(), "{}: no weights", spec.name);
+            assert!(!spec.runtimes.is_empty(), "{}: no runtimes", spec.name);
+            for (rt, _) in spec.weights {
+                assert!(
+                    spec.runtimes.contains(rt),
+                    "{} ships weights for a runtime it does not support: {}",
+                    spec.name,
+                    rt.as_str()
+                );
+            }
+        }
+
+        // f2llm supports both runtimes and pins its identity anchor under BOTH —
+        // that is what keeps `model_id` runtime-independent.
+        let f2 = by_cli_name("f2llm").expect("f2llm entry");
+        assert!(f2.runtimes.contains(&RuntimeKind::Ort));
+        assert!(f2.runtimes.contains(&RuntimeKind::Burn));
+        assert!(f2.always_required.contains(&"model_int8.onnx"));
+        assert_eq!(f2.dim, 320);
+
+        // gemma does NOT claim burn yet (ADR-001 §8 is its own lane); claiming
+        // it would fail at load with a pooling message nobody could attribute.
+        let gemma = by_cli_name("gemma").expect("gemma entry");
+        assert!(!gemma.runtimes.contains(&RuntimeKind::Burn));
+
+        // Every identity fn must be callable without loading a model: the stub
+        // always answers, which is the property `remote::identity` relies on.
+        let (id, dim) = (stub.identity)(stub).expect("stub identity is infallible");
+        assert_eq!(id, format!("stub-{dim}"));
+    }
+
+    /// `--embedder <typo>` must fail naming every valid value, not just the
+    /// first: the message is the whole affordance.
+    #[test]
+    fn cli_names_covers_the_registry() {
+        let names = cli_names();
+        for spec in MODELS {
+            assert!(
+                names.contains(spec.cli_name),
+                "cli_names() omits {}: {names}",
+                spec.cli_name
+            );
+        }
+        assert!(by_cli_name("nope").is_none());
+    }
+
+    /// The runtime parser refuses junk instead of defaulting, and accepts the
+    /// documented spellings.
+    #[test]
+    fn runtime_parser_is_explicit() {
+        assert_eq!(RuntimeKind::parse_public("ORT"), Some(RuntimeKind::Ort));
+        assert_eq!(RuntimeKind::parse_public(" burn "), Some(RuntimeKind::Burn));
+        assert_eq!(RuntimeKind::parse_public("cuda"), None);
+        assert_eq!(RuntimeKind::parse_public(""), None);
+    }
+
+    /// Asking for burn must never be a silent fallback: on a build without the
+    /// feature it is an error whose text names the build flag (constraints 6
+    /// and 10).
+    #[test]
+    fn burn_request_names_the_build_feature_when_absent() {
+        let res = crate::infer::runtime(RuntimeKind::Burn);
+        if cfg!(feature = "burn-rt") {
+            assert!(
+                res.is_ok(),
+                "a feature build must construct the burn runtime"
+            );
+            assert_eq!(res.unwrap().kind(), RuntimeKind::Burn);
+        } else {
+            let err = res.err().expect("a default build must refuse burn");
+            let msg = format!("{err:#}");
+            assert!(
+                msg.contains("burn-rt"),
+                "the refusal must name the build feature: {msg}"
+            );
+        }
+    }
+}

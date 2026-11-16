@@ -420,7 +420,7 @@ fn quick_finds_zero_shared_token_paraphrase() {
 #[test]
 #[ignore = "requires f2llm + potion artifacts (slow: real inference)"]
 fn quick_reranks_end_to_end_with_f2llm() {
-    let f2 = crate::embedder::f2llm_dir();
+    let f2 = crate::models::registry::by_cli_name("f2llm").expect("registry carries f2llm").dir();
     if !f2.join("model_int8.onnx").is_file()
         || !potion::potion_dir().join("model_int8.onnx").is_file()
     {

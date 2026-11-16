@@ -18,9 +18,7 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::ceremony::Kind;
 use crate::daemon::stale::{self, Node};
-use crate::embedder::{self, STUB_DIM};
 use crate::proto::{self, Request, Response};
 
 use super::embed::RemoteEmbedder;
@@ -34,70 +32,17 @@ const READY_TIMEOUT: Duration = Duration::from_secs(5);
 /// this is only the auto-spawn default from SPEC §7.0.
 pub(crate) const SPAWN_IDLE_S: u64 = 300;
 
-/// `(model_id, dim)` for the backend this process would load, resolved WITHOUT
+/// `(model_id, dim)` for the model this process would load, resolved WITHOUT
 /// loading it.
+///
+/// Delegates to `infer::identity`, which reads the MODEL REGISTRY: the client
+/// and `egr serve` therefore share one resolution order and one identity
+/// derivation, and adding a model cannot leave this function naming the wrong
+/// socket. Everything the old body did by hand (artifact probes, the gemma
+/// two-hash identity, the MRL dim override) now lives on the registry entry's
+/// `identity` fn.
 pub(crate) fn identity() -> Result<(String, u32)> {
-    let f2 = embedder::f2llm_dir();
-    let f2_ready = f2.join("model_int8.onnx").is_file() && f2.join("tokenizer.json").is_file();
-    let gemma = embedder::model_dir();
-    let gemma_ready = gemma.join("model_quantized.onnx").is_file()
-        && gemma.join("model_quantized.onnx_data").is_file()
-        && gemma.join("tokenizer.json").is_file();
-
-    let chosen = match std::env::var("EGR_EMBEDDER").as_deref() {
-        Ok("stub") => Kind::Stub,
-        Ok("f2llm") => Kind::F2llm,
-        Ok("gemma") => Kind::Gemma,
-        Ok(other) => {
-            anyhow::bail!("EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'")
-        }
-        // Same auto order as `build_embedder` (SPEC §5): f2llm, then gemma,
-        // then stub. A client that disagreed here would name the wrong socket.
-        Err(_) => {
-            if f2_ready {
-                Kind::F2llm
-            } else if gemma_ready {
-                Kind::Gemma
-            } else {
-                Kind::Stub
-            }
-        }
-    };
-    match chosen {
-        Kind::Stub => Ok((format!("stub-{STUB_DIM}"), STUB_DIM)),
-        Kind::F2llm => {
-            anyhow::ensure!(
-                f2_ready,
-                "F2LLM artifacts are missing from {} — cannot identify the daemon's model",
-                f2.display()
-            );
-            let id = embedder::model_id_for(&f2, &f2.join("model_int8.onnx"))?;
-            Ok((id, crate::f2llm::F2LLM_DIM as u32))
-        }
-        Kind::Gemma => {
-            anyhow::ensure!(
-                gemma_ready,
-                "gemma artifacts are missing from {} — cannot identify the daemon's model",
-                gemma.display()
-            );
-            // Same components `verify_artifacts` hashes for identity: the
-            // weights blob and the tokenizer (SPEC §5.5). Through
-            // `cached_identity` so the second invocation is a stat, not a
-            // 313 MB read. The daemon re-derives this authoritatively before
-            // its first session, so a stale cache costs a fallback, not a
-            // wrong answer.
-            let w = embedder::cached_identity(&gemma.join("model_quantized.onnx_data"))?;
-            let t = embedder::cached_identity(&gemma.join("tokenizer.json"))?;
-            // Mirrors the 128/256/512/768 gate in `GemmaEmbedder::open_in_timed`;
-            // an invalid value is an error on both paths, and a disagreement
-            // is caught by the ping's dim comparison.
-            let dim = match std::env::var("EGR_MRL_DIM") {
-                Ok(v) => v.parse::<u32>().unwrap_or(256),
-                Err(_) => 256,
-            };
-            Ok((format!("gemma-2-q8:{}:{}", &w[..16], &t[..16]), dim))
-        }
-    }
+    crate::infer::identity()
 }
 
 // ---------------------------------------------------------------------------

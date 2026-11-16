@@ -25,6 +25,8 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::infer::RuntimeKind;
+
 /// Which embedding backend to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
@@ -105,6 +107,11 @@ impl DocTitle {
 #[derive(Debug, Clone)]
 pub struct Config {
     pub backend: Backend,
+    /// Inference runtime (`ort` | `burn`), defaulting to ort. Kept out of
+    /// `backend` on purpose: model choice and engine choice are independent
+    /// axes (SPEC §5.4), and folding them would make "f2llm on burn" and
+    /// "gemma on ort" need separate enum arms.
+    pub infer_runtime: Option<RuntimeKind>,
     pub threads: Option<usize>,
     pub attention_units: Option<usize>,
     pub chunk_max_chars: Option<usize>,
@@ -129,6 +136,7 @@ impl Default for Config {
         // "don't expose the knob" rule.
         Self {
             backend: Backend::Auto,
+            infer_runtime: None,
             threads: None,
             attention_units: None,
             chunk_max_chars: None,
@@ -141,7 +149,6 @@ impl Default for Config {
         }
     }
 }
-
 impl Config {
     /// Load and merge: project file, then user file (project wins), then
     /// environment. CLI flags are applied later by `main` because they must
@@ -262,6 +269,15 @@ impl Config {
                     let v = val.as_str().with_context(|| ctx("query_task"))?;
                     self.query_task = Some(v.to_string());
                 }
+                "infer_runtime" => {
+                    let v = val.as_str().with_context(|| ctx("infer_runtime"))?;
+                    self.infer_runtime = Some(RuntimeKind::parse_public(v).with_context(|| {
+                        format!(
+                            "{}: infer_runtime must be ort|burn (got '{v}')",
+                            path.display()
+                        )
+                    })?);
+                }
                 // Unknown keys are a warning, not an error: a config written
                 // for a newer egr must not brick an older binary. But it must
                 // be VISIBLE — a silently ignored key is a silent lie.
@@ -282,6 +298,14 @@ impl Config {
         if let Ok(v) = std::env::var("EGR_EMBEDDER") {
             if let Some(b) = Backend::parse(&v) {
                 self.backend = b;
+            }
+        }
+        if let Ok(v) = std::env::var("EGR_INFER_RUNTIME") {
+            // A junk value is NOT discarded here: leaving it in place means
+            // `RuntimeKind::resolved` refuses it at load with the valid set,
+            // instead of this tier silently repairing it to the default.
+            if let Some(k) = RuntimeKind::parse_public(&v) {
+                self.infer_runtime = Some(k);
             }
         }
         if let Some(v) = env_usize("EGR_THREADS") {
@@ -350,6 +374,12 @@ impl Config {
             }
             if let Some(v) = self.max_tokens {
                 std::env::set_var(crate::limits::ENV_TOKEN_LIMIT, v.to_string());
+            }
+            if let Some(k) = self.infer_runtime {
+                // Set the resolved value so `infer::RuntimeKind::resolved` (the
+                // ONE reader used by the embedder, the daemon and the status
+                // line) sees one answer whatever tier produced it.
+                std::env::set_var("EGR_INFER_RUNTIME", k.as_str());
             }
             if let Some(v) = self.doc_title {
                 std::env::set_var("EGR_DOC_TITLE", v.as_env());

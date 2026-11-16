@@ -1,0 +1,205 @@
+//! The ort runtime: onnxruntime behind [`InferenceRuntime`].
+//!
+//! This is the f2llm forward moved out of `f2llm.rs` unchanged in numerics —
+//! same three graph inputs, same position_ids, the same NaN refusal — so that
+//! the burn port has something to be compared against op-for-op. What it no
+//! longer owns is *policy*: batching, ordering, normalisation and truncation
+//! evidence live in `infer::embed_all`, which is why an ort run and a burn run
+//! differ only in the kernel.
+//!
+//! Scope: only [`Pooling::LastToken`] models are served here. Gemma's
+//! graph-pooled + MRL-truncating session keeps its own dedicated path in
+//! `embedder.rs`; pretending this generic loader covers it would mean
+//! reimplementing a graph's pooling semantics in Rust, which is exactly the
+//! class of silent divergence this seam exists to prevent. A request for it
+//! fails naming the reason.
+
+use anyhow::{Context, Result};
+use ort::session::Session;
+use ort::session::builder::GraphOptimizationLevel;
+use ort::value::Tensor;
+use tokenizers::Encoding;
+
+use crate::infer::{BatchOutput, InferenceRuntime, LoadRequest, LoadedModel, Pooling, RuntimeKind};
+
+/// The shared ort environment. One per process (`src/ortenv.rs`): ort permits
+/// exactly one successful `init().build()`, and the daemon plus a probe both
+/// hold sessions.
+fn env() -> &'static ort::environment::Environment {
+    crate::ortenv::shared()
+}
+
+/// Intra-op threads. Same policy the backends used before the split (measured:
+/// 6 is the plateau on the 12400F, 12 was slower), so the default build's
+/// numbers stay comparable with every earlier measurement.
+fn intra_threads() -> usize {
+    match std::env::var("EGR_THREADS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        Some(n) => n.clamp(1, 32),
+        None => (std::thread::available_parallelism()
+            .map(|p| p.get())
+            .unwrap_or(1)
+            .div_ceil(2))
+        .clamp(1, 8),
+    }
+}
+
+pub struct OrtRuntime;
+
+impl InferenceRuntime for OrtRuntime {
+    fn kind(&self) -> RuntimeKind {
+        RuntimeKind::Ort
+    }
+
+    fn load(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedModel>> {
+        anyhow::ensure!(
+            req.pooling == Pooling::LastToken,
+            "the generic ort runtime serves last-token-pooled models; `{}` declares {:?} \
+             pooling and keeps its dedicated session path (embedder.rs)",
+            req.model_name,
+            req.pooling
+        );
+        anyhow::ensure!(
+            !req.graph.zero_multimodal,
+            "`{}` declares mandatory multimodal graph inputs; the generic runtime does not \
+             feed them — its dedicated path does",
+            req.model_name
+        );
+
+        let mut sb = Session::builder(env())
+            .map_err(|e| anyhow::anyhow!("session builder: {e}"))?
+            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .map_err(|e| anyhow::anyhow!("opt level: {e}"))?
+            .with_intra_threads(intra_threads())
+            .map_err(|e| anyhow::anyhow!("intra threads: {e}"))?;
+        let session = sb
+            .commit_from_file(req.weights)
+            .map_err(|e| anyhow::anyhow!("load {}: {e}", req.weights.display()))?;
+
+        Ok(Box::new(OrtModel {
+            // ort requires the Environment to outlive its Sessions; the
+            // process-long singleton does, so this handle is a marker only.
+            session,
+            dim: req.dim as usize,
+            position_ids: req.graph.position_ids,
+            output: req.output,
+        }))
+    }
+}
+
+struct OrtModel {
+    session: Session,
+    dim: usize,
+    position_ids: bool,
+    output: &'static str,
+}
+
+impl LoadedModel for OrtModel {
+    fn dim(&self) -> u32 {
+        self.dim as u32
+    }
+
+    fn kind(&self) -> RuntimeKind {
+        RuntimeKind::Ort
+    }
+
+    fn embed(&mut self, encodings: &[Encoding]) -> Result<BatchOutput> {
+        let batch = encodings.len();
+        let max_len = encodings
+            .iter()
+            .map(|e| e.get_ids().len())
+            .max()
+            .unwrap_or(1)
+            .max(1);
+
+        // Truncation evidence is computed in `infer::embed_all` for BOTH
+        // runtimes, so identical input reports identical evidence.
+        let mut ids = vec![0i64; batch * max_len];
+        let mut mask = vec![0i64; batch * max_len];
+        let mut pos = vec![0i64; batch * max_len];
+        // §2.5: the pooling index is the one silent-corruption risk in batched
+        // inference. `len-1` is the last REAL token; `max_len-1` would be a pad
+        // position for every short row in the batch.
+        let mut pool_idx = Vec::with_capacity(batch);
+        for (row, enc) in encodings.iter().enumerate() {
+            let row_ids = enc.get_ids();
+            let row_mask = enc.get_attention_mask();
+            anyhow::ensure!(
+                row_ids.len() == row_mask.len(),
+                "tokenizer produced mismatched ids/mask lengths"
+            );
+            anyhow::ensure!(
+                !row_ids.is_empty(),
+                "empty encoding — the chunker must never emit empty text"
+            );
+            let base = row * max_len;
+            for col in 0..row_ids.len() {
+                ids[base + col] = row_ids[col] as i64;
+                mask[base + col] = row_mask[col] as i64;
+                pos[base + col] = col as i64;
+            }
+            let last = row_ids.len().checked_sub(1).context("empty row in batch")?;
+            pool_idx.push((row, last));
+        }
+
+        let ids_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids).context("ids shape")?;
+        let mask_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask).context("mask shape")?;
+
+        let outputs = if self.position_ids {
+            let pos_arr = ndarray::Array2::<i64>::from_shape_vec((batch, max_len), pos)
+                .context("position shape")?;
+            let inputs = ort::inputs![
+                "input_ids" => Tensor::from_array(ids_arr).context("ids tensor")?,
+                "attention_mask" => Tensor::from_array(mask_arr).context("mask tensor")?,
+                "position_ids" => Tensor::from_array(pos_arr).context("position tensor")?,
+            ];
+            self.session.run(inputs).context("ort inference")?
+        } else {
+            let inputs = ort::inputs![
+                "input_ids" => Tensor::from_array(ids_arr).context("ids tensor")?,
+                "attention_mask" => Tensor::from_array(mask_arr).context("mask tensor")?,
+            ];
+            self.session.run(inputs).context("ort inference")?
+        };
+
+        let hidden = outputs[self.output]
+            .try_extract_tensor::<f32>()
+            .with_context(|| format!("extract {}", self.output))?;
+        let shape = hidden.0.to_vec();
+        let data = hidden.1;
+        anyhow::ensure!(
+            shape.len() == 3
+                && shape[0] as usize == batch
+                && shape[1] as usize == max_len
+                && shape[2] as usize == self.dim,
+            "unexpected {} shape {shape:?}, expected [{batch},{max_len},{}]",
+            self.output,
+            self.dim
+        );
+
+        // Pool at [row, last_real]. Normalisation happens in `embed_all` (one
+        // definition for every runtime); a non-finite row is refused HERE
+        // because only the runtime knows which row it came from.
+        let mut out = Vec::with_capacity(batch);
+        let mut nonfinite = 0usize;
+        for (row, last) in pool_idx {
+            let base = (row * max_len + last) * self.dim;
+            let v: Vec<f32> = data[base..base + self.dim].to_vec();
+            if !v.iter().all(|x| x.is_finite()) {
+                nonfinite += 1;
+                continue;
+            }
+            out.push(v);
+        }
+        anyhow::ensure!(
+            nonfinite == 0,
+            "{nonfinite} embedding(s) came back non-finite from the ort runtime — refusing to \
+             write NaN into the index (SPEC §2.5). Report the chunk that triggered it."
+        );
+        Ok(BatchOutput { vectors: out })
+    }
+}

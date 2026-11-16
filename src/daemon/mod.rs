@@ -233,27 +233,28 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
                 eprintln!("serve: loading {model_id} (dim {dim})");
             }
             let t = std::time::Instant::now();
-            let (emb, load) = crate::embedder::build_embedder()?;
-            let loaded = emb;
+            let (loaded, load) = crate::embedder::build_embedder()?;
             // The hint that named the socket must be what actually loaded. If
             // not, the artifacts changed between identity resolution and load
             // (a concurrent download swap). Refuse loudly: a daemon whose
             // socket name lies about its model would serve the wrong vectors
             // to a client that trusted the ping.
-            use crate::embedder::Embedder as _;
             anyhow::ensure!(
-                loaded.model_id() == model_id && loaded.dim() == dim,
+                crate::embedder::Embedder::model_id(loaded.as_ref()) == model_id
+                    && crate::embedder::Embedder::dim(loaded.as_ref()) == dim,
                 "loaded model '{}' (dim {}) but bound socket for '{model_id}' (dim {dim}) — \
                  artifacts changed mid-startup; stop the daemon and retry",
-                loaded.model_id(),
-                loaded.dim()
+                crate::embedder::Embedder::model_id(loaded.as_ref()),
+                crate::embedder::Embedder::dim(loaded.as_ref())
             );
             if !quiet {
                 eprintln!(
-                    "serve: model ready in {} ms (session {} + tokenizer {}), idle timeout {}s",
+                    "serve: model ready in {} ms (weights {} + tokenizer {}), runtime {}, \
+                     idle timeout {}s",
                     t.elapsed().as_millis(),
                     load.session_load_ms,
                     load.tokenizer_load_ms,
+                    crate::infer::active_runtime_name(),
                     idle_s
                 );
                 eprintln!("serve: listening at {}", path.display());
@@ -267,7 +268,7 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
                 // caller must be a deliberate request.
                 idle: Duration::from_secs(idle_s),
             };
-            server::serve(listener, cfg, Box::new(loaded))?;
+            server::serve(listener, cfg, loaded)?;
             Ok(0)
         }
     }

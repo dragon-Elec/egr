@@ -24,6 +24,28 @@ tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-
 ignore = "0.4.34"
 toml = "1.2.1"
 
+# The burn runtime, OPTIONAL: the default build gains zero compile-time weight
+# (ADR-001: burn is gated until its gates pass; the ort path stays the
+# baseline). `flex` is the pure-Rust CPU backend — the ONLY one this lane
+# enables. Do NOT add `vulkan` here: the CubeCL/SPIR-V stack behind it peaked a
+# single rustc at ~2.6 GB and OOM-killed this box twice on 2026-11-16 (the GPU
+# lane builds it separately, one time).
+#
+# Justification for the dependency, per AGENTS.md: ADR-001 §1 adopts burn as the
+# GPU path and §3 verified it links into a static binary with no runtime guest;
+# it sits behind a feature so the SHIPPED default binary's graph is unchanged.
+#
+# Honest dependency accounting: burn pulls `serde_json` transitively. egr's OWN
+# code still does not — the safetensors header is parsed with `proto::parse`
+# (src/infer/safetensors.rs) — so the "no serde_json" rule holds literally for
+# this crate; the transitive appearance is burn's, not ours.
+burn = { version = "0.22", default-features = false, features = ["std", "flex"], optional = true }
+
+[features]
+default = []
+# `--infer-runtime burn`. Additive: nothing else changes shape.
+burn-rt = ["dep:burn"]
+
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the
 # binary uses, no new dependency.

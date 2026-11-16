@@ -151,13 +151,12 @@ impl Embedder for StubEmbedder {
 const GEMMA_MRL_DIM: usize = 256;
 const GEMMA_FULL_DIM: usize = 768;
 
-/// Escaped default model dir — resolved at build time from the crate layout:
-/// <crate>/models/embeddinggemma-2. Overridable via EGR_MODEL_DIR for tests.
+/// Model directory for the gemma entry, read through the registry (one
+/// definition of the path, shared with `remote`/`status`).
 pub fn model_dir() -> std::path::PathBuf {
-    if let Ok(dir) = std::env::var("EGR_MODEL_DIR") {
-        return dir.into();
-    }
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/embeddinggemma-2")
+    crate::models::registry::by_cli_name("gemma")
+        .expect("the registry carries gemma")
+        .dir()
 }
 
 pub struct GemmaEmbedder {
@@ -497,77 +496,9 @@ impl Embedder for GemmaEmbedder {
 // build_embedder + artifact verification helpers
 // ----------------------------------------------------------------------------
 
-/// Which backend a run uses. Resolution order:
-///   1. EGR_EMBEDDER=stub|gemma (explicit override, session-scoped)
-///   2. gemma if its artifacts are present under model_dir()
-///   3. stub otherwise
-/// The swap gate in store::Store::init still enforces one-model-per-index,
-/// keyed on model_id (which hashes the artifact — W4), so switching backends
-/// on an existing index hard-errors with the --force instruction.
-pub enum ActiveEmbedder {
-    Stub(StubEmbedder),
-    Gemma(GemmaEmbedder),
-    F2llm(crate::f2llm::F2llmEmbedder),
-}
-
-impl Embedder for ActiveEmbedder {
-    fn dim(&self) -> u32 {
-        match self {
-            ActiveEmbedder::Stub(e) => e.dim(),
-            ActiveEmbedder::Gemma(e) => e.dim(),
-            ActiveEmbedder::F2llm(e) => e.dim(),
-        }
-    }
-    fn model_id(&self) -> &str {
-        match self {
-            ActiveEmbedder::Stub(e) => e.model_id(),
-            ActiveEmbedder::Gemma(e) => e.model_id(),
-            ActiveEmbedder::F2llm(e) => e.model_id(),
-        }
-    }
-    fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
-        match self {
-            ActiveEmbedder::Stub(e) => e.embed_batch(texts),
-            ActiveEmbedder::Gemma(e) => e.embed_batch(texts),
-            ActiveEmbedder::F2llm(e) => e.embed_batch(texts),
-        }
-    }
-    fn truncated(&self) -> Truncated {
-        match self {
-            ActiveEmbedder::Stub(e) => e.truncated(),
-            ActiveEmbedder::Gemma(e) => e.truncated(),
-            ActiveEmbedder::F2llm(e) => e.truncated(),
-        }
-    }
-    fn model_name(&self) -> &'static str {
-        match self {
-            ActiveEmbedder::Stub(e) => e.model_name(),
-            ActiveEmbedder::Gemma(e) => e.model_name(),
-            ActiveEmbedder::F2llm(e) => e.model_name(),
-        }
-    }
-    fn chunk_input(&self, path: &str, body: &str) -> String {
-        match self {
-            ActiveEmbedder::Stub(e) => e.chunk_input(path, body),
-            ActiveEmbedder::Gemma(e) => e.chunk_input(path, body),
-            ActiveEmbedder::F2llm(e) => e.chunk_input(path, body),
-        }
-    }
-    fn query_input(&self, query: &str) -> String {
-        match self {
-            ActiveEmbedder::Stub(e) => e.query_input(query),
-            ActiveEmbedder::Gemma(e) => e.query_input(query),
-            ActiveEmbedder::F2llm(e) => e.query_input(query),
-        }
-    }
-}
-
-/// The single constructor every command uses (R7: no inline backend
-/// construction at call sites). Backend choice is made exactly once per
-/// process and the model_id/dim flow into the swap gate from here.
-/// Print a status line unless --quiet was passed. `EGR_QUIET=1` mirrors the
-/// flag for callers that cannot pass argv (MCP, scripts); both are checked
-/// here so there is exactly one place that decides what "quiet" means.
+/// Print a status line unless quiet was requested. `EGR_QUIET=1` mirrors the
+/// flag for callers that cannot pass argv (MCP, scripts); there is exactly one
+/// place that decides what "quiet" means.
 pub fn status_line(msg: &str) {
     if std::env::var_os("EGR_QUIET").is_some() || std::env::var_os("EGR_MCP_QUIET").is_some() {
         return;
@@ -575,65 +506,82 @@ pub fn status_line(msg: &str) {
     eprintln!("{msg}");
 }
 
-/// Model directory for the F2LLM backend (EGR_F2LLM_DIR overrides).
-pub fn f2llm_dir() -> std::path::PathBuf {
-    if let Ok(dir) = std::env::var("EGR_F2LLM_DIR") {
-        return dir.into();
-    }
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/f2llm80")
-}
+/// The single constructor every command uses (R7: no inline backend
+/// construction at call sites).
+///
+/// Resolution is a REGISTRY walk, not a dispatch chain (`models/registry.rs`):
+///   1. `EGR_EMBEDDER` set → that registry entry (unknown name is a loud error
+///      listing the valid names);
+///   2. unset → first auto-detectable entry whose artifacts exist, registry
+///      order (f2llm, then gemma), else the stub.
+///
+/// The RUNTIME is orthogonal: `EGR_INFER_RUNTIME` (from `--infer-runtime`) picks
+/// the engine for whichever model is chosen. The pair is validated before any
+/// load — an unsupported combination names both sides and the supported set.
+/// Because `model_id` never includes the runtime, switching engines on an
+/// existing index does not trip `Store::init`'s swap gate.
+///
+/// Every branch prints the choice (§2.5: no silent backend selection), and the
+/// line always carries the runtime so a burn run can never be mistaken for ort.
+pub fn build_embedder() -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    use crate::infer::{RuntimeKind, open_model};
+    use crate::models::{ModelSpec, registry};
 
-pub fn build_embedder() -> Result<(ActiveEmbedder, LoadTimings)> {
-    match std::env::var("EGR_EMBEDDER").as_deref() {
-        Ok("stub") => {
-            status_line("embedder: stub (EGR_EMBEDDER override)");
-            Ok((
-                ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)),
-                LoadTimings::default(),
-            ))
+    let runtime = RuntimeKind::resolved()?;
+    // Validate the runtime's availability BEFORE the model choice, so
+    // `--infer-runtime burn` on a build without the feature fails with the
+    // build-feature message rather than a model-not-found one.
+    let runtime_name = runtime.as_str();
+    if runtime == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
+        // Force the one-message path in `infer::runtime`.
+        crate::infer::runtime(runtime)?;
+        unreachable!("runtime() must refuse burn on a build without the feature");
+    }
+
+    let explicit: Option<&'static ModelSpec> = match std::env::var("EGR_EMBEDDER").as_deref() {
+        Ok(name) => Some(registry::by_cli_name(name).ok_or_else(|| {
+            anyhow::anyhow!(
+                "EGR_EMBEDDER must be one of: {} (got '{name}')",
+                registry::cli_names()
+            )
+        })?),
+        Err(_) => None,
+    };
+
+    match explicit {
+        Some(spec) => {
+            status_line(&format!(
+                "embedder: {} ({}) [runtime {}]",
+                spec.name,
+                spec.dir().display(),
+                runtime_name
+            ));
+            open_model(spec, runtime)
         }
-        Ok("gemma") => {
-            status_line("embedder: gemma-2-q8 (EGR_EMBEDDER override)");
-            let (e, t) = GemmaEmbedder::open_timed()?;
-            Ok((ActiveEmbedder::Gemma(e), t))
-        }
-        Ok("f2llm") => {
-            status_line("embedder: f2llm-80m-q8 (EGR_EMBEDDER override)");
-            let (e, t) = crate::f2llm::F2llmEmbedder::open_in_timed(&f2llm_dir())?;
-            Ok((ActiveEmbedder::F2llm(e), t))
-        }
-        Ok(other) => {
-            anyhow::bail!("EGR_EMBEDDER must be 'stub', 'gemma' or 'f2llm', got '{other}'")
-        }
-        Err(_) => {
-            // auto: prefer F2LLM (smaller + faster) when present, then gemma,
-            // then stub. Every branch prints the choice (§2.5: no silent
-            // backend selection).
-            let f2 = f2llm_dir();
-            if f2.join("model_int8.onnx").is_file() && f2.join("tokenizer.json").is_file() {
-                status_line(&format!("embedder: f2llm-80m-q8 ({})", f2.display()));
-                let (e, t) = crate::f2llm::F2llmEmbedder::open_in_timed(&f2)?;
-                return Ok((ActiveEmbedder::F2llm(e), t));
-            }
-            let dir = model_dir();
-            if dir.join("model_quantized.onnx").is_file()
-                && dir.join("model_quantized.onnx_data").is_file()
-                && dir.join("tokenizer.json").is_file()
-            {
-                status_line(&format!("embedder: gemma-2-q8 ({})", dir.display()));
-                let (e, t) = GemmaEmbedder::open_timed()?;
-                Ok((ActiveEmbedder::Gemma(e), t))
+        None => {
+            let spec = registry::pick(runtime);
+            if spec.cli_name == "stub" {
+                // Name the dirs that were searched — "no artifacts" without
+                // paths is unactionable.
+                let tried: Vec<String> = registry::MODELS
+                    .iter()
+                    .filter(|s| s.auto_detect)
+                    .map(|s| s.dir().display().to_string())
+                    .collect();
+                status_line(&format!(
+                    "embedder: stub (no artifacts at {}) [runtime {}]",
+                    tried.join(" , "),
+                    runtime_name
+                ));
             } else {
                 status_line(&format!(
-                    "embedder: stub (no artifacts: {} , {})",
-                    f2.display(),
-                    dir.display()
+                    "embedder: {} (auto: {}) [runtime {}]",
+                    spec.name,
+                    spec.dir().display(),
+                    runtime_name
                 ));
-                Ok((
-                    ActiveEmbedder::Stub(StubEmbedder::new(STUB_DIM)),
-                    LoadTimings::default(),
-                ))
             }
+            open_model(spec, runtime)
         }
     }
 }

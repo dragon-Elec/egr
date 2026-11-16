@@ -24,14 +24,14 @@
 
 use anyhow::Result;
 
-use crate::embedder::{self, ActiveEmbedder, Embedder, LoadTimings};
+use crate::embedder::{self, Embedder, LoadTimings};
 use crate::remote::{self, RemoteEmbedder};
 
 /// Which process embeds for this invocation.
 pub(crate) enum Backend {
     /// The model lives in this process. `LoadTimings` is its load split.
     Local {
-        emb: ActiveEmbedder,
+        emb: Box<dyn Embedder>,
         load: LoadTimings,
         /// Model load as measured around the constructor.
         load_ms: u64,

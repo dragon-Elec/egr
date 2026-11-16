@@ -65,6 +65,7 @@ use burn::tensor::activation::silu;
 use burn::tensor::{Bool, Device, Int, Tensor, TensorData};
 use tokenizers::Encoding;
 
+use super::burn_device::BurnDevice;
 use crate::infer::safetensors::SafetensorsFile;
 use crate::infer::{BatchOutput, InferenceRuntime, LoadRequest, LoadedModel, Pooling, RuntimeKind};
 
@@ -82,80 +83,6 @@ const ROPE_THETA: f64 = 1_000_000.0;
 
 pub struct BurnRuntime;
 
-/// Where a burn forward runs.
-///
-/// `flex` is the default and the only device linked into a `burn-rt` build;
-/// `vulkan` needs `--features burn-vulkan` AND a GPU. A value that is ever swept
-/// starts as a knob (repo rule), so this reads `EGR_BURN_DEVICE`. Env-only for
-/// now; a `--burn-device` flag can be added later without changing this parser
-/// (the flag tier would call [`Device::parse`] and set the env `Config::apply`
-/// already resolves).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BurnDevice {
-    Flex,
-    Vulkan,
-}
-
-impl BurnDevice {
-    fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "flex" | "cpu" => Some(BurnDevice::Flex),
-            "vulkan" | "gpu" => Some(BurnDevice::Vulkan),
-            _ => None,
-        }
-    }
-
-    /// Resolve the device for this process. A junk value is a loud error, never
-    /// a silent fallback: `EGR_BURN_DEVICE=vulcan` quietly running on flex is
-    /// how somebody benches the CPU for an afternoon and calls it a GPU number.
-    fn from_env() -> Result<Self> {
-        match std::env::var("EGR_BURN_DEVICE") {
-            Err(_) => Ok(BurnDevice::Flex),
-            Ok(v) => BurnDevice::parse(&v).ok_or_else(|| {
-                anyhow::anyhow!(
-                    "EGR_BURN_DEVICE={v:?} is not a burn device — use `flex` (pure-Rust CPU) or \
-                     `vulkan` (fused GPU, needs --features burn-vulkan)"
-                )
-            }),
-        }
-    }
-
-    fn as_str(self) -> &'static str {
-        match self {
-            BurnDevice::Flex => "flex",
-            BurnDevice::Vulkan => "vulkan",
-        }
-    }
-
-    /// The burn handle. `Default::default()` inside `Device::vulkan` is the
-    /// backend config, not a device pick — the returned handle is what every
-    /// tensor is pinned to (the bekko probe's heterogeneous-device bug was
-    /// mixing an `Auto` handle with a Vulkan one).
-    fn device(self) -> Result<Device> {
-        match self {
-            BurnDevice::Flex => Ok(Device::flex()),
-            BurnDevice::Vulkan => {
-                #[cfg(feature = "burn-vulkan")]
-                {
-                    Ok(Device::vulkan(Default::default()))
-                }
-                #[cfg(not(feature = "burn-vulkan"))]
-                {
-                    // Not linked in at all on a flex build, so a request for it
-                    // must fail loudly rather than fall back to CPU and produce
-                    // a "GPU" number that is really a flex number.
-                    anyhow::bail!(
-                        "EGR_BURN_DEVICE=vulkan needs a binary built with the `burn-vulkan` \
-                         feature, and this one was not (it links only the flex CPU backend). \
-                         Rebuild with `cargo build --release --features burn-vulkan`, or set \
-                         EGR_BURN_DEVICE=flex."
-                    )
-                }
-            }
-        }
-    }
-}
-
 impl InferenceRuntime for BurnRuntime {
     fn kind(&self) -> RuntimeKind {
         RuntimeKind::Burn
@@ -163,6 +90,7 @@ impl InferenceRuntime for BurnRuntime {
 
     fn load(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedModel>> {
         let device_kind = BurnDevice::from_env()?;
+        device_kind.announce();
         let device = device_kind.device()?;
         let path = req.weights.to_str().with_context(|| {
             format!("weight path is not valid UTF-8: {}", req.weights.display())

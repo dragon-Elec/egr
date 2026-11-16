@@ -33,6 +33,8 @@ use crate::embedder::{Embedder, LoadTimings};
 use crate::limits::{self, Truncated};
 
 #[cfg(feature = "burn-rt")]
+pub mod burn_device;
+#[cfg(feature = "burn-rt")]
 pub mod burn_rt;
 #[cfg(feature = "burn-rt")]
 pub mod gemma2_rt;

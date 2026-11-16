@@ -12,3 +12,6 @@ models/ettin-17m/*
 !models/ettin-32m/
 models/ettin-32m/*
 !models/ettin-32m/SHA256SUMS
+!models/hs-rerank-1/
+models/hs-rerank-1/*
+!models/hs-rerank-1/SHA256SUMS

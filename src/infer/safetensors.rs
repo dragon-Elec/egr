@@ -129,6 +129,9 @@ impl SafetensorsFile {
         self.entries.get(name).map(|(_, s, _, _)| s.as_slice())
     }
 
+    /// Tensor count. Used by the header test to prove nothing was skipped
+    /// silently (a `__metadata__`-only file must read as 0, not as 1).
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()
     }

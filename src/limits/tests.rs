@@ -214,11 +214,17 @@ fn floors_are_below_measured_ratios() {
     for (kind, path) in [
         (
             Kind::F2llm,
-            crate::models::registry::by_cli_name("f2llm").expect("registry carries f2llm").dir().join("tokenizer.json"),
+            crate::models::registry::by_cli_name("f2llm")
+                .expect("registry carries f2llm")
+                .dir()
+                .join("tokenizer.json"),
         ),
         (
             Kind::Gemma,
-            crate::models::registry::by_cli_name("gemma").expect("registry carries gemma").dir().join("tokenizer.json"),
+            crate::models::registry::by_cli_name("gemma")
+                .expect("registry carries gemma")
+                .dir()
+                .join("tokenizer.json"),
         ),
     ] {
         if !path.is_file() {
@@ -292,7 +298,10 @@ fn floors_are_below_measured_ratios() {
 /// that fits exactly — the old `ids.len() >= limit` heuristic could not.
 #[test]
 fn overflow_evidence_is_exact_not_a_length_heuristic() {
-    let path = crate::models::registry::by_cli_name("f2llm").expect("registry carries f2llm").dir().join("tokenizer.json");
+    let path = crate::models::registry::by_cli_name("f2llm")
+        .expect("registry carries f2llm")
+        .dir()
+        .join("tokenizer.json");
     if !path.is_file() {
         eprintln!(
             "overflow_evidence_is_exact: {} absent, skipping",
@@ -351,7 +360,10 @@ fn overflow_evidence_is_exact_not_a_length_heuristic() {
 /// evidence is the real gate" claim is a comment, not a property.
 #[test]
 fn scripts_below_the_floor_are_still_caught_by_overflow_evidence() {
-    let path = crate::models::registry::by_cli_name("f2llm").expect("registry carries f2llm").dir().join("tokenizer.json");
+    let path = crate::models::registry::by_cli_name("f2llm")
+        .expect("registry carries f2llm")
+        .dir()
+        .join("tokenizer.json");
     if !path.is_file() {
         eprintln!(
             "scripts_below_the_floor: {} absent, skipping",

@@ -6,6 +6,14 @@ is not. **Nothing here is part of the shipped binary** — it is the evidence
 behind decisions, kept so a future lane can re-run or re-examine them
 without rediscovering anything.
 
+## Decisions
+
+`docs/ADR-001-burn-gpu.md` — why egr alpha targets burn/cubecl on Vulkan
+instead of ONNX Runtime for GPU inference, what burn does and does not provide
+(no integer GEMM on any backend), the measured Polaris/RX 580 capability
+matrix, and the six gates that must pass before it ships. Read it before
+proposing any inference-backend change.
+
 ## Layout
 
 ```

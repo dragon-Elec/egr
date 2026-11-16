@@ -31,7 +31,10 @@ use crate::testlock::env;
 #[test]
 fn f2llm_bucketing_reports_caller_rows_not_slice_rows() {
     let _env = env();
-    let tok_path = crate::models::registry::by_cli_name("f2llm").expect("registry carries f2llm").dir().join("tokenizer.json");
+    let tok_path = crate::models::registry::by_cli_name("f2llm")
+        .expect("registry carries f2llm")
+        .dir()
+        .join("tokenizer.json");
     if !tok_path.is_file() {
         eprintln!("f2llm_bucketing_reports_caller_rows: tokenizer absent, skipping");
         return;

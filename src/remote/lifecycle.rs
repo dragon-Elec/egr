@@ -59,7 +59,12 @@ pub(crate) fn disabled() -> bool {
 /// runs in-process.
 pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteEmbedder> {
     let (model_id, dim) = identity().context("resolve model identity")?;
-    let socket = crate::daemon::socket::resolve(&model_id, explicit_socket)?;
+    // The socket is named after the runtime too, so a burn client can never
+    // attach to a live ort daemon and pull ort vectors into a burn index (see
+    // `infer::socket_key`). `model_id` itself stays runtime-free.
+    let runtime = crate::infer::RuntimeKind::resolved()?;
+    let key = crate::infer::socket_key(&model_id, runtime);
+    let socket = crate::daemon::socket::resolve(&key, explicit_socket)?;
     match RemoteEmbedder::connect(&socket, &model_id, dim) {
         Ok(c) => return Ok(c),
         Err(e) => {

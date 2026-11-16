@@ -210,7 +210,12 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
     // string the whole contract keys on (`ping`, the model gate, the sweep).
     let (model_id, dim) = crate::remote::identity()
         .context("resolve model identity before binding (artifact missing?)")?;
-    let path = socket::resolve(&model_id, socket)?;
+    // One daemon per (model_id, RUNTIME): the socket key carries the runtime so
+    // a burn daemon and an ort daemon coexist without ever answering for each
+    // other (their vectors differ measurably — see `infer::socket_key`).
+    let runtime = crate::infer::RuntimeKind::resolved()?;
+    let key = crate::infer::socket_key(&model_id, runtime);
+    let path = socket::resolve(&key, socket)?;
 
     match server::bind(&path)? {
         server::Bound::AlreadyRunning { socket } => {

@@ -1,10 +1,22 @@
-//! The burn runtime: Qwen3-architecture embedding models on burn + flex.
+//! The burn runtime: embedding models on burn + flex (and, under
+//! `--features burn-vulkan`, the fused Vulkan/GPU arm).
 //!
 //! Compiled ONLY under `--features burn-rt`; the default build does not link
 //! burn at all (ADR-001: the ort path is the shipped baseline until the §8
 //! gates pass).
 //!
-//! ## Architecture, verified against source, not the model card
+//! ## Dispatch, not a hard gate
+//! This module is DISPATCH + the shared embed plumbing. Which decoder runs is
+//! decided by the registry's `Pooling`, because pooling is the one property the
+//! seam cannot derive and the one that identifies the architecture family here:
+//!   * [`Pooling::LastToken`] -> `Qwen3Model` in this file (f2llm-80m);
+//!   * [`Pooling::Mean`] -> [`super::gemma2_rt`] (EmbeddingGemma-2, 24-layer
+//!     gemma2 with dual attention geometry, PLE blocks and an MRL output slice).
+//! Anything else is a LOUD error naming both known arms, never a fallback: a
+//! runtime that quietly ran the wrong decoder would produce finite, plausible,
+//! wrong vectors.
+//!
+//! ## Architecture, verified against source, not the model card (Qwen3 arm)
 //! Every number below was checked against two things: the official
 //! `transformers` Qwen3 modeling source (main, fetched 2026-11-17) and the
 //! tensor shapes in the checkpoint header. The header is the tiebreaker — a
@@ -46,7 +58,7 @@
 //! Numerics: f32 throughout. The checkpoint is bf16 and BF16→f32 is exact, so
 //! this is the fp32 reference path; the gate against ort's int8 path is
 //! ADR-001 §8 gate 1 (>0.999 cosine) and is enforced by
-//! `tests::burn_matches_ort_on_probe_texts` and `egr --check-burn vs-ort`.
+//! `tests::burn_matches_the_f32_reference` and `egr --check-burn vs-ref`.
 
 use anyhow::{Context, Result};
 use burn::tensor::activation::silu;
@@ -70,37 +82,127 @@ const ROPE_THETA: f64 = 1_000_000.0;
 
 pub struct BurnRuntime;
 
+/// Where a burn forward runs.
+///
+/// `flex` is the default and the only device linked into a `burn-rt` build;
+/// `vulkan` needs `--features burn-vulkan` AND a GPU. A value that is ever swept
+/// starts as a knob (repo rule), so this reads `EGR_BURN_DEVICE`. Env-only for
+/// now; a `--burn-device` flag can be added later without changing this parser
+/// (the flag tier would call [`Device::parse`] and set the env `Config::apply`
+/// already resolves).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BurnDevice {
+    Flex,
+    Vulkan,
+}
+
+impl BurnDevice {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "flex" | "cpu" => Some(BurnDevice::Flex),
+            "vulkan" | "gpu" => Some(BurnDevice::Vulkan),
+            _ => None,
+        }
+    }
+
+    /// Resolve the device for this process. A junk value is a loud error, never
+    /// a silent fallback: `EGR_BURN_DEVICE=vulcan` quietly running on flex is
+    /// how somebody benches the CPU for an afternoon and calls it a GPU number.
+    fn from_env() -> Result<Self> {
+        match std::env::var("EGR_BURN_DEVICE") {
+            Err(_) => Ok(BurnDevice::Flex),
+            Ok(v) => BurnDevice::parse(&v).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "EGR_BURN_DEVICE={v:?} is not a burn device — use `flex` (pure-Rust CPU) or \
+                     `vulkan` (fused GPU, needs --features burn-vulkan)"
+                )
+            }),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            BurnDevice::Flex => "flex",
+            BurnDevice::Vulkan => "vulkan",
+        }
+    }
+
+    /// The burn handle. `Default::default()` inside `Device::vulkan` is the
+    /// backend config, not a device pick — the returned handle is what every
+    /// tensor is pinned to (the bekko probe's heterogeneous-device bug was
+    /// mixing an `Auto` handle with a Vulkan one).
+    fn device(self) -> Result<Device> {
+        match self {
+            BurnDevice::Flex => Ok(Device::flex()),
+            BurnDevice::Vulkan => {
+                #[cfg(feature = "burn-vulkan")]
+                {
+                    Ok(Device::vulkan(Default::default()))
+                }
+                #[cfg(not(feature = "burn-vulkan"))]
+                {
+                    // Not linked in at all on a flex build, so a request for it
+                    // must fail loudly rather than fall back to CPU and produce
+                    // a "GPU" number that is really a flex number.
+                    anyhow::bail!(
+                        "EGR_BURN_DEVICE=vulkan needs a binary built with the `burn-vulkan` \
+                         feature, and this one was not (it links only the flex CPU backend). \
+                         Rebuild with `cargo build --release --features burn-vulkan`, or set \
+                         EGR_BURN_DEVICE=flex."
+                    )
+                }
+            }
+        }
+    }
+}
+
 impl InferenceRuntime for BurnRuntime {
     fn kind(&self) -> RuntimeKind {
         RuntimeKind::Burn
     }
 
     fn load(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedModel>> {
-        anyhow::ensure!(
-            req.pooling == Pooling::LastToken,
-            "the f2llm burn port serves last-token-pooled models; `{}` declares {:?} pooling \
-             (gemma's burn port is ADR-001 §8's separate lane)",
+        let device_kind = BurnDevice::from_env()?;
+        let device = device_kind.device()?;
+        let path = req.weights.to_str().with_context(|| {
+            format!("weight path is not valid UTF-8: {}", req.weights.display())
+        })?;
+        // Dispatch on POOLING: it is the one architectural property the seam
+        // cannot derive from tensors, and the two decoders here differ in
+        // everything else (depth, head geometry, causal vs bidirectional,
+        // PLE blocks, output width). An unknown arm is named, never guessed.
+        let model: Box<dyn LoadedModel> = match req.pooling {
+            Pooling::LastToken => {
+                let m = Qwen3Model::load(path, &device)?;
+                anyhow::ensure!(
+                    m.dim() == req.dim,
+                    "burn loaded a dim-{} model from {}, expected {}",
+                    m.dim(),
+                    req.weights.display(),
+                    req.dim
+                );
+                Box::new(BurnModel { model: m, device })
+            }
+            Pooling::Mean => {
+                let m = super::gemma2_rt::Model::load(path, &device)?;
+                let m = super::gemma2_seam::GemmaBurn::new(m, device.clone(), req.dim)?;
+                Box::new(m)
+            }
+            other => anyhow::bail!(
+                "the burn runtime serves last-token-pooled models (f2llm-80m) and mean-pooled \
+                 gemma2 models (gemma-2-q8); `{}` declares {other:?} pooling, which has no burn \
+                 arm. Supported: LastToken -> Qwen3Model, Mean -> gemma2_rt.",
+                req.model_name
+            ),
+        };
+        eprintln!(
+            "[burn] {} loaded on device {} from {} (pooling {:?})",
             req.model_name,
+            device_kind.as_str(),
+            req.weights.display(),
             req.pooling
         );
-        // flex is the only backend linked in (see Cargo.toml). Stating the
-        // device explicitly — rather than `Device::default()`, which would pick
-        // a GPU if one were linked — is what makes this a CPU measurement.
-        let device = Device::flex();
-        let model = Qwen3Model::load(
-            req.weights.to_str().with_context(|| {
-                format!("weight path is not valid UTF-8: {}", req.weights.display())
-            })?,
-            &device,
-        )?;
-        anyhow::ensure!(
-            model.dim() == req.dim,
-            "burn loaded a dim-{} model from {}, expected {}",
-            model.dim(),
-            req.weights.display(),
-            req.dim
-        );
-        Ok(Box::new(BurnModel { model, device }))
+        Ok(model)
     }
 }
 
@@ -553,6 +655,61 @@ mod tests {
     use super::*;
     use crate::infer::numerics;
 
+    /// Dispatch must be decided by POOLING and must name BOTH known arms when it
+    /// refuses. This runs without any artifact on disk: the unknown-pooling arm
+    /// is reached before a path is opened, so the test proves the message
+    /// without needing a 542 MB model.
+    #[test]
+    fn unknown_pooling_names_both_supported_arms() {
+        let req = LoadRequest {
+            weights: std::path::Path::new("/nonexistent/model.safetensors"),
+            model_name: "some-model",
+            dim: 8,
+            pooling: Pooling::Hash,
+            graph: crate::infer::GraphInputs {
+                position_ids: false,
+                zero_multimodal: false,
+            },
+            output: "sentence_embedding",
+        };
+        let err = BurnRuntime
+            .load(&req)
+            .err()
+            .expect("hash pooling has no burn arm");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("LastToken") && msg.contains("Mean"),
+            "the refusal must name both known arms: {msg}"
+        );
+        assert!(
+            msg.contains("some-model"),
+            "the refusal must name the model that asked: {msg}"
+        );
+    }
+
+    /// `EGR_BURN_DEVICE` must parse both documented spellings and refuse junk —
+    /// a typo that fell back to flex would report CPU numbers as GPU numbers.
+    #[test]
+    fn burn_device_parser_is_explicit() {
+        assert_eq!(BurnDevice::parse("flex"), Some(BurnDevice::Flex));
+        assert_eq!(BurnDevice::parse(" CPU "), Some(BurnDevice::Flex));
+        assert_eq!(BurnDevice::parse("vulkan"), Some(BurnDevice::Vulkan));
+        assert_eq!(BurnDevice::parse("vulcan"), None);
+        assert_eq!(BurnDevice::parse(""), None);
+        // On a build without the feature, asking for vulkan must be a loud
+        // error naming the build flag, not a silent flex fallback.
+        if !cfg!(feature = "burn-vulkan") {
+            let err = BurnDevice::Vulkan
+                .device()
+                .err()
+                .expect("flex-only build must refuse vulkan");
+            assert!(
+                format!("{err:#}").contains("burn-vulkan"),
+                "the refusal must name the build feature: {err:#}"
+            );
+        }
+    }
+
     /// ADR-001 §8 gate 1, as a test: the burn forward against the f32 reference
     /// vectors generated by `bench/f2llm-burn/qwen3_ref.py` from the same
     /// safetensors and the SAME token ids, so the two sides share no tokenizer
@@ -644,6 +801,10 @@ mod tests {
             worst.0,
             numerics::GATE_MIN_COSINE
         );
-        eprintln!("burn vs f32: min cosine {:.7} over {} texts", worst.1, golden.len());
+        eprintln!(
+            "burn vs f32: min cosine {:.7} over {} texts",
+            worst.1,
+            golden.len()
+        );
     }
 }

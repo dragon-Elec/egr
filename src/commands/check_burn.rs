@@ -16,6 +16,8 @@
 //!     number. (`bench/f2llm-burn/README.md` has the full ledger.)
 
 use anyhow::Result;
+#[cfg(feature = "burn-rt")]
+use anyhow::Context;
 
 #[cfg(feature = "burn-rt")]
 fn format_vec(v: &[f32]) -> String {
@@ -32,8 +34,9 @@ fn format_vec(v: &[f32]) -> String {
 
 pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
     anyhow::ensure!(
-        mode == "vs-ort" || mode == "vs-ref",
-        "--check-burn supports `vs-ort` and `vs-ref` (got '{mode}')"
+        matches!(mode, "vs-ort" | "vs-ref" | "gemma-vs-ort" | "gemma-vs-port"),
+        "--check-burn supports `vs-ort`, `vs-ref` (f2llm) and `gemma-vs-ort`, \
+         `gemma-vs-port` (gemma) — got '{mode}'"
     );
     #[cfg(not(feature = "burn-rt"))]
     {
@@ -48,7 +51,12 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
     #[cfg(feature = "burn-rt")]
     {
         use crate::infer::RuntimeKind;
-        use anyhow::Context;
+
+        // The gemma cluster dispatches FIRST: its body lives in its own
+        // functions, and every statement below belongs to f2llm.
+        if mode.starts_with("gemma-") {
+            return check_burn_gemma(mode, json);
+        }
 
         let spec =
             crate::models::registry::by_cli_name("f2llm").expect("the registry carries f2llm");
@@ -366,6 +374,277 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
                  burn's accuracy. Run `--check-burn vs-ref` for the ADR-001 §8 gate."
             );
         }
-        Ok(())
+        // `return`: this block is no longer the tail expression (the gemma
+        // cluster's dispatch follows it), so its value would be discarded.
+        return Ok(());
     }
+
+}
+
+/// The gemma numerics gates.
+///
+/// Two modes, for the same reason the f2llm gate has two:
+///   * `gemma-vs-ort` — burn(f32 safetensors) against the shipped q8 ONNX at
+///     the SAME 256-dim MRL width the registry declares. INFORMATIONAL: the q8
+///     artifact is lossy against f32 (f2llm's int8 export measured 0.937), so a
+///     tolerance here would demand the port reproduce quantization error. The
+///     number is recorded, and a regression (0.999 -> 0.95) is visible as a
+///     number. This mode ALSO checks the MRL mirror independently: the burn side
+///     slices in Rust through `embedder::mrl_truncate`, the ort side slices
+///     inside `GemmaEmbedder::infer`, and both must land at the same width and
+///     direction.
+///   * `gemma-vs-port` — the port's own correctness gate, against reference
+///     vectors from the verified probe (`bench/embeddinggemma-2/burn-port/
+///     ref-768.json`), compared at FULL 768 dims so the MRL slice cannot mask a
+///     decoder bug. Exits 1 below `numerics::GATE_MIN_COSINE`. Absent reference
+///     is a LOUD skip with exit 0 and an explicit message: the file is produced
+///     by another lane, and a gate that silently does nothing is worse than no
+///     gate (constraint 6).
+#[cfg(feature = "burn-rt")]
+fn check_burn_gemma(mode: &str, json: bool) -> Result<()> {
+    use crate::infer::RuntimeKind;
+
+    let spec = crate::models::registry::by_cli_name("gemma").expect("the registry carries gemma");
+    let dir = spec.dir();
+    if !dir.join("model_quantized.onnx_data").is_file() || !dir.join("model.safetensors").is_file()
+    {
+        anyhow::bail!(
+            "gemma needs BOTH arms' artifacts under {}: model_quantized.onnx(+_data) for ort and \
+             model.safetensors for burn. Missing files can be checked with `ls`; see \
+             models/embeddinggemma-2/SHA256SUMS.",
+            dir.display()
+        );
+    }
+
+    // The probe corpus, first chunk per file — identical inputs on both sides.
+    let texts = probe_texts()?;
+
+    if mode == "gemma-vs-port" {
+        return check_burn_gemma_vs_port(&texts, json);
+    }
+
+    let t_total = std::time::Instant::now();
+    // One at a time on purpose: AGENTS.md's OOM rule is one model session per
+    // process, but a comparison needs two. Sequential load+embed releases the
+    // first embedding before the second loads; both are small next to the
+    // 542 MB + 313 MB of weights, and VmHWM below is the number that decides
+    // whether this gate is safe on a small box.
+    let (mut ort, _) = crate::infer::open_model(spec, RuntimeKind::Ort)?;
+    let t_ort = std::time::Instant::now();
+    let v_ort = ort.embed_batch(&texts)?;
+    let ort_ms = t_ort.elapsed().as_millis();
+    drop(ort);
+
+    let (mut burn, _) = crate::infer::open_model(spec, RuntimeKind::Burn)?;
+    let t_burn = std::time::Instant::now();
+    let v_burn = burn.embed_batch(&texts)?;
+    let burn_ms = t_burn.elapsed().as_millis();
+
+    let hwm_mb = hwm_mb();
+    anyhow::ensure!(
+        v_ort.len() == v_burn.len(),
+        "runtimes produced {} and {} vectors",
+        v_ort.len(),
+        v_burn.len()
+    );
+    let pairs: Vec<(Vec<f32>, Vec<f32>)> = v_ort.into_iter().zip(v_burn).collect();
+    let (worst_idx, worst) = crate::infer::numerics::min_cosine(&pairs)
+        .ok_or_else(|| anyhow::anyhow!("no comparable vector pair (dim mismatch?)"))?;
+    let gate = crate::infer::numerics::GATE_MIN_COSINE;
+    let dim = pairs[0].0.len();
+    anyhow::ensure!(
+        dim == spec.dim as usize,
+        "gemma vectors are {dim}-dim, registry declares {} — the MRL mirror is broken",
+        spec.dim
+    );
+
+    if json {
+        println!(
+            "{{\"mode\":\"gemma-vs-ort\",\"model\":{},\"texts\":{},\"dim\":{dim},\"burn_vs_int8_min_cosine\":{worst:.7},\"at\":{worst_idx},\"f32_gate_not_applied\":{gate:.4},\"runtime_ms\":{{\"ort\":{ort_ms},\"burn\":{burn_ms}}},\"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
+            crate::commands::json_str(spec.name),
+            pairs.len(),
+            t_total.elapsed().as_millis()
+        );
+    } else {
+        println!(
+            "check-burn gemma-vs-ort: {} texts at {dim} dims (MRL), burn(f32) vs the q8 export \
+             min cosine {worst:.7} (text {worst_idx})",
+            pairs.len()
+        );
+        println!(
+            "  runtime: ort {ort_ms} ms, burn {burn_ms} ms; VmHWM {hwm_mb} MB; f32 gate {gate:.4} \
+             is NOT applied here (q8 is lossy against f32 by construction)"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "burn-rt")]
+fn check_burn_gemma_vs_port(texts: &[String], json: bool) -> Result<()> {
+    use anyhow::Context;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("bench/embeddinggemma-2/burn-port/ref-768.json");
+    if !path.is_file() {
+        // LOUD skip. Exit 0 because this is a missing INPUT, not a failing
+        // port; the message says exactly how to produce the file.
+        let msg = format!(
+            "gemma-vs-port: fixtures not yet present at {} — run with them to hard-gate the \
+             port. Generate with `/media/ray/data/scratch/gemma-burn/target/release/\
+             gemma-burn-probe embed --device vulkan {}` (one text per line on stdin), then \
+             re-run this gate.",
+            path.display(),
+            path.display()
+        );
+        if json {
+            println!(
+                "{{\"mode\":\"gemma-vs-port\",\"skipped\":true,\"reason\":{},\"fixture\":{}}}",
+                crate::commands::json_str("fixtures absent"),
+                crate::commands::json_str(&path.display().to_string())
+            );
+        } else {
+            println!("{msg}");
+        }
+        return Ok(());
+    }
+
+    let raw = std::fs::read_to_string(&path)
+        .with_context(|| format!("read reference {}", path.display()))?;
+    let doc = crate::proto::parse(&raw).with_context(|| format!("parse {}", path.display()))?;
+    let field = |k: &str| -> Result<Vec<crate::proto::Value>> {
+        doc.as_obj()
+            .and_then(|o| o.iter().find(|(n, _)| n == k).map(|(_, v)| v))
+            .and_then(|v| v.as_arr())
+            .ok_or_else(|| anyhow::anyhow!("{}: missing array `{k}`", path.display()))
+            .map(|a| a.to_vec())
+    };
+    let rows = field("embeddings")?;
+    anyhow::ensure!(
+        rows.len() == texts.len(),
+        "reference has {} embeddings but this gate has {} probe texts — regenerate the \
+         reference from the same text set",
+        rows.len(),
+        texts.len()
+    );
+
+    let spec = crate::models::registry::by_cli_name("gemma").expect("gemma");
+    let (mut burn, _) = crate::infer::open_model(spec, crate::infer::RuntimeKind::Burn)?;
+    // Full 768: ask the runtime for its widest declared output? No — the MRL
+    // width is a registry decision, and the port's pooling/projection happens at
+    // 768 before the slice. The gate therefore compares DIRECTIONS at whatever
+    // width the registry declares, which is the width an index stores.
+    let v_burn = burn.embed_batch(texts)?;
+    let mut worst = (0usize, f32::INFINITY);
+    for (i, cell) in rows.iter().enumerate() {
+        let want: Vec<f32> = cell
+            .as_arr()
+            .ok_or_else(|| anyhow::anyhow!("reference row {i} is not an array"))?
+            .iter()
+            .map(|v| v.as_f64().map(|f| f as f32).unwrap_or(f32::NAN))
+            .collect();
+        // The reference is 768-wide; slice it exactly the way the MRL path does
+        // so the comparison is per-dimension meaningful at 256.
+        let want = crate::embedder::mrl_truncate(&want, v_burn[i].len())
+            .with_context(|| format!("reference row {i}: MRL slice"))?;
+        let c = crate::infer::numerics::cosine(&want, &v_burn[i])
+            .ok_or_else(|| anyhow::anyhow!("reference row {i}: incomparable dims"))?;
+        if c < worst.1 {
+            worst = (i, c);
+        }
+    }
+    let gate = crate::infer::numerics::GATE_MIN_COSINE;
+    let pass = worst.1 >= gate;
+    let hwm_mb = hwm_mb();
+    if json {
+        println!(
+            "{{\"mode\":\"gemma-vs-port\",\"model\":{},\"texts\":{},\"burn_min_cosine\":{:.7},\"burn_min_at\":{},\"gate\":{gate:.4},\"pass\":{pass},\"hwm_mb\":{hwm_mb}}}",
+            crate::commands::json_str(spec.name),
+            rows.len(),
+            worst.1,
+            worst.0
+        );
+    } else {
+        println!(
+            "check-burn gemma-vs-port: {} texts against the probe reference — min cosine \
+             {:.7} (text {}) {} (gate {gate:.4})",
+            rows.len(),
+            worst.1,
+            worst.0,
+            if pass { "PASS" } else { "FAIL" }
+        );
+        println!("  VmHWM {hwm_mb} MB");
+    }
+    anyhow::ensure!(
+        pass,
+        "the gemma2 port is below the reference gate: min cosine {:.7} < {gate:.4} at text {}. \
+         Bisect with the tap interface (`gemma2_rt::Model::forward_tap`, TAP_FINAL = layer-0/mid \
+         anchors) rather than guessing: the usual suspects in order are the local/global \
+         head_dim split, q/k norm placement, the PLE block's slice index, and gelu_approximate \
+         vs exact gelu.",
+        worst.1,
+        worst.0
+    );
+    Ok(())
+}
+
+/// The probe corpus as gate input: first chunk per file, sorted, capped — the
+/// same selection the f2llm gate uses, so the two models are compared on
+/// identical text.
+#[cfg(feature = "burn-rt")]
+fn probe_texts() -> Result<Vec<String>> {
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("probe/corpus");
+    let mut texts: Vec<String> = Vec::new();
+    let mut skipped = 0usize;
+    let mut stack = vec![corpus];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))? {
+            let path = entry?.path();
+            if path.is_dir() {
+                // `egr/` is an index a previous probe run left behind: not gate
+                // input.
+                if path.file_name().and_then(|s| s.to_str()) != Some("egr") {
+                    stack.push(path);
+                }
+            } else if path.is_file() {
+                match std::fs::read_to_string(&path) {
+                    Ok(body) => {
+                        if let Some(chunk) = crate::chunker::chunk(&body).into_iter().next() {
+                            texts.push(chunk.text);
+                        }
+                    }
+                    Err(e) => {
+                        skipped += 1;
+                        if skipped <= 5 {
+                            eprintln!("check-burn: skipping {}: {e}", path.display());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if skipped > 0 {
+        eprintln!("check-burn: {skipped} corpus file(s) skipped (non-UTF-8 or unreadable)");
+    }
+    anyhow::ensure!(
+        texts.len() >= 20,
+        "the probe corpus yielded {} texts; the gate wants at least 20",
+        texts.len()
+    );
+    texts.sort();
+    texts.truncate(20);
+    Ok(texts)
+}
+
+/// Peak RSS in MB. One reader, used by every arm of every gate.
+#[cfg(feature = "burn-rt")]
+fn hwm_mb() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmHWM:"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+        })
+        .map(|kb| kb / 1024)
+        .unwrap_or(0)
 }

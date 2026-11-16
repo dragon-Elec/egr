@@ -40,11 +40,30 @@ toml = "1.2.1"
 # (src/infer/safetensors.rs) — so the "no serde_json" rule holds literally for
 # this crate; the transitive appearance is burn's, not ours.
 burn = { version = "0.22", default-features = false, features = ["std", "flex"], optional = true }
+# The FUSED GPU arm. Declared DIRECTLY, not only through `burn`, because this is
+# a silent-no-op trap worth spelling out: burn-core pulls burn-wgpu with
+# `default-features = false`, so burn-wgpu's own default set — `std`,
+# `autotune`, `fusion` — NEVER applies no matter what `burn` is asked for. A
+# `fusion` feature on the `burn` crate is a different feature from `fusion` on
+# `burn-wgpu`. Naming them here is what actually puts them on the backend.
+# Verified against the 0.22.1 registry sources: burn-wgpu 0.22.1
+# `features.default = [std, autotune, fusion, burn-cubecl/default, cubecl/default]`
+# and burn-core 0.22.1 `[dependencies.burn-wgpu] default-features = false`.
+# Cost: this stack compiles pliron_spirv (~2.6 GB peak per rustc, OOM-killed this
+# box twice on 2026-11-16). It is feature-gated, so the DEFAULT binary never
+# links it — see AGENTS.md build discipline.
+burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan", "fusion", "autotune"], optional = true }
 
 [features]
 default = []
 # `--infer-runtime burn`. Additive: nothing else changes shape.
 burn-rt = ["dep:burn"]
+# The fused Vulkan arm (`EGR_BURN_DEVICE=vulkan`). Kept separate so the default
+# and `burn-rt` builds never compile the CubeCL/SPIR-V stack. `burn/fusion` and
+# `burn/vulkan` route through burn-core; `dep:burn-wgpu` is the explicit,
+# verifiable declaration of the backend's own features (see the comment on that
+# dependency line).
+burn-vulkan = ["burn-rt", "burn/fusion", "burn/vulkan", "dep:burn-wgpu"]
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the

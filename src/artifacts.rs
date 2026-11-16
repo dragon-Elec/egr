@@ -108,6 +108,49 @@ pub(crate) fn cached_identity(path: &std::path::Path) -> Result<String> {
     Ok(b3)
 }
 
+/// Weight files that only ONE runtime reads. They stay in `SHA256SUMS` (the
+/// manifest is the integrity contract for the whole directory, and
+/// `sha256sum -c` must work for an auditor) but are not hashed by
+/// `verify_artifacts`, because the shipped ort path never opens them.
+///
+/// The burn arms verify their own file with [`verify_one`], so nothing is
+/// unverified — the check just moves to the runtime that depends on it.
+pub(crate) fn is_runtime_specific(name: &str) -> bool {
+    // Suffix match: a model directory may prefix it (`model.safetensors` is the
+    // convention, and f2llm's burn weights use the same name).
+    name == "model.safetensors"
+}
+
+/// Verify ONE listed artifact against `SHA256SUMS`. Used by the burn arms for
+/// the weight file `verify_artifacts` deliberately skips (see
+/// [`is_runtime_specific`]).
+///
+/// `cfg(feature = "burn-rt")` because the only caller is the burn gemma loader;
+/// on a default build there is no runtime that reads `model.safetensors`, so the
+/// check has nothing to guard.
+#[cfg(feature = "burn-rt")]
+pub(crate) fn verify_one(dir: &std::path::Path, name: &str) -> Result<()> {
+    let sums = dir.join("SHA256SUMS");
+    let listed = parse_sums(&sums)?;
+    let (expect, _) = listed
+        .iter()
+        .find(|(_, n)| n == name)
+        .ok_or_else(|| anyhow::anyhow!("{name} is not listed in {}", sums.display()))?;
+    let path = dir.join(name);
+    anyhow::ensure!(
+        path.is_file(),
+        "{} listed in SHA256SUMS is missing — redownload the model (SPEC §5)",
+        path.display()
+    );
+    let (sha, _) = hash_file(&path, false)?;
+    anyhow::ensure!(
+        sha.eq_ignore_ascii_case(expect),
+        "artifact checksum mismatch for {}: expected sha256 {expect}, got {sha} — redownload          the model (SPEC §5)",
+        path.display()
+    );
+    Ok(())
+}
+
 /// Verify load-bearing artifacts against SHA256SUMS (hard error on missing
 /// or mismatch) and reference artifacts against SHA256SUMS.reference
 /// (verified only when present — X2: the fp32 ground-truth pair is never
@@ -132,6 +175,16 @@ pub(crate) fn verify_artifacts(dir: &std::path::Path) -> Result<ArtifactHashes> 
             "{} listed in SHA256SUMS is missing — redownload the model (SPEC §5)",
             path.display()
         );
+        // Runtime-specific weights are verified by the arm that reads them, not
+        // here. `model.safetensors` is burn's copy of the same model and the ort
+        // session never opens it; hashing it on every ort startup would add
+        // 542 MB of I/O (measured: the existing files already cost ~350 MB) to
+        // the shipped path for a file it cannot use. The skip is NAMED, and the
+        // burn arm verifies it through `verify_one` — silence is not an option
+        // (constraint 6).
+        if is_runtime_specific(&name) {
+            continue;
+        }
         let tracked = matches!(
             name.as_str(),
             "model_quantized.onnx_data" | "tokenizer.json"

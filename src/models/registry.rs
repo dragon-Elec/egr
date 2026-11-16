@@ -160,19 +160,32 @@ pub static MODELS: &[ModelSpec] = &[
         default_dir: "models/embeddinggemma-2",
         tokenizer: "tokenizer.json",
         // gemma's q8 weights are a graph file plus an external-data blob; both
-        // are required, and both are listed in `always_required`.
-        weights: &[(RuntimeKind::Ort, "model_quantized.onnx")],
+        // are required, and both are listed in `always_required`. The burn arm
+        // reads the official bf16 safetensors of the SAME weights (verified
+        // max_absolute_difference 0.0 against google/embeddinggemma-2), so the
+        // MRL/pooling math is shared and only the kernel differs.
+        weights: &[
+            (RuntimeKind::Ort, "model_quantized.onnx"),
+            (RuntimeKind::Burn, "model.safetensors"),
+        ],
         always_required: &["model_quantized.onnx", "model_quantized.onnx_data"],
         dim: 256,
         ceremony: Kind::Gemma,
-        pooling: Pooling::GraphPooled,
+        // `Mean`, not `GraphPooled`: the ort export's graph pools and normalizes
+        // internally, while the burn port has no graph and pools in Rust. Both
+        // are the same arithmetic (mean over real tokens after the 512->768
+        // projection), and the registry states the OPERATION because that is
+        // what a runtime has to implement.
+        pooling: Pooling::Mean,
         graph: GraphInputs {
             position_ids: false,
             zero_multimodal: true,
         },
-        // burn for gemma is ADR-001 §8's long pole and not this lane's work; it
-        // lands through this same seam without touching the registry shape.
-        runtimes: &[RuntimeKind::Ort],
+        // Two runtimes, two encodings of the same weights. `model_id` is
+        // runtime-free by construction (see the module doc), so switching
+        // engines on an existing index is a numerics question (ADR-001 §8),
+        // never a swap-gate one.
+        runtimes: &[RuntimeKind::Ort, RuntimeKind::Burn],
         auto_detect: true,
         open: open_gemma,
         identity: identity_gemma,
@@ -266,11 +279,43 @@ fn identity_f2llm(spec: &'static ModelSpec) -> Result<(String, u32)> {
 }
 
 fn open_gemma(
+    // `_spec`: only the burn arm reads it (the ort arm's constructor resolves
+    // the directory itself). Named with the underscore so the default build,
+    // where that arm is compiled out, stays warning-free without an
+    // allow(unused) that would also hide a future real dead parameter.
     _spec: &'static ModelSpec,
-    _kind: RuntimeKind,
+    kind: RuntimeKind,
 ) -> Result<(Box<dyn Embedder>, LoadTimings)> {
-    let (e, t) = GemmaEmbedder::open_timed()?;
-    Ok((Box::new(e), t))
+    match kind {
+        // The shipped baseline: the q8 ONNX graph with its own multimodal
+        // inputs, graph pooling and MRL slice.
+        RuntimeKind::Ort => {
+            let (e, t) = GemmaEmbedder::open_timed()?;
+            Ok((Box::new(e), t))
+        }
+        // The burn arm: same weights (official bf16 safetensors), same
+        // ceremony/limits/MRL helpers, different kernel. Its dispatch lives in
+        // `infer::burn_rt` (Pooling::Mean -> gemma2_rt).
+        RuntimeKind::Burn => {
+            #[cfg(feature = "burn-rt")]
+            {
+                let (e, t) = crate::infer::gemma2_seam::GemmaBurnEmbedder::open_timed(_spec, kind)?;
+                Ok((Box::new(e), t))
+            }
+            #[cfg(not(feature = "burn-rt"))]
+            {
+                // Unreachable through `open_model` (the runtime list is
+                // feature-independent, but `infer::runtime` refuses burn on
+                // this build first). Named anyway so the arm cannot become a
+                // silent `Ort` load if that ordering ever changes.
+                anyhow::bail!(
+                    "gemma on the burn runtime needs `--features burn-rt`; this binary was not \
+                     built with it ({} requested)",
+                    kind.as_str()
+                )
+            }
+        }
+    }
 }
 
 fn identity_gemma(spec: &'static ModelSpec) -> Result<(String, u32)> {
@@ -349,15 +394,46 @@ mod tests {
         assert!(f2.always_required.contains(&"model_int8.onnx"));
         assert_eq!(f2.dim, 320);
 
-        // gemma does NOT claim burn yet (ADR-001 §8 is its own lane); claiming
-        // it would fail at load with a pooling message nobody could attribute.
+        // gemma claims BOTH runtimes: ort's q8 graph (the shipped baseline) and
+        // burn's bf16 safetensors port. Both must ship their own weight file and
+        // the boarding anchor must be runtime-free, or `pick`/`ready` would
+        // advertise a runtime whose weights are absent.
         let gemma = by_cli_name("gemma").expect("gemma entry");
-        assert!(!gemma.runtimes.contains(&RuntimeKind::Burn));
+        assert!(gemma.runtimes.contains(&RuntimeKind::Ort));
+        assert!(gemma.runtimes.contains(&RuntimeKind::Burn));
+        assert_eq!(
+            gemma.pooling,
+            crate::infer::Pooling::Mean,
+            "gemma's burn arm pools in Rust; the registry must state the operation"
+        );
+        assert!(
+            gemma.weights_for(std::path::Path::new("/x"), RuntimeKind::Burn)
+                .is_some_and(|p| p.ends_with("model.safetensors")),
+            "gemma must name its burn weight file"
+        );
+        // The identity anchor is the ONNX blob, which is what keeps `model_id`
+        // (and therefore the swap gate) identical across a runtime switch.
+        assert!(gemma.always_required.contains(&"model_quantized.onnx"));
 
         // Every identity fn must be callable without loading a model: the stub
         // always answers, which is the property `remote::identity` relies on.
         let (id, dim) = (stub.identity)(stub).expect("stub identity is infallible");
         assert_eq!(id, format!("stub-{dim}"));
+    }
+
+    /// `EGR_GEMMA_GQA` / `EGR_BURN_DEVICE` parsers refuse junk instead of
+    /// defaulting: a typo must not silently pick a different kernel or device
+    /// (that is how an afternoon of measurements gets mislabelled).
+    #[test]
+    fn burn_knob_parsers_are_explicit() {
+        #[cfg(feature = "burn-rt")]
+        {
+            use crate::infer::gemma2_rt::GqaMode;
+            assert_eq!(GqaMode::parse("expand"), Some(GqaMode::Expand));
+            assert_eq!(GqaMode::parse(" Grouped "), Some(GqaMode::Grouped));
+            assert_eq!(GqaMode::parse("fused"), None);
+            assert_eq!(GqaMode::parse(""), None);
+        }
     }
 
     /// `--embedder <typo>` must fail naming every valid value, not just the

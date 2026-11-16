@@ -147,6 +147,33 @@ impl Embedder for StubEmbedder {
 // m2: gemma-2 q8 backend
 // ============================================================================
 
+/// MRL slice: keep the first `dim` of a `GEMMA_FULL_DIM`-wide vector and
+/// re-normalize. ONE definition, called by the ort session (`GemmaEmbedder::
+/// infer`) and by the burn port's gemma arm, so the two runtimes cannot drift on
+/// the operation that defines gemma's output width.
+///
+/// Re-normalizing is mandatory, not cosmetic: truncation shrinks the norm, and
+/// the index scores on unit vectors (measured 6/7 top-1 retention through the
+/// slice on the probe corpus).
+pub(crate) fn mrl_truncate(v: &[f32], dim: usize) -> Result<Vec<f32>> {
+    anyhow::ensure!(
+        v.len() >= dim && dim > 0,
+        "MRL slice wants {dim} of {} components",
+        v.len()
+    );
+    let mut out = v[..dim].to_vec();
+    let norm: f32 = out.iter().map(|x| x * x).sum::<f32>().sqrt();
+    anyhow::ensure!(
+        norm > 0.0 && norm.is_finite(),
+        "MRL slice produced a degenerate {dim}-dim vector (norm {norm}) — refusing to write it \
+         into the index (SPEC §2.5)"
+    );
+    for x in &mut out {
+        *x /= norm;
+    }
+    Ok(out)
+}
+
 /// Output = first 256 of 768 dims (MRL), re-normalized after truncation.
 const GEMMA_MRL_DIM: usize = 256;
 const GEMMA_FULL_DIM: usize = 768;
@@ -157,6 +184,27 @@ pub fn model_dir() -> std::path::PathBuf {
     crate::models::registry::by_cli_name("gemma")
         .expect("the registry carries gemma")
         .dir()
+}
+
+/// Gemma's MRL width: a config value (SPEC §5) with `EGR_MRL_DIM` as the
+/// pre-config-file override used by probe-harness ablations.
+///
+/// ONE reader for both gemma runtimes. Only trained sizes are accepted — an
+/// arbitrary prefix is not a supported Matryoshka point, and `EGR_MRL_DIM=300`
+/// silently answered with 300 dims would produce vectors no query was trained
+/// to match.
+pub(crate) fn gemma_mrl_dim() -> Result<usize> {
+    match std::env::var("EGR_MRL_DIM") {
+        Ok(v) => {
+            let d: usize = v.parse().with_context(|| format!("EGR_MRL_DIM={v:?}"))?;
+            anyhow::ensure!(
+                matches!(d, 128 | 256 | 512 | 768),
+                "EGR_MRL_DIM must be one of 128/256/512/768, got {d}"
+            );
+            Ok(d)
+        }
+        Err(_) => Ok(GEMMA_MRL_DIM),
+    }
 }
 
 pub struct GemmaEmbedder {
@@ -279,21 +327,7 @@ impl GemmaEmbedder {
             .map_err(|e| anyhow::anyhow!("set truncation: {e}"))?;
         timing.tokenizer_load_ms = t_tokenizer.elapsed().as_millis() as u64;
 
-        // MRL dim is a config value (SPEC §5); EGR_MRL_DIM is the
-        // pre-config-file override used by probe-harness ablations. Only
-        // trained sizes are accepted — an arbitrary prefix is not a
-        // supported Matryoshka point.
-        let mrl_dim = match std::env::var("EGR_MRL_DIM") {
-            Ok(v) => {
-                let d: usize = v.parse().with_context(|| format!("EGR_MRL_DIM={v:?}"))?;
-                anyhow::ensure!(
-                    matches!(d, 128 | 256 | 512 | 768),
-                    "EGR_MRL_DIM must be one of 128/256/512/768, got {d}"
-                );
-                d
-            }
-            Err(_) => GEMMA_MRL_DIM,
-        };
+        let mrl_dim = gemma_mrl_dim()?;
 
         Ok((
             Self {
@@ -385,18 +419,15 @@ impl GemmaEmbedder {
         );
 
         // MRL truncate + re-normalize. Output rows are graph-pooled and
-        // unit-norm; truncation shrinks the norm, renorm restores it.
+        // unit-norm; truncation shrinks the norm, renorm restores it. The burn
+        // gemma arm calls the SAME helper after its own pooling.
         let mut out = Vec::with_capacity(batch);
         for row in 0..batch {
             let base = row * GEMMA_FULL_DIM;
-            let mut v: Vec<f32> = data[base..base + self.mrl_dim].to_vec();
-            let norm: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
-            if norm > 0.0 {
-                for x in &mut v {
-                    *x /= norm;
-                }
-            }
-            out.push(v);
+            out.push(mrl_truncate(
+                &data[base..base + GEMMA_FULL_DIM],
+                self.mrl_dim,
+            )?);
         }
         Ok((out, evidence))
     }

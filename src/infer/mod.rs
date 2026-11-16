@@ -34,6 +34,10 @@ use crate::limits::{self, Truncated};
 
 #[cfg(feature = "burn-rt")]
 pub mod burn_rt;
+#[cfg(feature = "burn-rt")]
+pub mod gemma2_rt;
+#[cfg(feature = "burn-rt")]
+pub mod gemma2_seam;
 #[cfg(any(feature = "burn-rt", test))]
 pub mod numerics;
 pub mod ort_rt;
@@ -101,6 +105,11 @@ impl RuntimeKind {
 /// How a model turns a token matrix into one vector. Stated in the registry so
 /// a caller (and a doc reader) never has to open a backend to learn whether
 /// `[row, len-1]` or a graph-level pool is the contract.
+/// A model whose graph pools internally (`sentence_embedding`) does not need a
+/// variant here: the ort gemma session keeps its own dedicated path in
+/// `embedder.rs` and never asks this enum, so a `GraphPooled` arm would be
+/// vocabulary nothing consults. When a graph-pooled model eventually comes
+/// through the seam, it adds the arm it actually needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pooling {
     /// Last REAL token: `[row, ids.len()-1]`, never the padded `max_len-1`
@@ -108,8 +117,11 @@ pub enum Pooling {
     /// finite-but-wrong vectors with no error — the bug `f2llm.rs`'s header
     /// documents).
     LastToken,
-    /// Pooled inside the graph (`sentence_embedding`), already L2-normalized.
-    GraphPooled,
+    /// Mean over real tokens, computed in Rust after the model's output
+    /// projection. gemma's burn port pools this way: the graph-pooled ort
+    /// session is the same arithmetic, but burn has no graph to pool in, so
+    /// the registry states the operation instead of the layer that ran it.
+    Mean,
     /// No model: blake3-seeded unit vectors (control arm, tests).
     Hash,
 }

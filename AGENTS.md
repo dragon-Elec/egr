@@ -246,6 +246,14 @@ AVX-VNNI.**
   floor. Kill leftover processes before loading, not after the OOM.
 - **Arm every command with a timeout.** A wedged process looks identical to a
   working one. Kill and diagnose anything whose log stops advancing for 2 min.
+- **Build Rust probes with `CARGO_BUILD_JOBS=1`, `debug=0`, no incremental, and
+  a scratch target dir — and feature-gate any backend you are not measuring.**
+  Compiling burn's CubeCL/SPIR-V stack (pliron_spirv, reachable via the
+  `vulkan` feature) peaks a single rustc at ~2.6 GB and was OOM-killed twice on
+  2026-11-16; building flex-only by default (`--features vulkan` as a separate
+  one-time build) removes that peak entirely. Large-model probe scratch goes
+  on `/media/ray/data/scratch/` (51 GB free), NOT `/tmp` — root disk sits at
+  ~97% full. A second OOM at jobs=1 is a wall to report, not a retry.
 - Bucketed batch, capped `batch × seq²` — see `EGR_ATTENTION_UNITS`. This is
   the rule the ettin probe learned the hard way (`bundle.min.js` as one
   60k-char chunk → 28.6 GB arena request). Any probe that tokenizes real files
@@ -308,3 +316,15 @@ travels to every lane.
 - Open design work: sharded vector index (rewrite one shard per changed file
   instead of all of `vectors.bin`), staleness reporting (`indexed_at` +
   `status --check`), and `index --dry-run`.
+
+
+## Cloned Dependency Source
+
+Read-only dependency source repositories are available under
+`.slim/clonedeps/repos/` for inspection. Do not edit these clones.
+
+- `.slim/clonedeps/repos/huggingface__candle/` — `huggingface/candle` at
+  `cfcbd718` (main, 2026-11-01, shallow); pure-Rust ML runtime being evaluated
+  as a low-RAM int4/GGUF inference path (keep weights 4-bit in RAM, unpack
+  per-tile at compute) — the candidate to run embeddinggemma-2-class models
+  inside egr's single static binary without a runtime guest.

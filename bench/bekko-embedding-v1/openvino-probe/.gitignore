@@ -1,0 +1,6 @@
+__pycache__/
+# Every run's stderr was captured to a file per AGENTS.md; all six were 0 bytes
+# (no warnings, no renderer fallbacks, no panics). Kept out of git because the
+# evidence of "nothing on stderr" is this note plus the absence of failures in
+# latency.jsonl / compare.json -- an empty file proves nothing extra.
+*.err

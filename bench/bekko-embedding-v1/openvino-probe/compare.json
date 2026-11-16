@@ -1,0 +1,1101 @@
+{
+ "sanity": {
+  "ov_sims": [
+   0.6760166883468628,
+   0.17196622490882874,
+   0.7012658715248108
+  ],
+  "ort_sims": [
+   0.676016628742218,
+   0.17196616530418396,
+   0.7012659907341003
+  ],
+  "doc_pairwise_cos": [
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ "numerics": {
+  "per_text": [
+   {
+    "label": "short0",
+    "bucket": "short",
+    "ntok": 51,
+    "cos": 0.9999999403953552
+   },
+   {
+    "label": "short1",
+    "bucket": "short",
+    "ntok": 65,
+    "cos": 1.0
+   },
+   {
+    "label": "short2",
+    "bucket": "short",
+    "ntok": 70,
+    "cos": 1.0
+   },
+   {
+    "label": "short3",
+    "bucket": "short",
+    "ntok": 66,
+    "cos": 1.0
+   },
+   {
+    "label": "short4",
+    "bucket": "short",
+    "ntok": 64,
+    "cos": 1.0
+   },
+   {
+    "label": "short5",
+    "bucket": "short",
+    "ntok": 69,
+    "cos": 1.0000001192092896
+   },
+   {
+    "label": "short6",
+    "bucket": "short",
+    "ntok": 65,
+    "cos": 1.0
+   },
+   {
+    "label": "short7",
+    "bucket": "short",
+    "ntok": 85,
+    "cos": 1.0
+   },
+   {
+    "label": "short8",
+    "bucket": "short",
+    "ntok": 80,
+    "cos": 1.0
+   },
+   {
+    "label": "short9",
+    "bucket": "short",
+    "ntok": 106,
+    "cos": 0.9999998807907104
+   },
+   {
+    "label": "mid0",
+    "bucket": "mid",
+    "ntok": 700,
+    "cos": 1.0
+   },
+   {
+    "label": "mid1",
+    "bucket": "mid",
+    "ntok": 701,
+    "cos": 1.0
+   },
+   {
+    "label": "mid2",
+    "bucket": "mid",
+    "ntok": 700,
+    "cos": 1.0
+   },
+   {
+    "label": "mid3",
+    "bucket": "mid",
+    "ntok": 701,
+    "cos": 1.0
+   },
+   {
+    "label": "mid4",
+    "bucket": "mid",
+    "ntok": 700,
+    "cos": 1.0
+   },
+   {
+    "label": "long0",
+    "bucket": "long",
+    "ntok": 2048,
+    "cos": 1.0
+   },
+   {
+    "label": "long1",
+    "bucket": "long",
+    "ntok": 2048,
+    "cos": 1.0
+   },
+   {
+    "label": "long2",
+    "bucket": "long",
+    "ntok": 2048,
+    "cos": 1.0
+   },
+   {
+    "label": "long3",
+    "bucket": "long",
+    "ntok": 2048,
+    "cos": 1.0
+   },
+   {
+    "label": "long4",
+    "bucket": "long",
+    "ntok": 2048,
+    "cos": 1.0
+   }
+  ],
+  "min_cos": 0.9999998807907104,
+  "mean_cos": 1.0,
+  "argmin": "short9",
+  "n_below_0.9999": 0,
+  "n_below_0.999": 0,
+  "n_below_0.99": 0,
+  "by_bucket": {
+   "short": {
+    "n": 10,
+    "min": 0.9999998807907104,
+    "mean": 0.9999999940395355
+   },
+   "mid": {
+    "n": 5,
+    "min": 1.0,
+    "mean": 1.0
+   },
+   "long": {
+    "n": 5,
+    "min": 1.0,
+    "mean": 1.0
+   }
+  }
+ },
+ "ranks": {
+  "ov_vs_committed": {
+   "n": 50,
+   "n_best_rank_change": 0,
+   "n_top1_change": 0,
+   "n_rec10_change": 0,
+   "changed": []
+  },
+  "ov_vs_ort_now": {
+   "n": 50,
+   "n_best_rank_change": 0,
+   "n_top1_change": 0,
+   "n_rec10_change": 0,
+   "changed": []
+  },
+  "ort_now_vs_committed": {
+   "n": 50,
+   "n_best_rank_change": 0,
+   "n_top1_change": 0,
+   "n_rec10_change": 0,
+   "changed": []
+  },
+  "doc_cos_min": 0.9999999403953552,
+  "doc_cos_mean": 1.0,
+  "query_cos_min": 0.9999998211860657,
+  "query_cos_mean": 1.0,
+  "ov_ranks": [
+   {
+    "query": "swapping a temporary ticket for permanent keys",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 5,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "keeping a session alive without asking the person to sign in again",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "the control users press to hand off authentication to another service",
+    "targets": [
+     "login_page.ts"
+    ],
+    "best_rank": 5,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "chopping an overgrown record into safe segments keeping symbols intact",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "why measuring by raw octets is wrong for foreign alphabets",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "linking stored coordinates to their originating records",
+    "targets": [
+     "store.rs"
+    ],
+    "best_rank": 3,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "how do complementary orderings of answers cooperate",
+    "targets": [
+     "hybrid_search.rs"
+    ],
+    "best_rank": 8,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "shrinking a numeric list while its separations stay meaningful",
+    "targets": [
+     "embeddings.md"
+    ],
+    "best_rank": 3,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "where to start when the site is failing",
+    "targets": [
+     "runbook.md"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "after uploading, how do we know the change took effect",
+    "targets": [
+     "deploy.sh"
+    ],
+    "best_rank": 4,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "what keeps ailing pods from being sent traffic until they answer",
+    "targets": [
+     "k8s.yaml"
+    ],
+    "best_rank": 14,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "things i need to restock in the pantry",
+    "targets": [
+     "shopping.txt"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "baking instructions for a sweet dessert",
+    "targets": [
+     "recipe.md"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "numbers showing processor load over time",
+    "targets": [
+     "metrics.csv"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "record of a meltdown with clocks on every line",
+    "targets": [
+     "app.log"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "pulling headlines and anchors from a remote site",
+    "targets": [
+     "scraper.py"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "where selected items persist between visits",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 5
+   },
+   {
+    "query": "preventing a burst of keystrokes from spamming the other machine",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": 10,
+    "n_union": 25,
+    "n_rel": 5
+   },
+   {
+    "query": "repeating a failed network call with increasing pause",
+    "targets": [
+     "bundle.min.js",
+     "lib/retry.rs"
+    ],
+    "best_rank": null,
+    "n_union": 25,
+    "n_rel": 0
+   },
+   {
+    "query": "how is the amount of everything added up",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": null,
+    "n_union": 25,
+    "n_rel": 0
+   },
+   {
+    "query": "access_token refresh_token",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "token_endpoint grant_type",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "maxUnavailable maxSurge",
+    "targets": [
+     "k8s.yaml"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "livenessProbe healthz",
+    "targets": [
+     "k8s.yaml"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "kubectl rollout status",
+    "targets": [
+     "deploy.sh"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "docker push registry.example.com",
+    "targets": [
+     "deploy.sh"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "reciprocal rank fusion",
+    "targets": [
+     "hybrid_search.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "HashMap total_cmp",
+    "targets": [
+     "hybrid_search.rs"
+    ],
+    "best_rank": 3,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "is_char_boundary",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "max_chars",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "EGR2 calibration scales",
+    "targets": [
+     "store.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 16,
+    "n_rel": 1
+   },
+   {
+    "query": "Matryoshka leading coordinates",
+    "targets": [
+     "embeddings.md"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "BeautifulSoup html.parser",
+    "targets": [
+     "scraper.py"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "localStorage basket",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 6
+   },
+   {
+    "query": "dark chocolate bar",
+    "targets": [
+     "shopping.txt"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "180 C 35 minutes",
+    "targets": [
+     "recipe.md"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "rss_mb latency_ms",
+    "targets": [
+     "metrics.csv"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "queue depth saturated",
+    "targets": [
+     "app.log"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "on-call incident severity",
+    "targets": [
+     "runbook.md"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "signin onclick",
+    "targets": [
+     "login_page.ts"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "which peripheral kept dropping and coming back",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 5,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "the machine punished a heavy compilation by terminating it",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 7,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "the disk turned unwritable following metadata damage",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "repeated rejected logins using well-known account names from a single origin",
+    "targets": [
+     "syslog.log"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "background dump finished and how big was it",
+    "targets": [
+     "app.log"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "excessive heat triggered an emergency halt",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 4,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "Out of memory: Killed process",
+    "targets": [
+     "dmesg.log",
+     "syslog.log"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 3
+   },
+   {
+    "query": "Failed password for invalid user",
+    "targets": [
+     "syslog.log"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 2
+   },
+   {
+    "query": "device descriptor read/64",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 2,
+    "n_union": 15,
+    "n_rel": 2
+   },
+   {
+    "query": "Call Trace",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 10,
+    "n_union": 15,
+    "n_rel": 2
+   }
+  ],
+  "ort_ranks": [
+   {
+    "query": "swapping a temporary ticket for permanent keys",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 5,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "keeping a session alive without asking the person to sign in again",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "the control users press to hand off authentication to another service",
+    "targets": [
+     "login_page.ts"
+    ],
+    "best_rank": 5,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "chopping an overgrown record into safe segments keeping symbols intact",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "why measuring by raw octets is wrong for foreign alphabets",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "linking stored coordinates to their originating records",
+    "targets": [
+     "store.rs"
+    ],
+    "best_rank": 3,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "how do complementary orderings of answers cooperate",
+    "targets": [
+     "hybrid_search.rs"
+    ],
+    "best_rank": 8,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "shrinking a numeric list while its separations stay meaningful",
+    "targets": [
+     "embeddings.md"
+    ],
+    "best_rank": 3,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "where to start when the site is failing",
+    "targets": [
+     "runbook.md"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "after uploading, how do we know the change took effect",
+    "targets": [
+     "deploy.sh"
+    ],
+    "best_rank": 4,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "what keeps ailing pods from being sent traffic until they answer",
+    "targets": [
+     "k8s.yaml"
+    ],
+    "best_rank": 14,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "things i need to restock in the pantry",
+    "targets": [
+     "shopping.txt"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "baking instructions for a sweet dessert",
+    "targets": [
+     "recipe.md"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "numbers showing processor load over time",
+    "targets": [
+     "metrics.csv"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "record of a meltdown with clocks on every line",
+    "targets": [
+     "app.log"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "pulling headlines and anchors from a remote site",
+    "targets": [
+     "scraper.py"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "where selected items persist between visits",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 5
+   },
+   {
+    "query": "preventing a burst of keystrokes from spamming the other machine",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": 10,
+    "n_union": 25,
+    "n_rel": 5
+   },
+   {
+    "query": "repeating a failed network call with increasing pause",
+    "targets": [
+     "bundle.min.js",
+     "lib/retry.rs"
+    ],
+    "best_rank": null,
+    "n_union": 25,
+    "n_rel": 0
+   },
+   {
+    "query": "how is the amount of everything added up",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": null,
+    "n_union": 25,
+    "n_rel": 0
+   },
+   {
+    "query": "access_token refresh_token",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "token_endpoint grant_type",
+    "targets": [
+     "auth_server.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "maxUnavailable maxSurge",
+    "targets": [
+     "k8s.yaml"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "livenessProbe healthz",
+    "targets": [
+     "k8s.yaml"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "kubectl rollout status",
+    "targets": [
+     "deploy.sh"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "docker push registry.example.com",
+    "targets": [
+     "deploy.sh"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "reciprocal rank fusion",
+    "targets": [
+     "hybrid_search.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "HashMap total_cmp",
+    "targets": [
+     "hybrid_search.rs"
+    ],
+    "best_rank": 3,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "is_char_boundary",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "max_chars",
+    "targets": [
+     "chunker.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "EGR2 calibration scales",
+    "targets": [
+     "store.rs"
+    ],
+    "best_rank": 1,
+    "n_union": 16,
+    "n_rel": 1
+   },
+   {
+    "query": "Matryoshka leading coordinates",
+    "targets": [
+     "embeddings.md"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "BeautifulSoup html.parser",
+    "targets": [
+     "scraper.py"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "localStorage basket",
+    "targets": [
+     "bundle.min.js"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 6
+   },
+   {
+    "query": "dark chocolate bar",
+    "targets": [
+     "shopping.txt"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "180 C 35 minutes",
+    "targets": [
+     "recipe.md"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "rss_mb latency_ms",
+    "targets": [
+     "metrics.csv"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 1
+   },
+   {
+    "query": "queue depth saturated",
+    "targets": [
+     "app.log"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "on-call incident severity",
+    "targets": [
+     "runbook.md"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "signin onclick",
+    "targets": [
+     "login_page.ts"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "which peripheral kept dropping and coming back",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 5,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "the machine punished a heavy compilation by terminating it",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 7,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "the disk turned unwritable following metadata damage",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "repeated rejected logins using well-known account names from a single origin",
+    "targets": [
+     "syslog.log"
+    ],
+    "best_rank": 1,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "background dump finished and how big was it",
+    "targets": [
+     "app.log"
+    ],
+    "best_rank": 2,
+    "n_union": 25,
+    "n_rel": 2
+   },
+   {
+    "query": "excessive heat triggered an emergency halt",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 4,
+    "n_union": 25,
+    "n_rel": 1
+   },
+   {
+    "query": "Out of memory: Killed process",
+    "targets": [
+     "dmesg.log",
+     "syslog.log"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 3
+   },
+   {
+    "query": "Failed password for invalid user",
+    "targets": [
+     "syslog.log"
+    ],
+    "best_rank": 1,
+    "n_union": 15,
+    "n_rel": 2
+   },
+   {
+    "query": "device descriptor read/64",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 2,
+    "n_union": 15,
+    "n_rel": 2
+   },
+   {
+    "query": "Call Trace",
+    "targets": [
+     "dmesg.log"
+    ],
+    "best_rank": 10,
+    "n_union": 15,
+    "n_rel": 2
+   }
+  ]
+ }
+}

@@ -1,0 +1,24 @@
+=== f2llm / cosqa ===
+cosqa: 150 pools, 4000 subset docs
+model f2llm loaded  RSS 241.2 MB
+embedded 2618 docs in 56.1s  RSS 1256.8 MB
+  [50/150] last rank 1  4 ms/query
+  [100/150] last rank 8  4 ms/query
+  [150/150] last rank 1  4 ms/query
+f2llm/cosqa: 150 queries  embed 56.1s  per-query 4 ms  peak RSS 1256.8 MB
+rc=0
+=== f2llm / probe ===
+probe: 50 pools, 50 subset docs
+model f2llm loaded  RSS 239.4 MB
+f2llm/probe: 50 queries  peak RSS 509.0 MB
+rc=0
+=== f2llm / soqa ===
+soqa: 150 pools, 4000 subset docs
+model f2llm loaded  RSS 242.4 MB
+embedded 2623 docs in 98.4s  RSS 1276.0 MB
+  [50/150] last rank 1  44 ms/query
+  [100/150] last rank 1  62 ms/query
+  [150/150] last rank 1  88 ms/query
+f2llm/soqa: 150 queries  embed 98.4s  per-query 88 ms  peak RSS 1309.8 MB
+rc=0
+ALL_RC=0

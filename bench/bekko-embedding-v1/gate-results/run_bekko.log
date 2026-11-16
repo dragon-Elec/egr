@@ -1,0 +1,24 @@
+=== bekko / cosqa ===
+cosqa: 150 pools, 4000 subset docs
+model bekko loaded  RSS 456.0 MB
+embedded 2618 docs in 64.9s  RSS 927.5 MB
+  [50/150] last rank 1  6 ms/query
+  [100/150] last rank 17  6 ms/query
+  [150/150] last rank 1  6 ms/query
+bekko/cosqa: 150 queries  embed 64.9s  per-query 6 ms  peak RSS 927.5 MB
+rc=0
+=== bekko / probe ===
+probe: 50 pools, 50 subset docs
+model bekko loaded  RSS 454.4 MB
+bekko/probe: 50 queries  peak RSS 594.8 MB
+rc=0
+=== bekko / soqa ===
+soqa: 150 pools, 4000 subset docs
+model bekko loaded  RSS 550.6 MB
+embedded 2623 docs in 87.9s  RSS 945.7 MB
+  [50/150] last rank 1  59 ms/query
+  [100/150] last rank 1  84 ms/query
+  [150/150] last rank 1  102 ms/query
+bekko/soqa: 150 queries  embed 87.9s  per-query 102 ms  peak RSS 945.7 MB
+rc=0
+ALL_RC=0

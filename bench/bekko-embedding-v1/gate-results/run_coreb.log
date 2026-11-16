@@ -1,0 +1,113 @@
+=== coreb / bekko ===
+loaded 1123 queries, 1744 docs
+first parsed query: "Given an m x n matrix 'loot' representing treasure values in a fortres"
+model bekko loaded  RSS 554.0 MB
+embedded 1744 docs in 413.2s  RSS 820.9 MB
+  [100/1123] ndcg so far 0.5743
+  [200/1123] ndcg so far 0.5456
+  [300/1123] ndcg so far 0.5484
+  [400/1123] ndcg so far 0.5373
+  [500/1123] ndcg so far 0.5399
+  [600/1123] ndcg so far 0.5317
+  [700/1123] ndcg so far 0.5356
+  [800/1123] ndcg so far 0.5245
+  [900/1123] ndcg so far 0.4978
+  [1000/1123] ndcg so far 0.4482
+  [1100/1123] ndcg so far 0.4076
+{
+  "model": "bekko",
+  "release": "v2603",
+  "subset": "full",
+  "n_queries": 1123,
+  "n_scored": 1123,
+  "graded_ndcg@10": 0.3993,
+  "recall@10_rel2": 0.5691,
+  "per_sub_query_type": [
+    {
+      "sub_query_type": "abbreviated",
+      "n": 428,
+      "graded_ndcg@10": 0.5303,
+      "recall@10_rel2": 0.7635,
+      "n_rel2": 428
+    },
+    {
+      "sub_query_type": "algorithm_search",
+      "n": 189,
+      "graded_ndcg@10": 0.002,
+      "recall@10_rel2": 0.0026,
+      "n_rel2": 189
+    },
+    {
+      "sub_query_type": "description_search",
+      "n": 78,
+      "graded_ndcg@10": 0.0,
+      "recall@10_rel2": 0.0,
+      "n_rel2": 78
+    },
+    {
+      "sub_query_type": "full_description",
+      "n": 428,
+      "graded_ndcg@10": 0.5164,
+      "recall@10_rel2": 0.7286,
+      "n_rel2": 428
+    }
+  ]
+}
+rc=0
+=== coreb / f2llm ===
+loaded 1123 queries, 1744 docs
+first parsed query: "Given an m x n matrix 'loot' representing treasure values in a fortres"
+model f2llm loaded  RSS 246.1 MB
+embedded 1744 docs in 272.2s  RSS 1280.3 MB
+  [100/1123] ndcg so far 0.6034
+  [200/1123] ndcg so far 0.5823
+  [300/1123] ndcg so far 0.5869
+  [400/1123] ndcg so far 0.5831
+  [500/1123] ndcg so far 0.5812
+  [600/1123] ndcg so far 0.5734
+  [700/1123] ndcg so far 0.5811
+  [800/1123] ndcg so far 0.5819
+  [900/1123] ndcg so far 0.5546
+  [1000/1123] ndcg so far 0.4995
+  [1100/1123] ndcg so far 0.4543
+{
+  "model": "f2llm",
+  "release": "v2603",
+  "subset": "full",
+  "n_queries": 1123,
+  "n_scored": 1123,
+  "graded_ndcg@10": 0.445,
+  "recall@10_rel2": 0.6614,
+  "per_sub_query_type": [
+    {
+      "sub_query_type": "abbreviated",
+      "n": 428,
+      "graded_ndcg@10": 0.5751,
+      "recall@10_rel2": 0.8572,
+      "n_rel2": 428
+    },
+    {
+      "sub_query_type": "algorithm_search",
+      "n": 189,
+      "graded_ndcg@10": 0.0031,
+      "recall@10_rel2": 0.0053,
+      "n_rel2": 189
+    },
+    {
+      "sub_query_type": "description_search",
+      "n": 78,
+      "graded_ndcg@10": 0.003,
+      "recall@10_rel2": 0.0064,
+      "n_rel2": 78
+    },
+    {
+      "sub_query_type": "full_description",
+      "n": 428,
+      "graded_ndcg@10": 0.5906,
+      "recall@10_rel2": 0.8748,
+      "n_rel2": 428
+    }
+  ]
+}
+rc=0
+ALL_RC=0

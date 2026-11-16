@@ -1,0 +1,9 @@
+# Derived data (reproducible from the committed parquets + the scripts here):
+#   coreb_v2603.json   <- prep_coreb.py over bench/coreb/release_v2603/*.parquet
+#   pools_soqa.json / subset_soqa.json <- build_soqa_pools.py over bench/stackoverflow-qa/data/*.parquet
+# Same convention as bench/data/.gitignore (keep scripts + evidence, not regenerable blobs).
+coreb_v2603.json
+pools_*.json
+subset_*.json
+__pycache__/
+*.err

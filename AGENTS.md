@@ -200,6 +200,18 @@ Every rule below was paid for by a real failure on this project.
   `stratum, category, query, expected_path` — three harness bugs traced to
   reading it as `query, category, expected`. When a harness reads a file,
   print the first parsed row before the first real run.
+- **Test every model from ITS OWN best-compatible environment first, then
+  narrow.** Read the author's README/config for the blessed runtime, the
+  recommended export variant, the model's native max context, ceremony, and
+  its own knobs — and run the first gate with THOSE. Only then narrow toward
+  egr's shipped environment (shared runtime, egr truncation/attention
+  budget), one knob at a time, recording what each step costs. Never inherit
+  another model's knobs by default: the bekko gate truncated an 8192-ctx
+  model to f2llm's 2048 limit for no author-sanctioned reason (2026-11-16;
+  the census showed only 2.2% of CoREB docs exceeded 2048 so the verdict
+  survived, but the door was open and cost a re-test lane). Every model gate
+  ships a "best-env" column next to the "egr-env" column so a loss is
+  attributable to the model, not the harness.
 
 ## Process-rule propagation
 

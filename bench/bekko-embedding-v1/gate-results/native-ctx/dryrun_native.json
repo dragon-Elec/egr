@@ -1,0 +1,23 @@
+{
+ "query_id": "q_t2c_canonical_retro_any_0001",
+ "query": "Given an m x n matrix 'loot' representing treasure values in a fortres",
+ "n_rel2_in_pool": 1,
+ "longest_docs_scored": [
+  {
+   "code_id": "code_v202601_01727",
+   "tok_len": 3188,
+   "cos": 0.31064
+  },
+  {
+   "code_id": "code_v202601_00300",
+   "tok_len": 3078,
+   "cos": 0.339408
+  },
+  {
+   "code_id": "code_v202601_00062",
+   "tok_len": 3020,
+   "cos": 0.290752
+  }
+ ],
+ "max_tok": 8192
+}

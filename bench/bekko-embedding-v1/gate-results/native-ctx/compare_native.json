@@ -1,0 +1,174 @@
+{
+ "gate_2048": {
+  "model": "bekko",
+  "release": "v2603",
+  "subset": "full",
+  "n_queries": 1123,
+  "n_scored": 1123,
+  "graded_ndcg@10": 0.3993,
+  "recall@10_rel2": 0.5691,
+  "per_sub_query_type": [
+   {
+    "sub_query_type": "abbreviated",
+    "n": 428,
+    "graded_ndcg@10": 0.5303,
+    "recall@10_rel2": 0.7635,
+    "n_rel2": 428
+   },
+   {
+    "sub_query_type": "algorithm_search",
+    "n": 189,
+    "graded_ndcg@10": 0.002,
+    "recall@10_rel2": 0.0026,
+    "n_rel2": 189
+   },
+   {
+    "sub_query_type": "description_search",
+    "n": 78,
+    "graded_ndcg@10": 0.0,
+    "recall@10_rel2": 0.0,
+    "n_rel2": 78
+   },
+   {
+    "sub_query_type": "full_description",
+    "n": 428,
+    "graded_ndcg@10": 0.5164,
+    "recall@10_rel2": 0.7286,
+    "n_rel2": 428
+   }
+  ]
+ },
+ "native_8192": {
+  "model": "bekko",
+  "release": "v2603",
+  "max_tok": 8192,
+  "subset": "full",
+  "n_queries": 1123,
+  "n_scored": 1123,
+  "graded_ndcg@10": 0.3996,
+  "recall@10_rel2": 0.5686,
+  "embed_seconds": 409.4,
+  "docs_over_2048": 39,
+  "docs_over_2048_tok": [
+   3188,
+   3078,
+   3020,
+   2830,
+   2791,
+   2756,
+   2740,
+   2702,
+   2700,
+   2677,
+   2629,
+   2509,
+   2495,
+   2461,
+   2418,
+   2414,
+   2360,
+   2352,
+   2310,
+   2282,
+   2184,
+   2180,
+   2173,
+   2154,
+   2148,
+   2139,
+   2136,
+   2116,
+   2114,
+   2107,
+   2098,
+   2096,
+   2094,
+   2078,
+   2060,
+   2060,
+   2058,
+   2057,
+   2052
+  ],
+  "rel2_docs_total": 672,
+  "rel2_docs_over_2048": 2,
+  "per_sub_query_type": [
+   {
+    "sub_query_type": "abbreviated",
+    "n": 428,
+    "graded_ndcg@10": 0.5311,
+    "recall@10_rel2": 0.7635,
+    "n_rel2": 428
+   },
+   {
+    "sub_query_type": "algorithm_search",
+    "n": 189,
+    "graded_ndcg@10": 0.002,
+    "recall@10_rel2": 0.0026,
+    "n_rel2": 189
+   },
+   {
+    "sub_query_type": "description_search",
+    "n": 78,
+    "graded_ndcg@10": 0.0,
+    "recall@10_rel2": 0.0,
+    "n_rel2": 78
+   },
+   {
+    "sub_query_type": "full_description",
+    "n": 428,
+    "graded_ndcg@10": 0.5164,
+    "recall@10_rel2": 0.7272,
+    "n_rel2": 428
+   }
+  ]
+ },
+ "f2llm_2048": {
+  "model": "f2llm",
+  "release": "v2603",
+  "subset": "full",
+  "n_queries": 1123,
+  "n_scored": 1123,
+  "graded_ndcg@10": 0.445,
+  "recall@10_rel2": 0.6614,
+  "per_sub_query_type": [
+   {
+    "sub_query_type": "abbreviated",
+    "n": 428,
+    "graded_ndcg@10": 0.5751,
+    "recall@10_rel2": 0.8572,
+    "n_rel2": 428
+   },
+   {
+    "sub_query_type": "algorithm_search",
+    "n": 189,
+    "graded_ndcg@10": 0.0031,
+    "recall@10_rel2": 0.0053,
+    "n_rel2": 189
+   },
+   {
+    "sub_query_type": "description_search",
+    "n": 78,
+    "graded_ndcg@10": 0.003,
+    "recall@10_rel2": 0.0064,
+    "n_rel2": 78
+   },
+   {
+    "sub_query_type": "full_description",
+    "n": 428,
+    "graded_ndcg@10": 0.5906,
+    "recall@10_rel2": 0.8748,
+    "n_rel2": 428
+   }
+  ]
+ },
+ "delta": {
+  "ndcg@10": 0.00030000000000002247,
+  "recall@10_rel2": -0.000500000000000056
+ },
+ "gap_vs_f2llm": {
+  "at_2048": 0.09229999999999994,
+  "at_8192": 0.0928,
+  "verdict": "FAIL STANDS (gap > 5 pts)"
+ }
+}

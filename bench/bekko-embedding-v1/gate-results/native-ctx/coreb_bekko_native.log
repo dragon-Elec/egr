@@ -1,0 +1,101 @@
+loaded 1123 queries, 1744 docs
+first parsed query: "Given an m x n matrix 'loot' representing treasure values in a fortres"
+model bekko loaded  MAX_TOK=8192  RSS 553.9 MB
+docs >2048 tok: 39/1744; rel2 docs total 672, of which long: 2 (0.30%)
+embedded 1744 docs in 409.4s  RSS 1221.4 MB
+  [100/1123] ndcg so far 0.5743 (10s, 9.5 q/s)
+  [200/1123] ndcg so far 0.5471 (20s, 10.2 q/s)
+  [300/1123] ndcg so far 0.5493 (32s, 9.5 q/s)
+  [400/1123] ndcg so far 0.5381 (43s, 9.2 q/s)
+  [500/1123] ndcg so far 0.5406 (59s, 8.4 q/s)
+  [600/1123] ndcg so far 0.5322 (81s, 7.4 q/s)
+  [700/1123] ndcg so far 0.5356 (100s, 7.0 q/s)
+  [800/1123] ndcg so far 0.5249 (121s, 6.6 q/s)
+  [900/1123] ndcg so far 0.4981 (136s, 6.6 q/s)
+  [1000/1123] ndcg so far 0.4485 (142s, 7.1 q/s)
+  [1100/1123] ndcg so far 0.4079 (148s, 7.4 q/s)
+{
+  "model": "bekko",
+  "release": "v2603",
+  "max_tok": 8192,
+  "subset": "full",
+  "n_queries": 1123,
+  "n_scored": 1123,
+  "graded_ndcg@10": 0.3996,
+  "recall@10_rel2": 0.5686,
+  "embed_seconds": 409.4,
+  "docs_over_2048": 39,
+  "docs_over_2048_tok": [
+    3188,
+    3078,
+    3020,
+    2830,
+    2791,
+    2756,
+    2740,
+    2702,
+    2700,
+    2677,
+    2629,
+    2509,
+    2495,
+    2461,
+    2418,
+    2414,
+    2360,
+    2352,
+    2310,
+    2282,
+    2184,
+    2180,
+    2173,
+    2154,
+    2148,
+    2139,
+    2136,
+    2116,
+    2114,
+    2107,
+    2098,
+    2096,
+    2094,
+    2078,
+    2060,
+    2060,
+    2058,
+    2057,
+    2052
+  ],
+  "rel2_docs_total": 672,
+  "rel2_docs_over_2048": 2,
+  "per_sub_query_type": [
+    {
+      "sub_query_type": "abbreviated",
+      "n": 428,
+      "graded_ndcg@10": 0.5311,
+      "recall@10_rel2": 0.7635,
+      "n_rel2": 428
+    },
+    {
+      "sub_query_type": "algorithm_search",
+      "n": 189,
+      "graded_ndcg@10": 0.002,
+      "recall@10_rel2": 0.0026,
+      "n_rel2": 189
+    },
+    {
+      "sub_query_type": "description_search",
+      "n": 78,
+      "graded_ndcg@10": 0.0,
+      "recall@10_rel2": 0.0,
+      "n_rel2": 78
+    },
+    {
+      "sub_query_type": "full_description",
+      "n": 428,
+      "graded_ndcg@10": 0.5164,
+      "recall@10_rel2": 0.7272,
+      "n_rel2": 428
+    }
+  ]
+}

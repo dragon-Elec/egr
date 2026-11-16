@@ -167,10 +167,12 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
                 out.push_str(&format_vec(v));
             }
             out.push_str("]}");
-            std::fs::write(&path, out).with_context(|| {
-                format!("write dump {}", std::path::Path::new(&path).display())
-            })?;
-            eprintln!("check-burn: wrote vectors to {}", std::path::Path::new(&path).display());
+            std::fs::write(&path, out)
+                .with_context(|| format!("write dump {}", std::path::Path::new(&path).display()))?;
+            eprintln!(
+                "check-burn: wrote vectors to {}",
+                std::path::Path::new(&path).display()
+            );
         }
 
         // Peak RSS while both sessions are resident: the number a reader needs
@@ -205,8 +207,8 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
                 .join("bench/f2llm-burn/f2llm-f32-ref.json");
             let raw = std::fs::read_to_string(&path)
                 .with_context(|| format!("read golden reference {}", path.display()))?;
-            let doc = crate::proto::parse(&raw)
-                .with_context(|| format!("parse {}", path.display()))?;
+            let doc =
+                crate::proto::parse(&raw).with_context(|| format!("parse {}", path.display()))?;
             let field = |k: &str| -> Result<&Vec<crate::proto::Value>> {
                 doc.as_obj()
                     .and_then(|o| o.iter().find(|(n, _)| n == k).map(|(_, v)| v))
@@ -248,8 +250,10 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
             let gate = crate::infer::numerics::GATE_MIN_COSINE;
             let pass = worst_ref.1 >= gate;
             if json {
+                // One line, no stray run of spaces: a harness that `JSON.parse`s
+                // stdout must not have to tolerate my formatting choices.
                 println!(
-                    "{{\"mode\":\"vs-ref\",\"model\":{},\"texts\":{},                     \"burn_min_cosine\":{:.7},\"burn_min_at\":{},                     \"ort_min_cosine\":{:.7},\"ort_min_at\":{},\"gate\":{gate:.4},                     \"pass\":{pass},\"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
+                    "{{\"mode\":\"vs-ref\",\"model\":{},\"texts\":{},\"burn_min_cosine\":{:.7},\"burn_min_at\":{},\"ort_min_cosine\":{:.7},\"ort_min_at\":{},\"gate\":{gate:.4},\"pass\":{pass},\"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
                     crate::commands::json_str(spec.name),
                     golden.len(),
                     worst_ref.1,
@@ -333,10 +337,7 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
 
         if json {
             println!(
-                "{{\"mode\":\"vs-ort\",\"model\":{},\"texts\":{},\"min_cosine\":{worst:.7},\
-                 \"min_cosine_at\":{worst_idx},\"gate\":{gate:.4},\"pass\":{pass},\
-                 \"runtime_ms\":{{\"ort\":{ort_ms},\"burn\":{burn_ms}}},\
-                 \"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
+                "{{\"mode\":\"vs-ort\",\"model\":{},\"texts\":{},\"burn_vs_int8_min_cosine\":{worst:.7},\"at\":{worst_idx},\"f32_gate_not_applied\":{gate:.4},\"runtime_ms\":{{\"ort\":{ort_ms},\"burn\":{burn_ms}}},\"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
                 crate::commands::json_str(spec.name),
                 pairs.len(),
                 t_total.elapsed().as_millis()
@@ -349,9 +350,7 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
                  {worst:.7} (text {worst_idx}); f32 gate {gate:.4} is not applied here",
                 pairs.len()
             );
-            println!(
-                "  runtime: ort {ort_ms} ms, burn {burn_ms} ms (flex CPU); VmHWM {hwm_mb} MB"
-            );
+            println!("  runtime: ort {ort_ms} ms, burn {burn_ms} ms (flex CPU); VmHWM {hwm_mb} MB");
         }
         // vs-ort against a tolerance is INFORMATIONAL, not a gate: it compares
         // the f32 port to the int8 export, and measured 2026-11-17 the int8
@@ -370,4 +369,3 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
         Ok(())
     }
 }
-

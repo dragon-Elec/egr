@@ -34,9 +34,12 @@ fn format_vec(v: &[f32]) -> String {
 
 pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
     anyhow::ensure!(
-        matches!(mode, "vs-ort" | "vs-ref" | "gemma-vs-ort" | "gemma-vs-port"),
+        matches!(
+            mode,
+            "vs-ort" | "vs-ref" | "gemma-vs-ort" | "gemma-vs-port" | "gemma-bench"
+        ),
         "--check-burn supports `vs-ort`, `vs-ref` (f2llm) and `gemma-vs-ort`, \
-         `gemma-vs-port` (gemma) — got '{mode}'"
+         `gemma-vs-port`, `gemma-bench` (gemma) — got '{mode}'"
     );
     #[cfg(not(feature = "burn-rt"))]
     {
@@ -54,6 +57,9 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
 
         // The gemma cluster dispatches FIRST: its body lives in its own
         // functions, and every statement below belongs to f2llm.
+        if mode == "gemma-bench" {
+            return super::burn_bench::gemma_bench(json);
+        }
         if mode.starts_with("gemma-") {
             return check_burn_gemma(mode, json);
         }
@@ -440,7 +446,7 @@ fn check_burn_gemma(mode: &str, json: bool) -> Result<()> {
     let v_burn = burn.embed_batch(&texts)?;
     let burn_ms = t_burn.elapsed().as_millis();
 
-    let hwm_mb = hwm_mb();
+    let hwm_mb = check_burn_hwm_mb();
     anyhow::ensure!(
         v_ort.len() == v_burn.len(),
         "runtimes produced {} and {} vectors",
@@ -554,7 +560,7 @@ fn check_burn_gemma_vs_port(texts: &[String], json: bool) -> Result<()> {
     }
     let gate = crate::infer::numerics::GATE_MIN_COSINE;
     let pass = worst.1 >= gate;
-    let hwm_mb = hwm_mb();
+    let hwm_mb = check_burn_hwm_mb();
     if json {
         println!(
             "{{\"mode\":\"gemma-vs-port\",\"model\":{},\"texts\":{},\"burn_min_cosine\":{:.7},\"burn_min_at\":{},\"gate\":{gate:.4},\"pass\":{pass},\"hwm_mb\":{hwm_mb}}}",
@@ -637,7 +643,7 @@ fn probe_texts() -> Result<Vec<String>> {
 
 /// Peak RSS in MB. One reader, used by every arm of every gate.
 #[cfg(feature = "burn-rt")]
-fn hwm_mb() -> u64 {
+pub(super) fn check_burn_hwm_mb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
         .and_then(|s| {

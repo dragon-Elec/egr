@@ -97,10 +97,13 @@ struct Cli {
     /// f2llm: `vs-ref` is the gate (f32 reference), `vs-ort` the informational
     /// int8 comparison. gemma: `gemma-vs-port` is the gate (probe reference at
     /// 768), `gemma-vs-ort` the informational q8 comparison at the 256-wide MRL
-    /// slice. Requires a `--features burn-rt` build for the burn side; on a
+    /// slice. `gemma-bench` is the throughput/anchor probe (bench shapes, tok/s,
+    /// VmHWM, and the first vector when EGR_BENCH_DUMP is set) — it is what the
+    /// fused-vs-unfused null test compares across two builds of one commit.
+    /// Requires a `--features burn-rt` build for the burn side; on a
     /// default build it fails naming the feature. Prints one JSON object in
     /// --json mode and exits 1 when a GATE is below tolerance.
-    #[arg(long, global = true, value_name = "MODE", value_parser = ["vs-ort", "vs-ref", "gemma-vs-ort", "gemma-vs-port"])]
+    #[arg(long, global = true, value_name = "MODE", value_parser = ["vs-ort", "vs-ref", "gemma-vs-ort", "gemma-vs-port", "gemma-bench"])]
     check_burn: Option<String>,
 
     /// Omitted only by `--check-burn`, which is a whole-process mode rather

@@ -14,6 +14,8 @@
 //! more than one command (and by `main()`'s dispatch), so they live here and
 //! are re-exported by this module; `main.rs` imports them from `commands::`.
 
+#[cfg(feature = "burn-rt")]
+mod burn_bench;
 mod check_burn;
 mod drop;
 // `quick` (in `src/quick/`) reuses `index`'s walker — one walker, one set of

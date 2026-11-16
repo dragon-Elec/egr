@@ -1,0 +1,39 @@
+# models/f2llm80 — F2LLM-v2-80M
+
+Two artifacts of the SAME model, one per inference runtime. Both live here;
+the SHA256SUMS pins them.
+
+| file | used by | provenance |
+|---|---|---|
+| `model_int8.onnx` (77 MB) | `--infer-runtime ort` (default) | exported from the official fp32 checkpoint with `optimum-cli export onnx --task feature-extraction`, then dynamic-int8 quantized per-channel on MatMul + Gather; two safety edits applied and verified (NaN-guard removal, `-inf` → `-1e4`) — see `src/f2llm.rs` header. |
+| `model.safetensors` (153 MB) | `--infer-runtime burn` (`--features burn-rt`) | `codefuse-ai/F2LLM-v2-80M` on HF, repo commit `ad88d7a126711f1490cd4bad645dc9d3acc2af6a`, bf16, **sha256 `2177fbd79bd6259904a54514e0e313efd28704acd98bfe276a06b2c638f2e4c1`**. |
+| `tokenizer.json` | both | from the same HF repo. |
+| `config.json` | reference only | `Qwen3Model`: 8 layers, hidden 320, 16 q / 8 kv heads, head_dim 128, theta 1e6. |
+
+**Why both.** They are two encodings of one model, so `model_id` hashes the
+ONNX blob + tokenizer under BOTH runtimes (see `src/models/registry.rs`): the
+runtime is not part of the index identity, so switching engines never forces a
+re-index. `model_int8.onnx` is therefore required even on a burn-only install —
+`always_required` in the registry entry says so, and removing it would silently
+change the swap-gate key.
+
+**They are not numerically identical.** Measured on the probe corpus
+(2026-11-17, `bench/f2llm-burn/`):
+
+- burn (f32) vs an independent f32 reference forward: **min cosine 0.9999999**
+- the int8 ONNX vs that same f32 reference: **min cosine 0.937165**
+
+Weight-only int8 costs 0.9992–0.9998; the gap is dynamic ACTIVATION
+quantisation inside the ORT export. So the burn arm is the numerically exact one
+and the shipped int8 arm is the lossy one — both are shipped, and which one ran
+is always printed (`[runtime ort]` / `[runtime burn]` on the status line) and
+keyed separately on the daemon socket.
+
+Download:
+
+```bash
+mkdir -p models/f2llm80
+base=https://huggingface.co/codefuse-ai/F2LLM-v2-80M/resolve/main
+curl -L -o models/f2llm80/model.safetensors "$base/model.safetensors"
+sha256sum -c SHA256SUMS   # from this directory
+```

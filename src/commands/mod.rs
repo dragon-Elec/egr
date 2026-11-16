@@ -8,11 +8,13 @@
 //!   - `search` — `egr search`
 //!   - `status` — `egr status`
 //!   - `drop`   — `egr drop`
+//!   - `check_burn` — `--check-burn`, the numerics gates between runtimes
 //!
 //! `Detail`, `FileStats` and the two JSON/error-by-class helpers are shared by
 //! more than one command (and by `main()`'s dispatch), so they live here and
 //! are re-exported by this module; `main.rs` imports them from `commands::`.
 
+mod check_burn;
 mod drop;
 // `quick` (in `src/quick/`) reuses `index`'s walker — one walker, one set of
 // ignore rules, so the two commands cannot drift (§2.7). `pub(crate) mod`
@@ -24,6 +26,7 @@ mod quick;
 mod search;
 mod status;
 
+pub(crate) use check_burn::check_burn;
 pub(crate) use drop::cmd_drop;
 pub(crate) use index::cmd_index;
 pub(crate) use quick::{cmd_quick, resolve_knobs};

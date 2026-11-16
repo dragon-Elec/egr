@@ -1,0 +1,5 @@
+[SINGLE] rss_before=9.0MB hwm_before=9.0MB
+[SINGLE] tokenized 28 pairs tok=4ms max_len=802 total_tokens=5860 sub_batches=6 lens=[189, 516, 533, 773, 794, 802]
+SINGLE first_score=-5.306774 score_fp=da8bd053475f53fe
+RESULT variant=SINGLE threads=6 batch=28 max_len=802 sub_batches=6 load_ms=1037 load_total_ms=3919 rss_before=9.0 rss_after_load=501.5 hwm_before=9.0 hwm_after_load=573.2 rss_after_run0=574.8 hwm_after_run0=574.8 rss_after_loop=660.4 hwm_after_loop=660.4 anon_load=479.2 file_load=22.4 anon_run0=551.8 file_run0=23.1 anon_loop=637.4 file_loop=23.0 run0_ms=3200 batch_mean_ms=3231.4 batch_min_ms=3039.6 batch_max_ms=3462.0
+[SINGLE] load=1037ms state_after_load=492.5MB peak=660.4MB batch_mean=3231.4ms

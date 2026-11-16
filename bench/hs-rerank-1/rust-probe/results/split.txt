@@ -1,0 +1,24 @@
+[SPLIT] rss_before=8.6MB hwm_before=8.6MB
+[SPLIT] MAP 72c4fa117000-72c4ffed8000 rw-p 03b17000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214e9000-72c5214ea000 rw-p 00000000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214ea000-72c5214eb000 rw-p 00000000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214eb000-72c5214ed000 rw-p 00001000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214ed000-72c5214ee000 rw-p 00006000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f0000-72c5214f2000 rw-p 00004000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f2000-72c5214f3000 rw-p 00004000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f3000-72c5214f4000 rw-p 00004000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f4000-72c5214f5000 rw-p 00002000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f5000-72c5214f6000 rw-p 00006000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f6000-72c5214f7000 rw-p 00005000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f7000-72c5214f8000 rw-p 00002000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f8000-72c5214f9000 rw-p 00001000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214f9000-72c5214fb000 rw-p 00003000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214fb000-72c5214fc000 rw-p 00001000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214fc000-72c5214fd000 rw-p 00003000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214fd000-72c5214ff000 rw-p 00000000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c5214ff000-72c521500000 rw-p 00005000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] MAP 72c521500000-72c521501000 rw-p 00003000 08:04 1088973                    /media/ray/data/maintainance/basic-RE/egr/models/hs-rerank-1/model.onnx.data
+[SPLIT] tokenized 28 pairs tok=3ms max_len=802 total_tokens=5860 sub_batches=6 lens=[189, 516, 533, 773, 794, 802]
+SPLIT first_score=-5.306774 score_fp=da8bd053475f53fe
+RESULT variant=SPLIT threads=6 batch=28 max_len=802 sub_batches=6 load_ms=426 load_total_ms=3410 rss_before=8.6 rss_after_load=408.3 hwm_before=8.6 hwm_after_load=479.9 rss_after_run0=464.8 hwm_after_run0=479.9 rss_after_loop=550.4 hwm_after_loop=550.4 anon_load=385.5 file_load=22.8 anon_run0=423.1 file_run0=41.7 anon_loop=508.8 file_loop=41.7 run0_ms=3043 batch_mean_ms=3097.8 batch_min_ms=2909.9 batch_max_ms=3206.6
+[SPLIT] load=426ms state_after_load=399.7MB peak=550.4MB batch_mean=3097.8ms

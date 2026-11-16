@@ -342,11 +342,12 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
                 t_total.elapsed().as_millis()
             );
         } else {
+            // No PASS/FAIL vocabulary here: this mode is informational, and a
+            // "FAIL" that exits 0 teaches people the gate is advisory.
             println!(
-                "check-burn vs-ort: {} texts, min cosine {worst:.7} (text {worst_idx}), \
-                 gate {gate:.4} — {}",
-                pairs.len(),
-                if pass { "PASS" } else { "FAIL" }
+                "check-burn vs-ort: {} texts, burn vs the int8 export min cosine \
+                 {worst:.7} (text {worst_idx}); f32 gate {gate:.4} is not applied here",
+                pairs.len()
             );
             println!(
                 "  runtime: ort {ort_ms} ms, burn {burn_ms} ms (flex CPU); VmHWM {hwm_mb} MB"

@@ -19,6 +19,8 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
 | `--no-daemon` | run in-process even if `egr serve` is available (`EGR_NO_DAEMON=1` does the same). |
+| `--infer-runtime ort\|burn` | which engine executes the forward (default `ort`). `burn` needs a `--features burn-rt` build; on a default build it fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
+| `--check-burn vs-ref\|vs-ort` | numerics gate between runtimes; whole-process mode, no subcommand. `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). |
 
 ## Commands
 

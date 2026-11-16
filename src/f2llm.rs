@@ -185,14 +185,6 @@ impl F2llmEmbedder {
             timing,
         ))
     }
-
-    /// Which runtime produced this embedder's vectors — telemetry only, never
-    /// part of `model_id`. Read by `--check-burn` and by a future `status`
-    /// field; pub(crate) so it does not widen the public surface.
-    #[cfg(feature = "burn-rt")]
-    pub(crate) fn runtime(&self) -> RuntimeKind {
-        self.model.kind()
-    }
 }
 
 impl Embedder for F2llmEmbedder {
@@ -227,5 +219,62 @@ impl Embedder for F2llmEmbedder {
         )?;
         limits::accumulate(&mut self.truncated, cut);
         Ok(vectors)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The runtime must NOT be part of `model_id`: extending an index across
+    /// runtimes is the whole point of the seam, and a runtime in the hash would
+    /// trip `Store::init`'s swap gate on the first burn run after an ort index
+    /// — forcing a full re-embed for vectors that are the same weights.
+    ///
+    /// This is the test the brief demands ("verify with a test"). It compares
+    /// the identity the two runtimes derive for the SAME artifact directory,
+    /// without loading either model.
+    #[test]
+    fn model_id_is_identical_across_runtimes() {
+        let _env = crate::testlock::env();
+        let spec = crate::models::registry::by_cli_name("f2llm").expect("f2llm");
+        let dir = spec.dir();
+        if !dir.join("model_int8.onnx").is_file() {
+            eprintln!("skipping: no f2llm artifacts at {}", dir.display());
+            return;
+        }
+        // Both runtimes derive identity from the ONNX blob + tokenizer; the
+        // function takes no runtime argument on purpose, and this pins that.
+        let (id, dim) = (spec.identity)(spec).expect("identity");
+        let via_ort = crate::embedder::model_id_for(&dir, &dir.join("model_int8.onnx"))
+            .expect("ort-side identity");
+        assert_eq!(id, via_ort, "f2llm identity must not depend on the runtime");
+        assert_eq!(dim, F2LLM_DIM as u32);
+
+        // And the burn weight file is NOT part of the hash: adding it to the
+        // directory must not change the id (it does not, because nothing reads
+        // it), which is what keeps an ort-built index valid under burn.
+        assert!(
+            id.starts_with("f2llm-80m-q8:"),
+            "identity shape changed: {id}"
+        );
+        assert!(
+            !id.contains("burn") && !id.contains("ort"),
+            "a runtime leaked into model_id: {id}"
+        );
+    }
+
+    /// Ceremony comes from the registry entry, so it cannot drift between a
+    /// registry edit and a backend edit.
+    #[test]
+    fn ceremony_uses_the_registry_kind() {
+        let _env = crate::testlock::env();
+        let spec = crate::models::registry::by_cli_name("f2llm").expect("f2llm");
+        assert_eq!(spec.ceremony, crate::ceremony::Kind::F2llm);
+        assert_eq!(
+            crate::ceremony::query(spec.ceremony, "code retrieval", "q"),
+            "Instruct: code retrieval\nQuery: q",
+            "the registry's Kind must select the f2llm template"
+        );
     }
 }

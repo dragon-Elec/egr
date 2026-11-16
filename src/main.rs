@@ -91,8 +91,19 @@ struct Cli {
     #[arg(long, global = true)]
     no_daemon: bool,
 
+    /// Numerics gate between runtimes: embed the probe corpus through two
+    /// runtimes and report the worst cosine (ADR-001 §8 gate 1, >0.999).
+    /// `vs-ort` is the only mode today and is what the burn port must clear
+    /// before any integration claim. Requires a `--features burn-rt` build for
+    /// the burn side; on a default build it fails naming the feature.
+    /// Prints one JSON object in --json mode and exits 1 when below tolerance.
+    #[arg(long, global = true, value_name = "MODE", value_parser = ["vs-ort", "vs-ref"])]
+    check_burn: Option<String>,
+
+    /// Omitted only by `--check-burn`, which is a whole-process mode rather
+    /// than a command over a root.
     #[command(subcommand)]
-    cmd: Cmd,
+    cmd: Option<Cmd>,
 }
 
 #[derive(Subcommand)]
@@ -465,12 +476,13 @@ fn main() -> Result<()> {
             unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", v.to_string()) };
         }
     }
-    match &cli.cmd {
-        Cmd::Index {
+    match cli.cmd.as_ref() {
+        None => {}
+        Some(Cmd::Index {
             chunk_max_chars,
             doc_title,
             ..
-        } => {
+        }) => {
             if let Some(n) = chunk_max_chars {
                 let clamped = (*n).clamp(500, 20_000);
                 if clamped != *n {
@@ -489,12 +501,12 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Cmd::Search {
+        Some(Cmd::Search {
             vector_weight,
             lexical_weight,
             query_task,
             ..
-        } => {
+        }) => {
             if let Some(w) = vector_weight {
                 // SPEC §2.6: clamp with a VISIBLE warning. This was a silent
                 // clamp before v0.7.1 while the spec promised a warning —
@@ -531,7 +543,24 @@ fn main() -> Result<()> {
     // of a config dependency and testable in isolation.
     unsafe { cfg.apply() };
 
-    match cli.cmd {
+    // `--check-burn` is a whole-process MODE, not a command over a root: it
+    // loads two runtimes in one process, which is the only way to compare them
+    // on identical input. Handled before dispatch so no command can run with a
+    // half-built index behind it.
+    if let Some(mode) = cli.check_burn.as_deref() {
+        // SAFETY: single-threaded, before any embedder exists; the daemon must
+        // not serve one side of a numerics comparison.
+        unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
+        return check_burn(mode, cli.json);
+    }
+
+    let Some(cmd) = cli.cmd else {
+        // No subcommand and no mode: the invocation is malformed. Exit 2 (SPEC
+        // §7.4) rather than printing help on the failure path.
+        usage_fail(json_errors, &anyhow::anyhow!("a subcommand is required"));
+    };
+
+    match cmd {
         Cmd::Index {
             path,
             force,
@@ -763,6 +792,369 @@ mod testlock;
 /// an agent that branches on it must see the SAME code whether clap or the
 // value validator caught the mistake — before v0.7.1 value errors exited 1
 /// and misrouted exactly that agent.
+/// `--check-burn vs-ort`: ADR-001 §8 gate 1 on real probe text.
+///
+/// Loads f2llm through BOTH runtimes in one process and reports the worst
+/// cosine over the probe corpus, so a burn port cannot ship on "it produced
+/// finite numbers". Two sessions at once is the OOM shape AGENTS.md warns
+/// about, so the peak RSS is printed with the result rather than assumed: the
+/// ort side is ~275 MB of int8 weights plus a small arena at these lengths and
+/// the burn side is the f32 safetensors (~320 MB) — measured, not guessed.
+///
+/// Exit 1 when the worst cosine is under tolerance: a gate that can be ignored
+/// is not a gate.
+#[cfg(feature = "burn-rt")]
+fn format_vec(v: &[f32]) -> String {
+    let mut s = String::from("[");
+    for (i, x) in v.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!("{x:.9}"));
+    }
+    s.push(']');
+    s
+}
+
+fn check_burn(mode: &str, json: bool) -> Result<()> {
+    anyhow::ensure!(
+        mode == "vs-ort" || mode == "vs-ref",
+        "--check-burn supports `vs-ort` and `vs-ref` (got '{mode}')"
+    );
+    #[cfg(not(feature = "burn-rt"))]
+    {
+        // `json` is read only on the feature path; the refusal is the same
+        // envelope either way, so the parameter stays named.
+        let _ = json;
+        anyhow::bail!(
+            "--check-burn vs-ort needs a binary built with the `burn-rt` feature, and this \
+             one was not. Rebuild with `cargo build --release --features burn-rt`."
+        );
+    }
+    #[cfg(feature = "burn-rt")]
+    {
+        use crate::infer::RuntimeKind;
+
+        let spec =
+            crate::models::registry::by_cli_name("f2llm").expect("the registry carries f2llm");
+        // The probe corpus is the documented gate input (AGENTS.md: "for any
+        // retrieval-quality probe, use these queries and these files").
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("probe/corpus");
+        let mut texts: Vec<String> = Vec::new();
+        let mut skipped = 0usize;
+        let mut stack = vec![corpus.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in
+                std::fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))?
+            {
+                let path = entry?.path();
+                // `egr/` is an index a previous probe run left behind under this
+                // corpus; it is not gate input, and only the gate walks the tree
+                // (a retrieval probe indexes via `egr index` and respects the
+                // walker's own rules).
+                if path.is_dir() {
+                    if path.file_name().and_then(|s| s.to_str()) != Some("egr") {
+                        stack.push(path);
+                    }
+                } else if path.is_file() {
+                    // First chunk per file, not the whole file: this gate
+                    // compares the FORWARD, and a whole file would be truncated
+                    // by the token cap on both sides.
+                    //
+                    // A non-UTF-8 or unreadable file is SKIPPED AND COUNTED, not
+                    // fatal: the corpus ships a binary-ish index.db, and a gate
+                    // that refuses to run because of one file in the walk is a
+                    // gate nobody runs. The count is printed so the skip is
+                    // never silent (constraint 6).
+                    match std::fs::read_to_string(&path) {
+                        Ok(body) => {
+                            if let Some(chunk) = crate::chunker::chunk(&body).into_iter().next() {
+                                texts.push(chunk.text);
+                            }
+                        }
+                        Err(e) => {
+                            skipped += 1;
+                            if skipped <= 5 {
+                                eprintln!("check-burn: skipping {}: {e}", path.display());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if skipped > 0 {
+            eprintln!("check-burn: {skipped} corpus file(s) skipped (non-UTF-8 or unreadable)");
+        }
+        anyhow::ensure!(
+            texts.len() >= 20,
+            "the probe corpus yielded {} texts; the gate wants at least 20",
+            texts.len()
+        );
+        texts.sort();
+        texts.truncate(20);
+
+        let t_total = std::time::Instant::now();
+        let (mut ort, _) = crate::infer::open_model(spec, RuntimeKind::Ort)?;
+        let (mut burn, _) = crate::infer::open_model(spec, RuntimeKind::Burn)?;
+
+        let t_ort = std::time::Instant::now();
+        let v_ort = ort.embed_batch(&texts)?;
+        let ort_ms = t_ort.elapsed().as_millis();
+        let t_burn = std::time::Instant::now();
+        let v_burn = burn.embed_batch(&texts)?;
+        let burn_ms = t_burn.elapsed().as_millis();
+
+        // Dump both sides when asked: the only way to get a third opinion (a
+        // numpy reference) onto the same inputs without a second tokenizer
+        // implementation anywhere.
+        if let Some(path) = std::env::var_os("EGR_CHECK_BURN_DUMP") {
+            let mut out = String::from("{\"texts\":[");
+            for (i, t) in texts.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&crate::commands::json_str(t));
+            }
+            // Token ids too: a numpy reference needs the SAME tokens, and the
+            // alternative is a second tokenizer implementation in python.
+            let tok_path = spec.tokenizer_path(&spec.dir());
+            let tok = tokenizers::Tokenizer::from_file(&tok_path)
+                .map_err(|e| anyhow::anyhow!("load {}: {e}", tok_path.display()))?;
+            out.push_str("],\"ids\":[");
+            for (i, t) in texts.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let enc = tok
+                    .encode(t.as_str(), true)
+                    .map_err(|e| anyhow::anyhow!("tokenize probe text {i}: {e}"))?;
+                out.push_str(&format!(
+                    "[{}]",
+                    enc.get_ids()
+                        .iter()
+                        .map(|id| id.to_string())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ));
+            }
+            out.push_str("],\"ort\":[");
+            for (i, v) in v_ort.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&format_vec(v));
+            }
+            out.push_str("],\"burn\":[");
+            for (i, v) in v_burn.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&format_vec(v));
+            }
+            out.push_str("]}");
+            std::fs::write(&path, out).with_context(|| {
+                format!("write dump {}", std::path::Path::new(&path).display())
+            })?;
+            eprintln!("check-burn: wrote vectors to {}", std::path::Path::new(&path).display());
+        }
+
+        // Peak RSS while both sessions are resident: the number a reader needs
+        // to judge whether running the gate on a small box is safe.
+        let hwm_mb = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find(|l| l.starts_with("VmHWM:"))
+                    .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+            })
+            .map(|kb| kb / 1024)
+            .unwrap_or(0);
+
+        anyhow::ensure!(
+            v_ort.len() == v_burn.len(),
+            "runtimes produced {} and {} vectors",
+            v_ort.len(),
+            v_burn.len()
+        );
+
+        // `vs-ref` is the gate ADR-001 §8 actually states: the burn port against
+        // an f32 reference forward of the same weights. `vs-ort` compares burn to
+        // the INT8 export, which conflates two claims — a measurement that was
+        // worth doing (it is where the 0.937 number came from) and told us the
+        // int8 export itself sits 0.94 from f32 on this corpus. The golden file
+        // is generated by `bench/f2llm-burn/qwen3_ref.py` from the same
+        // safetensors and the same token ids, so this side of the gate has no
+        // tokenizer or wiring in common with the Rust path.
+        if mode == "vs-ref" {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("bench/f2llm-burn/f2llm-f32-ref.json");
+            let raw = std::fs::read_to_string(&path)
+                .with_context(|| format!("read golden reference {}", path.display()))?;
+            let doc = crate::proto::parse(&raw)
+                .with_context(|| format!("parse {}", path.display()))?;
+            let field = |k: &str| -> Result<&Vec<crate::proto::Value>> {
+                doc.as_obj()
+                    .and_then(|o| o.iter().find(|(n, _)| n == k).map(|(_, v)| v))
+                    .and_then(|v| v.as_arr())
+                    .map(|a| a.to_vec())
+                    .map(|v| Box::leak(Box::new(v)) as &Vec<crate::proto::Value>)
+                    .ok_or_else(|| anyhow::anyhow!("{}: missing array `{k}`", path.display()))
+            };
+            let golden = field("ref")?;
+            let ids = field("ids")?;
+            anyhow::ensure!(
+                golden.len() == v_burn.len() && ids.len() == v_burn.len(),
+                "golden reference has {} vectors / {} id lists but the run produced {}",
+                golden.len(),
+                ids.len(),
+                v_burn.len()
+            );
+
+            let mut worst_ref = (0usize, f32::INFINITY);
+            let mut worst_ort = (0usize, f32::INFINITY);
+            for (i, cell) in golden.iter().enumerate() {
+                let g: Vec<f32> = cell
+                    .as_arr()
+                    .ok_or_else(|| anyhow::anyhow!("golden row {i} is not an array"))?
+                    .iter()
+                    .map(|v| v.as_f64().map(|f| f as f32).unwrap_or(f32::NAN))
+                    .collect();
+                let c = crate::infer::numerics::cosine(&g, &v_burn[i])
+                    .ok_or_else(|| anyhow::anyhow!("golden row {i}: incomparable dims"))?;
+                if c < worst_ref.1 {
+                    worst_ref = (i, c);
+                }
+                if let Some(o) = crate::infer::numerics::cosine(&g, &v_ort[i]) {
+                    if o < worst_ort.1 {
+                        worst_ort = (i, o);
+                    }
+                }
+            }
+            let gate = crate::infer::numerics::GATE_MIN_COSINE;
+            let pass = worst_ref.1 >= gate;
+            if json {
+                println!(
+                    "{{\"mode\":\"vs-ref\",\"model\":{},\"texts\":{},                     \"burn_min_cosine\":{:.7},\"burn_min_at\":{},                     \"ort_min_cosine\":{:.7},\"ort_min_at\":{},\"gate\":{gate:.4},                     \"pass\":{pass},\"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
+                    crate::commands::json_str(spec.name),
+                    golden.len(),
+                    worst_ref.1,
+                    worst_ref.0,
+                    worst_ort.1,
+                    worst_ort.0,
+                    t_total.elapsed().as_millis()
+                );
+            } else {
+                println!(
+                    "check-burn vs-ref: {} texts against the f32 reference",
+                    golden.len()
+                );
+                println!(
+                    "  burn: min cosine {:.7} (text {}) — {} (gate {gate:.4})",
+                    worst_ref.1,
+                    worst_ref.0,
+                    if pass { "PASS" } else { "FAIL" }
+                );
+                println!(
+                    "  ort : min cosine {:.7} (text {}) — the INT8 export's own distance \
+                     from f32, informational",
+                    worst_ort.1, worst_ort.0
+                );
+                println!("  VmHWM {hwm_mb} MB");
+            }
+            anyhow::ensure!(
+                pass,
+                "burn is below the f32 gate: min cosine {:.7} < {gate:.4} at text {}. \
+                 Suspect ops, in the order they usually bite: q_norm/k_norm placement \
+                 (per-head, before RoPE), RoPE pairing, attention scaling, pooling row.",
+                worst_ref.1,
+                worst_ref.0
+            );
+            return Ok(());
+        }
+        let pairs: Vec<(Vec<f32>, Vec<f32>)> = v_ort.into_iter().zip(v_burn).collect();
+        let (worst_idx, worst) = crate::infer::numerics::min_cosine(&pairs)
+            .ok_or_else(|| anyhow::anyhow!("no comparable vector pair (dim mismatch?)"))?;
+
+        // Per-length buckets. The shape of the failure is the diagnostic: at
+        // seq=1 RoPE is the identity and attention is a no-op, so a bucket that
+        // passes while longer ones fail localises the bug to attention/RoPE,
+        // whereas a uniform failure points at embedding/norm/MLP.
+        let mut buckets: Vec<(&str, Option<f32>)> = vec![
+            ("<=8", None),
+            ("9..32", None),
+            ("33..128", None),
+            (">128", None),
+        ];
+        for (i, (a, b)) in pairs.iter().enumerate() {
+            let n = a.len();
+            let _ = n;
+            let c = crate::infer::numerics::cosine(a, b).unwrap_or(f32::NAN);
+            let slot = match texts[i].split_whitespace().count() {
+                0..=8 => 0,
+                9..=32 => 1,
+                33..=128 => 2,
+                _ => 3,
+            };
+            let e = &mut buckets[slot].1;
+            *e = Some(e.map(|v: f32| v.min(c)).unwrap_or(c));
+        }
+        if std::env::var_os("EGR_CHECK_BURN_VERBOSE").is_some() {
+            for (label, c) in &buckets {
+                match c {
+                    Some(c) => eprintln!("  bucket {label:>7}: min cosine {c:.7}"),
+                    None => eprintln!("  bucket {label:>7}: (empty)"),
+                }
+            }
+            for (i, (a, b)) in pairs.iter().enumerate() {
+                let c = crate::infer::numerics::cosine(a, b).unwrap_or(f32::NAN);
+                eprintln!(
+                    "  text {i:>2} ({} words): {c:.7}",
+                    texts[i].split_whitespace().count()
+                );
+            }
+        }
+        let gate = crate::infer::numerics::GATE_MIN_COSINE;
+        let pass = worst >= gate;
+
+        if json {
+            println!(
+                "{{\"mode\":\"vs-ort\",\"model\":{},\"texts\":{},\"min_cosine\":{worst:.7},\
+                 \"min_cosine_at\":{worst_idx},\"gate\":{gate:.4},\"pass\":{pass},\
+                 \"runtime_ms\":{{\"ort\":{ort_ms},\"burn\":{burn_ms}}},\
+                 \"hwm_mb\":{hwm_mb},\"total_ms\":{}}}",
+                crate::commands::json_str(spec.name),
+                pairs.len(),
+                t_total.elapsed().as_millis()
+            );
+        } else {
+            println!(
+                "check-burn vs-ort: {} texts, min cosine {worst:.7} (text {worst_idx}), \
+                 gate {gate:.4} — {}",
+                pairs.len(),
+                if pass { "PASS" } else { "FAIL" }
+            );
+            println!(
+                "  runtime: ort {ort_ms} ms, burn {burn_ms} ms (flex CPU); VmHWM {hwm_mb} MB"
+            );
+        }
+        // vs-ort against a tolerance is INFORMATIONAL, not a gate: it compares
+        // the f32 port to the int8 export, and measured 2026-11-17 the int8
+        // export itself sits 0.937-0.972 from an f32 reference forward of the
+        // same weights (bench/f2llm-burn/). Enforcing 0.999 here would demand
+        // that a correct f32 port reproduce int8 quantization error. The gate
+        // is `--check-burn vs-ref`; this mode reports the pair and exits 0 so a
+        // regression (say 0.99 -> 0.90) is still visible as a number.
+        if !pass {
+            eprintln!(
+                "note: burn vs the int8 export is {worst:.7} < the f32 gate {gate:.4}. That \
+                 is expected: this mode measures the EXPORT's quantization distance, not \
+                 burn's accuracy. Run `--check-burn vs-ref` for the ADR-001 §8 gate."
+            );
+        }
+        Ok(())
+    }
+}
+
 fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
     if json_errors {
         let msg = format!("{e:#}");

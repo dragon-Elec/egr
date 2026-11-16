@@ -334,9 +334,40 @@ Shipped as the default backend (speed profile).
 
 ### 5.4 Shared runtime rules
 
-- Runtime: ONNX Runtime via the `ort` crate, in-process, statically linked.
-  Session: `GraphOptimizationLevel::Level3`, intra-op threads = half the cores
-  capped at 8 (`--threads` overrides).
+- **Two axes, deliberately independent**: a MODEL (weights, tokenizer, dim,
+  pooling, ceremony) and a RUNTIME (what executes the forward). The model table
+  is `src/models/registry.rs`; the runtime trait is
+  `src/infer/mod.rs::InferenceRuntime` + `LoadedModel`. Adding a model is one
+  registry entry; adding a runtime is one trait impl and every model that lists
+  it gets it. Dispatch chains do not exist: `build_embedder` walks the registry,
+  and `--embedder <typo>` lists the valid names from it.
+- **`model_id` is runtime-independent** (§5.5). Same weights + same ceremony ⇒
+  same identity under every runtime, so switching `--infer-runtime ort|burn` on
+  an existing index does NOT re-index and does NOT trip the swap gate. A runtime
+  in the hash would silently invalidate every index the day a second engine is
+  enabled; the numerics gate (ADR-001 §8) is what guards correctness instead.
+- **Tokenization, length bucketing, the attention budget, order restoration,
+  normalisation and truncation evidence all live above the runtime**
+  (`infer::embed_all`), so two engines see identical batch shapes and report
+  identical evidence. A comparison between runtimes therefore differs only in
+  the kernel.
+- Runtime: **`ort`** (default) — ONNX Runtime via the `ort` crate, in-process,
+  statically linked. Session: `GraphOptimizationLevel::Level3`, intra-op threads
+  = half the cores capped at 8 (`--threads` overrides).
+- Runtime: **`burn`** (`--infer-runtime burn`, requires a `--features burn-rt`
+  build) — burn 0.22 `flex` (pure-Rust CPU), f32 from the official safetensors.
+  Asking for burn on a default build is a loud error naming the build feature,
+  never a silent fallback. The default binary gains ZERO compile-time weight
+  from this: `burn` is an optional dependency behind `burn-rt`.
+  Measured 2026-11-17 (i5-12400F, 6 cores, probe corpus, 20 texts):
+  **burn vs an f32 reference forward = min cosine 0.9999999** (gate 0.999);
+  burn is **~4.9× slower** than ORT int8 (7.3-7.5 s vs 1.5 s for the same 20
+  texts) — the flex backend dequantizes nothing and has no integer GEMM
+  (ADR-001 §4), so this is the honest CPU number, not a tuning failure.
+  An important measurement for the gate's premise: **the int8 ONNX export itself
+  sits at min cosine 0.937 from that same f32 reference** on this corpus. The
+  burn port is the numerically exact arm; the int8 export is the lossy one
+  (see `bench/f2llm-burn/quant_probe.py` for which op loses the most).
 - Attention-unit budget: `batch_rows × max_len² ≤ 1_000_000` (`--attention-units`
   overrides). This is the RAM/speed knob for attention's quadratic term. At
   ~1,000-token chunks it permits 1 row per batch; raising it to 4M (the
@@ -368,9 +399,13 @@ Shipped as the default backend (speed profile).
   artifacts (the fp32 ground-truth pair) and is **never verified on startup** —
   those files are not read by egr, and requiring 1.08 GB of dead weight would
   make the documented q8-only download fail to start.
-- Registry rows are config data (model id, onnx path, dims, prefix templates).
-  Adding a model means adding a backend module behind the trait; it must not
-  require touching the storage or search layer.
+- Registry rows are data (`src/models/registry.rs`): name, artifact dir + files
+  **per runtime**, dim, ceremony `Kind`, pooling style, supported runtimes, and
+  the open/identity functions. Adding a model must not require touching the
+  storage, search, daemon or CLI layers — and it does not.
+- Known wart, stated rather than hidden: `config::Backend` (the config-file
+  vocabulary with `profile` expansion) is still a closed enum, so a new model
+  needs one arm there. That is a file-tier parsing table, not a dispatch chain.
 
 ## 6. Retrieval algorithm
 

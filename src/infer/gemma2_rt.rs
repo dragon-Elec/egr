@@ -533,7 +533,11 @@ impl Model {
         // `build_band_mask` ORs the out-of-window band with the pad mask, and
         // `build_pad_mask` is the [batch,1,1,seq] view of the same tensor.
         let band_mask = build_band_mask(batch, seq, pad_mask.clone(), &device);
-        let pad_mask = build_pad_mask(batch, seq, pad_mask);
+        // The 2-D mask is kept for the pooling weights; the 4-D view is what
+        // attention consumes. `build_pad_mask` only reshapes (the polarity is
+        // already true = masked out) — see its own doc.
+        let pad_mask_2d = pad_mask;
+        let pad_mask = build_pad_mask(batch, seq, pad_mask_2d.clone());
 
         let mut out: Vec<(usize, Vec<f32>, Vec<usize>)> = Vec::with_capacity(taps.len());
 
@@ -558,9 +562,14 @@ impl Model {
         // is its complement), then L2-normalize. `embed_all` normalizes every
         // runtime's output too; doing it here keeps `forward` a complete answer
         // for the gate, and re-normalizing a unit vector is exact.
-        let m: Vec<f32> = pad_mask_data(batch, seq, &pad_mask);
-        let m: Tensor<2> = Tensor::from_data(TensorData::new(m, [batch, seq]), &device);
-        let m3 = m.reshape([batch, seq, 1]);
+        //
+        // The weights are derived ON DEVICE, not read back to the host: burn
+        // stores Bool as `Bool(Native)` on flex but `Bool(U8)` on vulkan, so a
+        // host round-trip (`try_to_vec::<bool>()`) panics with DTypeMismatch on
+        // the GPU arm — observed 2026-11-17 on the first vulkan run of this
+        // port. Staying on device is both portable and one less sync; it also
+        // keeps the pooling inside the fused graph.
+        let m3 = real_token_weights(batch, seq, pad_mask_2d);
         let summed = (projected * m3.clone()).sum_dim(1);
         let counts = m3.sum_dim(1);
         let pooled: Tensor<2> = (summed / counts).reshape([batch, EMBED_DIM]);
@@ -746,17 +755,18 @@ fn build_band_mask(
     band | pad_mask.reshape([batch, 1, 1, seq])
 }
 
-/// `1.0` where the token is REAL — the pooling weight, i.e. the complement of
-/// the masked-out tensor. Read back through `from_data` because burn has no
-/// cheap bool->f32 cast to a host vector.
-fn pad_mask_data(batch: usize, seq: usize, mask: &Tensor<4, Bool>) -> Vec<f32> {
-    let bits: Vec<bool> = mask
-        .clone()
-        .reshape([batch, seq])
-        .into_data()
-        .try_to_vec::<bool>()
-        .expect("bool mask round-trip");
-    bits.iter().map(|b| if *b { 0.0 } else { 1.0 }).collect()
+/// `[batch, seq, 1]` float weights: `1.0` where the token is REAL, `0.0` where
+/// it is padded — the complement of the masked-out Bool mask.
+///
+/// On device, never through the host: burn's bool dtype is backend-dependent
+/// (`Bool(Native)` on flex, `Bool(U8)` on vulkan), so a host round-trip is both
+/// a device sync and a portability trap (it panicked on vulkan, 2026-11-17).
+/// `true = masked out` in, `1 - mask` out — the same polarity, one negation,
+/// stated once here.
+fn real_token_weights(batch: usize, seq: usize, mask: Tensor<2, Bool>) -> Tensor<3> {
+    let masked = mask.int().float();
+    let real = masked.neg() + 1.0;
+    real.reshape([batch, seq, 1])
 }
 
 fn tap_data(t: Tensor<3>, idx: usize) -> Result<Vec<f32>> {

@@ -238,17 +238,24 @@ AVX-VNNI.**
 
 **OOM discipline (this box has OOMed repeatedly — non-negotiable):**
 
-This box is 7,791 MB total. It has been OOMed at least four times: twice
-compiling burn's CubeCL/SPIR-V stack (2026-11-16), once stacking opencode +
-browser + probe + a Python ORT session (2026-11-16), and once starting a
-`cargo build --release --features burn-vulkan` three minutes after a reboot
-while the desktop was still cold-loading (2026-11-17). Every one of those was
-somebody starting a second heavy thing, or trusting a stale memory reading.
+**The intent, stated once and plainly.** This machine is not a build server.
+It is 7,791 MB, it is somebody's actual desktop, and it is being used while we
+work on it. A browser is open, an editor is open, the session running you is
+one of the things that will die. When this box runs out of memory the kernel
+does not kill the wasteful process — it kills whatever looks cheapest, and that
+has meant the editor, the browser, and the agent session mid-sentence.
 
-**The rule is not "measure memory". It is: look at the process table, decide
-whether ONE heavy thing is already running, and only then start the next.**
+So the rule is not "check free -m". The rule is: **you are a guest here, and
+you do not get to be the reason this machine falls over.** Everything below is
+how you discharge that, not the definition of it. If a number here is wrong and
+you can see the box is struggling, the number is wrong — stop the work.
 
-### The gate — run this before every build and every model load
+Every OOM on this box has come from the same act: starting a heavy thing while
+another heavy thing was already running, or trusting a memory reading instead
+of looking at what was actually executing. Not once was it a single process
+that was simply too big. It is always the second one.
+
+### How to discharge it — before every build and every model load
 
 ```bash
 free -m | awk '/^Mem:/{print "avail", $7, "MB"}'
@@ -256,19 +263,19 @@ ps aux --sort=-rss | head -8          # who is already here
 pgrep -c rustc; pgrep -c -f 'egr |check-burn|gemma-bench'
 ```
 
-Then apply both tests. **Failing either one means do not start.**
+Two questions, and **a no to either means you do not start**:
 
-**Test 1 — is something heavy already running?** Exactly one heavy process is
-allowed at a time. Heavy = a rustc/cargo build, a model load, or a probe run.
-`rustc > 1`, or `rustc > 0` together with a running `egr`, is a hard stop: find
-the other thing and wait for it. Never two compiles. Never a compile while a
-model is resident. Never two model loads. This is the failure mode that has
-actually killed the box, and it is the one a free-memory number cannot detect —
-3.5 GB free with two rustcs already running is a box that is about to die.
+**1. Is something heavy already running, and is it mine to wait for?** Exactly
+one heavy process at a time. Heavy = a rustc/cargo build, a model load, a probe
+run. `rustc > 1`, or `rustc > 0` alongside a running `egr`, is a hard stop.
+This is the question that matters, and free memory cannot answer it: 3.5 GB
+free with two rustcs already going is a box that is about to die while looking
+perfectly healthy. If the thing running belongs to the user or another lane,
+wait for it — do not decide your work is more important.
 
-**Test 2 — is there room for the process's measured peak?** Use the real peaks
-below, not a guess. If `avail` is less than the peak plus a 1,000 MB desktop
-floor, do not start.
+**2. Is there room for this process's measured peak, on top of the desktop?**
+Use the real peaks below, not a guess, and add a 1,000 MB floor for the desktop
+the user is actively using.
 
 | Heavy thing | Measured peak |
 |---|---|
@@ -276,7 +283,7 @@ floor, do not start.
 | one rustc, `egr` crate itself | ~1,150 MB |
 | gemma-2 text tower load (542 MB bf16 → f32 host-side) | **~1,080 MB VmHWM** at 32x160, RSS 414 MB at rest |
 | gemma-2 in VRAM | 2,784 MB at 32x160, 5.5 GB at 32x640 (shared 8 GB card that also drives the desktop) |
-| the desktop floor (opencode serve 830 + aft 750 + opencode 320 + node 320) | **~2,200 MB** — this is not freeable |
+| the desktop floor (opencode serve 830 + aft 750 + opencode 320 + node 320) | **~2,200 MB** — this is not freeable and is not yours |
 
 `cargo`/`rustc` may take **25–30% of total (1,950–2,340 MB) when it is the only
 heavy process** — that is within budget and is not a reason to abort a build.
@@ -284,10 +291,10 @@ It is *not* a per-process allowance you may multiply. The 12%-looking rustc that
 scared a lane on 2026-11-17 was simply idle-phase compilation; it grew to 1.1 GB
 when it got to `egr`.
 
-### What has actually killed it, in order
+### The four ways this has actually gone wrong
 
 1. **A second heavy process.** Two rustcs; or rustc + a loaded model; or a
-   probe run beside a browser. This is the top cause by a wide margin.
+   probe run beside a browser. Top cause by a wide margin.
 2. **Starting too soon after boot or after another run.** Give the desktop
    30-60 s to settle; `uptime` load average above ~2 with nothing of ours
    running means something is still starting. A build launched 3 minutes after

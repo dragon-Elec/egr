@@ -237,23 +237,91 @@ AMD RX 580 GPU (no ROCm — CPU inference only). **No AVX-512; has AVX2 +
 AVX-VNNI.**
 
 **OOM discipline (this box has OOMed repeatedly — non-negotiable):**
+
+This box is 7,791 MB total. It has been OOMed at least four times: twice
+compiling burn's CubeCL/SPIR-V stack (2026-11-16), once stacking opencode +
+browser + probe + a Python ORT session (2026-11-16), and once starting a
+`cargo build --release --features burn-vulkan` three minutes after a reboot
+while the desktop was still cold-loading (2026-11-17). Every one of those was
+somebody starting a second heavy thing, or trusting a stale memory reading.
+
+**The rule is not "measure memory". It is: look at the process table, decide
+whether ONE heavy thing is already running, and only then start the next.**
+
+### The gate — run this before every build and every model load
+
+```bash
+free -m | awk '/^Mem:/{print "avail", $7, "MB"}'
+ps aux --sort=-rss | head -8          # who is already here
+pgrep -c rustc; pgrep -c -f 'egr |check-burn|gemma-bench'
+```
+
+Then apply both tests. **Failing either one means do not start.**
+
+**Test 1 — is something heavy already running?** Exactly one heavy process is
+allowed at a time. Heavy = a rustc/cargo build, a model load, or a probe run.
+`rustc > 1`, or `rustc > 0` together with a running `egr`, is a hard stop: find
+the other thing and wait for it. Never two compiles. Never a compile while a
+model is resident. Never two model loads. This is the failure mode that has
+actually killed the box, and it is the one a free-memory number cannot detect —
+3.5 GB free with two rustcs already running is a box that is about to die.
+
+**Test 2 — is there room for the process's measured peak?** Use the real peaks
+below, not a guess. If `avail` is less than the peak plus a 1,000 MB desktop
+floor, do not start.
+
+| Heavy thing | Measured peak |
+|---|---|
+| one rustc, CubeCL/SPIR-V (`pliron_spirv`) | **1,852 MB** (measured 2026-11-17, jobs=1 from-scratch; the older 2.6 GB figure in this file was a colder, less-constrained build) |
+| one rustc, `egr` crate itself | ~1,150 MB |
+| gemma-2 text tower load (542 MB bf16 → f32 host-side) | **~1,080 MB VmHWM** at 32x160, RSS 414 MB at rest |
+| gemma-2 in VRAM | 2,784 MB at 32x160, 5.5 GB at 32x640 (shared 8 GB card that also drives the desktop) |
+| the desktop floor (opencode serve 830 + aft 750 + opencode 320 + node 320) | **~2,200 MB** — this is not freeable |
+
+`cargo`/`rustc` may take **25–30% of total (1,950–2,340 MB) when it is the only
+heavy process** — that is within budget and is not a reason to abort a build.
+It is *not* a per-process allowance you may multiply. The 12%-looking rustc that
+scared a lane on 2026-11-17 was simply idle-phase compilation; it grew to 1.1 GB
+when it got to `egr`.
+
+### What has actually killed it, in order
+
+1. **A second heavy process.** Two rustcs; or rustc + a loaded model; or a
+   probe run beside a browser. This is the top cause by a wide margin.
+2. **Starting too soon after boot or after another run.** Give the desktop
+   30-60 s to settle; `uptime` load average above ~2 with nothing of ours
+   running means something is still starting. A build launched 3 minutes after
+   reboot died this box on 2026-11-17.
+3. **A `nohup`'d or orphaned build nobody was watching.** If a lane is killed
+   mid-build, its child can survive and keep compiling. Check `pgrep -f cargo`
+   after any lane death, and never `nohup` a build without a log file and a
+   named owner.
+4. **A padded batch with a long chunk** — see `EGR_ATTENTION_UNITS` below. Rare
+   for builds, the normal shape for probes.
+
+### Build flags that are not optional
+
+`CARGO_BUILD_JOBS=1`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_RELEASE_DEBUG=0`,
+and `CARGO_TARGET_DIR=/media/ray/data/scratch/<name>` — root disk sits at ~97%
+full (1.1 GB free) and a build there dies mid-link, leaving a broken target dir.
+Feature-gate any backend you are not measuring: a flex-only default build never
+compiles the SPIR-V stack at all.
+
+**A second OOM at jobs=1 is a wall to report, not a retry.** Exit 137, a killed
+child, or the session dying without a result is a STOP-AND-REPORT — never a
+silent retry.
+
+### During the run
+
+Arm every command with a timeout; a wedged process looks identical to a working
+one. Kill and diagnose anything whose log stops advancing for 2 minutes.
+Re-check `free -m` between sequential heavy steps, not once at the start — a
+reading from two minutes ago says nothing about a compile that is mid-flight.
+
 - **One model session per process.** Never fp32+int8 or two models together.
-- `free -h` before each heavy run; stop if <1 GB available.
-- **Check `ps aux --sort=-rss | head` before loading a model too.** The box
-  idles ~2 GB from its ceiling: a browser, orphaned opencode instances and
-  stale daemons eat the margin. A model lane that trusts `free -h` alone can
-  still OOM because 500 MB of harness data lands on top of an already-tight
-  floor. Kill leftover processes before loading, not after the OOM.
-- **Arm every command with a timeout.** A wedged process looks identical to a
-  working one. Kill and diagnose anything whose log stops advancing for 2 min.
-- **Build Rust probes with `CARGO_BUILD_JOBS=1`, `debug=0`, no incremental, and
-  a scratch target dir — and feature-gate any backend you are not measuring.**
-  Compiling burn's CubeCL/SPIR-V stack (pliron_spirv, reachable via the
-  `vulkan` feature) peaks a single rustc at ~2.6 GB and was OOM-killed twice on
-  2026-11-16; building flex-only by default (`--features vulkan` as a separate
-  one-time build) removes that peak entirely. Large-model probe scratch goes
-  on `/media/ray/data/scratch/` (51 GB free), NOT `/tmp` — root disk sits at
-  ~97% full. A second OOM at jobs=1 is a wall to report, not a retry.
+- **Check the process table, not only memory.** The box idles ~2.2 GB from its
+  ceiling; a model lane that trusts `free -h` alone can still OOM because the
+  harness lands on top of an already-tight floor.
 - Bucketed batch, capped `batch × seq²` — see `EGR_ATTENTION_UNITS`. This is
   the rule the ettin probe learned the hard way (`bundle.min.js` as one
   60k-char chunk → 28.6 GB arena request). Any probe that tokenizes real files

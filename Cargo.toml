@@ -81,11 +81,19 @@ burn-vulkan-fused = ["burn-vulkan", "burn-wgpu/fusion"]
 # The AUTOTUNE-only arm: burn-wgpu's `autotune` WITHOUT `fusion`, completing the
 # four-arm attribution matrix.
 burn-vulkan-autotuned = ["burn-vulkan", "burn-wgpu/autotune"]
-# The FULL arm: both fusion and autotune — the shipped GPU configuration this
-# A/B is deciding among. The 2026-11-17 binary sha 9968e8dc at aa767d6 was built
-# with exactly this feature set (the original burn-vulkan-fused), so it remains
-# valid as the full-arm measurement without a rebuild.
-burn-vulkan-full = ["burn-vulkan", "burn-wgpu/fusion", "burn-wgpu/autotune"]
+# The FULL arm: feature COMPOSITION, not direct burn-wgpu feature enabling.
+# burn-vulkan-full must pull burn-vulkan-fused and burn-vulkan-autotuned so the
+# cfg!(feature=...) flags the announce() strings key on are set by the SAME
+# declaration that enables burn-wgpu/fusion and burn-wgpu/autotune — otherwise
+# the binary announces 'fusion off' on the arm that has everything on, which
+# is worse than the original mislabel (sentinel catch, 2026-11-17). Rule: the
+# cfg! flags and the burn-wgpu features are set together or the announce
+# reports a different truth than the build. Cargo dedups features, so the
+# transitive enables arrive exactly once. The 2026-11-17 binary sha 9968e8dc
+# at aa767d6 was built with this feature SET (both wgpu features on) but UNDER
+# THE OLD NAME — it is the full-arm MEASUREMENT only; its announce line predates
+# the honest strings.
+burn-vulkan-full = ["burn-vulkan-fused", "burn-vulkan-autotuned"]
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the

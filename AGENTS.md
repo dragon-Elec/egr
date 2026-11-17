@@ -250,10 +250,10 @@ you do not get to be the reason this machine falls over.** Everything below is
 how you discharge that, not the definition of it. If a number here is wrong and
 you can see the box is struggling, the number is wrong — stop the work.
 
-Every OOM on this box has come from the same act: starting a heavy thing while
-another heavy thing was already running, or trusting a memory reading instead
+Every OOM on this box has come from the same act: running several heavy things
+at once without adding up what they cost, or trusting a memory reading instead
 of looking at what was actually executing. Not once was it a single process
-that was simply too big. It is always the second one.
+that was simply too big — it was always the combination nobody totalled.
 
 ### How to discharge it — before every build and every model load
 
@@ -265,13 +265,17 @@ pgrep -c rustc; pgrep -c -f 'egr |check-burn|gemma-bench'
 
 Two questions, and **a no to either means you do not start**:
 
-**1. Is something heavy already running, and is it mine to wait for?** Exactly
-one heavy process at a time. Heavy = a rustc/cargo build, a model load, a probe
-run. `rustc > 1`, or `rustc > 0` alongside a running `egr`, is a hard stop.
-This is the question that matters, and free memory cannot answer it: 3.5 GB
-free with two rustcs already going is a box that is about to die while looking
-perfectly healthy. If the thing running belongs to the user or another lane,
-wait for it — do not decide your work is more important.
+**1. Does the sum of what would then be running fit?** Concurrency is allowed —
+two or three managed things at once is normal and often right. What is not
+allowed is being wrong about how much they cost together. Heavy = a rustc/cargo
+build (~1-1.9 GB each), a model load (~1.1 GB), a probe run. Two rustcs are
+fine if the arithmetic fits and nothing else is resident; a build beside a
+loaded model is usually not. **`rustc > 1` is not a rule — it is a prompt to do
+the sum.** The only hard stops are: total predicted peak must fit in `avail`
+minus ~1,000 MB for the desktop, and if something is already misbehaving (load
+average climbing, swapping, a lane's process growing without bound), do not add
+to it. If a thing running belongs to the user or another lane, treat it as
+non-negotiable load — do not decide your work is more important.
 
 **2. Is there room for this process's measured peak, on top of the desktop?**
 Use the real peaks below, not a guess, and add a 1,000 MB floor for the desktop
@@ -293,8 +297,10 @@ when it got to `egr`.
 
 ### The four ways this has actually gone wrong
 
-1. **A second heavy process.** Two rustcs; or rustc + a loaded model; or a
-   probe run beside a browser. Top cause by a wide margin.
+1. **Running things in parallel without doing the arithmetic.** Two rustcs and a
+   loaded model is ~4.2 GB before the desktop's 2.2 GB, on a 7.8 GB box — that
+   is the OOM. The mistake was never "two processes"; it was never adding them
+   up. Parallel builds are fine; unaccounted-for parallel builds are not.
 2. **Starting too soon after boot or after another run.** Give the desktop
    30-60 s to settle; `uptime` load average above ~2 with nothing of ours
    running means something is still starting. A build launched 3 minutes after

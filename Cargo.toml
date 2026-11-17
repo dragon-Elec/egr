@@ -71,12 +71,21 @@ burn-rt = ["dep:burn"]
 # older unconstrained profile). Feature-gated: the DEFAULT binary never links
 # it — see AGENTS.md build discipline.
 burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu"]
-# The FUSED Vulkan arm: the same GPU baseline plus burn-wgpu's `fusion` and
-# `autotune`, which is where the fusion-optimizer feature graph actually
-# engages (burn-cubecl-fusion: "Fuse matmul operation followed by elemwise
-# operations into a single kernel"). The null test is two cargo invocations
-# with zero code and zero temporary edits — this arm vs `burn-vulkan`.
-burn-vulkan-fused = ["burn-vulkan", "burn-wgpu/fusion", "burn-wgpu/autotune"]
+# The FUSED-only arm: burn-wgpu's `fusion` WITHOUT `autotune`, so the four-arm
+# null test (baseline / fusion-only / autotune-only / full) attributes the
+# throughput delta to the right lever — the original burn-vulkan-fused enabled
+# both and confounded the variables (sentinel correction, 2026-11-17). This is
+# where the fusion-optimizer feature graph actually engages (burn-cubecl-fusion:
+# "Fuse matmul operation followed by elemwise operations into a single kernel").
+burn-vulkan-fused = ["burn-vulkan", "burn-wgpu/fusion"]
+# The AUTOTUNE-only arm: burn-wgpu's `autotune` WITHOUT `fusion`, completing the
+# four-arm attribution matrix.
+burn-vulkan-autotuned = ["burn-vulkan", "burn-wgpu/autotune"]
+# The FULL arm: both fusion and autotune — the shipped GPU configuration this
+# A/B is deciding among. The 2026-11-17 binary sha 9968e8dc at aa767d6 was built
+# with exactly this feature set (the original burn-vulkan-fused), so it remains
+# valid as the full-arm measurement without a rebuild.
+burn-vulkan-full = ["burn-vulkan", "burn-wgpu/fusion", "burn-wgpu/autotune"]
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the

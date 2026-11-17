@@ -68,19 +68,31 @@ impl BurnDevice {
     /// gemma bench on flex ran 201 tok/s at 32x160, so the mislabel is not
     /// hypothetical. stderr, never stdout (stdout is the JSON contract, §2.10).
     pub(crate) fn announce(self) {
-        let line = match (self, cfg!(feature = "burn-vulkan")) {
-            (BurnDevice::Vulkan, true) => "[burn] backend: vulkan (fused GPU)".to_string(),
-            (BurnDevice::Vulkan, false) => "[burn] backend: flex CPU — EGR_BURN_DEVICE=vulkan                                             was requested but this binary has no burn-vulkan                                             feature; the load will fail rather than fall back"
+        // The fused flag composes with autotune independently
+        // (burn-vulkan-fused vs burn-vulkan-autotuned vs burn-vulkan-full), so
+        // the device alone does not identify the feature state of the binary —
+        // name BOTH. The 2026-11-17 defect this closes: the unfused arm printed
+        // "(fused GPU)" because the string was gated on plain burn-vulkan,
+        // which every GPU build enables.
+        let gpu = match (
+            self,
+            cfg!(feature = "burn-vulkan"),
+            cfg!(feature = "burn-vulkan-fused"),
+            cfg!(feature = "burn-vulkan-autotuned"),
+        ) {
+            (BurnDevice::Vulkan, true, false, false) => "vulkan (GPU, fusion off)".to_string(),
+            (BurnDevice::Vulkan, true, true, false) => "vulkan (fused GPU, autotune off)".to_string(),
+            (BurnDevice::Vulkan, true, false, true) => "vulkan (autotuned GPU, fusion off)".to_string(),
+            (BurnDevice::Vulkan, true, true, true) => "vulkan (fused + autotuned GPU)".to_string(),
+            (BurnDevice::Vulkan, false, _, _) => "flex CPU — EGR_BURN_DEVICE=vulkan                                                     was requested but this binary has no burn-vulkan                                                     feature; the load will fail rather than fall back"
                 .to_string(),
-            (BurnDevice::Flex, true) => {
-                "[burn] backend: flex CPU (explicit; the vulkan feature IS compiled in —                  set EGR_BURN_DEVICE=vulkan for the GPU arm)"
+            (BurnDevice::Flex, true, _, _) => {
+                "flex CPU (explicit; a vulkan feature IS compiled in —                                                  set EGR_BURN_DEVICE=vulkan for the GPU arm)"
                     .to_string()
             }
-            (BurnDevice::Flex, false) => {
-                "[burn] backend: flex CPU (vulkan feature not compiled in)".to_string()
-            }
+            (BurnDevice::Flex, false, _) => "flex CPU (vulkan feature not compiled in)".to_string(),
         };
-        eprintln!("{line}");
+        eprintln!("[burn] backend: {gpu}");
     }
 
     /// The burn handle. `Default::default()` inside `Device::vulkan` is the
@@ -111,4 +123,3 @@ impl BurnDevice {
         }
     }
 }
-

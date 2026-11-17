@@ -50,18 +50,22 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
         .with_context(|| format!("open gemma through burn on device {device_name:?}"))?;
     let load_ms = t_load.elapsed().as_millis();
 
-    // A warmup at the smallest shape first, so the first measured shape is not
-    // paying a one-time kernel/autotune cost. Reported separately: a reader
-    // comparing two builds needs to know whether a difference is startup or
-    // steady state.
-    let warm = std::time::Instant::now();
-    let _ = model.embed_batch(&one_text(16))?;
-    let warmup_ms = warm.elapsed().as_millis();
-
+    // Per-shape warmup (sentinel order 2026-11-17): each (rows,seq) is a
+    // DIFFERENT kernel/autotune set on CubeCL, so a single global warmup lets the
+    // first measured shape absorb autotune for its own shape — the 2026-11-17
+    // fused arm measured 18,210 ms at 32x160 from exactly that bleed while the
+    // same binary did 1,515 tok/s at 32x700. Each shape now runs ONE discarded
+    // forward first (reported as warm_ms) and the timed run after it is
+    // steady-state. 32x160 is egr's quick-mode shape — the row the product
+    // actually reads — so it must not carry another shape's or its own
+    // compile cost.
     let mut results = Vec::with_capacity(SHAPES.len());
     let mut dump: Vec<String> = Vec::new();
     for &(rows, seq) in SHAPES {
         let texts = fixed_texts(rows, seq);
+        let warm = std::time::Instant::now();
+        let _ = model.embed_batch(&texts)?;
+        let warm_ms = warm.elapsed().as_millis();
         // One repeated run: `embed_batch` already batches internally, and a mean
         // over repeats would hide variance behind a float nobody can re-derive.
         let t = std::time::Instant::now();
@@ -76,7 +80,7 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
         );
         let tokens = (rows * seq) as f64;
         let tok_s = tokens / (ms as f64 / 1000.0);
-        results.push((rows, seq, ms, tok_s));
+        results.push((rows, seq, warm_ms, ms, tok_s));
         // The FIRST vector of the FIRST shape is the comparison anchor: it is
         // deterministic (same ids in both builds) and 256 floats of payload.
         if rows == SHAPES[0].0 && seq == SHAPES[0].1 {
@@ -104,12 +108,12 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
     if json {
         let shapes: Vec<String> = results
             .iter()
-            .map(|(r, s, ms, tok)| {
-                format!("{{\"rows\":{r},\"seq\":{s},\"ms\":{ms},\"tok_s\":{tok:.1}}}")
+            .map(|(r, s, warm_ms, ms, tok)| {
+                format!("{{\"rows\":{r},\"seq\":{s},\"warm_ms\":{warm_ms},\"ms\":{ms},\"tok_s\":{tok:.1}}}")
             })
             .collect();
         println!(
-            "{{\"mode\":\"gemma-bench\",\"model\":{},\"device\":{},\"load_ms\":{load_ms},\"warmup_ms\":{warmup_ms},\"session_load_ms\":{},\"tokenizer_load_ms\":{},\"shapes\":[{}],\"vm_hwm_mb\":{hwm}}}",
+            "{{\"mode\":\"gemma-bench\",\"model\":{},\"device\":{},\"load_ms\":{load_ms},\"session_load_ms\":{},\"tokenizer_load_ms\":{},\"shapes\":[{}],\"vm_hwm_mb\":{hwm}}}",
             crate::commands::json_str(spec.name),
             crate::commands::json_str(&device_name),
             timings.session_load_ms,
@@ -118,11 +122,11 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
         );
     } else {
         println!(
-            "gemma-bench: {} on burn device {device_name} (load {load_ms} ms, warmup {warmup_ms} ms)",
+            "gemma-bench: {} on burn device {device_name} (load {load_ms} ms; per-shape warmup is in each row)",
             spec.name
         );
-        for (rows, seq, ms, tok) in &results {
-            println!("  {rows}x{seq}: {ms} ms = {tok:.1} tok/s");
+        for (rows, seq, warm_ms, ms, tok) in &results {
+            println!("  {rows}x{seq}: warmup {warm_ms} ms, then {ms} ms = {tok:.1} tok/s");
         }
         println!("  VmHWM {hwm} MB");
     }
@@ -140,9 +144,4 @@ fn fixed_texts(rows: usize, seq: usize) -> Vec<String> {
     let text = format!("title: bench | text: {body}");
     let _ = rows;
     vec![text; rows]
-}
-
-#[cfg(feature = "burn-rt")]
-fn one_text(words: usize) -> Vec<String> {
-    vec![format!("title: bench | text: {}", "token ".repeat(words))]
 }

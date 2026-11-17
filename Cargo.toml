@@ -52,18 +52,31 @@ burn = { version = "0.22", default-features = false, features = ["std", "flex"],
 # Cost: this stack compiles pliron_spirv (~2.6 GB peak per rustc, OOM-killed this
 # box twice on 2026-11-16). It is feature-gated, so the DEFAULT binary never
 # links it — see AGENTS.md build discipline.
-burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan", "fusion", "autotune"], optional = true }
+burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan"], optional = true }
 
 [features]
 default = []
 # `--infer-runtime burn`. Additive: nothing else changes shape.
 burn-rt = ["dep:burn"]
-# The fused Vulkan arm (`EGR_BURN_DEVICE=vulkan`). Kept separate so the default
-# and `burn-rt` builds never compile the CubeCL/SPIR-V stack. `burn/fusion` and
-# `burn/vulkan` route through burn-core; `dep:burn-wgpu` is the explicit,
-# verifiable declaration of the backend's own features (see the comment on that
-# dependency line).
-burn-vulkan = ["burn-rt", "burn/fusion", "burn/vulkan", "dep:burn-wgpu"]
+# The UNFUSED Vulkan GPU baseline (`EGR_BURN_DEVICE=vulkan`). Kept separate so
+# the default and `burn-rt` builds never compile the CubeCL/SPIR-V stack.
+# `burn/vulkan` routes through burn-core; `dep:burn-wgpu` is the explicit,
+# verifiable declaration of the backend. fusion/autotune are deliberately NOT
+# here: this arm is the null-test baseline, and a partly-fused baseline would
+# invalidate the fused-vs-unfused A/B (sentinel order, 2026-11-17).
+# `burn/fusion` is NOT here either — it belongs only on the fused arm below;
+# leaving it on the baseline would make it partly fused through the burn-core
+# route. Cost: this stack compiles pliron_spirv (measured 1,852 MB peak rustc
+# RSS at jobs=1/debug=0, avail floor 1,917 MB — memory #3272; ~2.6 GB on the
+# older unconstrained profile). Feature-gated: the DEFAULT binary never links
+# it — see AGENTS.md build discipline.
+burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu"]
+# The FUSED Vulkan arm: the same GPU baseline plus burn-wgpu's `fusion` and
+# `autotune`, which is where the fusion-optimizer feature graph actually
+# engages (burn-cubecl-fusion: "Fuse matmul operation followed by elemwise
+# operations into a single kernel"). The null test is two cargo invocations
+# with zero code and zero temporary edits — this arm vs `burn-vulkan`.
+burn-vulkan-fused = ["burn-vulkan", "burn-wgpu/fusion", "burn-wgpu/autotune"]
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the

@@ -27,10 +27,55 @@
 #[cfg(feature = "burn-rt")]
 use anyhow::{Context, Result};
 
-/// Shapes the benchmark always runs. 32x160 is the shape egr actually issues for
-/// a quick query batch; 32x700 is an indexing batch; 8x700 a small one.
+/// Default shapes the benchmark runs when `EGR_BENCH_SHAPES` is unset. 32x160 is
+/// the shape egr actually issues for a quick query batch; 32x700 is an indexing
+/// batch; 8x700 a small one.
 #[cfg(feature = "burn-rt")]
 const SHAPES: &[(usize, usize)] = &[(32, 160), (32, 700), (8, 700)];
+
+/// Shape list override: `EGR_BENCH_SHAPES="28:160,64:160,128:160"`.
+///
+/// Rule #3141: a value that will be swept starts as a knob. The batch sweep
+/// (does throughput scale with rows at fixed seq, i.e. is the card
+/// dispatch-bound or compute-bound?) cannot be run against a const without a
+/// rebuild per value, and 32x160 is egr's quick shape while 28x160 is quick's
+/// TRUE slice count — neither can be reached by editing a const for every
+/// trial. Invalid entries are refused rather than silently skipped: a typo in
+/// a sweep list must not read as a shape that produced no row.
+#[cfg(feature = "burn-rt")]
+fn bench_shapes() -> Result<Vec<(usize, usize)>> {
+    let Ok(raw) = std::env::var("EGR_BENCH_SHAPES") else {
+        return Ok(SHAPES.to_vec());
+    };
+    let mut out = Vec::new();
+    for part in raw.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let (r, s) = part.split_once(':').ok_or_else(|| {
+            anyhow::anyhow!(
+                "EGR_BENCH_SHAPES entry {part:?} is not rows:seq — use e.g. 28:160,64:160"
+            )
+        })?;
+        let rows: usize = r.trim().parse().map_err(|_| {
+            anyhow::anyhow!("EGR_BENCH_SHAPES entry {part:?}: {r:?} is not a row count")
+        })?;
+        let seq: usize = s.trim().parse().map_err(|_| {
+            anyhow::anyhow!("EGR_BENCH_SHAPES entry {part:?}: {s:?} is not a sequence length")
+        })?;
+        anyhow::ensure!(
+            rows > 0 && rows <= 4096 && seq > 0 && seq <= 32768,
+            "EGR_BENCH_SHAPES entry {part:?}: rows must be 1..=4096 and seq 1..=32768"
+        );
+        out.push((rows, seq));
+    }
+    anyhow::ensure!(
+        !out.is_empty(),
+        "EGR_BENCH_SHAPES set but produced no shapes"
+    );
+    Ok(out)
+}
 
 #[cfg(feature = "burn-rt")]
 pub(crate) fn gemma_bench(json: bool) -> Result<()> {
@@ -59,9 +104,10 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
     // steady-state. 32x160 is egr's quick-mode shape — the row the product
     // actually reads — so it must not carry another shape's or its own
     // compile cost.
-    let mut results = Vec::with_capacity(SHAPES.len());
+    let shapes = bench_shapes()?;
+    let mut results = Vec::with_capacity(shapes.len());
     let mut dump: Vec<String> = Vec::new();
-    for &(rows, seq) in SHAPES {
+    for &(rows, seq) in &shapes {
         let texts = fixed_texts(rows, seq);
         let warm = std::time::Instant::now();
         let _ = model.embed_batch(&texts)?;
@@ -83,7 +129,7 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
         results.push((rows, seq, warm_ms, ms, tok_s));
         // The FIRST vector of the FIRST shape is the comparison anchor: it is
         // deterministic (same ids in both builds) and 256 floats of payload.
-        if rows == SHAPES[0].0 && seq == SHAPES[0].1 {
+        if rows == shapes[0].0 && seq == shapes[0].1 {
             dump = vectors[0].iter().map(|x| format!("{x:.9}")).collect();
         }
     }
@@ -96,8 +142,8 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
             format!(
                 "{{\"device\":{},\"shape\":[{},{}],\"vector\":[{}]}}",
                 crate::commands::json_str(&device_name),
-                SHAPES[0].0,
-                SHAPES[0].1,
+                shapes[0].0,
+                shapes[0].1,
                 dump.join(",")
             ),
         )
@@ -106,7 +152,7 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
     }
 
     if json {
-        let shapes: Vec<String> = results
+        let shape_rows: Vec<String> = results
             .iter()
             .map(|(r, s, warm_ms, ms, tok)| {
                 format!("{{\"rows\":{r},\"seq\":{s},\"warm_ms\":{warm_ms},\"ms\":{ms},\"tok_s\":{tok:.1}}}")
@@ -118,7 +164,7 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
             crate::commands::json_str(&device_name),
             timings.session_load_ms,
             timings.tokenizer_load_ms,
-            shapes.join(",")
+            shape_rows.join(",")
         );
     } else {
         println!(

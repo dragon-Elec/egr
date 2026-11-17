@@ -90,7 +90,7 @@ impl BurnDevice {
                 "flex CPU (explicit; a vulkan feature IS compiled in —                                                  set EGR_BURN_DEVICE=vulkan for the GPU arm)"
                     .to_string()
             }
-            (BurnDevice::Flex, false, _) => "flex CPU (vulkan feature not compiled in)".to_string(),
+            (BurnDevice::Flex, false, _, _) => "flex CPU (vulkan feature not compiled in)".to_string(),
         };
         eprintln!("[burn] backend: {gpu}");
     }

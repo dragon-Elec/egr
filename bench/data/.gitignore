@@ -1,8 +1,7 @@
-# Datasets are large (138 MB) and re-downloadable from CoIR — keep the
-# scripts that fetch/build them, not the parquet files.
-*.parquet
-
-# Derived pools/subset JSONs: ~2.5 MB of reproducible output from the
-# harness run over the parquet files above.
-pools_*.json
-subset_*.json
+# Rules for this directory live in the repo-root .gitignore, so there is one
+# place to look: /bench/data/*.parquet, /bench/data/pools_*.json,
+# /bench/data/subset_*.json.
+#
+# Kept as a tracked file so the directory exists in a fresh clone (git does not
+# track empty directories) and so a reader landing here is pointed at the rules
+# instead of finding an unexplained absence of data files.

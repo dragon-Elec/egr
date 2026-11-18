@@ -59,3 +59,17 @@ egr-mcp/egr_mcp.egg-info/
 # is re-fetchable from huggingface.co/datasets/CoIR-Retrieval/stackoverflow-qa-queries-corpus;
 # IMPORT.md records the source and the SHA256SUMS file pins the bytes.
 /bench/stackoverflow-qa/data/
+
+# Vendored upstream source, ~56 MB of code and docs after stripping samples and
+# test fixtures, restored with the shallow clones in reference/README.md.
+# Read-only for line-number citations; never shipped, never indexed.
+/reference/burn/
+/reference/burn-onnx/
+
+# Datasets live on disk, not in git: 138 MB of parquet that CoIR re-serves, and
+# derived pools/subset JSONs that are reproducible output from the harness over
+# them. Rule unified here from bench/data/.gitignore so there is one place to
+# look; bench/data keeps only the tracked .gitignore itself.
+/bench/data/*.parquet
+/bench/data/pools_*.json
+/bench/data/subset_*.json

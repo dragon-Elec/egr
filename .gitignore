@@ -51,3 +51,11 @@ egr-mcp/egr_mcp.egg-info/
 
 # Pre-push .git backup, kept only until the first push lands
 /tmp/egr-git-backup-*.git
+
+# The two CoIR StackOverflow-QA parquet files contain a Discord bot token that
+# a Stack Overflow user pasted into a question, and it is baked into CoIR's
+# published corpus. Not a credential of ours, but GitHub's push protection
+# cannot distinguish, so it blocks the push on it. The data stays on disk and
+# is re-fetchable from huggingface.co/datasets/CoIR-Retrieval/stackoverflow-qa-queries-corpus;
+# IMPORT.md records the source and the SHA256SUMS file pins the bytes.
+/bench/stackoverflow-qa/data/

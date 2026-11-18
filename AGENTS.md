@@ -121,7 +121,8 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   naming what happened and the values that decided it. stderr only, never stdout
   (stdout is the JSON contract), suppressed by `--quiet`. Noise test: a log
   firing on every hit is telemetry and belongs in the JSON; a log on the weird
-  path belongs in the code.
+  path belongs in the code. Never "add logging later" — a lane that ships a
+  silent branch and promises logs afterwards is shipping an unobservable branch.
 
 ## Build & test
 
@@ -270,9 +271,21 @@ flex-only default build never compiles the SPIR-V stack.
 child, or a session dying without a result is STOP-AND-REPORT.
 
 **During the run:** re-check `free -m` between sequential heavy steps, not once at
-the start. One model session per process — never two models together, never
-fp32+int8. Cap `batch × seq²` **before** batching, not after (the ettin probe
-learned this with a 60k-char chunk → 28.6 GB arena request).
+the start — a reading from two minutes ago says nothing about a compile that is
+mid-flight. **Kill and diagnose anything whose log stops advancing for 2
+minutes**; a wedged process looks identical to a working one from inside the lane.
+
+- **Check the process table, not only memory.** The box idles ~2.2 GB from its
+  ceiling, so a lane that trusts `free -h` alone can still OOM: the harness lands
+  on top of an already-tight floor. `ps aux --sort=-rss` before you add to it.
+- **`cargo`/`rustc` may take 25-30% of total (1,950-2,340 MB) when it is the only
+  heavy process** — that is within budget and is **not** a reason to abort a
+  build. It is not a per-process allowance you may multiply. A rustc that looks
+  like it is only using 12% is usually idle-phase compilation; it grows to ~1.1 GB
+  when it reaches `egr`.
+- **One model session per process.** Never fp32+int8 or two models together.
+- Cap `batch × seq²` **before** batching, not after (the ettin probe learned this
+  with a 60k-char chunk → 28.6 GB arena request).
 
 **Environment traps.** `env -u ORT_DYLIB_PATH` on every cargo/python command.
 `/tmp/opencode/` is the approved scratch space. System `python3` carries

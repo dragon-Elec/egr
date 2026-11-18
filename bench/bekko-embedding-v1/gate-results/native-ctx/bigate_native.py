@@ -7,7 +7,7 @@ pooling, SAME metrics. The ONLY change is the truncation ceiling:
            f2llm CoREB numbers are reused, so f2llm must not move)
 
 Why this file exists: the committed gate (bench/bekko-embedding-v1/gate-results,
-commit ac44e74) truncated BOTH models at 2048, a ceiling chosen for f2llm's
+commit 5d9bdb7) truncated BOTH models at 2048, a ceiling chosen for f2llm's
 benefit. bekko's LongEmbed strength is long documents, so the question "did the
 ceiling handicap bekko?" is only answerable by lifting it on bekko alone.
 

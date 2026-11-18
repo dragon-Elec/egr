@@ -90,7 +90,7 @@ burn-vulkan-autotuned = ["burn-vulkan", "burn-wgpu/autotune"]
 # cfg! flags and the burn-wgpu features are set together or the announce
 # reports a different truth than the build. Cargo dedups features, so the
 # transitive enables arrive exactly once. The 2026-11-17 binary sha 9968e8dc
-# at aa767d6 was built with this feature SET (both wgpu features on) but UNDER
+# at 35a85c3 was built with this feature SET (both wgpu features on) but UNDER
 # THE OLD NAME — it is the full-arm MEASUREMENT only; its announce line predates
 # the honest strings.
 burn-vulkan-full = ["burn-vulkan-fused", "burn-vulkan-autotuned"]

@@ -1,7 +1,7 @@
 # bekko-a25m at NATIVE context — does the 2048 truncation explain the CoREB loss?
 
 **Lane**: 2026-11-16. Question: the committed gate
-(`bench/bekko-embedding-v1/gate-results/`, commit `ac44e74`) ran **both** models
+(`bench/bekko-embedding-v1/gate-results/`, commit `5d9bdb7`) ran **both** models
 with `MAX_TOK=2048` — a ceiling chosen for f2llm's benefit. bekko-a25m is an
 8192-context ModernBERT-384 whose stated strength is long documents. Bekko lost
 CoREB v2603 T2C by 9.2 pts relative rel2 rec@10 and the gate FAILed. This lane

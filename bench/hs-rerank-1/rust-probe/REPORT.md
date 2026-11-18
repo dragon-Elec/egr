@@ -20,7 +20,7 @@ reported below. **These numbers are the reference for the integration lane.**
 ## What was measured
 
 - **Artifact**: `models/hs-rerank-1/` — the external-data split built and
-  verified in commit `03e586b`:
+  verified in commit `bd0468b`:
   - `model.onnx` 320,806 B (graph; 3 small initializers embedded)
   - `model.onnx.data` 160,264,704 B (53 initializers: the 98 MB uint8
     `tok_embeddings` table + fp32 attention/MLP weights)
@@ -158,7 +158,7 @@ quality win (top1 31→36/48, MRR .708→.813).**
 ## Reproduction
 
 ```bash
-# split (already committed as models/hs-rerank-1/, verified 03e586b)
+# split (already committed as models/hs-rerank-1/, verified bd0468b)
 env -u ORT_DYLIB_PATH /tmp/opencode/export-probe/bin/python \
     bench/hs-rerank-1/split_external.py split \
     <src>/model.onnx models/hs-rerank-1 model.onnx.data

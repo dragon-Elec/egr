@@ -64,7 +64,12 @@ budget with room to spare, and it is the reason this ADR exists.
 ## 3. What burn actually gives us (verified against source, not docs)
 
 All line references are the registry sources for the **0.22.1** version we
-compile (not the 0.23-dev clone in `bench/runtime-docs/`).
+compile, not a git clone of burn's `main` (0.23-dev). The vendored clone that
+used to live in `bench/runtime-docs/` was removed from history before the first
+push — 94 MB and 14,457 files of upstream source is reproducible with `git
+clone`, and GitHub rejects the 190 MB `.bpk` beside it. To inspect 0.23-dev
+again, clone `tracel-ai/burn` into `.slim/clonedeps/repos/` per
+`docs/CLONED-DEPS.md`.
 
 **Real, modern quantization scheme layer.**
 `cubecl-common-0.11.4/src/quant/scheme.rs:426` defines
@@ -438,13 +443,13 @@ returns the decision to §9.
 
 ### 8a. Four-arm attribution bench — fusion vs autotune vs both (2026-11-17)
 
-Four binaries at ONE commit (`10e8792`), differing only in the burn-wgpu
+Four binaries at ONE commit (`dc7624d`), differing only in the burn-wgpu
 feature line: baseline `burn-vulkan` (std+vulkan), `burn-vulkan-fused`
 (fusion only), `burn-vulkan-autotuned` (autotune only), `burn-vulkan-full`
 (both). Announce-line identity verified per arm before any number was read —
 each binary names its own feature state, and a mismatch would have voided the
 run (the announce hole that would have made the full arm print "fusion off"
-with everything on was caught and fixed in `10e8792`: the cfg! flags and the
+with everything on was caught and fixed in `dc7624d`: the cfg! flags and the
 burn-wgpu features must be set by the same declaration). Protocol: per-shape
 warmup (one discarded forward, reported as warm_ms) then the timed forward —
 the earlier single global warmup at 16 words let the first measured shape

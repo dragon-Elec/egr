@@ -151,6 +151,8 @@ class TestHelpers:
                     "path": "/a",
                     "line": 1,
                     "line_end": 5,
+                    "stale": "fresh",
+                    "indexed_mtime": 1700000000,
                     "legs": {"vector": 1, "lexical": None},
                     "cosine": 0.17,
                     "bm25": None,
@@ -164,6 +166,9 @@ class TestHelpers:
         assert "rrf" not in r0 and "score" not in r0
         assert "surprise_addition" not in r0
         assert r0["line_end"] == 5
+        # Freshness is passed through verbatim, not defaulted.
+        assert r0["stale"] == "fresh"
+        assert r0["indexed_mtime"] == 1700000000
         assert r0["legs"] == {"vector": 1, "lexical": None}
         assert r0["match"] == {"line": 3, "text": "alpha", "synthetic": True}
         assert shaped["files"] == 2
@@ -176,6 +181,7 @@ class TestHelpers:
             "results": [
                 {
                     "rank": 1, "path": "/a", "line": 1, "line_end": 4,
+                    "stale": "changed", "indexed_mtime": 1700000001,
                     "legs": {"vector": None, "lexical": 2}, "cosine": None,
                     "bm25": 1.5, "match": {"line": 2, "text": "t", "synthetic": False},
                     "body": "should not appear",
@@ -185,6 +191,25 @@ class TestHelpers:
         shaped = shape_search_results(raw, 5, "paths")
         r0 = shaped["results"][0]
         assert "match" not in r0 and "body" not in r0 and "truncated" not in r0
+        # ...but freshness survives at EVERY detail level, `paths` included.
+        assert r0["stale"] == "changed"
+        assert r0["indexed_mtime"] == 1700000001
+
+    def test_shape_stale_absent_is_none_not_fresh(self) -> None:
+        """An older binary omits ``stale``. The wrapper must not invent
+        freshness — absent must read as ``None`` (unknown to the wrapper),
+        never as ``"fresh"``."""
+        raw = {
+            "query": "q",
+            "k": 1,
+            "results": [
+                {"rank": 1, "path": "/a", "line": 1, "line_end": 1,
+                 "legs": {"vector": 1, "lexical": None}, "cosine": 0.5, "bm25": None},
+            ],
+        }
+        shaped = shape_search_results(raw, 1, "paths")
+        assert shaped["results"][0]["stale"] is None
+        assert shaped["results"][0]["indexed_mtime"] is None
 
     def test_shape_full_includes_body_and_truncation_flag(self) -> None:
         raw = {

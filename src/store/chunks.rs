@@ -302,24 +302,34 @@ impl super::Store {
             .map_err(Into::into)
     }
 
-    /// Resolve ids to (id, path, start_line, end_line). Errors propagate (M2).
+    /// Resolve ids to the printable row + the index-time file facts. Errors
+    /// propagate (M2).
     /// `end_line` rides along so search results can tell an agent where the
     /// chunk ENDS (a chunk is up to 2000 chars / ~120 lines — `start_line`
     /// alone put readers ~119 lines away from the text that matched).
-    pub fn resolve(&self, ids: &[i64]) -> Result<Vec<(i64, String, u32, u32)>> {
+    ///
+    /// `mtime`/`size` ride along for the same reason and cost nothing: they are
+    /// ALREADY columns of this row (`replace_file` stamps the file's values on
+    /// every chunk), so a citation can say WHEN it was indexed and compare that
+    /// against a live `stat` without a second query or a schema change. The
+    /// previous SELECT listed four columns and threw the freshness signal away
+    /// — the data was in the row, unread.
+    pub fn resolve(&self, ids: &[i64]) -> Result<Vec<ResolvedChunk>> {
         let mut out = Vec::with_capacity(ids.len());
-        let mut stmt = self
-            .db
-            .prepare_cached("SELECT id, path, start_line, end_line FROM chunks WHERE id=?1")?;
+        let mut stmt = self.db.prepare_cached(
+            "SELECT id, path, start_line, end_line, mtime, size FROM chunks WHERE id=?1",
+        )?;
         for &id in ids {
             let r = stmt
                 .query_row(rusqlite::params![id], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, u32>(2)?,
-                        row.get::<_, u32>(3)?,
-                    ))
+                    Ok(ResolvedChunk {
+                        id: row.get::<_, i64>(0)?,
+                        path: row.get::<_, String>(1)?,
+                        start_line: row.get::<_, u32>(2)?,
+                        end_line: row.get::<_, u32>(3)?,
+                        mtime: row.get::<_, i64>(4)?,
+                        size: row.get::<_, i64>(5)?,
+                    })
                 })
                 .with_context(|| {
                     format!("chunk {id} vanished from DB — index inconsistent; rerun `egr index`")
@@ -349,4 +359,25 @@ pub struct ChunkRow {
     pub end_line: u32,
     pub hash: String,
     pub body: String,
+}
+
+/// One chunk id resolved to everything a citation needs, in one SELECT: where
+/// the text is (`path`, `start_line`..=`end_line`) and the file facts the index
+/// saw (`mtime`, `size`) so the caller can tell a fresh citation from a stale
+/// one against a live `stat`.
+///
+/// A named struct rather than the tuple `resolve` returned before: five fields
+/// is past the point where positional destructuring reads (`rc.3 > rc.2`). The
+/// indexed values are the FILE's, stamped on every chunk by `replace_file` — a
+/// chunk row never carries its own mtime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedChunk {
+    pub id: i64,
+    pub path: String,
+    pub start_line: u32,
+    pub end_line: u32,
+    /// File mtime as unix seconds, as it was when this chunk was indexed.
+    pub mtime: i64,
+    /// File size in bytes, as it was when this chunk was indexed.
+    pub size: i64,
 }

@@ -83,9 +83,20 @@ def create(client: EgrClient | None = None) -> FastMCP:
           chars with a "truncated" flag) — only when a hit is already judged
           worth reading in full.
 
-        Returned per hit: rank, path, line, line_end, legs, cosine, bm25;
-        plus "match" (snippet/full) and "body"+"truncated" (full).
+        Returned per hit: rank, path, line, line_end, stale, indexed_mtime,
+        legs, cosine, bm25; plus "match" (snippet/full) and
+        "body"+"truncated" (full).
         Top level: query, k, files, suppressed_same_file, results.
+
+        stale says whether the cited file still looks the way it looked when
+        it was indexed: "fresh" (mtime and size match), "changed" (the file
+        moved since — the line numbers may have shifted), "deleted" (nothing
+        at that path), or "unknown" (could not stat it). indexed_mtime is
+        when the index saw the file, in unix seconds, and is present even when
+        the file is gone. Read freshness before quoting a hit as current fact;
+        only "fresh" makes a quote a statement about the file today. A stat
+        cannot see content, so an in-place rewrite that kept size and mtime
+        still reads "fresh".
 
         line..line_end is the CHUNK's span in the file (a chunk can be up to
         ~120 lines; line alone is the chunk start and can sit far from the

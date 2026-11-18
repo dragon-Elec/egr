@@ -35,7 +35,8 @@ mod vectors;
 // on chunk_page/rebuild_vectors_streaming: test-only reachability.
 #[allow(unused_imports)] // CacheStats is consumed as an inferred return type, not by name
 pub use cache::{CacheStats, prune_chunk_vectors, rebuild_vectors_cached};
-pub use chunks::ChunkRow;
+#[allow(unused_imports)] // ResolvedChunk is consumed as an inferred return type, not by name
+pub use chunks::{ChunkRow, ResolvedChunk};
 pub use fts::{escape_like, fts_query, fts_tokens};
 #[allow(unused_imports)] // rebuild paths are reachable only from store tests (see above)
 pub use vectors::{

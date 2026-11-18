@@ -680,11 +680,15 @@ def shape_search_results(
     with relevance — only its ordering carries information, and that is
     already carried by ``rank`` and the array order.
 
-    Kept per hit: ``rank``, ``path``, ``line``, ``line_end``, ``legs``,
-    ``cosine``, ``bm25``; ``match`` when detail is snippet/full;
-    ``body`` + ``truncated`` when detail is full.
-    Kept top level: ``query``, ``k``, ``files``, ``suppressed_same_file``,
-    ``results``.
+    Kept per hit: ``rank``, ``path``, ``line``, ``line_end``, ``stale``,
+    ``indexed_mtime``, ``legs``, ``cosine``, ``bm25``; ``match`` when detail is
+    snippet/full; ``body`` + ``truncated`` when detail is full.
+    Kept top level: ``query``, ``k``, ``files``, ``suppressed_same_file``, ``results``.
+
+    ``stale``/``indexed_mtime`` are additive (egr 0.9.0) and are passed through
+    unchanged rather than defaulted: a missing value on an older binary must
+    read as *unknown to this wrapper*, not as ``"fresh"`` — inventing freshness
+    is exactly the lie the field exists to prevent.
     """
     if raw.get("no_results"):
         return {
@@ -705,6 +709,12 @@ def shape_search_results(
             "path": hit.get("path"),
             "line": hit.get("line"),
             "line_end": hit.get("line_end"),
+            # Citation freshness, verbatim from the binary. Both keys are
+            # additive and always present in egr >= 0.9.0; ``hit.get`` keeps
+            # them ``None`` on an older binary rather than fabricating a
+            # verdict. See CLI.md ``egr search`` for the four ``stale`` values.
+            "stale": hit.get("stale"),
+            "indexed_mtime": hit.get("indexed_mtime"),
             "legs": hit.get("legs"),
             "cosine": hit.get("cosine"),
             "bm25": hit.get("bm25"),

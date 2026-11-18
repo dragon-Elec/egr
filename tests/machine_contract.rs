@@ -145,3 +145,179 @@ fn human_no_results_stays_bare_text() {
     assert_eq!(stdout(&out), "no results");
     let _ = std::fs::remove_dir_all(&env.dir);
 }
+
+// ---------------------------------------------------------------------
+// Citation freshness (`stale` + `indexed_mtime`), observed on the real
+// binary: a hit must say whether the file it cites still looks the way it
+// looked when it was indexed. The values are already in the DB
+// (`chunks.mtime`/`chunks.size`); this pins that they reach the wire and
+// that the disclosure is honest about what a `stat` can and cannot see.
+// ---------------------------------------------------------------------
+
+/// Extract `"stale":"<v>"` and `"indexed_mtime":<n>` for the first result.
+/// Deliberately string-matched rather than parsed: egr has no serde_json
+/// dependency by design, and these tests exist to check the WIRE, so reading
+/// the wire as text is the honest check.
+fn first_hit_field(body: &str, key: &str) -> Option<String> {
+    let at = body.find(&format!("\"{key}\":"))?;
+    let rest = &body[at + key.len() + 3..];
+    let end = rest.find([',', '}'])?;
+    Some(rest[..end].trim().trim_matches('"').to_string())
+}
+
+/// A hit on an untouched file is `stale: "fresh"`, and `indexed_mtime` is a
+/// plausible unix second (not 0, which is what an absent DB value would
+/// print).
+#[test]
+fn fresh_hit_reports_fresh_and_indexed_mtime() {
+    let env = tmp("stale-fresh").setup();
+    let out = env.egr(&[
+        "--no-daemon",
+        "search",
+        "execution provider",
+        "--detail",
+        "snippet",
+        "--json",
+    ]);
+    assert!(out.status.success(), "search failed: {}", String::from_utf8_lossy(&out.stderr));
+    let body = stdout(&out);
+    assert!(!body.contains("\"results\":[]"), "corpus must match: {body}");
+    assert_eq!(
+        first_hit_field(&body, "stale").as_deref(),
+        Some("fresh"),
+        "an untouched file must read fresh: {body}"
+    );
+    let mtime: i64 = first_hit_field(&body, "indexed_mtime")
+        .expect("indexed_mtime must be present")
+        .parse()
+        .expect("indexed_mtime must be an integer");
+    assert!(mtime > 1_600_000_000, "must be a real unix second, got {mtime}");
+    let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// Append to the cited file without re-indexing => `stale: "changed"`.
+/// This is the case the feature exists for: the chunk's line numbers may have
+/// moved, so the citation is not quotable as a current fact.
+#[test]
+fn edited_file_reports_changed() {
+    let env = tmp("stale-changed").setup();
+    // Same query, but the file grows first. Size differs, so no clock
+    // resolution is involved — the verdict cannot be a timing flake.
+    let mut text = std::fs::read_to_string(env.root.join("doc.txt")).unwrap();
+    text.push_str("appended line that was not indexed\n");
+    std::fs::write(env.root.join("doc.txt"), text).unwrap();
+    let out = env.egr(&[
+        "--no-daemon",
+        "search",
+        "execution provider",
+        "--detail",
+        "paths",
+        "--json",
+    ]);
+    assert!(out.status.success(), "search failed: {}", String::from_utf8_lossy(&out.stderr));
+    let body = stdout(&out);
+    assert_eq!(
+        first_hit_field(&body, "stale").as_deref(),
+        Some("changed"),
+        "a file that grew after indexing must read changed: {body}"
+    );
+    assert!(
+        first_hit_field(&body, "indexed_mtime").is_some(),
+        "indexed_mtime must still be reported when the file changed: {body}"
+    );
+    let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// The cited file is gone => `stale: "deleted"`, still with the DB mtime.
+/// `search` must not fail because a file vanished: the index answers, and the
+/// answer says the citation is stale.
+#[test]
+fn deleted_file_reports_deleted() {
+    let env = tmp("stale-deleted").setup();
+    std::fs::remove_file(env.root.join("doc.txt")).unwrap();
+    let out = env.egr(&[
+        "--no-daemon",
+        "search",
+        "execution provider",
+        "--detail",
+        "paths",
+        "--json",
+    ]);
+    assert!(
+        out.status.success(),
+        "a deleted file must not fail the search: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body = stdout(&out);
+    assert_eq!(
+        first_hit_field(&body, "stale").as_deref(),
+        Some("deleted"),
+        "a removed file must read deleted: {body}"
+    );
+    let mtime: i64 = first_hit_field(&body, "indexed_mtime")
+        .expect("indexed_mtime must be present for a deleted file")
+        .parse()
+        .expect("indexed_mtime must be an integer");
+    assert!(mtime > 1_600_000_000, "\"when we looked\" must survive deletion: {mtime}");
+    let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// Freshness is emitted at EVERY `--detail` level, including the cheap
+/// `paths` list — that is where it matters most, because it decides whether a
+/// hit is worth reading at all.
+#[test]
+fn freshness_present_for_all_three_detail_levels() {
+    let env = tmp("stale-details").setup();
+    for detail in ["paths", "snippet", "full"] {
+        let out = env.egr(&[
+            "--no-daemon",
+            "search",
+            "execution provider",
+            "--detail",
+            detail,
+            "--json",
+        ]);
+        assert!(out.status.success(), "--detail {detail} failed");
+        let body = stdout(&out);
+        assert!(
+            first_hit_field(&body, "stale").is_some(),
+            "--detail {detail} must emit stale: {body}"
+        );
+        assert!(
+            first_hit_field(&body, "indexed_mtime").is_some(),
+            "--detail {detail} must emit indexed_mtime: {body}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// Constraint #7 on the freshness path: a search against an UNINDEXED root
+/// still creates nothing, and it fails fast. The stat work added here must not
+/// have introduced a `create_dir_all` anywhere on the read path.
+#[test]
+fn search_on_unindexed_root_creates_no_state() {
+    let dir = std::env::temp_dir().join(format!(
+        "egr-it-env-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = Command::new(exe())
+        .args(["--embedder", "stub", "--no-daemon"])
+        .args(["search", "execution", "--json"])
+        .env("EGR_EMBEDDER", "stub")
+        .env_remove("EGR_SOCKET")
+        .env_remove("ORT_DYLIB_PATH")
+        .current_dir(&dir)
+        .output()
+        .expect("spawn egr");
+    assert!(!out.status.success(), "an unindexed root must fail");
+    assert!(
+        !dir.join("egr").exists(),
+        "a read must never create <root>/egr/ (constraint #7)"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

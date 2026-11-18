@@ -245,6 +245,27 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   - `full` — the whole chunk body (≤2000 chars per hit; **~5K tokens at
     k=10**). Only when a hit is already judged worth reading in full.
   - `--show` is a **deprecated alias for `--detail full`** and warns on stderr.
+- **Freshness on every hit, at every `--detail` level** (additive since 0.9.0):
+  `stale` is one of `"fresh"`, `"changed"`, `"deleted"`, `"unknown"`, and
+  `indexed_mtime` is the file mtime (unix seconds) the index recorded when that
+  chunk was built. `search` stats each cited path **once per run** and compares
+  against the stored `mtime`/`size`:
+  - `fresh` — live mtime (whole seconds) and size both match;
+  - `changed` — the path exists but either differs; the stored line numbers may
+    have moved, so treat the citation as historical;
+  - `deleted` — nothing at the path, or a parent component is now a file;
+  - `unknown` — the stat failed for any other reason (permissions, I/O error,
+    symlink loop) and the reason was printed on stderr. This is never collapsed
+    into `fresh`: a fact we cannot check is not a fact we may claim.
+
+  What it does **not** claim: a `stat` cannot see content. Same size and same
+  mtime second with different bytes (an older copy restored with `cp -p`, a
+  build rewriting a file inside the same second) reads `fresh` — the honest
+  answer for what a stat can prove, and the reason this is disclosure rather
+  than verification (verifying would mean reading every hit). A read never
+  creates state (constraint #7): this path only stats files that already exist
+  and never creates `<root>/egr/`. Cost: one `stat` per distinct path, ~2 µs
+  each — unmeasurable against a search.
 - `--per-file N` (default 3, `0` disables): post-fusion diversity cap. At most
   N results per distinct path in rank order; rows the cap pushes out are
   **backfilled** at the tail in rank order, so recall never drops — only
@@ -274,7 +295,7 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   An index built before 0.8.0 has no recorded task, which is "unknown" and
   never warns.
 
-JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
+JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","stale","indexed_mtime","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
 
 A no-result run is the same shape with `"results":[]`, `"files":0` — a
 successful, parseable answer (exit 0), never the bare text `no results` in

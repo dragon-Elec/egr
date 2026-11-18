@@ -292,21 +292,35 @@ fn line_end_is_emitted() {
     assert_eq!(got.len(), 2);
     // Chunk 1: lines 1..=5. Chunk 2: lines 6..=7 (1-based, contiguous).
     assert_eq!(
-        got[0],
+        (
+            got[0].id,
+            got[0].path.clone(),
+            got[0].start_line,
+            got[0].end_line
+        ),
         (ids[0], "multi.txt".to_string(), 1, 5),
         "got: {:?}",
         got[0]
     );
     assert_eq!(
-        got[1],
+        (
+            got[1].id,
+            got[1].path.clone(),
+            got[1].start_line,
+            got[1].end_line
+        ),
         (ids[1], "multi.txt".to_string(), 6, 7),
         "got: {:?}",
         got[1]
     );
     assert!(
-        got[0].3 > got[0].2,
+        got[0].end_line > got[0].start_line,
         "end must exceed start for a multi-line chunk"
     );
+    // Freshness rides on the same row: `replace_file` was called with
+    // (size=10, mtime=1), and both are stamped on every chunk by design.
+    assert_eq!((got[0].mtime, got[0].size), (1, 10), "got: {:?}", got[0]);
+    assert_eq!((got[1].mtime, got[1].size), (1, 10), "got: {:?}", got[1]);
 }
 
 // ------------------------------------------------------------------

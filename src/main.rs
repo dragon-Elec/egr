@@ -778,6 +778,7 @@ mod config;
 mod daemon;
 mod embedder;
 mod f2llm;
+mod freshness;
 mod infer;
 mod limits;
 mod models;

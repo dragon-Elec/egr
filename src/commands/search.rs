@@ -410,7 +410,7 @@ pub(crate) fn cmd_search(
     let all_resolved = st.resolve(&all_ids)?; // (M2) errors propagate
     let path_of: std::collections::HashMap<i64, String> = all_resolved
         .iter()
-        .map(|(id, p, _, _)| (*id, p.clone()))
+        .map(|rc| (rc.id, rc.path.clone()))
         .collect();
     let (kept, suppressed_same_file) =
         search::per_file_cap(&fused, |id| path_of.get(&id).cloned(), per_file);
@@ -427,8 +427,8 @@ pub(crate) fn cmd_search(
         std::collections::HashMap::new()
     } else {
         let mut m = std::collections::HashMap::with_capacity(resolved.len());
-        for (id, _, _, _) in resolved.iter() {
-            m.insert(*id, st.chunk_body(*id)?);
+        for rc in resolved.iter() {
+            m.insert(rc.id, st.chunk_body(rc.id)?);
         }
         m
     };
@@ -449,6 +449,24 @@ pub(crate) fn cmd_search(
     let lex_score: std::collections::HashMap<i64, f32> = fts_hits.iter().copied().collect();
     // Query tokens for snippet centring (same tokenization as the FTS leg).
     let tokens = store::fts_tokens(query);
+    // Freshness: one `stat` per DISTINCT path (memoised), compared against the
+    // mtime/size the index recorded on the chunk row. Deliberately computed at
+    // every `--detail` level, including `paths`: "is this line still there" is
+    // the question that decides whether a `paths` hit is worth reading at all,
+    // and it is what makes a hit quotable without opening the file.
+    //
+    // Constraint #7 (a read never creates state): this only READS. It stats
+    // paths that already exist; nothing here touches `<root>/egr/` — the index
+    // was opened read-write only to be queried, and that open is the caller's
+    // existing path, which already refuses an unindexed root above.
+    //
+    // Cost: one `stat` per distinct path, ~1-2 µs each. Measured below at both
+    // k=10 and k=100, snippet and paths detail; it does not move the run.
+    let mut stat_cache = crate::freshness::StatCache::new();
+    let freshness: Vec<crate::freshness::Freshness> = resolved
+        .iter()
+        .map(|rc| stat_cache.check(&rc.path, rc.mtime, rc.size))
+        .collect();
     if json {
         // Machine output: one object, no prose. `rrf` is fusion bookkeeping
         // (DO NOT THRESHOLD — a rank-1 single-leg hit scores below a rank-8
@@ -459,14 +477,18 @@ pub(crate) fn cmd_search(
         out.push_str(&json_str(query));
         out.push_str(",\"k\":");
         out.push_str(&k.to_string());
-        let files: std::collections::HashSet<&String> = resolved.iter().map(|rc| &rc.1).collect();
+        let files: std::collections::HashSet<&String> =
+            resolved.iter().map(|rc| &rc.path).collect();
         out.push_str(",\"files\":");
         out.push_str(&files.len().to_string());
         out.push_str(",\"suppressed_same_file\":");
         out.push_str(&suppressed_same_file.to_string());
         out.push_str(",\"results\":[");
         for (rank, rc) in resolved.iter().enumerate() {
-            let (id, path, line, line_end) = rc;
+            let id = &rc.id;
+            let path = &rc.path;
+            let line = &rc.start_line;
+            let line_end = &rc.end_line;
             let h = &kept[rank];
             if rank > 0 {
                 out.push(',');
@@ -477,6 +499,16 @@ pub(crate) fn cmd_search(
                 json_str(path),
                 line,
                 line_end
+            ));
+            // Freshness travels on EVERY hit at EVERY detail level: `stale` is
+            // the verdict, `indexed_mtime` the DB value it was judged against
+            // (unix seconds, 0 when unknown/never set). Both are additive keys
+            // — a client that ignores them sees the pre-0.9 shape exactly.
+            let fr = &freshness[rank];
+            out.push_str(&format!(
+                ",\"stale\":\"{}\",\"indexed_mtime\":{}",
+                fr.stale.as_str(),
+                fr.indexed_mtime
             ));
             // legs: 1-based per-leg rank, null when that leg missed the chunk.
             match (h.leg_vec, h.leg_lex) {
@@ -556,7 +588,10 @@ pub(crate) fn cmd_search(
         return Ok(());
     }
     for (rank, rc) in resolved.iter().enumerate() {
-        let (id, path, line, line_end) = rc;
+        let id = &rc.id;
+        let path = &rc.path;
+        let line = &rc.start_line;
+        let line_end = &rc.end_line;
         let h = &kept[rank];
         println!(
             "{:>2}. {:>5.3} {}:{}-{}",
@@ -566,6 +601,14 @@ pub(crate) fn cmd_search(
             line,
             line_end
         );
+        // Human mode marks only the NON-fresh case. A `fresh` tag on every hit
+        // is telemetry and lives in the JSON; a changed/deleted/unknown file is
+        // the weird path and belongs where a human reads it. Suppressed by
+        // --quiet like every other debug line (stderr chatter, AGENTS.md).
+        let fr = &freshness[rank];
+        if fr.stale != crate::freshness::Stale::Fresh && !super::quiet() {
+            println!("    stale: {}", fr.stale.as_str());
+        }
         match detail {
             Detail::Full => {
                 let body = bodies

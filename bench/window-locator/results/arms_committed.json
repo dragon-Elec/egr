@@ -1,0 +1,2049 @@
+{
+ "pools": "results/pools_committed.json",
+ "records": [
+  {
+   "idx": 0,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "swapping a temporary ticket for permanent keys",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "best_rank_a": 5,
+   "best_rank_b": 5,
+   "best_rank_c": 5,
+   "windows_moved": 1,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    13,
+    20
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.1421785056591034,
+   "rel_b_cos": 0.1421785056591034,
+   "rel_windows": [
+    {
+     "slot": 2,
+     "chunk_idx": 0,
+     "words": 69,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 1,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "keeping a session alive without asking the person to sign in again",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "best_rank_a": 2,
+   "best_rank_b": 2,
+   "best_rank_c": 3,
+   "windows_moved": 0,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    16
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.14938293397426605,
+   "rel_b_cos": 0.14938293397426605,
+   "rel_windows": [
+    {
+     "slot": 1,
+     "chunk_idx": 0,
+     "words": 69,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 2,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "the control users press to hand off authentication to another service",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "best_rank_a": 5,
+   "best_rank_b": 5,
+   "best_rank_c": 5,
+   "windows_moved": 1,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    3,
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.16467928886413574,
+   "rel_b_cos": 0.16467928886413574,
+   "rel_windows": [
+    {
+     "slot": 6,
+     "chunk_idx": 11,
+     "words": 29,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 3,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    15,
+    19
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.3718831539154053,
+   "rel_b_cos": 0.3718831539154053,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 8,
+     "words": 77,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 4,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 3,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    2,
+    5,
+    20
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.12995901703834534,
+   "rel_b_cos": 0.12995901703834534,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 8,
+     "words": 77,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 5,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "linking stored coordinates to their originating records",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    15
+   ],
+   "best_rank_a": 2,
+   "best_rank_b": 2,
+   "best_rank_c": 2,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    5,
+    6,
+    7
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.22103917598724365,
+   "rel_b_cos": 0.22958438098430634,
+   "rel_windows": [
+    {
+     "slot": 2,
+     "chunk_idx": 15,
+     "words": 70,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 6,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "how do complementary orderings of answers cooperate",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    98
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.2365328073501587,
+   "rel_b_cos": 0.2365328073501587,
+   "rel_windows": [
+    {
+     "slot": 6,
+     "chunk_idx": 10,
+     "words": 98,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 7,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    9
+   ],
+   "best_rank_a": 3,
+   "best_rank_b": 2,
+   "best_rank_c": 2,
+   "windows_moved": 3,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    13,
+    20,
+    24
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.1240563839673996,
+   "rel_b_cos": 0.12926264107227325,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 9,
+     "words": 105,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 8,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "where to start when the site is failing",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "best_rank_a": 2,
+   "best_rank_b": 2,
+   "best_rank_c": 2,
+   "windows_moved": 1,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    5,
+    12,
+    16
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.3127102255821228,
+   "rel_b_cos": 0.3127102255821228,
+   "rel_windows": [
+    {
+     "slot": 3,
+     "chunk_idx": 45,
+     "words": 57,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 9,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "after uploading, how do we know the change took effect",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "best_rank_a": 10,
+   "best_rank_b": 10,
+   "best_rank_c": 10,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    25
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.06057456135749817,
+   "rel_b_cos": 0.06057456135749817,
+   "rel_windows": [
+    {
+     "slot": 12,
+     "chunk_idx": 42,
+     "words": 25,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 10,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    43
+   ],
+   "best_rank_a": 11,
+   "best_rank_b": 11,
+   "best_rank_c": 11,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    40
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.0847029834985733,
+   "rel_b_cos": 0.0847029834985733,
+   "rel_windows": [
+    {
+     "slot": 13,
+     "chunk_idx": 43,
+     "words": 40,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 11,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "things i need to restock in the pantry",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    4,
+    23
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.2928558588027954,
+   "rel_b_cos": 0.2928558588027954,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 14,
+     "words": 33,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 12,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "baking instructions for a sweet dessert",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    12
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    5,
+    22
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.44586682319641113,
+   "rel_b_cos": 0.44586682319641113,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 12,
+     "words": 60,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 13,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "numbers showing processor load over time",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    17
+   ],
+   "best_rank_a": 5,
+   "best_rank_b": 4,
+   "best_rank_c": 5,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    8,
+    9,
+    14
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.19581225514411926,
+   "rel_b_cos": 0.2228182703256607,
+   "rel_windows": [
+    {
+     "slot": 12,
+     "chunk_idx": 17,
+     "words": 5,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 14,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "record of a meltdown with clocks on every line",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "best_rank_a": 5,
+   "best_rank_b": 8,
+   "best_rank_c": 8,
+   "windows_moved": 1,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    9,
+    11,
+    12
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.22768959403038025,
+   "rel_b_cos": 0.20151196420192719,
+   "rel_windows": [
+    {
+     "slot": 13,
+     "chunk_idx": 35,
+     "words": 71,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 22,
+     "chunk_idx": 16,
+     "words": 21,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 15,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "pulling headlines and anchors from a remote site",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    13
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    17
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.3797086477279663,
+   "rel_b_cos": 0.3797086477279663,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 13,
+     "words": 35,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 16,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "where selected items persist between visits",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    2,
+    6,
+    4,
+    1
+   ],
+   "best_rank_a": 8,
+   "best_rank_b": 8,
+   "best_rank_c": 8,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.059448570013046265,
+   "rel_b_cos": 0.059448570013046265,
+   "rel_windows": [
+    {
+     "slot": 12,
+     "chunk_idx": 3,
+     "words": 68,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 14,
+     "chunk_idx": 2,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 17,
+     "chunk_idx": 6,
+     "words": 57,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 20,
+     "chunk_idx": 4,
+     "words": 68,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 22,
+     "chunk_idx": 1,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 17,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    5,
+    6,
+    4,
+    2
+   ],
+   "best_rank_a": 9,
+   "best_rank_b": 9,
+   "best_rank_c": 9,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    22
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.06860499829053879,
+   "rel_b_cos": 0.06860499829053879,
+   "rel_windows": [
+    {
+     "slot": 18,
+     "chunk_idx": 3,
+     "words": 68,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 19,
+     "chunk_idx": 5,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 21,
+     "chunk_idx": 6,
+     "words": 57,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 23,
+     "chunk_idx": 4,
+     "words": 68,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 24,
+     "chunk_idx": 2,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 18,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "repeating a failed network call with increasing pause",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "best_rank_a": null,
+   "best_rank_b": null,
+   "best_rank_c": null,
+   "windows_moved": 2,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    6,
+    24
+   ],
+   "rel_word_counts": [],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": null,
+   "rel_b_cos": null,
+   "rel_windows": []
+  },
+  {
+   "idx": 19,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "how is the amount of everything added up",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "best_rank_a": null,
+   "best_rank_b": null,
+   "best_rank_c": null,
+   "windows_moved": 2,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    6,
+    23
+   ],
+   "rel_word_counts": [],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": null,
+   "rel_b_cos": null,
+   "rel_windows": []
+  },
+  {
+   "idx": 20,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "access_token refresh_token",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    10
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.4482076168060303,
+   "rel_b_cos": 0.43111857771873474,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 0,
+     "words": 69,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 21,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "token_endpoint grant_type",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    9
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.35662391781806946,
+   "rel_b_cos": 0.35662391781806946,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 0,
+     "words": 69,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 22,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "maxUnavailable maxSurge",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    40
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.31871744990348816,
+   "rel_b_cos": 0.31871744990348816,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 43,
+     "words": 40,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 23,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "livenessProbe healthz",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    6
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.27071285247802734,
+   "rel_b_cos": 0.27071285247802734,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 43,
+     "words": 40,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 24,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "kubectl rollout status",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    16
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.5021494030952454,
+   "rel_b_cos": 0.5021494030952454,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 42,
+     "words": 25,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 25,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "docker push registry.example.com",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    42
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    7
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.48167717456817627,
+   "rel_b_cos": 0.5088205337524414,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 42,
+     "words": 25,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 26,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "reciprocal rank fusion",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    18
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.5339188575744629,
+   "rel_b_cos": 0.5456555485725403,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 10,
+     "words": 98,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 27,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "HashMap total_cmp",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    10
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    7
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.33096539974212646,
+   "rel_b_cos": 0.33096539974212646,
+   "rel_windows": [
+    {
+     "slot": 1,
+     "chunk_idx": 10,
+     "words": 98,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 28,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "is_char_boundary",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    2,
+    3,
+    5
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.25949209928512573,
+   "rel_b_cos": 0.2612694203853607,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 8,
+     "words": 77,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 29,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "max_chars",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    10
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.3696077764034271,
+   "rel_b_cos": 0.3696077764034271,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 8,
+     "words": 77,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 30,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "EGR2 calibration scales",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 16,
+   "rel_in_union": [
+    15
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    5,
+    8,
+    10
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.20840734243392944,
+   "rel_b_cos": 0.20840734243392944,
+   "rel_windows": [
+    {
+     "slot": 15,
+     "chunk_idx": 15,
+     "words": 70,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 31,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "Matryoshka leading coordinates",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    9
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    2,
+    5,
+    13
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.37420815229415894,
+   "rel_b_cos": 0.3868475556373596,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 9,
+     "words": 105,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 32,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "BeautifulSoup html.parser",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    13
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    35
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.5355073809623718,
+   "rel_b_cos": 0.5355073809623718,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 13,
+     "words": 35,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 33,
+   "stratum": "lexical",
+   "category": "minified",
+   "query": "localStorage basket",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    6,
+    4,
+    2,
+    5,
+    3,
+    1
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 0,
+   "long_candidate_slots": [],
+   "rel_word_counts": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.4862823188304901,
+   "rel_b_cos": 0.4862823188304901,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 6,
+     "words": 57,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 1,
+     "chunk_idx": 4,
+     "words": 68,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 2,
+     "chunk_idx": 2,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 4,
+     "chunk_idx": 5,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 5,
+     "chunk_idx": 3,
+     "words": 68,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 7,
+     "chunk_idx": 1,
+     "words": 67,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 34,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "dark chocolate bar",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "best_rank_a": 2,
+   "best_rank_b": 2,
+   "best_rank_c": 2,
+   "windows_moved": 1,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    14,
+    18
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.30637019872665405,
+   "rel_b_cos": 0.30637019872665405,
+   "rel_windows": [
+    {
+     "slot": 1,
+     "chunk_idx": 14,
+     "words": 33,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 35,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "180 C 35 minutes",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    12
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    4,
+    11,
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.22163459658622742,
+   "rel_b_cos": 0.22163459658622742,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 12,
+     "words": 60,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 36,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "rss_mb latency_ms",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    17
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    3,
+    6
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.4164707362651825,
+   "rel_b_cos": 0.4164707362651825,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 17,
+     "words": 5,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 37,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "queue depth saturated",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    16,
+    35
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    13,
+    20,
+    22
+   ],
+   "rel_word_counts": [
+    21,
+    71
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.3937060236930847,
+   "rel_b_cos": 0.3937060236930847,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 16,
+     "words": 21,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 12,
+     "chunk_idx": 35,
+     "words": 71,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 38,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "on-call incident severity",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "best_rank_a": 2,
+   "best_rank_b": 1,
+   "best_rank_c": 2,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    5,
+    7,
+    22
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.25380462408065796,
+   "rel_b_cos": 0.25380462408065796,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 45,
+     "words": 57,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 39,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "signin onclick",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 0,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.3250722587108612,
+   "rel_b_cos": 0.3250722587108612,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 11,
+     "words": 29,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 40,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "which peripheral kept dropping and coming back",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "best_rank_a": 6,
+   "best_rank_b": 6,
+   "best_rank_c": 7,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    10,
+    14,
+    17
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.0668339654803276,
+   "rel_b_cos": 0.05902225896716118,
+   "rel_windows": [
+    {
+     "slot": 10,
+     "chunk_idx": 36,
+     "words": 262,
+     "n_windows": 3,
+     "picked_window": 0
+    },
+    {
+     "slot": 14,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 1
+    }
+   ]
+  },
+  {
+   "idx": 41,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "the machine punished a heavy compilation by terminating it",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "best_rank_a": 2,
+   "best_rank_b": 4,
+   "best_rank_c": 2,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    11,
+    17,
+    18
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.20751115679740906,
+   "rel_b_cos": 0.12311629951000214,
+   "rel_windows": [
+    {
+     "slot": 17,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 1
+    },
+    {
+     "slot": 18,
+     "chunk_idx": 36,
+     "words": 262,
+     "n_windows": 3,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 42,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "the disk turned unwritable following metadata damage",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 3,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    7,
+    8,
+    23
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.3364136219024658,
+   "rel_b_cos": 0.24935011565685272,
+   "rel_windows": [
+    {
+     "slot": 7,
+     "chunk_idx": 36,
+     "words": 262,
+     "n_windows": 3,
+     "picked_window": 1
+    },
+    {
+     "slot": 8,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 1
+    }
+   ]
+  },
+  {
+   "idx": 43,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 1,
+   "long_candidate_slots": [
+    23
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.4132365584373474,
+   "rel_b_cos": 0.4132365584373474,
+   "rel_windows": [
+    {
+     "slot": 2,
+     "chunk_idx": 39,
+     "words": 14,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 23,
+     "chunk_idx": 38,
+     "words": 247,
+     "n_windows": 3,
+     "picked_window": 2
+    }
+   ]
+  },
+  {
+   "idx": 44,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "background dump finished and how big was it",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    3,
+    5,
+    6
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rel_has_long_chunk": false,
+   "rel_a_cos": 0.32407087087631226,
+   "rel_b_cos": 0.33570653200149536,
+   "rel_windows": [
+    {
+     "slot": 2,
+     "chunk_idx": 35,
+     "words": 71,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 4,
+     "chunk_idx": 16,
+     "words": 21,
+     "n_windows": 1,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 45,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "excessive heat triggered an emergency halt",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    8,
+    10
+   ],
+   "rel_word_counts": [
+    167
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.2737200856208801,
+   "rel_b_cos": 0.2888428568840027,
+   "rel_windows": [
+    {
+     "slot": 10,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 1
+    }
+   ]
+  },
+  {
+   "idx": 46,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Out of memory: Killed process",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    38,
+    36
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    0,
+    1,
+    4
+   ],
+   "rel_word_counts": [
+    167,
+    247,
+    262
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.35981154441833496,
+   "rel_b_cos": 0.35981154441833496,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 0
+    },
+    {
+     "slot": 1,
+     "chunk_idx": 38,
+     "words": 247,
+     "n_windows": 3,
+     "picked_window": 1
+    },
+    {
+     "slot": 4,
+     "chunk_idx": 36,
+     "words": 262,
+     "n_windows": 3,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 47,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Failed password for invalid user",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 1,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    1,
+    7,
+    9
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.37323814630508423,
+   "rel_b_cos": 0.37323814630508423,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 39,
+     "words": 14,
+     "n_windows": 1,
+     "picked_window": 0
+    },
+    {
+     "slot": 1,
+     "chunk_idx": 38,
+     "words": 247,
+     "n_windows": 3,
+     "picked_window": 0
+    }
+   ]
+  },
+  {
+   "idx": 48,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "device descriptor read/64",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "best_rank_a": 1,
+   "best_rank_b": 1,
+   "best_rank_c": 1,
+   "windows_moved": 2,
+   "n_long_candidates": 3,
+   "long_candidate_slots": [
+    0,
+    1,
+    8
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.2965693473815918,
+   "rel_b_cos": 0.27526506781578064,
+   "rel_windows": [
+    {
+     "slot": 0,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 1
+    },
+    {
+     "slot": 1,
+     "chunk_idx": 36,
+     "words": 262,
+     "n_windows": 3,
+     "picked_window": 1
+    }
+   ]
+  },
+  {
+   "idx": 49,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Call Trace",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "best_rank_a": 3,
+   "best_rank_b": 3,
+   "best_rank_c": 3,
+   "windows_moved": 1,
+   "n_long_candidates": 2,
+   "long_candidate_slots": [
+    2,
+    12
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rel_has_long_chunk": true,
+   "rel_a_cos": 0.14440591633319855,
+   "rel_b_cos": 0.13900496065616608,
+   "rel_windows": [
+    {
+     "slot": 2,
+     "chunk_idx": 37,
+     "words": 167,
+     "n_windows": 2,
+     "picked_window": 0
+    },
+    {
+     "slot": 12,
+     "chunk_idx": 36,
+     "words": 262,
+     "n_windows": 3,
+     "picked_window": 2
+    }
+   ]
+  }
+ ],
+ "timings_s": {
+  "arm_a": 72.11439228057861,
+  "arm_b": 73.22317051887512,
+  "locator": 0.16132879257202148,
+  "arm_c": 94.94717717170715
+ }
+}

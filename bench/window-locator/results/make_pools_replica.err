@@ -1,0 +1,4 @@
+pools[replica/porter unicode61]: 50 queries, 50 chunks, expected chunk in union for 48/50
+  [0] semantic/code 'swapping a temporary ticket for permanent keys' -> targets=['auth_server.rs'] union=25 rel=[0]
+  [1] semantic/code 'keeping a session alive without asking the person to sign in again' -> targets=['auth_server.rs'] union=25 rel=[0]
+  [2] semantic/code 'the control users press to hand off authentication to another service' -> targets=['login_page.ts'] union=25 rel=[11]

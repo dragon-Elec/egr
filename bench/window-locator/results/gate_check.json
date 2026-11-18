@@ -1,0 +1,7 @@
+{
+ "n": 50,
+ "n_exact": 50,
+ "n_mismatch": 0,
+ "mismatches": [],
+ "committed_src": "bench/ettin-reranker/results/eval-gate/ranks_f2llm_probe.json"
+}

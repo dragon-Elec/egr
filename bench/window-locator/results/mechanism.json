@@ -1,0 +1,423 @@
+{
+ "n_relevant_long_chunks": 16,
+ "locator_pick_scored_lower_than_window0": 5,
+ "locator_pick_scored_higher_than_window0": 5,
+ "locator_agrees_with_f2llm_oracle": 10,
+ "answer_line_past_slice": 4,
+ "answer_line_inside_slice": 6,
+ "no_lexical_anchor_found": 6,
+ "answer_past_slice_and_locator_helped": 1,
+ "answer_past_slice_and_oracle_helped": 1,
+ "detail": [
+  {
+   "idx": 40,
+   "query": "which peripheral kept dropping and coming back",
+   "chunk_idx": 36,
+   "target": "dmesg.log",
+   "chunk_words": 262,
+   "n_windows": 3,
+   "potion_pick": 0,
+   "potion_scores": [
+    0.0838,
+    0.0519,
+    0.0694
+   ],
+   "f2llm_scores": [
+    -0.0693,
+    -0.1322,
+    -0.0856
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 6,
+   "arm_b_rank": 6,
+   "arm_c_rank": 7,
+   "answer_at_words": null
+  },
+  {
+   "idx": 40,
+   "query": "which peripheral kept dropping and coming back",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.0336,
+    0.1043
+   ],
+   "f2llm_scores": [
+    0.0769,
+    0.0665
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 6,
+   "arm_b_rank": 6,
+   "arm_c_rank": 7,
+   "answer_at_words": [
+    158,
+    167,
+    "[ 1105.001223] usb 2-3: USB disconnect, device number 4"
+   ]
+  },
+  {
+   "idx": 41,
+   "query": "the machine punished a heavy compilation by terminating it",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.0539,
+    0.0821
+   ],
+   "f2llm_scores": [
+    0.1789,
+    0.1283
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 2,
+   "arm_b_rank": 4,
+   "arm_c_rank": 2,
+   "answer_at_words": [
+    35,
+    45,
+    "[  900.113001] oom_reaper: reaped process 8123 (rustc), now anon-rss:0kB, file-rss:0kB"
+   ]
+  },
+  {
+   "idx": 41,
+   "query": "the machine punished a heavy compilation by terminating it",
+   "chunk_idx": 36,
+   "target": "dmesg.log",
+   "chunk_words": 262,
+   "n_windows": 3,
+   "potion_pick": 0,
+   "potion_scores": [
+    0.0722,
+    0.0215,
+    -0.0278
+   ],
+   "f2llm_scores": [
+    -0.0103,
+    -0.0114,
+    0.0193
+   ],
+   "f2llm_oracle_pick": 2,
+   "arm_a_rank": 2,
+   "arm_b_rank": 4,
+   "arm_c_rank": 2,
+   "answer_at_words": null
+  },
+  {
+   "idx": 42,
+   "query": "the disk turned unwritable following metadata damage",
+   "chunk_idx": 36,
+   "target": "dmesg.log",
+   "chunk_words": 262,
+   "n_windows": 3,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.0828,
+    0.1044,
+    0.0557
+   ],
+   "f2llm_scores": [
+    0.1812,
+    0.1898,
+    0.1756
+   ],
+   "f2llm_oracle_pick": 1,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": null
+  },
+  {
+   "idx": 42,
+   "query": "the disk turned unwritable following metadata damage",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.0187,
+    0.1419
+   ],
+   "f2llm_scores": [
+    0.3193,
+    0.2631
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    128,
+    139,
+    "[ 1103.442210] blk_update_request: I/O error, dev sdb, sector 7814037120 op 0x0:(READ)"
+   ]
+  },
+  {
+   "idx": 43,
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "chunk_idx": 38,
+   "target": "syslog.log",
+   "chunk_words": 247,
+   "n_windows": 3,
+   "potion_pick": 2,
+   "potion_scores": [
+    0.0381,
+    0.0556,
+    0.082
+   ],
+   "f2llm_scores": [
+    0.2331,
+    0.2246,
+    0.2736
+   ],
+   "f2llm_oracle_pick": 2,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    55,
+    71,
+    "Nov  9 09:20:45 workstation sshd[4531]: Failed password for invalid user admin from 45.155.205.233 port 22144 "
+   ]
+  },
+  {
+   "idx": 45,
+   "query": "excessive heat triggered an emergency halt",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.1007,
+    0.1138
+   ],
+   "f2llm_scores": [
+    0.2707,
+    0.3156
+   ],
+   "f2llm_oracle_pick": 1,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    87,
+    98,
+    "[  902.011227] thermal thermal_zone0: critical temperature reached (97 C), shutting down"
+   ]
+  },
+  {
+   "idx": 46,
+   "query": "Out of memory: Killed process",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 0,
+   "potion_scores": [
+    0.2441,
+    0.1617
+   ],
+   "f2llm_scores": [
+    0.3535,
+    0.1968
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    22,
+    35,
+    "[  900.112233] kernel: Out of memory: Killed process 8123 (rustc) total-vm:4821332kB, anon-rss:2018876kB, file"
+   ]
+  },
+  {
+   "idx": 46,
+   "query": "Out of memory: Killed process",
+   "chunk_idx": 38,
+   "target": "syslog.log",
+   "chunk_words": 247,
+   "n_windows": 3,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.1012,
+    0.2375,
+    0.1156
+   ],
+   "f2llm_scores": [
+    0.1134,
+    0.244,
+    0.1659
+   ],
+   "f2llm_oracle_pick": 1,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    123,
+    138,
+    "Nov  9 09:25:12 workstation kernel: [  900.112233] Out of memory: Killed process 8123 (rustc) total-vm:4821332"
+   ]
+  },
+  {
+   "idx": 46,
+   "query": "Out of memory: Killed process",
+   "chunk_idx": 36,
+   "target": "dmesg.log",
+   "chunk_words": 262,
+   "n_windows": 3,
+   "potion_pick": 0,
+   "potion_scores": [
+    0.1779,
+    0.1527,
+    0.0984
+   ],
+   "f2llm_scores": [
+    0.1942,
+    0.0392,
+    0.085
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": null
+  },
+  {
+   "idx": 47,
+   "query": "Failed password for invalid user",
+   "chunk_idx": 38,
+   "target": "syslog.log",
+   "chunk_words": 247,
+   "n_windows": 3,
+   "potion_pick": 0,
+   "potion_scores": [
+    0.3244,
+    0.2589,
+    0.2181
+   ],
+   "f2llm_scores": [
+    0.3714,
+    0.3434,
+    0.1386
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    55,
+    71,
+    "Nov  9 09:20:45 workstation sshd[4531]: Failed password for invalid user admin from 45.155.205.233 port 22144 "
+   ]
+  },
+  {
+   "idx": 48,
+   "query": "device descriptor read/64",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.174,
+    0.4519
+   ],
+   "f2llm_scores": [
+    0.2707,
+    0.2377
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": [
+    139,
+    148,
+    "[ 1103.998001] usb 2-3: device descriptor read/64, error -71"
+   ]
+  },
+  {
+   "idx": 48,
+   "query": "device descriptor read/64",
+   "chunk_idx": 36,
+   "target": "dmesg.log",
+   "chunk_words": 262,
+   "n_windows": 3,
+   "potion_pick": 1,
+   "potion_scores": [
+    0.2885,
+    0.3047,
+    0.2655
+   ],
+   "f2llm_scores": [
+    0.2832,
+    0.2631,
+    0.238
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 1,
+   "arm_b_rank": 1,
+   "arm_c_rank": 1,
+   "answer_at_words": null
+  },
+  {
+   "idx": 49,
+   "query": "Call Trace",
+   "chunk_idx": 37,
+   "target": "dmesg.log",
+   "chunk_words": 167,
+   "n_windows": 2,
+   "potion_pick": 0,
+   "potion_scores": [
+    0.1601,
+    0.0929
+   ],
+   "f2llm_scores": [
+    0.1519,
+    0.0406
+   ],
+   "f2llm_oracle_pick": 0,
+   "arm_a_rank": 3,
+   "arm_b_rank": 3,
+   "arm_c_rank": 3,
+   "answer_at_words": [
+    59,
+    63,
+    "[  901.442130] Call Trace:"
+   ]
+  },
+  {
+   "idx": 49,
+   "query": "Call Trace",
+   "chunk_idx": 36,
+   "target": "dmesg.log",
+   "chunk_words": 262,
+   "n_windows": 3,
+   "potion_pick": 2,
+   "potion_scores": [
+    0.0132,
+    0.0406,
+    0.0585
+   ],
+   "f2llm_scores": [
+    0.0438,
+    0.051,
+    0.088
+   ],
+   "f2llm_oracle_pick": 2,
+   "arm_a_rank": 3,
+   "arm_b_rank": 3,
+   "arm_c_rank": 3,
+   "answer_at_words": null
+  }
+ ]
+}

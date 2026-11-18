@@ -16,35 +16,35 @@ pub struct MatchSnippet {
     /// ABSOLUTE line number in the file (chunk start + offset within chunk).
     pub line: u32,
     /// Single line, hard-capped 160 chars, `…` elision when trimmed.
-    pub text: String,
-    /// DERIVED from `locator`, never stored: `synthetic()` is
-    /// `locator == Preview`. Kept as the pre-0.9 spelling so every existing
-    /// consumer keeps its exact meaning, and derived so the two can never
-    /// contradict each other on the wire (see `Locator::is_preview`).
     ///
-    /// false = the text centres on a real query-term occurrence (a locator).
-    /// true = vector-only hit: the text is a preview (first non-blank line),
-    /// NOT a locator for the matched semantics.
+    /// A RENDERING, not a quote: windows are re-centred, `\n`/`\r` are
+    /// flattened to spaces and `…` is added. Use `quote` for the file's own
+    /// characters.
+    pub text: String,
     /// The complete source line `line` refers to, copied byte-for-byte from the
     /// chunk body, hard-capped at `QUOTE_MAX` chars.
     ///
     /// This is the field that makes a hit quotable without reading the file.
-    /// `text` is a RENDERING (windows are re-centred, `\n`/`\r` flattened to
-    /// spaces, `…` added), so even a non-synthetic `text` is not the file's
-    /// characters. `quote` is: it is a whole line, untrimmed, with no elision
-    /// characters added. When it is capped, `quote_truncated` says so instead
-    /// of inventing a `…` inside the quote.
+    /// Unlike `text` it is a whole line, untrimmed, with no elision characters
+    /// added; when it is capped, `quote_truncated` says so instead of inventing
+    /// a `…` inside the quote.
     ///
-    /// `None` when there is no honest line to quote — the preview case, where
+    /// `None` when there is no honest line to quote — the `preview` case, where
     /// `line` is the chunk START while `text` came from the first NON-BLANK
-    /// line, so the two disagree about which line they are describing.
+    /// line, so the two disagree about which line they are describing. Invariant:
+    /// `quote.is_none()` iff `locator == Locator::Preview`.
     pub quote: Option<String>,
     /// true when `quote` was cut at `QUOTE_MAX` chars. A truncated quote is a
     /// PREFIX of the line, never a reflowed or elided one.
     pub quote_truncated: bool,
-    /// What kind of locator `line` is. Replaces the two-state `synthetic` flag
-    /// with three states, and `synthetic` is kept as the derived
-    /// `locator == Preview` so existing clients do not change meaning.
+    /// What kind of locator `line` is.
+    ///
+    /// The three states replace the pre-0.9 two-state `synthetic` FIELD; that
+    /// flag is now DERIVED (`synthetic()` returns `locator == Preview`) and is
+    /// still emitted on the wire, so every existing consumer keeps its exact
+    /// meaning while the two can never contradict each other. Deriving it rather
+    /// than storing a second boolean is deliberate: a stored copy is a second
+    /// thing that can drift.
     pub locator: Locator,
 }
 

@@ -1,0 +1,6 @@
+[burn] backend: vulkan (fused GPU)
+[burn] gemma-2-q8 loaded on device vulkan from /media/ray/data/maintainance/basic-RE/egr/models/embeddinggemma-2/model.safetensors (pooling Mean)
+[gemma2_rt] GQA: expanding KV heads x2 to match 4 query heads (burn's attention requires equal head counts on CubeCL)
+gemma-bench: wrote anchor vector to /media/ray/data/scratch/bench-fused.json
+{"mode":"gemma-bench","model":"gemma-2-q8","device":"vulkan","load_ms":7566,"warmup_ms":10883,"session_load_ms":4692,"tokenizer_load_ms":1315,"shapes":[{"rows":32,"seq":160,"ms":18210,"tok_s":281.2},{"rows":32,"seq":700,"ms":14787,"tok_s":1514.8},{"rows":8,"seq":700,"ms":3241,"tok_s":1727.9}],"vm_hwm_mb":1080}
+NULLTEST-A-EXIT=0

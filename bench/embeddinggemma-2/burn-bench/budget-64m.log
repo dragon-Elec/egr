@@ -1,0 +1,34 @@
+[sentinel 16:57:45] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 16:57:45] start ram_avail 3941 MB (floor 900), vram_used 420 MB (ceiling 6200), grace 15s
+[burn] backend: vulkan (fused + autotuned GPU)
+[burn] gemma-2-q8 loaded on device vulkan from /media/ray/data/maintainance/basic-RE/egr/models/embeddinggemma-2/model.safetensors (pooling Mean)
+[gemma2_rt] GQA: expanding KV heads x2 to match 4 query heads (burn's attention requires equal head counts on CubeCL)
+radv/amdgpu: The CS has been cancelled because the context is lost. This context is innocent.
+
+thread '<unnamed>' (151926) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/backend/wgpu_core.rs:1924:30:
+Error in Device::poll: Validation Error
+
+Caused by:
+  Parent device is lost
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'DSD-4-8192' (151918) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError
+
+thread 'DSD-4-8192' (151918) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError
+
+thread 'DSD-4-8192' (151918) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError
+
+thread 'DSD-4-8192' (151918) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/backend/wgpu_core.rs:1924:30:
+Error in Device::poll: Validation Error
+
+Caused by:
+  Parent device is lost
+
+[sentinel 16:58:14] BREACH (GPU VRAM used 6908 MB > ceiling 6200 MB); watching 15s before killing
+[sentinel 16:58:29] BREACH HELD 15s (GPU VRAM used 6908 MB > ceiling 6200 MB) -> SIGTERM pgid 151893
+[sentinel 16:58:32] KILLED by sentinel. peak ram_low 3446 MB, peak vram 7130 MB. Child is replaceable, session is not.
+EXIT=137

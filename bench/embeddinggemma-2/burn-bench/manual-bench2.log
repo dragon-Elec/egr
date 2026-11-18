@@ -1,0 +1,8 @@
+[sentinel 17:16:43] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 17:16:43] start ram_avail 4004 MB (floor 800), vram_used 464 MB (ceiling 5800), grace 3s
+[burn] backend: vulkan (fused + autotuned GPU)
+[burn] gemma-2-q8 loaded on device vulkan from /media/ray/data/maintainance/basic-RE/egr/models/embeddinggemma-2/model.safetensors (pooling Mean)
+[gemma2_rt] GQA: expanding KV heads x2 to match 4 query heads (burn's attention requires equal head counts on CubeCL)
+{"mode":"gemma-bench","model":"gemma-2-q8","device":"vulkan","load_ms":1721,"session_load_ms":795,"tokenizer_load_ms":603,"shapes":[{"rows":28,"seq":160,"warm_ms":16584,"ms":1680,"tok_s":2666.7},{"rows":32,"seq":700,"warm_ms":15461,"ms":11048,"tok_s":2027.5}],"vm_hwm_mb":1079}
+[sentinel 17:17:30] child exited 0 on its own; no intervention
+EXIT=0

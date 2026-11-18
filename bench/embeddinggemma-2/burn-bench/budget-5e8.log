@@ -1,0 +1,24 @@
+[burn] backend: vulkan (fused + autotuned GPU)
+[burn] gemma-2-q8 loaded on device vulkan from /media/ray/data/maintainance/basic-RE/egr/models/embeddinggemma-2/model.safetensors (pooling Mean)
+[gemma2_rt] GQA: expanding KV heads x2 to match 4 query heads (burn's attention requires equal head counts on CubeCL)
+radv/amdgpu: The CS has been cancelled because the context is lost. This context is innocent.
+
+thread 'DSD-4-8192' (113548) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (113554) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.2/src/backend/wgpu_core.rs:1924:30:
+Error in Device::poll: Validation Error
+
+Caused by:
+  Parent device is lost
+
+
+thread 'DSD-4-8192' (113548) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError
+
+thread 'DSD-4-8192' (113548) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError
+
+thread 'DSD-4-8192' (113548) panicked at /home/ray/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/compute/timings.rs:510:22:
+Failed to map buffer: BufferAsyncError

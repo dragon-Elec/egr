@@ -1,5 +1,20 @@
 /target
 egr/
+
+# Vendored dependency source, read-only, ~77 MB. Never commit it: it is
+# reproducible with the clone command in docs/CLONED-DEPS.md and .slim/clonedeps.json.
+# Committing it would also blow past GitHub's 100 MB blob limit once it grows.
+/.slim
+
+# Session scratch (agent-to-agent bus, ad-hoc probes). Durable measurements
+# belong in bench/ per rule #3144, not here.
+/tmp
+
+# Compiled burn artifacts: 190 MB in the bekko probe, rejected by GitHub.
+# The *source* and the measured numbers are what we keep, never the weights.
+*.bpk
+bench/**/target/
+
 models/*
 !models/embeddinggemma-2/
 models/embeddinggemma-2/*

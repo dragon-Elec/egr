@@ -1,0 +1,4 @@
+[burn] backend: vulkan (fused + autotuned GPU)
+[burn] gemma-2-q8 loaded on device vulkan from /media/ray/data/maintainance/basic-RE/egr/models/embeddinggemma-2/model.safetensors (pooling Mean)
+gemma-bench: wrote anchor vector to /media/ray/data/scratch/gqa-grouped.json
+{"mode":"gemma-bench","model":"gemma-2-q8","device":"vulkan","load_ms":1887,"session_load_ms":556,"tokenizer_load_ms":697,"shapes":[{"rows":28,"seq":160,"warm_ms":15896,"ms":1679,"tok_s":2668.3},{"rows":32,"seq":160,"warm_ms":1844,"ms":1859,"tok_s":2754.2}],"vm_hwm_mb":1079}

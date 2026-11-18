@@ -1,0 +1,8 @@
+[sentinel 17:11:44] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 17:11:44] start ram_avail 3910 MB (floor 800), vram_used 464 MB (ceiling 5800), grace 3s
+Error: open gemma through burn on device "vulkan"
+
+Caused by:
+    artifact checksum mismatch for /media/ray/data/maintainance/basic-RE/egr/models/embeddinggemma-2/model.safetensors: expected sha256 237f4fe221be9a1df6667ffc1cf98bc59ef341e33298ee28c4a9862c4523f3e3, got 1fb03f792e717c37c6d74054f06d4254b0c41062a622d5932eccd7e2c4683050 — redownload          the model (SPEC §5)
+[sentinel 17:11:45] child exited 1 on its own; no intervention
+EXIT=1

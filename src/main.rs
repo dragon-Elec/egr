@@ -786,6 +786,7 @@ mod proto;
 mod quick;
 mod remote;
 mod search;
+mod snippet;
 mod store;
 #[cfg(test)]
 mod testlock;

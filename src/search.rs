@@ -19,7 +19,8 @@ use std::path::Path;
 // vector scan). Re-exported here so every existing path
 // (`crate::search::lexical_snippet`, `search::MatchSnippet`, …) still resolves
 // and no caller changed.
-pub use crate::snippet::{MatchSnippet, lexical_snippet, preview_snippet};
+#[allow(unused_imports)] // Locator is referenced by tests and by name from quick
+pub use crate::snippet::{Locator, MatchSnippet, lexical_snippet, occurrence_snippet, preview_snippet};
 
 pub struct VectorIndex {
     mmap: Mmap,

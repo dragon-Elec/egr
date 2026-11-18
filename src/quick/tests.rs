@@ -464,16 +464,27 @@ fn quick_reranks_end_to_end_with_f2llm() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---- 9. honest snippet provenance (synthetic) -----------------------------
+// ---- 9. honest snippet provenance (locator) --------------------------------
 
-/// Defect 1 regression: a rerank/static-scored hit whose query tokens appear
-/// in the filler head of the slice must NOT claim a term locator. The old
-/// code ran `lexical_snippet` over the whitespace-joined slice — zero
-/// newlines, so the line math was structurally guaranteed to yield the
-/// chunk-start line (a line-21 target reported `match.line:1,
-/// synthetic:false`, pointing agents at the wrong end of the file).
+/// Defect 1 regression, REVISED in 0.9.0 for `locator`. The old failure was
+/// real and must stay fixed: the pre-fix code ran `lexical_snippet` over the
+/// whitespace-joined SLICE, which has zero newlines, so the line math was
+/// structurally guaranteed to yield the chunk-start line (measured: a line-21
+/// target reported `match.line:1`, pointing agents at the wrong end of the
+/// file).
+///
+/// What changed and why: that was a bug in which TEXT was scanned, not in
+/// scanning at all. `QuickHit::body` is the real chunk body with its real
+/// newlines, so scanning it yields a genuine line. A rerank-scored hit whose
+/// body contains a query token is therefore now `locator: "occurrence"` —
+/// a line we can name — instead of being forced to a `preview`.
+///
+/// The invariant that must NOT regress is the LABEL, not the preview: a rerank
+/// hit must never claim `"term"` (which asserts the lexical leg put this chunk
+/// in the result, and it did not), and `match.line` must point at the line the
+/// token really sits on — 21 here, not the chunk start.
 #[test]
-fn rerank_only_hit_never_claims_a_term_locator() {
+fn rerank_only_hit_reports_occurrence_never_term() {
     if !potion::potion_dir().join("model_int8.onnx").is_file() {
         eprintln!("skipped: potion artifact absent");
         return;
@@ -483,17 +494,18 @@ fn rerank_only_hit_never_claims_a_term_locator() {
     // forces the rerank-scored path's `static-only` fallback, which uses the
     // same snippet_for branch being tested (leg_lex == None).
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
-    let dir = tmp("snip-synthetic");
+    let dir = tmp("snip-occurrence");
     let mut text = String::new();
     for i in 0..20 {
-        // "how"/"we" are query tokens in the filler HEAD of the slice — the
-        // old coincidental-token-match path triggered on exactly this.
-        text.push_str(&format!("how we arrange filler number {i} with widgets\n"));
+        // Deliberately token-free filler: the ONLY occurrence of a query token
+        // is on the deep line, so anything found at line 1 would be the old
+        // slice-math bug wearing a new label.
+        text.push_str(&format!("arrange filler number {i} with widgets\n"));
     }
     text.push_str("// implement the frobnication routine for teapots below\n");
     std::fs::write(dir.join("deep.rs"), text).unwrap();
     let out = run(&opts_for(
-        "how do we frobnicate the routine for teapots",
+        "frobnicate frobnication teapots",
         &dir,
         100.0,
         false, // NOT --fast: plan.rerank=true, stub backend skips it
@@ -505,13 +517,66 @@ fn rerank_only_hit_never_claims_a_term_locator() {
             h.leg_lex.is_none(),
             "precondition: hits here must be rerank/static-scored"
         );
-        let m = render::snippet_for(h, "how do we frobnicate the routine for teapots");
-        assert!(
-            m.synthetic,
-            "rerank-scored hit must be synthetic, got line {} text {:?}",
-            m.line, m.text
+        let m = render::snippet_for(h, "frobnicate frobnication teapots");
+        assert_ne!(
+            m.locator,
+            crate::search::Locator::Term,
+            "a rerank hit must NEVER claim term: the lexical leg did not support it"
         );
-        assert_eq!(m.line, h.line, "preview line must be the chunk start");
+        // "frobnication" occurs only on line 21, so an occurrence locator must
+        // name it. A preview here would be the byte-flattening bug in disguise.
+        assert_eq!(
+            m.locator,
+            crate::search::Locator::Occurrence,
+            "a token really occurs in the body, so this is an occurrence, got {:?} at line {}",
+            m.locator,
+            m.line
+        );
+        assert_eq!(
+            m.line, 21,
+            "occurrence must point at the real line, not the chunk start"
+        );
+        assert!(
+            !m.synthetic(),
+            "synthetic is derived from the locator: only a preview sets it"
+        );
+    }
+    unsafe { std::env::remove_var("EGR_EMBEDDER") };
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The degradation arm, and the reason the change is additive rather than a
+/// behaviour swap: a paraphrase with NO shared token must fall back to exactly
+/// today's preview. If this ever reported `occurrence`, the new state would be
+/// a claim we cannot back — the failure mode the label exists to prevent.
+#[test]
+fn paraphrase_hit_with_no_shared_token_stays_preview() {
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    let _env = crate::testlock::env();
+    // SAFETY: env lock held; stub backend keeps rerank hermetic.
+    unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
+    let dir = tmp("snip-preview");
+    let mut text = String::new();
+    for i in 0..20 {
+        text.push_str(&format!("note about quantities {i} and measures\n"));
+    }
+    text.push_str("// nothing here shares a token with the query below\n");
+    std::fs::write(dir.join("para.rs"), text).unwrap();
+    let out = run(&opts_for("alphabeta gammadelta epsilonzeta", &dir, 100.0, false)).unwrap();
+    for h in &out.results {
+        assert!(h.leg_lex.is_none(), "precondition: rerank-scored");
+        let m = render::snippet_for(h, "alphabeta gammadelta epsilonzeta");
+        assert_eq!(
+            m.locator,
+            crate::search::Locator::Preview,
+            "zero shared tokens must degrade to preview, never to a claim"
+        );
+        assert!(m.synthetic(), "preview keeps the pre-0.9 synthetic flag");
+        assert_eq!(m.line, h.line, "preview line is the chunk start");
+        assert_eq!(m.quote, None, "a preview has no honest line to quote");
     }
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
     let _ = std::fs::remove_dir_all(&dir);
@@ -550,7 +615,12 @@ fn genuine_lexical_hit_on_deep_line_keeps_true_locator() {
         .find(|h| h.leg_lex.is_some())
         .expect("the lexical leg must find the deep-line chunk");
     let m = render::snippet_for(hit, "lexical_marker_xyzzy frobnication");
-    assert!(!m.synthetic, "genuine lexical hit must be a locator");
+    assert!(!m.synthetic(), "genuine lexical hit must be a locator");
+    assert_eq!(
+        m.locator,
+        crate::search::Locator::Term,
+        "a lexical hit is the only thing allowed to claim term"
+    );
     assert_eq!(
         m.line, 21,
         "match.line must be the real deep line, got {}",

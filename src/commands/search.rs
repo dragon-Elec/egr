@@ -561,10 +561,11 @@ pub(crate) fn cmd_search(
                         None => "null".to_string(),
                     };
                     out.push_str(&format!(
-                        ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{},\"quote\":{},\"quote_truncated\":{}}}",
+                        ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{},\"locator\":\"{}\",\"quote\":{},\"quote_truncated\":{}}}",
                         m.line,
                         json_str(&m.text),
-                        m.synthetic,
+                        m.synthetic(),
+                        m.locator.as_str(),
                         q,
                         m.quote_truncated
                     ));
@@ -645,7 +646,7 @@ pub(crate) fn cmd_search(
                 } else {
                     search::preview_snippet(body, *line)
                 };
-                let tag = if m.synthetic { "~" } else { ">" };
+                let tag = if m.synthetic() { "~" } else { ">" };
                 println!("    {tag} {}: {}", m.line, m.text);
             }
             Detail::Paths => {}

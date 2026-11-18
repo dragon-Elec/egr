@@ -106,6 +106,17 @@ def create(client: EgrClient | None = None) -> FastMCP:
         term occurrence in the file: do not treat match.line as a locator
         then.
 
+        match.locator is the strength of that line's claim, in three states
+        (additive in 0.9.0; match.synthetic is derived from it, so they always
+        agree). "term": the lexical leg itself found this chunk, so the token
+        is part of why it ranked. "occurrence": a rerank/static-scored hit
+        where a query token genuinely occurs in the chunk body at a nameable
+        line — the token is NOT why it ranked (the judge scored meaning), so
+        treat it as a hint, not an answer; inside a long chunk the token can
+        sit in an unrelated corner. "preview": no query token occurs at all
+        (a paraphrase) and match.line is just the chunk start. If a line must
+        be the answer, require locator == "term".
+
         match.quote is the COMPLETE source line match.line refers to, copied
         verbatim (capped at 200 chars; match.quote_truncated says when). This
         is the field to quote back at a user without reading the file —

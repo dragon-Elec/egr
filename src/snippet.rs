@@ -17,10 +17,14 @@ pub struct MatchSnippet {
     pub line: u32,
     /// Single line, hard-capped 160 chars, `…` elision when trimmed.
     pub text: String,
+    /// DERIVED from `locator`, never stored: `synthetic()` is
+    /// `locator == Preview`. Kept as the pre-0.9 spelling so every existing
+    /// consumer keeps its exact meaning, and derived so the two can never
+    /// contradict each other on the wire (see `Locator::is_preview`).
+    ///
     /// false = the text centres on a real query-term occurrence (a locator).
     /// true = vector-only hit: the text is a preview (first non-blank line),
     /// NOT a locator for the matched semantics.
-    pub synthetic: bool,
     /// The complete source line `line` refers to, copied byte-for-byte from the
     /// chunk body, hard-capped at `QUOTE_MAX` chars.
     ///
@@ -38,6 +42,54 @@ pub struct MatchSnippet {
     /// true when `quote` was cut at `QUOTE_MAX` chars. A truncated quote is a
     /// PREFIX of the line, never a reflowed or elided one.
     pub quote_truncated: bool,
+    /// What kind of locator `line` is. Replaces the two-state `synthetic` flag
+    /// with three states, and `synthetic` is kept as the derived
+    /// `locator == Preview` so existing clients do not change meaning.
+    pub locator: Locator,
+}
+
+/// How strong the claim behind `line` is. Three states because there are three
+/// genuinely different situations, and collapsing the middle one into either
+/// neighbour loses the only information that makes it usable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Locator {
+    /// The lexical (BM25) leg independently supported this chunk, so the token
+    /// occurrence is part of WHY the hit ranked. This is today's
+    /// `synthetic: false`.
+    Term,
+    /// Already-ranked hit (rerank/static) where a query token genuinely occurs
+    /// in the chunk body, at a line we can name — but the occurrence is not
+    /// what ranked it. See `occurrence_snippet` for the decoy risk this label
+    /// exists to disclose. A NEW state: no pre-0.9 hit could be this.
+    Occurrence,
+    /// No query token occurs in the body: a generated preview of the chunk
+    /// head, not a locator at all. Today's `synthetic: true`.
+    Preview,
+}
+
+impl MatchSnippet {
+    /// The pre-0.9 `synthetic` flag, derived from `locator`. Reading it in a
+    /// method rather than a field is the whole point: a second stored boolean
+    /// is a second thing that can drift.
+    pub fn synthetic(&self) -> bool {
+        self.locator.is_preview()
+    }
+}
+
+impl Locator {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Locator::Term => "term",
+            Locator::Occurrence => "occurrence",
+            Locator::Preview => "preview",
+        }
+    }
+
+    /// `synthetic` is DERIVED from this now, rather than stored beside it, so
+    /// the two can never disagree on the wire.
+    fn is_preview(self) -> bool {
+        matches!(self, Locator::Preview)
+    }
 }
 
 const SNIPPET_MAX: usize = 160;
@@ -108,6 +160,26 @@ fn find_ci(hay: &str, needle: &str) -> Option<usize> {
 /// FTS5's `snippet()` is not available on this read path (body comes from the
 /// FTS table but we need our own window + absolute line math anyway).
 pub fn lexical_snippet(body: &str, start_line: u32, tokens: &[String]) -> MatchSnippet {
+    located_snippet(body, start_line, tokens, Locator::Term)
+}
+
+/// The shared body of `lexical_snippet` and `occurrence_snippet`: one token
+/// scan, one window, one line math — differing only in the CLAIM the caller is
+/// entitled to make about the line it finds.
+///
+/// Splitting these two constructors instead of duplicating the scan is
+/// deliberate: a second copy of the line arithmetic is exactly how
+/// `match.line` drifted from the body in the first place.
+///
+/// `locator` is the label claimed when a token IS found. When none is found
+/// the answer is always `Preview` — a label can describe a locator, it cannot
+/// conjure one.
+fn located_snippet(
+    body: &str,
+    start_line: u32,
+    tokens: &[String],
+    locator: Locator,
+) -> MatchSnippet {
     // Case-insensitive first occurrence of any token (earliest offset wins;
     // at the same offset the longer token). Byte-safe: comparison is per
     // char, because `str::to_lowercase` can change byte lengths and would
@@ -165,9 +237,9 @@ pub fn lexical_snippet(body: &str, start_line: u32, tokens: &[String]) -> MatchS
             MatchSnippet {
                 line: line_no,
                 text,
-                synthetic: false,
                 quote,
                 quote_truncated,
+                locator,
             }
         }
         None => {
@@ -177,6 +249,32 @@ pub fn lexical_snippet(body: &str, start_line: u32, tokens: &[String]) -> MatchS
             preview_snippet(body, start_line)
         }
     }
+}
+
+/// Snippet for an ALREADY-RANKED hit (rerank/static) where a query token does
+/// genuinely occur in the chunk body.
+///
+/// Why this exists: `slice_words(body, n)` (`quick::mod`) joins whitespace, so
+/// the text the judge scored has no newlines at all. Running the token scan
+/// against that SLICE could only ever produce the chunk-start line, so such
+/// hits were forced to `preview`. The chunk BODY was never rewritten, though —
+/// `QuickHit::body` is the real text with its real newlines. Scanning the body
+/// therefore yields a genuine line, which is what this constructor reports.
+///
+/// **The risk, stated in the label rather than hidden.** This line is not *why*
+/// the hit ranked: the judge scored slice semantics, not this token's position.
+/// It is only a claim that the token OCCURS there. Within a chunk of up to ~120
+/// lines a token can sit in a completely unrelated corner — a decoy at the same
+/// line number as the answer. `locator: "occurrence"` (never `"term"`) is what
+/// makes that safe: `term` means the lexical leg put the chunk in the result,
+/// `occurrence` means "the token is here, and we do not claim more". A caller
+/// that needs certainty filters on `locator == "term"`; one that wants a hint
+/// may use either.
+///
+/// Degrades to `preview_snippet` when no token occurs, so a paraphrase hit is
+/// never worse than it was before this existed.
+pub fn occurrence_snippet(body: &str, start_line: u32, tokens: &[String]) -> MatchSnippet {
+    located_snippet(body, start_line, tokens, Locator::Occurrence)
 }
 
 /// Preview snippet for a vector-only hit: first non-blank body line, hard
@@ -190,7 +288,7 @@ pub fn preview_snippet(body: &str, start_line: u32) -> MatchSnippet {
     MatchSnippet {
         line: start_line,
         text,
-        synthetic: true,
+        locator: Locator::Preview,
         // Nothing to quote: `line` here is the chunk START while `text` is the
         // first NON-BLANK line, which may be several lines later. Quoting the
         // chunk-start line would attach a whole line to a hit that never
@@ -215,7 +313,7 @@ mod tests {
         body.push_str("execution provider lives here");
         let s = lexical_snippet(&body, 41, &["provider".to_string()]);
         assert!(
-            !s.synthetic,
+            !s.synthetic(),
             "term-centred snippet is a locator, not a preview"
         );
         assert!(s.text.contains("provider"), "snippet: {:?}", s.text);
@@ -234,7 +332,7 @@ mod tests {
     fn snippet_vector_only_is_marked_synthetic() {
         let body = "\n\n   \nlet semantic = match_here(); // first non-blank\nmore";
         let s = preview_snippet(body, 10);
-        assert!(s.synthetic);
+        assert!(s.synthetic());
         assert_eq!(s.text, "let semantic = match_here(); // first non-blank");
         assert_eq!(s.line, 10);
         // Long line is hard-capped at 160 chars with ellipsis.
@@ -244,7 +342,7 @@ mod tests {
         assert!(s2.text.ends_with('…'));
         // Lexical path with stemmed-away token also degrades to synthetic.
         let s3 = lexical_snippet("nothing here matches", 7, &["zzz".to_string()]);
-        assert!(s3.synthetic);
+        assert!(s3.synthetic());
     }
 
     /// match.line must be ABSOLUTE in the file, not an offset in the chunk.
@@ -255,7 +353,7 @@ mod tests {
         let s = lexical_snippet(body, 41, &["needle".to_string()]);
         assert_eq!(s.line, 43, "41 + offset 2 = 43");
         assert!(s.text.contains("needle"));
-        assert!(!s.synthetic);
+        assert!(!s.synthetic());
     }
 
     // ---- `quote`: the verbatim line a citation points at -----------------
@@ -319,7 +417,7 @@ mod tests {
     fn preview_has_no_quote() {
         let body = "\n\n\nactual content here";
         let s = preview_snippet(body, 10);
-        assert!(s.synthetic);
+        assert!(s.synthetic());
         assert_eq!(s.line, 10, "preview line is the chunk start");
         assert_eq!(s.text, "actual content here", "text is line 13's content");
         assert_eq!(s.quote, None, "but line 10 is not what text describes");

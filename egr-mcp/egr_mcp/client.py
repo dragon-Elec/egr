@@ -735,6 +735,13 @@ def shape_search_results(
                     # for a preview, where no honest line exists.
                     "quote": match.get("quote"),
                     "quote_truncated": match.get("quote_truncated"),
+                    # Three-state locator, additive in egr 0.9.0. "term" means
+                    # the lexical leg backed this line; "occurrence" means a
+                    # query token is really there but is not why the hit
+                    # ranked; "preview" means no token occurs at all.
+                    # ``synthetic`` is derived from this by the binary, so the
+                    # two can never disagree — pass both through.
+                    "locator": match.get("locator"),
                 }
         if detail == "full":
             body = hit.get("body")

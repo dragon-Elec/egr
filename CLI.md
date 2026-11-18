@@ -242,6 +242,21 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
     (lexical hits; `synthetic: false`, a true locator) or the first non-blank
     body line (vector-only hits; `synthetic: true`, a preview, not a locator).
     One call to judge a hit; ~2 KB at k=10 instead of ~19 KB.
+    `match.locator` (additive since 0.9.0) names the strength of the claim in
+    three states, and `match.synthetic` is now DERIVED from it
+    (`synthetic == (locator == "preview")`), so the two can never disagree:
+    - `"term"` — the lexical (BM25) leg independently supported this chunk, so
+      the token occurrence is part of *why* it ranked. This is the old
+      `synthetic: false`.
+    - `"occurrence"` — a rerank/static-scored hit where a query token genuinely
+      occurs in the chunk body, at a line we can name. **The token is not why
+      the hit ranked** (the judge scored slice semantics), only that it is
+      there; inside a ≤120-line chunk it can sit in an unrelated corner. Filter
+      on `locator == "term"` when a line must be the answer, accept
+      `"occurrence"` when a hint is enough.
+    - `"preview"` — no query token occurs in the body (a paraphrase): the
+      first non-blank line, not a locator at all. This is the old
+      `synthetic: true`, and `quote` is `null` here.
     `match.quote` is the **complete source line** that `match.line` refers to,
     copied byte-for-byte from the indexed chunk (additive since 0.9.0), hard
     capped at 200 chars with `match.quote_truncated: true` when capped — the
@@ -309,7 +324,7 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
 JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","stale","indexed_mtime","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
 
 with `match`, when present:
-`{"line","text","synthetic","quote","quote_truncated"}`.
+`{"line","text","synthetic","locator","quote","quote_truncated"}`.
 
 A no-result run is the same shape with `"results":[]`, `"files":0` — a
 successful, parseable answer (exit 0), never the bare text `no results` in
@@ -449,7 +464,15 @@ nothing, so none of them enters `ceremony::document_digest`.
   ONLY when the lexical leg actually found the hit's chunk; every
   rerank- or static-scored hit reports a preview (`synthetic: true`) —
   a slice cannot locate a token at line granularity, so precision is
-  never overclaimed. `match.quote` / `match.quote_truncated` carry the same
+  never overclaimed. `match.locator` is the three-state version of that
+  flag (`"term"` | `"occurrence"` | `"preview"`, with `synthetic` derived as
+  `locator == "preview"`); for `quick` the middle state is the interesting one:
+  a rerank/static hit whose chunk BODY contains a query token reports
+  `"occurrence"` with the real line, where it used to be forced to a preview
+  because the token scan ran over the whitespace-joined slice. The token is not
+  why the hit ranked — only that it occurs there — which is exactly why that
+  state is not called `"term"`. `match.quote` / `match.quote_truncated` carry
+  the same
   additive contract as `search`: the verbatim complete source line (capped at
   200 chars, prefix-only, never reflowed) or `null` when the snippet is a
   preview with no honest line to point at. The `rrf` field is emitted for

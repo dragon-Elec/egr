@@ -13,31 +13,46 @@
 
 use crate::commands::Detail;
 use crate::commands::json_str;
-use crate::search::{MatchSnippet, lexical_snippet, preview_snippet};
+use crate::search::{MatchSnippet, lexical_snippet, occurrence_snippet};
 use crate::store::fts_tokens;
 
 use super::Outcome;
 
 /// `match` for one hit at `--detail snippet`.
 ///
-/// `synthetic:false` (a true term locator) may ONLY be emitted when the
-/// lexical leg actually supported the hit's chunk — a genuine lexical hit on
-/// the real body. For rerank/static-scored hits (`legs.lexical == null`) the
-/// citation is a PREVIEW (`synthetic: true`), even when a query token
-/// happens to appear inside the rerank slice: `slice_words()` joins on ' ',
-/// so a token found there has no line granularity at all (the old line math
-/// was structurally guaranteed to yield the chunk-start line, wherever the
-/// snippet centred — measured: a line-21 target reported `match.line:1,
-/// synthetic:false`, sending agents to the wrong end of the file).
+/// Two different claims are available, and they are NOT interchangeable:
+///
+/// - `locator: "term"` ONLY when the lexical leg itself supported the hit's
+///   chunk. There the token occurrence is part of why the hit ranked.
+/// - `locator: "occurrence"` for an already-ranked (rerank/static) hit where a
+///   query token genuinely occurs in the chunk BODY. This is new: the previous
+///   version could not offer it, because the token scan ran over
+///   `slice_words()`, which joins on ' ' and therefore has NO newlines — the
+///   old line math was structurally guaranteed to yield the chunk-start line
+///   (measured: a line-21 target reported `match.line:1, synthetic:false`,
+///   sending agents to the wrong end of the file).
+///
+/// The slice was the problem, not the body. `QuickHit::body` is the real text
+/// with its real newlines, so scanning IT yields a genuine line. The claim is
+/// still labelled `occurrence`, never `term`: the judge scored slice
+/// SEMANTICS, so this line is not why the hit ranked — only that the token
+/// occurs there. Inside a ≤120-line chunk a token can sit in an unrelated
+/// corner (a decoy on the same line number as the answer), and the distinct
+/// label is what makes that safe to publish. `occurrence_snippet` carries the
+/// full note.
+///
+/// Degrades to `preview` when no token occurs (a paraphrase, zero shared
+/// tokens), so a hit is never worse than it was before this existed.
 pub(crate) fn snippet_for(hit: &super::QuickHit, query: &str) -> MatchSnippet {
+    let tokens = fts_tokens(query);
     if hit.leg_lex.is_some() {
-        // A lexical hit located at chunk granularity is a true locator.
-        let tokens = fts_tokens(query);
+        // A lexical hit located at chunk granularity is a true term locator.
         lexical_snippet(&hit.body, hit.line, &tokens)
     } else {
-        // Rerank/static scored the slice's semantics, not a token position:
-        // cite the chunk's first non-blank line honestly as a preview.
-        preview_snippet(&hit.body, hit.line)
+        // Already ranked by semantics: name the line if a token really occurs
+        // in the body (`occurrence`), else fall back to the same preview the
+        // pre-0.9 renderer emitted.
+        occurrence_snippet(&hit.body, hit.line, &tokens)
     }
 }
 
@@ -104,10 +119,11 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
                     None => "null".to_string(),
                 };
                 s.push_str(&format!(
-                    ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{},\"quote\":{},\"quote_truncated\":{}}}",
+                    ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{},\"locator\":\"{}\",\"quote\":{},\"quote_truncated\":{}}}",
                     m.line,
                     json_str(&m.text),
-                    m.synthetic,
+                    m.synthetic(),
+                    m.locator.as_str(),
                     q,
                     m.quote_truncated
                 ));
@@ -164,7 +180,7 @@ pub(crate) fn render_human(out: &Outcome, query: &str, detail: Detail) {
             }
             Detail::Snippet => {
                 let m = snippet_for(hit, query);
-                let tag = if m.synthetic { "~" } else { ">" };
+                let tag = if m.synthetic() { "~" } else { ">" };
                 println!("    {tag} {}: {}", m.line, m.text);
             }
             Detail::Paths => {}

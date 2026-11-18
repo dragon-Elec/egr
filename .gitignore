@@ -73,3 +73,8 @@ egr-mcp/egr_mcp.egg-info/
 /bench/data/*.parquet
 /bench/data/pools_*.json
 /bench/data/subset_*.json
+
+# .perch/ — local agent tooling config (MCP server list, PERCH.md). Machine
+# state, not project content: it names servers installed on THIS box and would
+# be wrong on anyone else's. Kept on disk, out of git.
+/.perch/

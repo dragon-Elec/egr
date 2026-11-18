@@ -1,6 +1,10 @@
 //! Is a citation still true? One `stat` per cited file, compared against the
 //! mtime/size the index recorded for it.
 //!
+//! Scope: the caller asks once per EMITTED row and `StatCache` memoises by path,
+//! so a run takes one syscall per distinct path that actually shipped. Nothing
+//! is statted for a hit the caller then drops.
+//!
 //! This is a *disclosure*, not a correction: `search` never re-reads or
 //! re-embeds anything, it only says how old the answer is. Before this, a hit
 //! carried `path`/`line` and nothing about when the index last saw that file,
@@ -85,9 +89,13 @@ enum Live {
 /// Per-run `stat` memo, keyed by path.
 ///
 /// `--per-file 3` means the same file can legitimately occupy three ranks, and
-/// a `stat` per HIT would triple the syscalls for one answer. Chunks of one file
+/// a `stat` per ROW would triple the syscalls for one answer. Chunks of one file
 /// all carry that file's mtime/size, so the live stat is what is shared, not the
 /// verdict — keying on the path is exact, not an approximation.
+///
+/// Scope, precisely: the caller asks once per EMITTED row (`commands::search`
+/// calls this inside both emit loops, not in a pre-pass), so the memo is what
+/// makes this "one syscall per distinct path that shipped".
 ///
 /// The win here is small and it was measured, not guessed: a warm `stat` on
 /// this box costs **1.25 µs** (62 files × 200 rounds, `/media/ray/data`), so

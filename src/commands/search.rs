@@ -449,24 +449,28 @@ pub(crate) fn cmd_search(
     let lex_score: std::collections::HashMap<i64, f32> = fts_hits.iter().copied().collect();
     // Query tokens for snippet centring (same tokenization as the FTS leg).
     let tokens = store::fts_tokens(query);
-    // Freshness: one `stat` per DISTINCT path (memoised), compared against the
-    // mtime/size the index recorded on the chunk row. Deliberately computed at
-    // every `--detail` level, including `paths`: "is this line still there" is
-    // the question that decides whether a `paths` hit is worth reading at all,
-    // and it is what makes a hit quotable without opening the file.
+    // Freshness: one `stat` per DISTINCT path, compared against the mtime/size
+    // the index recorded on the chunk row. Emitted at every `--detail` level,
+    // including `paths` — "is this line still there" decides whether a `paths`
+    // hit is worth reading at all, and it is what makes a hit quotable without
+    // opening the file.
     //
-    // Constraint #7 (a read never creates state): this only READS. It stats
-    // paths that already exist; nothing here touches `<root>/egr/` — the index
-    // was opened read-write only to be queried, and that open is the caller's
-    // existing path, which already refuses an unindexed root above.
+    // Scoped to what SHIPS: the stat is taken inside each emit loop, from the
+    // one row being emitted. Today `resolved` already equals the emitted set
+    // (`rrf_weighted` truncates to k and `per_file_cap` backfills rather than
+    // drops, so len == k), so this costs the same as a pre-pass would — but it
+    // keeps "one stat per emitted hit" true by construction instead of by an
+    // invariant held in two other modules. `StatCache` memoises per path, so
+    // `--per-file 3` (one file at three ranks) is still one syscall.
     //
-    // Cost: one `stat` per distinct path, ~1-2 µs each. Measured below at both
-    // k=10 and k=100, snippet and paths detail; it does not move the run.
+    // Constraint #7 (a read never creates state): this only READS. Nothing here
+    // touches `<root>/egr/`; the index was already opened above, and that open
+    // refuses an unindexed root before this line.
+    //
+    // Cost: a warm stat measured 1.25 us on this box (62 files x 200 rounds),
+    // so the CLI's worst case (`--detail paths --k 100`, 100 distinct files) is
+    // 0.13 ms against a run in tens of ms.
     let mut stat_cache = crate::freshness::StatCache::new();
-    let freshness: Vec<crate::freshness::Freshness> = resolved
-        .iter()
-        .map(|rc| stat_cache.check(&rc.path, rc.mtime, rc.size))
-        .collect();
     if json {
         // Machine output: one object, no prose. `rrf` is fusion bookkeeping
         // (DO NOT THRESHOLD — a rank-1 single-leg hit scores below a rank-8
@@ -502,9 +506,9 @@ pub(crate) fn cmd_search(
             ));
             // Freshness travels on EVERY hit at EVERY detail level: `stale` is
             // the verdict, `indexed_mtime` the DB value it was judged against
-            // (unix seconds, 0 when unknown/never set). Both are additive keys
-            // — a client that ignores them sees the pre-0.9 shape exactly.
-            let fr = &freshness[rank];
+            // (unix seconds). Both are additive keys — a client that ignores
+            // them sees the pre-0.9 shape exactly.
+            let fr = stat_cache.check(&rc.path, rc.mtime, rc.size);
             out.push_str(&format!(
                 ",\"stale\":\"{}\",\"indexed_mtime\":{}",
                 fr.stale.as_str(),
@@ -617,7 +621,9 @@ pub(crate) fn cmd_search(
         // is telemetry and lives in the JSON; a changed/deleted/unknown file is
         // the weird path and belongs where a human reads it. Suppressed by
         // --quiet like every other debug line (stderr chatter, AGENTS.md).
-        let fr = &freshness[rank];
+        // One stat per emitted row — the verdict is needed to decide whether to
+        // print at all, so this arm stats exactly like the JSON arm does.
+        let fr = stat_cache.check(&rc.path, rc.mtime, rc.size);
         if fr.stale != crate::freshness::Stale::Fresh && !super::quiet() {
             println!("    stale: {}", fr.stale.as_str());
         }

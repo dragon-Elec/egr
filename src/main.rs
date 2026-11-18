@@ -798,19 +798,8 @@ mod testlock;
 /// `--threads 0`, `--detail zzz`, …) and structural argv errors. Exit 2 is
 /// the documented class for "your invocation is malformed" (SPEC §7.4):
 /// an agent that branches on it must see the SAME code whether clap or the
-// value validator caught the mistake — before v0.7.1 value errors exited 1
+/// value validator caught the mistake — before v0.7.1 value errors exited 1
 /// and misrouted exactly that agent.
-/// `--check-burn vs-ort`: ADR-001 §8 gate 1 on real probe text.
-///
-/// Loads f2llm through BOTH runtimes in one process and reports the worst
-/// cosine over the probe corpus, so a burn port cannot ship on "it produced
-/// finite numbers". Two sessions at once is the OOM shape AGENTS.md warns
-/// about, so the peak RSS is printed with the result rather than assumed: the
-/// ort side is ~275 MB of int8 weights plus a small arena at these lengths and
-/// the burn side is the f32 safetensors (~320 MB) — measured, not guessed.
-///
-/// Exit 1 when the worst cosine is under tolerance: a gate that can be ignored
-/// is not a gate.
 fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
     if json_errors {
         let msg = format!("{e:#}");

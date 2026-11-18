@@ -1,0 +1,95 @@
+---
+title: Introduction
+---
+
+import Image from 'next/image';
+import { Callout, Card, Cards, Steps, Code } from 'nextra/components';
+import Ort from '../components/Ort';
+import { CRATE_VERSION } from '../constants';
+
+<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+    <img src="/assets/trend-banner.png" style={{ maxHeight: '360px' }} />
+    <h3 style={{ fontSize: '1.5rem', textAlign: 'center', marginTop: 0 }}><Ort/> is an open-source Rust binding for <a href="https://onnxruntime.ai/">ONNX Runtime</a>.</h3>
+</div>
+
+<Callout type='warning'>
+    These docs are for the latest version of <Ort/>, <Code>{CRATE_VERSION}</Code>. This version is production-ready and we recommend new & existing projects use it.
+</Callout>
+
+<Ort/> makes it easy to deploy your machine learning models to production via [ONNX Runtime](https://onnxruntime.ai/), a hardware-accelerated inference engine. With <Ort/> + ONNX Runtime, you can run almost any ML model (including ResNet, YOLOv8, BERT, LLaMA) on almost any hardware, often far faster than PyTorch, and with the added bonus of Rust's efficiency.
+
+[ONNX](https://onnx.ai/) is an interoperable neural network specification. Your ML framework of choice -- PyTorch, TensorFlow, Keras, PaddlePaddle, etc. -- turns your model into an ONNX graph comprised of basic operations like `MatMul` or `Add`. This graph can then be converted into a model in another framework, or **inferenced directly with ONNX Runtime**.
+
+<img width="100%" src="/assets/sample-onnx-graph.png" alt="An example visual representation of an ONNX graph, showing how an input tensor flows through layers of convolution nodes." />
+
+Converting a neural network to a graph representation like ONNX opens the door to more optimizations and broader accelerator support. ONNX Runtime can significantly improve the inference speed/latency of most models and enable hardware acceleration with NVIDIA CUDA & TensorRT, Intel OpenVINO, Qualcomm QNN, Huawei CANN, and [much more](/perf/execution-providers).
+
+<Ort/> is *the* Rust gateway to ONNX Runtime & other compatible ONNX inference engines, allowing you to run inference on your ONNX models via an easy-to-use and ergonomic API. Many commercial, open-source, & research projects use <Ort/> in some pretty serious production scenarios to boost inference performance:
+- [**Boquila Foundation**](https://boquila.org/) uses local models running via <Ort/> to aid in biodiversity conservation.
+- [**Wasmtime**](https://github.com/bytecodealliance/wasmtime), one of the most popular open-source WebAssembly runtimes, implements ONNX inference for the [WASI-NN standard](https://github.com/WebAssembly/wasi-nn) using <Ort/>.
+- [**SurrealDB**](https://surrealdb.com/)'s SurrealQL query language supports calling ONNX models through <Ort/>. [**Supabase**](https://supabase.com)'s AI edge functions are also powered by <Ort/>.
+- Google's [**Magika**](https://github.com/google/magika) file type detection library is powered by <Ort/>. 2 other members of the ["Big Five"](https://en.wikipedia.org/wiki/Big_Tech#Big_Five) use <Ort/>, too.
+
+# Getting started
+<Steps>
+
+{<h3>Add <Ort/> to your Cargo.toml</h3>}
+If you have a [supported platform](/setup/platforms) (and you probably do), installing <Ort/> couldn't be any simpler! Just add it to your Cargo dependencies:
+```toml
+[dependencies]
+ort = "=2.0.0-rc.15"
+```
+
+{<h3>Convert your model</h3>}
+Your model will need to be converted to an ONNX graph before you can use it.
+- The awesome folks at Hugging Face have [a guide](https://huggingface.co/docs/transformers/serialization) to export 🤗 Transformers models to ONNX with 🤗 Optimum.
+- For any PyTorch model: [`torch.onnx`](https://pytorch.org/docs/stable/onnx.html)
+- For `scikit-learn` models: [`sklearn-onnx`](https://onnx.ai/sklearn-onnx/)
+- For TensorFlow, Keras, TFlite, & TensorFlow.js: [`tf2onnx`](https://github.com/onnx/tensorflow-onnx)
+- For PaddlePaddle: [`Paddle2ONNX`](https://github.com/PaddlePaddle/Paddle2ONNX)
+
+{<h3>Load your model</h3>}
+Once you've got a model, load it in <Ort/> by creating an [`Environment`](/fundamentals/environment) & [`Session`](/fundamentals/session):
+
+```rust
+use ort::session::{builder::GraphOptimizationLevel, Session};
+
+let env = ort::init().build()?;
+let mut model = Session::builder(&env)?
+    .with_optimization_level(GraphOptimizationLevel::Level3)?
+    .with_intra_threads(4)?
+    .commit_from_file("yolov8m.onnx")?;
+```
+
+{<h3>Perform inference</h3>}
+Prepare your inputs, then `run()` the session to perform inference.
+
+```rust
+let outputs = model.run(ort::inputs!["image" => image])?;
+let predictions = outputs["output0"].try_extract_array::<f32>()?;
+...
+```
+
+<Callout type='info'>There are some more useful examples [in the <Ort/> repo](https://github.com/pykeio/ort/tree/main/examples)!</Callout>
+
+</Steps>
+
+# Next steps
+<Steps>
+
+{<h3>Unlock more performance with EPs</h3>}
+Use [execution providers](/perf/execution-providers) to enable hardware acceleration in your app and unlock the full power of your GPU or NPU.
+
+{<h3>Optimize I/O with <Code>IoBinding</Code></h3>}
+[`IoBinding`](/perf/io-binding) lets you control where and when inputs/outputs end up, so you can maximize I/O efficiency when using EPs.
+
+{<h3>Go beyond ONNX Runtime</h3>}
+Deploy your application to the Web with the [`ort-web`](/backends/web) backend, or expand platform compatibility with the pure-Rust [`tract`](/backends/tract) or [`candle`](/backends/candle) backends.
+
+{<h3>Support us</h3>}
+If you or your business finds <Ort/> useful, please consider [sponsoring us](https://opencollective.com/pyke-osai)! Sponsors enjoy priority support & issue resolution.
+
+{<h3>Show off your project!</h3>}
+We'd love to see what you've made with <Ort/>! Show off your project in [GitHub Discussions](https://github.com/pykeio/ort/discussions/categories/show-and-tell) or on our [Discord](https://discord.gg/uQtsNu2xMa) 💖
+
+</Steps>

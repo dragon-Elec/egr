@@ -1,0 +1,148 @@
+---
+title: I/O Binding
+description: Boost efficiency by arranging inputs on an accelerator device prior to graph execution.
+---
+
+# I/O Binding
+
+import { Callout } from 'nextra/components';
+
+Often times when running a model with a non-CPU [execution provider](/perf/execution-providers), you'll find that the act of copying data between the device and CPU takes up a considerable amount of inference time.
+
+In some cases, this I/O overhead is unavoidable--a causal language model, for example, must copy its sequence of input tokens to the GPU and copy the output probabilities back to the CPU to perform sampling on each run. In this case, there isn't much room to optimize I/O. In other cases, though, you may have an input or output that does *not* need to be copied off of the device it is allocated on--i.e., if an input does not change between runs (such as a style embedding), or if an output is subsequently used directly as an input to another/the same model on the same device.
+
+For these cases, ONNX Runtime provides **I/O binding**, an interface that allows you to manually specify which inputs/outputs reside on which device, and control when they are synchronized.
+
+## Creating
+I/O binding is used via the [`IoBinding`](https://docs.rs/ort/latest/ort/session/struct.IoBinding.html) struct. `IoBinding` is created using the [`Session::create_binding`](https://docs.rs/ort/latest/ort/session/struct.Session.html#method.create_binding) method:
+
+```rs
+let mut binding = session.create_binding()?;
+```
+
+<Callout>
+    You'll generally want to create one binding per "request", as bound inputs/outputs only apply to individual instances of `IoBinding`.
+</Callout>
+
+## Binding
+### Binding inputs
+To bind an input, use `IoBinding::bind_input`. The binding takes ownership of the value, so it stays alive for as long as it is bound.
+```rs
+let style_embedding: Tensor<f32> = Tensor::from_array(...)?;
+
+binding.bind_input("style_embd", style_embedding)?;
+```
+
+If the value already lives on the device the session wants the input on, the session uses it directly without copying. Otherwise (e.g. a CPU tensor bound to a CUDA session), the data is queued to be copied to that device. In most cases, this copy happens asynchronously; to wait for all pending input copies to finish, use `IoBinding::synchronize_inputs`:
+```rs
+binding.synchronize_inputs()?;
+// all inputs are now synchronized
+```
+
+Only owned values (like `Tensor` or `DynValue`) and views with a `'static` lifetime can be bound as inputs. Views of borrowed data (like `TensorRef::from_array_view(&array)`) cannot be bound, because the binding could outlive the data they point to. If you need to bind borrowed data, make an owned copy first, e.g. with `Tensor::from_array(array.clone())`.
+
+#### Modifying bound inputs
+You can access or modify a bound input with `IoBinding::input`/`IoBinding::input_mut`:
+```rs
+let mut style_embedding = binding.input_mut("style_embd")?;
+let mut style_embedding = style_embedding.try_extract_array_mut::<f32>()?;
+style_embedding *= 0.5;
+```
+
+Changes made via `input_mut` will be seen by the next run. If the input had to be copied to another device, it is automatically bound (and thus copied) again before the next run, so you don't need to re-bind it yourself.
+
+#### Zero-copy device buffers
+If you manage a device buffer yourself (e.g. one that a CUDA kernel writes preprocessed data into), you can bind it without copying by using [`TensorRefMut::from_raw`](https://docs.rs/ort/latest/ort/value/type.TensorRefMut.html#method.from_raw) with a `'static` lifetime:
+```rs
+let cuda_memory = MemoryInfo::new(AllocationDevice::CUDA, 0, AllocatorType::Device, MemoryType::Default)?;
+// SAFETY: `device_ptr` must stay valid for as long as `binding` uses it
+let input: TensorRefMut<'static, f32> = unsafe { TensorRefMut::from_raw(cuda_memory, device_ptr, Shape::new([1, 3, 640, 640]))? };
+binding.bind_input("images", input)?;
+```
+
+Since the buffer is already on the session's device, ONNX Runtime reads it directly, so anything written into the buffer before a run is seen by that run.
+
+### Binding outputs
+Binding an output is similar; use `IoBinding::bind_output`, providing a value which the output will be placed into. Like inputs, only owned values and `'static` mutable views (`TensorRefMut<'static, T>`) can be bound as outputs.
+```rs
+binding.bind_output("action", Tensor::<f32>::new(&Allocator::default(), [1, 32])?)?;
+```
+
+If you don't know the output's dimensions ahead of time, you can also simply bind to a device instead of providing a preallocated tensor:
+```rs
+let allocator = Allocator::default();
+binding.bind_output_to_device("action", &allocator.memory_info())?;
+```
+
+<Callout>
+    In this example, when the I/O binding is run, the session output `action` will be placed into the same memory allocation provided in the `bind_output` call.
+
+    This means that subsequent runs will *override* the data in `action`. If you need to access a bound output's data *across* runs (i.e. in a multithreading setting), the data needs to be copied to another buffer to avoid undefined behavior.
+</Callout>
+
+Outputs can be bound to any device -- they can even stay on the EP device if you bind it to a tensor created with the session's allocator (`Tensor::new(session.allocator(), ...)`). You can then access the pointer to device memory using [`Tensor::data_ptr`](https://docs.rs/ort/latest/ort/value/type.Tensor.html#method.data_ptr).
+
+If you do bind an output to the session's device, it is not guaranteed to be synchronized after `run`, just like `bind_input`. You can force outputs to synchronize immediately using `IoBinding::synchronize_outputs`.
+
+## Running
+To run a session using an I/O binding, you simply call the session's `run_binding()` function with the created `IoBinding`:
+```rs
+let outputs = session.run_binding(&binding)?;
+```
+
+`outputs` provides the same interface as the outputs returned by `Session::run`, it just returns the outputs that you bound earlier.
+```rs
+// same `action` we allocated earlier in `bind_output`
+let action: Tensor<f32> = outputs.remove("action").unwrap().downcast()?;
+```
+
+## All together
+Here is a more complete example of the I/O binding API in a scenario where I/O performance can be improved significantly. This example features a typical text-to-image diffusion pipeline, using a text encoder like CLIP to create the condition tensor and a UNet for diffusion.
+
+```rs
+let mut text_encoder = Session::builder(&env)?
+	.with_execution_providers([ep::CUDA::default().build()])?
+	.commit_from_file("text_encoder.onnx")?;
+let mut unet = Session::builder(&env)?
+	.with_execution_providers([ep::CUDA::default().build()])?
+	.commit_from_file("unet.onnx")?;
+
+let text_condition = {
+    let mut binding = text_encoder.create_binding()?;
+    binding.bind_input("tokens", Tensor::<i64>::from_array((
+        vec![1, 22],
+        vec![49, 272, 503, 286, 1396, 353, 9653, 284, 1234, 287, 616, 2438, 11, 7926, 13, 3423, 338, 3362, 25, 12520, 238, 242]
+    ))?)?;
+    binding.bind_output_to_device("output0", &text_encoder.allocator().memory_info())?;
+    text_encoder.run_binding(&binding)?.remove("output0").unwrap()
+};
+
+let mut io_binding = unet.create_binding()?;
+io_binding.bind_input("condition", text_condition)?;
+
+let input_allocator = Allocator::new(
+	&unet,
+	MemoryInfo::new(AllocationDevice::CUDA_PINNED, 0, AllocatorType::Device, MemoryType::CPUInput)?
+)?;
+io_binding.bind_input("latents", Tensor::<f32>::new(&input_allocator, [1, 4, 64, 64])?)?;
+
+let output_allocator = Allocator::new(
+	&unet,
+	MemoryInfo::new(AllocationDevice::CUDA_PINNED, 0, AllocatorType::Device, MemoryType::CPUOutput)?
+)?;
+io_binding.bind_output("noise_pred", Tensor::<f32>::new(&output_allocator, [1, 4, 64, 64])?)?;
+
+for _ in 0..20 {
+	let noise_pred = unet.run_binding(&io_binding)?.remove("noise_pred").unwrap();
+
+	// changes made to the bound input will be seen by the next run
+	let mut latents = io_binding.input_mut("latents")?;
+	let mut latents = latents.try_extract_array_mut::<f32>()?;
+	latents += &noise_pred.try_extract_array::<f32>()?;
+}
+```
+
+I/O binding provides 3 key performance boosts here:
+- Since we don't use the text embeddings on the CPU, we can keep them on the GPU and avoid an expensive device-CPU-device copy.
+- Since the text condition tensor stays constant across each run of the UNet, we can use `IoBinding` to only copy it **once**.
+- Since the output tensor is always the same shape, we can pre-allocate the output in faster [pinned memory](/perf/memory) and re-use the same allocation for each run.

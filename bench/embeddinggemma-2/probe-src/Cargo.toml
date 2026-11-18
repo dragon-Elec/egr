@@ -1,0 +1,34 @@
+[package]
+name = "gemma-burn-probe"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+# Feature-gated backends on purpose. The CubeCL/SPIR-V stack (pliron_spirv and
+# friends) is by far the heaviest part of this dependency graph — a single rustc
+# on it measured 2.25-2.6 GB RSS and OOM-killed twice on this 7.6 GB shared box.
+# None of it is needed for the flex CPU measurements, so the default build does
+# not compile it at all:
+#
+#   cargo build --release                 # flex only
+#   cargo build --release --features vulkan   # flex + Vulkan, one time
+[dependencies]
+burn = { version = "0.22.1", features = ["flex"], default-features = false }
+burn-flex = { version = "0.22.1", features = ["rayon"] }
+serde_json = "1.0"
+tokenizers = { version = "0.22", default-features = false, features = ["onig"] }
+
+[features]
+default = []
+vulkan = ["burn/vulkan"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# debuginfo off: the link step with debuginfo is the second OOM point on this
+# box, and nothing here is being debugged with a symbolicated stack.
+debug = false
+# No incremental: incremental artifacts are large and this is a one-shot probe.
+incremental = false

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "egr-mcp"
+version = "0.1.0"
+description = "FastMCP (stdio) server wrapping the `egr` hybrid BM25+embedding search CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["fastmcp>=4.1,<5"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+egr-mcp = "egr_mcp.server:main"
+
+[tool.setuptools]
+packages = ["egr_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

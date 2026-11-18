@@ -41,3 +41,13 @@ models/hs-rerank-1/*
 # any blob over 100 MB, so the push was impossible. Reproducible by clone;
 # inspect them under .slim/clonedeps/repos/ per docs/CLONED-DEPS.md instead.
 /bench/runtime-docs/
+
+# Python env and caches for the MCP wrapper (regenerate with `uv sync` / `pip install -e .`)
+egr-mcp/.venv/
+egr-mcp/.pytest_cache/
+egr-mcp/.cortexkit/
+egr-mcp/**/__pycache__/
+egr-mcp/egr_mcp.egg-info/
+
+# Pre-push .git backup, kept only until the first push lands
+/tmp/egr-git-backup-*.git

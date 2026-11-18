@@ -78,3 +78,11 @@ egr-mcp/egr_mcp.egg-info/
 # state, not project content: it names servers installed on THIS box and would
 # be wrong on anyone else's. Kept on disk, out of git.
 /.perch/
+
+# Benchmark datasets fetched by bench/fetch-benchmarks.py: 298 MB of parquet that
+# HuggingFace re-serves on demand. The script is tracked, the data is not — same
+# rule as bench/data/. Verified row counts live in bench/README.md so the numbers
+# survive without the bytes. Re-fetch: python3 bench/fetch-benchmarks.py
+/bench/nanobeir/
+/bench/coir/
+/bench/coir-qrels/

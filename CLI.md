@@ -242,6 +242,17 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
     (lexical hits; `synthetic: false`, a true locator) or the first non-blank
     body line (vector-only hits; `synthetic: true`, a preview, not a locator).
     One call to judge a hit; ~2 KB at k=10 instead of ~19 KB.
+    `match.quote` is the **complete source line** that `match.line` refers to,
+    copied byte-for-byte from the indexed chunk (additive since 0.9.0), hard
+    capped at 200 chars with `match.quote_truncated: true` when capped — the
+    cap cuts on a char boundary and leaves a PREFIX, never an elided or
+    reflowed string. `quote` is what you can quote back at a user without
+    opening the file; `match.text` above it is a RENDERING and is not: its
+    window is re-centred, `\n`/`\r` are flattened to spaces and `…` marks
+    trimmed ends. `quote: null` when there is no honest line to point at — the
+    preview case, where `match.line` is the chunk start while `text` came from
+    the first non-blank line further down; quoting the start line there would
+    attach a line the hit never found.
   - `full` — the whole chunk body (≤2000 chars per hit; **~5K tokens at
     k=10**). Only when a hit is already judged worth reading in full.
   - `--show` is a **deprecated alias for `--detail full`** and warns on stderr.
@@ -296,6 +307,9 @@ Hybrid BM25 + vector, fused with weighted RRF. `k` clamped 1..=100.
   never warns.
 
 JSON: `{"query","k","files","suppressed_same_file","results":[{"rank","path","line","line_end","stale","indexed_mtime","legs":{"vector","lexical"},"cosine","bm25","rrf","match"?|"body"?}],"timings_ms":{"embedder_load","session_load","tokenizer_load","store_open","query_embed","vector_scan","lexical","resolve","daemon","fallback_pages","via_daemon","total"}}`
+
+with `match`, when present:
+`{"line","text","synthetic","quote","quote_truncated"}`.
 
 A no-result run is the same shape with `"results":[]`, `"files":0` — a
 successful, parseable answer (exit 0), never the bare text `no results` in
@@ -435,7 +449,11 @@ nothing, so none of them enters `ceremony::document_digest`.
   ONLY when the lexical leg actually found the hit's chunk; every
   rerank- or static-scored hit reports a preview (`synthetic: true`) —
   a slice cannot locate a token at line granularity, so precision is
-  never overclaimed. The `rrf` field is emitted for parser parity but does
+  never overclaimed. `match.quote` / `match.quote_truncated` carry the same
+  additive contract as `search`: the verbatim complete source line (capped at
+  200 chars, prefix-only, never reflowed) or `null` when the snippet is a
+  preview with no honest line to point at. The `rrf` field is emitted for
+  parser parity but does
   NOT explain quick's ordering (output order is the deciding leg's score).
 - `--per-file N` (**default 1**, `0` disables): STRICT per-path cap. At most
   N chunks per distinct path; later chunks of a repeated path are **dropped**,

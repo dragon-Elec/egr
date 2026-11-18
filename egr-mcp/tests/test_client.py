@@ -156,7 +156,8 @@ class TestHelpers:
                     "legs": {"vector": 1, "lexical": None},
                     "cosine": 0.17,
                     "bm25": None,
-                    "match": {"line": 3, "text": "alpha", "synthetic": True},
+                    "match": {"line": 3, "text": "alpha", "synthetic": True,
+                              "quote": "alpha line", "quote_truncated": False},
                     "surprise_addition": {"x": 1},  # additive key: absorbed
                 },
             ],
@@ -170,7 +171,8 @@ class TestHelpers:
         assert r0["stale"] == "fresh"
         assert r0["indexed_mtime"] == 1700000000
         assert r0["legs"] == {"vector": 1, "lexical": None}
-        assert r0["match"] == {"line": 3, "text": "alpha", "synthetic": True}
+        assert r0["match"] == {"line": 3, "text": "alpha", "synthetic": True,
+                               "quote": "alpha line", "quote_truncated": False}
         assert shaped["files"] == 2
         assert shaped["suppressed_same_file"] == 1
 

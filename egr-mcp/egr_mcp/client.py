@@ -728,6 +728,13 @@ def shape_search_results(
                     "line": match.get("line"),
                     "text": match.get("text"),
                     "synthetic": match.get("synthetic"),
+                    # Verbatim source line, additive in egr 0.9.0: this is the
+                    # field an agent can quote without reading the file.
+                    # ``text`` above is a rendering (re-centred window,
+                    # newlines flattened, ellipses added). ``quote`` is null
+                    # for a preview, where no honest line exists.
+                    "quote": match.get("quote"),
+                    "quote_truncated": match.get("quote_truncated"),
                 }
         if detail == "full":
             body = hit.get("body")

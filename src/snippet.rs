@@ -21,9 +21,67 @@ pub struct MatchSnippet {
     /// true = vector-only hit: the text is a preview (first non-blank line),
     /// NOT a locator for the matched semantics.
     pub synthetic: bool,
+    /// The complete source line `line` refers to, copied byte-for-byte from the
+    /// chunk body, hard-capped at `QUOTE_MAX` chars.
+    ///
+    /// This is the field that makes a hit quotable without reading the file.
+    /// `text` is a RENDERING (windows are re-centred, `\n`/`\r` flattened to
+    /// spaces, `…` added), so even a non-synthetic `text` is not the file's
+    /// characters. `quote` is: it is a whole line, untrimmed, with no elision
+    /// characters added. When it is capped, `quote_truncated` says so instead
+    /// of inventing a `…` inside the quote.
+    ///
+    /// `None` when there is no honest line to quote — the preview case, where
+    /// `line` is the chunk START while `text` came from the first NON-BLANK
+    /// line, so the two disagree about which line they are describing.
+    pub quote: Option<String>,
+    /// true when `quote` was cut at `QUOTE_MAX` chars. A truncated quote is a
+    /// PREFIX of the line, never a reflowed or elided one.
+    pub quote_truncated: bool,
 }
 
 const SNIPPET_MAX: usize = 160;
+
+/// Hard cap on `quote`, in CHARS (not bytes) so a CJK or emoji line is capped
+/// the same way a Latin one is. 200 is comfortably longer than any real source
+/// line and short enough that 100 hits cannot blow up the output.
+pub const QUOTE_MAX: usize = 200;
+
+/// The verbatim source line that absolute line `line` refers to, taken from the
+/// chunk body at `line - start_line`.
+///
+/// Why the body and not the file: the chunk body IS the file's characters for
+/// the lines it covers (`chunker` copies `&text[..]` slices, joined by `\n`),
+/// and `MatchSnippet::line` is already defined as `start_line + newlines before
+/// the match` — i.e. an index into exactly this body. So the quote costs a
+/// slice, no read, no second definition of the line math.
+///
+/// Two honest limits, both stated rather than papered over:
+/// - a line the chunker split for length (`> MAX_PIECE_CHARS`) is quoted as its
+///   first piece, and since a piece is >2000 chars the 200-char cap makes
+///   `quote_truncated` true — the same line number the existing `line` field
+///   already uses for such a file.
+/// - `None` when the offset is outside the body: the index's line math and the
+///   body disagree, which is an inconsistency worth naming, not guessing past.
+fn quote_of_line(body: &str, start_line: u32, line: u32) -> Option<(String, bool)> {
+    let offset = line.checked_sub(start_line)? as usize;
+    let raw = match body.lines().nth(offset) {
+        Some(l) => l,
+        None => {
+            // Weird path: `line` is supposed to be derived from this very body.
+            eprintln!(
+                "warning: quote: line {line} is outside chunk starting at {start_line} \
+                 ({} body lines) — emitting quote=null",
+                body.lines().count()
+            );
+            return None;
+        }
+    };
+    // `chars().take` cuts on a char boundary by construction — never mid-UTF-8.
+    let capped: String = raw.chars().take(QUOTE_MAX).collect();
+    let truncated = raw.chars().count() > QUOTE_MAX;
+    Some((capped, truncated))
+}
 
 /// Case-insensitive substring search that returns a BYTE offset valid in
 /// `hay`. Char-wise so Unicode case expansion cannot desync offsets.
@@ -97,10 +155,19 @@ pub fn lexical_snippet(body: &str, start_line: u32, tokens: &[String]) -> MatchS
             }
             // Absolute line number of the centred line.
             let line_no = body[..pos].matches('\n').count() as u32 + start_line;
+            // The located line, verbatim: this is the term case, so the quote
+            // and the rendered window describe the same line. Computed once —
+            // `quote_of_line` is the only place the line math is re-derived.
+            let (quote, quote_truncated) = match quote_of_line(body, start_line, line_no) {
+                Some((q, t)) => (Some(q), t),
+                None => (None, false),
+            };
             MatchSnippet {
                 line: line_no,
                 text,
                 synthetic: false,
+                quote,
+                quote_truncated,
             }
         }
         None => {
@@ -124,6 +191,12 @@ pub fn preview_snippet(body: &str, start_line: u32) -> MatchSnippet {
         line: start_line,
         text,
         synthetic: true,
+        // Nothing to quote: `line` here is the chunk START while `text` is the
+        // first NON-BLANK line, which may be several lines later. Quoting the
+        // chunk-start line would attach a whole line to a hit that never
+        // pointed at it — a fabricated citation, worse than none.
+        quote: None,
+        quote_truncated: false,
     }
 }
 
@@ -183,5 +256,81 @@ mod tests {
         assert_eq!(s.line, 43, "41 + offset 2 = 43");
         assert!(s.text.contains("needle"));
         assert!(!s.synthetic);
+    }
+
+    // ---- `quote`: the verbatim line a citation points at -----------------
+
+    /// The whole point of the field: `quote` is the file's characters, while
+    /// `text` is a rendering. Same hit, and the two must be allowed to differ —
+    /// `text` may flatten newlines and add `…`, `quote` may not.
+    #[test]
+    fn quote_is_the_verbatim_line_while_text_is_a_rendering() {
+        let body = "line one\nline two\nneedle here\nline four";
+        let s = lexical_snippet(body, 41, &["needle".to_string()]);
+        assert_eq!(
+            s.quote.as_deref(),
+            Some("needle here"),
+            "quote must be the complete line, not a window"
+        );
+        assert!(!s.quote_truncated);
+        // A whole line is quoted even when the window cuts it short: text is
+        // ~160 chars around the term, quote is the LINE the term is on.
+        let long = format!("prefix {} suffix", "x".repeat(300));
+        let body2 = format!("intro\n{long}\noutro");
+        let s2 = lexical_snippet(&body2, 1, &["prefix".to_string()]);
+        assert_eq!(s2.line, 2);
+        assert_eq!(
+            s2.quote.as_deref().map(|q| q.len()),
+            Some(QUOTE_MAX),
+            "quote is capped at QUOTE_MAX chars, not at the text window"
+        );
+        assert!(s2.quote_truncated, "capped quote must say so");
+        assert!(
+            !s2.quote.as_deref().unwrap().ends_with('…'),
+            "a truncated quote must be a PREFIX — never an elided rendering"
+        );
+    }
+
+    /// A quote must never be cut mid-UTF-8. Multi-byte characters are capped by
+    /// CHARS, so a 200-char cap lands on a boundary even when every char is 3
+    /// or 4 bytes.
+    #[test]
+    fn quote_truncation_lands_on_a_char_boundary() {
+        // 400 three-byte chars: any BYTE cut at 200 would split one. The term
+        // must sit ON this line — `quote` quotes the line the term was found
+        // on, not the chunk start.
+        let line: String = format!("needle {}", "世".repeat(400));
+        let body = format!("intro\n{line}\nafter");
+        let s = lexical_snippet(&body, 1, &["needle".to_string()]);
+        assert_eq!(s.line, 2, "the term is on line 2");
+        let q = s.quote.as_deref().expect("a located line must quote");
+        assert_eq!(q.chars().count(), QUOTE_MAX, "cap is in CHARS");
+        // The strongest check available: the quoted prefix must itself be a
+        // valid str slice, which a mid-UTF-8 cut would have panicked on above.
+        let want: String = line.chars().take(QUOTE_MAX).collect();
+        assert_eq!(q, want);
+        assert!(s.quote_truncated);
+    }
+
+    /// A preview has no honest line to quote: `line` is the chunk start while
+    /// `text` comes from the first non-blank line, which may be far below it.
+    /// Quoting the start line would attach a line the hit never pointed at.
+    #[test]
+    fn preview_has_no_quote() {
+        let body = "\n\n\nactual content here";
+        let s = preview_snippet(body, 10);
+        assert!(s.synthetic);
+        assert_eq!(s.line, 10, "preview line is the chunk start");
+        assert_eq!(s.text, "actual content here", "text is line 13's content");
+        assert_eq!(s.quote, None, "but line 10 is not what text describes");
+        assert!(!s.quote_truncated);
+    }
+
+    /// The offset is derived from the same body, so an out-of-range line is an
+    /// index inconsistency: quote must be null rather than a wrong line.
+    #[test]
+    fn quote_is_null_when_the_line_is_outside_the_body() {
+        let got = quote_of_line("only\ntwo lines", 1, 9);
+        assert_eq!(got, None, "line 9 does not exist in a 2-line body");
     }
 }

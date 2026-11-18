@@ -95,11 +95,21 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
         match detail {
             Detail::Snippet => {
                 let m = snippet_for(hit, query);
+                // `quote` carries the same additive contract as `search`: the
+                // verbatim source line (or null when the snippet is a preview
+                // and has no honest line to point at). quick reads its own
+                // chunk bodies from disk, so it quotes exactly like search.
+                let q = match &m.quote {
+                    Some(s) => json_str(s),
+                    None => "null".to_string(),
+                };
                 s.push_str(&format!(
-                    ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{}}}",
+                    ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{},\"quote\":{},\"quote_truncated\":{}}}",
                     m.line,
                     json_str(&m.text),
-                    m.synthetic
+                    m.synthetic,
+                    q,
+                    m.quote_truncated
                 ));
             }
             Detail::Full => {

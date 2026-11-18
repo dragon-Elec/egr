@@ -546,11 +546,23 @@ pub(crate) fn cmd_search(
                     } else {
                         search::preview_snippet(body, *line)
                     };
+                    // `quote` is the verbatim source line (byte-for-byte,
+                    // capped at 200 chars) so a hit can be quoted without
+                    // reading the file; `text` above is a rendering and is
+                    // unchanged. null when no honest line exists (preview).
+                    // `quote_truncated` reports the cap instead of embedding
+                    // an ellipsis inside the quote itself.
+                    let q = match &m.quote {
+                        Some(s) => json_str(s),
+                        None => "null".to_string(),
+                    };
                     out.push_str(&format!(
-                        ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{}}}",
+                        ",\"match\":{{\"line\":{},\"text\":{},\"synthetic\":{},\"quote\":{},\"quote_truncated\":{}}}",
                         m.line,
                         json_str(&m.text),
-                        m.synthetic
+                        m.synthetic,
+                        q,
+                        m.quote_truncated
                     ));
                 }
                 Detail::Full => {

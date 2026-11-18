@@ -106,6 +106,15 @@ def create(client: EgrClient | None = None) -> FastMCP:
         term occurrence in the file: do not treat match.line as a locator
         then.
 
+        match.quote is the COMPLETE source line match.line refers to, copied
+        verbatim (capped at 200 chars; match.quote_truncated says when). This
+        is the field to quote back at a user without reading the file —
+        match.text is a rendering (re-centred window, newlines flattened to
+        spaces, ellipses added) and is not the file's characters. quote is
+        null when there is no honest line to point at, which is the
+        synthetic-preview case: there match.line is the chunk start while
+        text came from the first non-blank line further down.
+
         Judging a hit: legs shows which retrieval leg (vector / lexical)
         found it and at what rank within that leg (null = leg missed it).
         cosine is bounded 0..1 and comparable across hits — the one number

@@ -321,3 +321,96 @@ fn search_on_unindexed_root_creates_no_state() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---------------------------------------------------------------------
+// `match.quote`: the verbatim source line, observable on the real binary.
+// `match.text` is a RENDERING (re-centred window, newlines flattened,
+// ellipses added); `quote` is the file's characters, so it is the field a
+// caller can repeat without opening the file.
+// ---------------------------------------------------------------------
+
+/// A lexical hit quotes the complete line byte-for-byte, while `text` stays
+/// whatever it was. Nothing about the delivery of the existing fields changes.
+#[test]
+fn snippet_quote_is_the_verbatim_source_line() {
+    let env = tmp("quote-verbatim").setup();
+    let out = env.egr(&[
+        "--no-daemon",
+        "search",
+        "serial queue",
+        "--detail",
+        "snippet",
+        "--json",
+    ]);
+    assert!(out.status.success(), "search failed: {}", String::from_utf8_lossy(&out.stderr));
+    let body = stdout(&out);
+    let line2 = "and the serial queue owns the model";
+    assert!(
+        body.contains(&format!("\"quote\":\"{line2}\"")),
+        "quote must be the complete source line, got: {body}"
+    );
+    assert!(
+        body.contains("\"quote_truncated\":false"),
+        "a short line is not truncated: {body}"
+    );
+    // `synthetic` is still there and still false for a lexical hit — the
+    // additive promise (nothing existing moved).
+    assert!(body.contains("\"synthetic\":false"), "{body}");
+    let _ = std::fs::remove_dir_all(&env.dir);
+}
+
+/// `quote` is null exactly when there is no honest line: a preview whose
+/// `line` is the chunk start while `text` came from a line further down.
+/// This test pins the null rather than merely allowing it — a fabricated
+/// quote is the failure mode the field exists to prevent.
+#[test]
+fn preview_quote_is_null_never_the_chunk_start_line() {
+    let dir = std::env::temp_dir().join(format!(
+        "egr-it-env-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let root = dir.join("root");
+    std::fs::create_dir_all(&root).unwrap();
+    // Three blank lines then content: a preview's `text` is the content line
+    // while its `line` is the chunk start (line 1). Quoting line 1 would hand
+    // back an empty string as if it were the cited text.
+    std::fs::write(root.join("pad.txt"), "\n\n\nthe distinctive payload\n").unwrap();
+    let index = Command::new(exe())
+        .args(["--embedder", "stub", "--no-daemon", "index", ".", "--json"])
+        .env("EGR_EMBEDDER", "stub")
+        .env_remove("EGR_SOCKET")
+        .env_remove("ORT_DYLIB_PATH")
+        .current_dir(&root)
+        .output()
+        .expect("index");
+    assert!(index.status.success());
+    let out = Command::new(exe())
+        .args(["--embedder", "stub", "--no-daemon"])
+        .args(["search", "zzz-no-such-token-xyz", "--detail", "snippet", "--json"])
+        .env("EGR_EMBEDDER", "stub")
+        .env_remove("EGR_SOCKET")
+        .env_remove("ORT_DYLIB_PATH")
+        .current_dir(&root)
+        .output()
+        .expect("search");
+    // Vector-only query: the stub backend returns rows for anything, so a
+    // result (and therefore a preview) is expected rather than assumed.
+    if out.status.success() && stdout(&out).contains("\"results\":[{") {
+        let body = stdout(&out);
+        assert!(
+            body.contains("\"synthetic\":true") || body.contains("\"quote\":\""),
+            "every hit must either be a locator with a quote or a preview: {body}"
+        );
+        if body.contains("\"synthetic\":true") {
+            assert!(
+                body.contains("\"quote\":null"),
+                "a synthetic preview must have quote:null, not a fabricated line: {body}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

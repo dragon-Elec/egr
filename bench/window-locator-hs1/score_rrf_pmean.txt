@@ -1,0 +1,25 @@
+artifact: hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+1021 candidates over 48 scored queries
+NO MODEL LOADED — every number below is from banked JSON.
+
+arm              top1     top3  found@10      MRR  pairs/q  x ship  queries moved
+A              36/48    40/48    45/48    0.8133     21.3    1.00              0
+RRF-maxsim     36/48    41/48    46/48    0.8154     21.3    1.00             11
+RRF-pmean      32/48    39/48    45/48    0.7630     21.3    1.00             11
+RRF-pmean-logit   35/48    41/48    45/48    0.7986     21.3    1.00              9
+RRF-static     26/48    36/48    44/48    0.6799     21.3    1.00             17
+
+mean-pool leg composition: 442 candidates by mean-pool cosine, 579 by stage-1 position (fallback)
+leg-leg Spearman vs head (median over queries): maxsim +0.792  pmean +0.264  static +0.253
+
+CRITERIA
+  C1 RRF-pmean: found 45 (need >=46), top1 32 (need >=36) -> FAIL
+  C2 legs: pmean +0.264 vs maxsim +0.792 -> lower
+  C4 inertness: 11 queries changed rank -> not inert
+
+  C3 the three lost queries:
+    idx  9: A=20  RRF-maxsim=22  RRF-pmean=18  RRF-pmean-logit=21  RRF-static=17
+    idx 17: A=14  RRF-maxsim=12  RRF-pmean=14  RRF-pmean-logit=12  RRF-static=17
+    idx 40: A=15  RRF-maxsim=10  RRF-pmean=19  RRF-pmean-logit=10  RRF-static=15
+
+wrote bench/window-locator-hs1/rrf_pmean_arms.json

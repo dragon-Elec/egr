@@ -1,0 +1,131 @@
+[sentinel 23:55:32] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 23:55:32] start ram_avail 2558 MB (floor 900), vram_used 695 MB (ceiling 6500), grace 20s
+hs1 hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+coreb: 120 queries, 780 docs to write
+coreb: 120 queries
+[  0] cands=15 W1=None W2=None
+[  1] cands=15 W1=7 W2=7
+[  2] cands=15 W1=2 W2=2
+[  3] cands=15 W1=4 W2=4
+[  4] cands=15 W1=6 W2=6
+[  5] cands=15 W1=10 W2=10
+[  6] cands=15 W1=1 W2=1
+[  7] cands=15 W1=1 W2=1
+[  8] cands=15 W1=1 W2=1
+[  9] cands=15 W1=3 W2=3
+[ 10] cands=15 W1=None W2=None
+[ 11] cands=15 W1=2 W2=2
+[ 12] cands=15 W1=3 W2=3
+[ 13] cands=15 W1=1 W2=1
+[ 14] cands=15 W1=2 W2=2
+[ 15] cands=15 W1=6 W2=6
+[ 16] cands=15 W1=1 W2=1
+[ 17] cands=15 W1=2 W2=2
+[ 18] cands=15 W1=1 W2=1
+[ 19] cands=15 W1=7 W2=7
+[ 20] cands=15 W1=4 W2=4
+[ 21] cands=15 W1=3 W2=3
+[ 22] cands=15 W1=4 W2=4
+[ 23] cands=15 W1=1 W2=1
+[ 24] cands=15 W1=3 W2=3
+[ 25] cands=15 W1=1 W2=1
+[ 26] cands=15 W1=1 W2=1
+[ 27] cands=15 W1=1 W2=1
+[ 28] cands=15 W1=1 W2=1
+[ 29] cands=15 W1=1 W2=1
+[ 30] cands=15 W1=1 W2=1
+[ 31] cands=15 W1=1 W2=1
+[ 32] cands=15 W1=None W2=None
+[ 33] cands=15 W1=1 W2=1
+[ 34] cands=15 W1=1 W2=1
+[ 35] cands=15 W1=2 W2=2
+[ 36] cands=15 W1=1 W2=1
+[ 37] cands=15 W1=1 W2=1
+[ 38] cands=15 W1=1 W2=1
+[ 39] cands=15 W1=1 W2=1
+[ 40] cands=15 W1=3 W2=3
+[ 41] cands=15 W1=1 W2=1
+[ 42] cands=15 W1=1 W2=1
+[ 43] cands=15 W1=None W2=None
+[ 44] cands=15 W1=1 W2=1
+[ 45] cands=15 W1=1 W2=1
+[ 46] cands=15 W1=1 W2=1
+[ 47] cands=15 W1=1 W2=1
+[ 48] cands=15 W1=1 W2=1
+[ 49] cands=15 W1=1 W2=1
+[ 50] cands=15 W1=1 W2=1
+[ 51] cands=15 W1=1 W2=1
+[ 52] cands=15 W1=None W2=None
+[ 53] cands=15 W1=1 W2=1
+[ 54] cands=15 W1=2 W2=2
+[ 55] cands=15 W1=1 W2=1
+[ 56] cands=15 W1=1 W2=1
+[ 57] cands=15 W1=1 W2=1
+[ 58] cands=15 W1=1 W2=1
+[ 59] cands=15 W1=None W2=None
+[ 60] cands=15 W1=None W2=None
+[ 61] cands=15 W1=1 W2=1
+[ 62] cands=15 W1=1 W2=1
+[ 63] cands=15 W1=1 W2=1
+[ 64] cands=15 W1=1 W2=1
+[ 65] cands=15 W1=1 W2=1
+[ 66] cands=15 W1=1 W2=1
+[ 67] cands=15 W1=1 W2=1
+[ 68] cands=15 W1=1 W2=1
+[ 69] cands=15 W1=1 W2=1
+[ 70] cands=15 W1=1 W2=1
+[ 71] cands=15 W1=1 W2=1
+[ 72] cands=15 W1=1 W2=1
+[ 73] cands=15 W1=1 W2=1
+[ 74] cands=15 W1=None W2=None
+[ 75] cands=15 W1=1 W2=1
+[ 76] cands=15 W1=1 W2=1
+[ 77] cands=15 W1=None W2=None
+[ 78] cands=15 W1=1 W2=1
+[ 79] cands=15 W1=1 W2=1
+[ 80] cands=15 W1=1 W2=1
+[ 81] cands=15 W1=None W2=None
+[ 82] cands=15 W1=2 W2=2
+[ 83] cands=15 W1=1 W2=1
+[ 84] cands=15 W1=1 W2=1
+[ 85] cands=15 W1=1 W2=1
+[ 86] cands=15 W1=None W2=None
+[ 87] cands=15 W1=1 W2=1
+[ 88] cands=15 W1=None W2=None
+[ 89] cands=15 W1=1 W2=1
+[ 90] cands=15 W1=None W2=None
+[ 91] cands=15 W1=2 W2=2
+[ 92] cands=15 W1=1 W2=1
+[ 93] cands=15 W1=1 W2=1
+[ 94] cands=15 W1=None W2=None
+[ 95] cands=15 W1=None W2=None
+[ 96] cands=15 W1=2 W2=2
+[ 97] cands=15 W1=1 W2=1
+[ 98] cands=15 W1=1 W2=1
+[ 99] cands=15 W1=4 W2=4
+[100] cands=15 W1=6 W2=6
+[101] cands=15 W1=3 W2=3
+[102] cands=15 W1=1 W2=1
+[103] cands=15 W1=1 W2=1
+[104] cands=15 W1=None W2=None
+[105] cands=15 W1=3 W2=3
+[106] cands=15 W1=2 W2=2
+[107] cands=15 W1=None W2=None
+[108] cands=15 W1=1 W2=1
+[109] cands=15 W1=5 W2=5
+[110] cands=15 W1=6 W2=6
+[111] cands=15 W1=5 W2=5
+[112] cands=15 W1=1 W2=1
+[113] cands=15 W1=5 W2=5
+[114] cands=15 W1=5 W2=5
+[115] cands=15 W1=1 W2=1
+[116] cands=15 W1=1 W2=1
+[117] cands=15 W1=4 W2=4
+[118] cands=15 W1=1 W2=1
+[119] cands=15 W1=1 W2=1
+
+done 120 q in 464s | pairs {'W1': 1800, 'W2': 1800} | max_pair 1963 | W1 fallbacks 0/1800 | truncated {'W1': 0, 'W2': 0}
+  W1: found@10 103/103 top1 70/103
+  W2: found@10 103/103 top1 70/103
+wrote bench/window-locator-hs1/wholefile_coreb.json
+[sentinel 00:04:07] child exited 0 on its own; no intervention

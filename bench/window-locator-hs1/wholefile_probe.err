@@ -1,0 +1,60 @@
+[sentinel 23:52:16] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 23:52:16] start ram_avail 3997 MB (floor 900), vram_used 534 MB (ceiling 6500), grace 20s
+hs1 hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+probe: 50 queries
+[  0] cands=25 W1=8 W2=8
+[  1] cands=25 W1=1 W2=1
+[  2] cands=25 W1=1 W2=1
+[  3] cands=25 W1=1 W2=1
+[  4] cands=25 W1=1 W2=1
+[  5] cands=25 W1=3 W2=3
+[  6] cands=25 W1=1 W2=1
+[  7] cands=25 W1=1 W2=1
+[  8] cands=25 W1=1 W2=1
+[  9] cands=25 W1=19 W2=19
+[ 10] cands=25 W1=3 W2=3
+[ 11] cands=25 W1=1 W2=1
+[ 12] cands=25 W1=1 W2=1
+[ 13] cands=25 W1=1 W2=1
+[ 14] cands=25 W1=1 W2=1
+[ 15] cands=25 W1=1 W2=1
+[ 16] cands=25 W1=4 W2=7
+[ 17] cands=25 W1=13 W2=13
+[ 18] cands=25 W1=None W2=None
+[ 19] cands=25 W1=None W2=None
+[ 20] cands=15 W1=1 W2=1
+[ 21] cands=15 W1=1 W2=1
+[ 22] cands=15 W1=1 W2=1
+[ 23] cands=15 W1=1 W2=1
+[ 24] cands=25 W1=1 W2=1
+[ 25] cands=15 W1=1 W2=1
+[ 26] cands=25 W1=1 W2=1
+[ 27] cands=15 W1=1 W2=1
+[ 28] cands=15 W1=1 W2=1
+[ 29] cands=15 W1=1 W2=1
+[ 30] cands=16 W1=1 W2=1
+[ 31] cands=15 W1=1 W2=1
+[ 32] cands=15 W1=1 W2=1
+[ 33] cands=15 W1=1 W2=1
+[ 34] cands=25 W1=1 W2=1
+[ 35] cands=15 W1=1 W2=1
+[ 36] cands=15 W1=1 W2=1
+[ 37] cands=25 W1=1 W2=1
+[ 38] cands=25 W1=1 W2=1
+[ 39] cands=25 W1=1 W2=1
+[ 40] cands=25 W1=17 W2=18
+[ 41] cands=25 W1=4 W2=4
+[ 42] cands=25 W1=15 W2=15
+[ 43] cands=25 W1=1 W2=1
+[ 44] cands=25 W1=5 W2=5
+[ 45] cands=25 W1=13 W2=18
+[ 46] cands=15 W1=1 W2=1
+[ 47] cands=15 W1=1 W2=1
+[ 48] cands=15 W1=1 W2=1
+[ 49] cands=15 W1=1 W2=1
+
+done 50 q in 186s | pairs {'W1': 1071, 'W2': 1071} | max_pair 1913 | W1 fallbacks 57/1071 | truncated {'W1': 0, 'W2': 57}
+  W1: found@10 43/48 top1 37/48
+  W2: found@10 43/48 top1 37/48
+wrote bench/window-locator-hs1/wholefile_probe.json
+[sentinel 23:55:25] child exited 0 on its own; no intervention

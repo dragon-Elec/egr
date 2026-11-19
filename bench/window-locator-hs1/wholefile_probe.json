@@ -1,0 +1,2192 @@
+{
+ "artifact": "hs-rerank-1:fa59a8798e868226:609d8f4c067cd395",
+ "corpus": "probe",
+ "token_limit": 2048,
+ "records": [
+  {
+   "idx": 0,
+   "query": "swapping a temporary ticket for permanent keys",
+   "names": [
+    "cache.rs",
+    "backup.sh",
+    "auth_server.rs",
+    "retry.rs",
+    "ratelimit.rs",
+    "recipe.md",
+    "queue.rs",
+    "html_escape.rs",
+    "syslog.log",
+    "notes.md",
+    "runbook.md",
+    "ratelimit_test.rs",
+    "app.log",
+    "syslog.log",
+    "onboarding.md",
+    "app.log",
+    "json_rpc.rs",
+    "dates.rs",
+    "hybrid_search.rs",
+    "faq.md",
+    "dmesg.log",
+    "cache_test.rs",
+    "config.rs",
+    "users.csv",
+    "queue_test.rs"
+   ],
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 8,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 8,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 1,
+   "query": "keeping a session alive without asking the person to sign in again",
+   "names": [
+    "login_page.ts",
+    "auth_server.rs",
+    "embeddings.md",
+    "notes.md",
+    "onboarding.md",
+    "syslog.log",
+    "json_rpc.rs",
+    "style.md",
+    "cache_test.rs",
+    "faq.md",
+    "queue_test.rs",
+    "chunker.rs",
+    "nginx.conf",
+    "runbook.md",
+    "users.csv",
+    "slug_test.rs",
+    "syslog.log",
+    "recipe.md",
+    "shopping.txt",
+    "scraper.py",
+    "ratelimit.rs",
+    "ratelimit_test.rs",
+    "cache.rs",
+    "bundle.min.js",
+    "k8s.yaml"
+   ],
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 1
+    }
+   }
+  },
+  {
+   "idx": 2,
+   "query": "the control users press to hand off authentication to another service",
+   "names": [
+    "auth_server.rs",
+    "syslog.log",
+    "onboarding.md",
+    "syslog.log",
+    "deploy.sh",
+    "nginx.conf",
+    "login_page.ts",
+    "queue_test.rs",
+    "json_rpc.rs",
+    "runbook.md",
+    "faq.md",
+    "dmesg.log",
+    "k8s.yaml",
+    "api.md",
+    "config.rs",
+    "shopping.txt",
+    "ratelimit_test.rs",
+    "chunker.rs",
+    "hybrid_search.rs",
+    "queue.rs",
+    "embeddings.md",
+    "cache.rs",
+    "slug_test.rs",
+    "ratelimit.rs",
+    "slugify.rs"
+   ],
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 3,
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "names": [
+    "chunker.rs",
+    "cache.rs",
+    "html_escape.rs",
+    "slugify.rs",
+    "onboarding.md",
+    "embeddings.md",
+    "slug_test.rs",
+    "json_rpc.rs",
+    "runbook.md",
+    "store.rs",
+    "ratelimit_test.rs",
+    "scraper.py",
+    "cache_test.rs",
+    "hybrid_search.rs",
+    "style.md",
+    "dmesg.log",
+    "users.csv",
+    "retry.rs",
+    "queue.rs",
+    "dmesg.log",
+    "ratelimit.rs",
+    "notes.md",
+    "shopping.txt",
+    "auth_server.rs",
+    "queue_test.rs"
+   ],
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 4,
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "names": [
+    "chunker.rs",
+    "store.rs",
+    "dmesg.log",
+    "runbook.md",
+    "metrics.csv",
+    "dmesg.log",
+    "app.log",
+    "style.md",
+    "sales.tsv",
+    "embeddings.md",
+    "slugify.rs",
+    "retry.rs",
+    "users.csv",
+    "onboarding.md",
+    "notes.md",
+    "slug_test.rs",
+    "api.md",
+    "syslog.log",
+    "app.log",
+    "dates.rs",
+    "syslog.log",
+    "recipe.md",
+    "csv_export.rs",
+    "ratelimit_test.rs",
+    "alerts.yaml"
+   ],
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 5,
+   "query": "linking stored coordinates to their originating records",
+   "names": [
+    "embeddings.md",
+    "nginx.conf",
+    "store.rs",
+    "login_page.ts",
+    "faq.md",
+    "dmesg.log",
+    "dmesg.log",
+    "syslog.log",
+    "notes.md",
+    "cache.rs",
+    "sales.tsv",
+    "onboarding.md",
+    "syslog.log",
+    "runbook.md",
+    "chunker.rs",
+    "hybrid_search.rs",
+    "csv_export.rs",
+    "users.csv",
+    "config.rs",
+    "style.md",
+    "scraper.py",
+    "api.md",
+    "app.log",
+    "cache_test.rs",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "store.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 3,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 3,
+     "top1": false,
+     "cut": 1
+    }
+   }
+  },
+  {
+   "idx": 6,
+   "query": "how do complementary orderings of answers cooperate",
+   "names": [
+    "style.md",
+    "onboarding.md",
+    "runbook.md",
+    "embeddings.md",
+    "queue_test.rs",
+    "faq.md",
+    "hybrid_search.rs",
+    "users.csv",
+    "recipe.md",
+    "slug_test.rs",
+    "login_page.ts",
+    "notes.md",
+    "cache.rs",
+    "bundle.min.js",
+    "shopping.txt",
+    "syslog.log",
+    "sales.tsv",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "app.log",
+    "cache_test.rs",
+    "bundle.min.js",
+    "store.rs"
+   ],
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 6
+    }
+   }
+  },
+  {
+   "idx": 7,
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "names": [
+    "embeddings.md",
+    "chunker.rs",
+    "app.log",
+    "app.log",
+    "metrics.csv",
+    "hybrid_search.rs",
+    "slugify.rs",
+    "style.md",
+    "sales.tsv",
+    "k8s.yaml",
+    "runbook.md",
+    "recipe.md",
+    "alerts.yaml",
+    "syslog.log",
+    "api.md",
+    "cache_test.rs",
+    "faq.md",
+    "scraper.py",
+    "html_escape.rs",
+    "notes.md",
+    "dmesg.log",
+    "users.csv",
+    "ratelimit.rs",
+    "slug_test.rs",
+    "dmesg.log"
+   ],
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 8,
+   "query": "where to start when the site is failing",
+   "names": [
+    "syslog.log",
+    "login_page.ts",
+    "app.log",
+    "runbook.md",
+    "onboarding.md",
+    "syslog.log",
+    "embeddings.md",
+    "recipe.md",
+    "chunker.rs",
+    "app.log",
+    "scraper.py",
+    "alerts.yaml",
+    "dmesg.log",
+    "sales.tsv",
+    "nginx.conf",
+    "notes.md",
+    "dmesg.log",
+    "metrics.csv",
+    "faq.md",
+    "retry.rs",
+    "k8s.yaml",
+    "users.csv",
+    "store.rs",
+    "dates.rs",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "runbook.md"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 1
+    }
+   }
+  },
+  {
+   "idx": 9,
+   "query": "after uploading, how do we know the change took effect",
+   "names": [
+    "runbook.md",
+    "faq.md",
+    "retry.rs",
+    "ratelimit.rs",
+    "recipe.md",
+    "slug_test.rs",
+    "ratelimit_test.rs",
+    "notes.md",
+    "embeddings.md",
+    "shopping.txt",
+    "login_page.ts",
+    "auth_server.rs",
+    "deploy.sh",
+    "dates.rs",
+    "app.log",
+    "sales.tsv",
+    "cache_test.rs",
+    "onboarding.md",
+    "style.md",
+    "chunker.rs",
+    "alerts.yaml",
+    "scraper.py",
+    "app.log",
+    "nginx.conf",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 19,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 19,
+     "top1": false,
+     "cut": 1
+    }
+   }
+  },
+  {
+   "idx": 10,
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "names": [
+    "onboarding.md",
+    "faq.md",
+    "style.md",
+    "runbook.md",
+    "embeddings.md",
+    "retry.rs",
+    "queue_test.rs",
+    "notes.md",
+    "recipe.md",
+    "login_page.ts",
+    "nginx.conf",
+    "ratelimit_test.rs",
+    "chunker.rs",
+    "k8s.yaml",
+    "auth_server.rs",
+    "app.log",
+    "json_rpc.rs",
+    "deploy.sh",
+    "cache.rs",
+    "app.log",
+    "shopping.txt",
+    "scraper.py",
+    "cache_test.rs",
+    "slug_test.rs",
+    "queue.rs"
+   ],
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 3,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 3,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 11,
+   "query": "things i need to restock in the pantry",
+   "names": [
+    "shopping.txt",
+    "onboarding.md",
+    "recipe.md",
+    "k8s.yaml",
+    "syslog.log",
+    "embeddings.md",
+    "json_rpc.rs",
+    "queue_test.rs",
+    "cache_test.rs",
+    "notes.md",
+    "nginx.conf",
+    "style.md",
+    "cache.rs",
+    "chunker.rs",
+    "auth_server.rs",
+    "deploy.sh",
+    "sales.tsv",
+    "queue.rs",
+    "syslog.log",
+    "config.rs",
+    "bundle.min.js",
+    "dates.rs",
+    "scraper.py",
+    "dmesg.log",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 2
+    }
+   }
+  },
+  {
+   "idx": 12,
+   "query": "baking instructions for a sweet dessert",
+   "names": [
+    "recipe.md",
+    "shopping.txt",
+    "onboarding.md",
+    "embeddings.md",
+    "style.md",
+    "dmesg.log",
+    "retry.rs",
+    "k8s.yaml",
+    "notes.md",
+    "syslog.log",
+    "slugify.rs",
+    "slug_test.rs",
+    "faq.md",
+    "html_escape.rs",
+    "ratelimit_test.rs",
+    "json_rpc.rs",
+    "sales.tsv",
+    "runbook.md",
+    "deploy.sh",
+    "dates.rs",
+    "chunker.rs",
+    "scraper.py",
+    "dmesg.log",
+    "bundle.min.js",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "recipe.md"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 2
+    }
+   }
+  },
+  {
+   "idx": 13,
+   "query": "numbers showing processor load over time",
+   "names": [
+    "app.log",
+    "app.log",
+    "nginx.conf",
+    "login_page.ts",
+    "notes.md",
+    "scraper.py",
+    "onboarding.md",
+    "api.md",
+    "dmesg.log",
+    "syslog.log",
+    "embeddings.md",
+    "faq.md",
+    "metrics.csv",
+    "deploy.sh",
+    "dmesg.log",
+    "bundle.min.js",
+    "config.rs",
+    "dates.rs",
+    "k8s.yaml",
+    "recipe.md",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "alerts.yaml",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 5
+    }
+   }
+  },
+  {
+   "idx": 14,
+   "query": "record of a meltdown with clocks on every line",
+   "names": [
+    "recipe.md",
+    "csv_export.rs",
+    "embeddings.md",
+    "chunker.rs",
+    "backup.sh",
+    "store.rs",
+    "hybrid_search.rs",
+    "api.md",
+    "runbook.md",
+    "syslog.log",
+    "retry.rs",
+    "dmesg.log",
+    "dmesg.log",
+    "app.log",
+    "metrics.csv",
+    "nginx.conf",
+    "syslog.log",
+    "alerts.yaml",
+    "faq.md",
+    "notes.md",
+    "shopping.txt",
+    "cache_test.rs",
+    "app.log",
+    "ratelimit_test.rs",
+    "sales.tsv"
+   ],
+   "targets": [
+    "app.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 15,
+   "query": "pulling headlines and anchors from a remote site",
+   "names": [
+    "scraper.py",
+    "nginx.conf",
+    "config.rs",
+    "queue_test.rs",
+    "onboarding.md",
+    "style.md",
+    "login_page.ts",
+    "embeddings.md",
+    "chunker.rs",
+    "auth_server.rs",
+    "dates.rs",
+    "hybrid_search.rs",
+    "deploy.sh",
+    "queue.rs",
+    "runbook.md",
+    "shopping.txt",
+    "store.rs",
+    "syslog.log",
+    "k8s.yaml",
+    "faq.md",
+    "api.md",
+    "csv_export.rs",
+    "sales.tsv",
+    "cache.rs",
+    "notes.md"
+   ],
+   "targets": [
+    "scraper.py"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 16,
+   "query": "where selected items persist between visits",
+   "names": [
+    "api.md",
+    "cache_test.rs",
+    "queue.rs",
+    "runbook.md",
+    "k8s.yaml",
+    "dates.rs",
+    "embeddings.md",
+    "store.rs",
+    "cache.rs",
+    "ratelimit_test.rs",
+    "sales.tsv",
+    "scraper.py",
+    "bundle.min.js",
+    "nginx.conf",
+    "bundle.min.js",
+    "login_page.ts",
+    "backup.sh",
+    "bundle.min.js",
+    "hybrid_search.rs",
+    "ratelimit.rs",
+    "bundle.min.js",
+    "slug_test.rs",
+    "bundle.min.js",
+    "app.log",
+    "queue_test.rs"
+   ],
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 4,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 7,
+     "top1": false,
+     "cut": 5
+    }
+   }
+  },
+  {
+   "idx": 17,
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "names": [
+    "ratelimit_test.rs",
+    "chunker.rs",
+    "ratelimit.rs",
+    "retry.rs",
+    "api.md",
+    "slugify.rs",
+    "style.md",
+    "shopping.txt",
+    "embeddings.md",
+    "recipe.md",
+    "html_escape.rs",
+    "queue_test.rs",
+    "onboarding.md",
+    "runbook.md",
+    "slug_test.rs",
+    "faq.md",
+    "cache.rs",
+    "notes.md",
+    "bundle.min.js",
+    "bundle.min.js",
+    "hybrid_search.rs",
+    "bundle.min.js",
+    "syslog.log",
+    "bundle.min.js",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 13,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 13,
+     "top1": false,
+     "cut": 5
+    }
+   }
+  },
+  {
+   "idx": 18,
+   "query": "repeating a failed network call with increasing pause",
+   "names": [
+    "runbook.md",
+    "faq.md",
+    "app.log",
+    "retry.rs",
+    "app.log",
+    "hybrid_search.rs",
+    "syslog.log",
+    "syslog.log",
+    "chunker.rs",
+    "auth_server.rs",
+    "metrics.csv",
+    "dates.rs",
+    "ratelimit.rs",
+    "users.csv",
+    "cache_test.rs",
+    "api.md",
+    "cache.rs",
+    "embeddings.md",
+    "queue.rs",
+    "style.md",
+    "nginx.conf",
+    "ratelimit_test.rs",
+    "recipe.md",
+    "notes.md",
+    "dmesg.log"
+   ],
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": null,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": null,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 19,
+   "query": "how is the amount of everything added up",
+   "names": [
+    "sales.tsv",
+    "ratelimit_test.rs",
+    "faq.md",
+    "shopping.txt",
+    "chunker.rs",
+    "metrics.csv",
+    "dmesg.log",
+    "api.md",
+    "recipe.md",
+    "deploy.sh",
+    "embeddings.md",
+    "alerts.yaml",
+    "cache_test.rs",
+    "notes.md",
+    "queue_test.rs",
+    "onboarding.md",
+    "app.log",
+    "app.log",
+    "k8s.yaml",
+    "queue.rs",
+    "users.csv",
+    "nginx.conf",
+    "login_page.ts",
+    "syslog.log",
+    "slug_test.rs"
+   ],
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": null,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": null,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 20,
+   "query": "access_token refresh_token",
+   "names": [
+    "auth_server.rs",
+    "ratelimit.rs",
+    "syslog.log",
+    "dates.rs",
+    "login_page.ts",
+    "ratelimit_test.rs",
+    "onboarding.md",
+    "k8s.yaml",
+    "retry.rs",
+    "deploy.sh",
+    "syslog.log",
+    "json_rpc.rs",
+    "app.log",
+    "app.log",
+    "cache.rs"
+   ],
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 21,
+   "query": "token_endpoint grant_type",
+   "names": [
+    "auth_server.rs",
+    "ratelimit.rs",
+    "login_page.ts",
+    "deploy.sh",
+    "syslog.log",
+    "api.md",
+    "ratelimit_test.rs",
+    "k8s.yaml",
+    "json_rpc.rs",
+    "syslog.log",
+    "onboarding.md",
+    "retry.rs",
+    "notes.md",
+    "nginx.conf",
+    "config.rs"
+   ],
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 22,
+   "query": "maxUnavailable maxSurge",
+   "names": [
+    "k8s.yaml",
+    "ratelimit_test.rs",
+    "alerts.yaml",
+    "shopping.txt",
+    "chunker.rs",
+    "sales.tsv",
+    "api.md",
+    "cache_test.rs",
+    "cache.rs",
+    "ratelimit.rs",
+    "queue_test.rs",
+    "deploy.sh",
+    "embeddings.md",
+    "queue.rs",
+    "retry.rs"
+   ],
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 23,
+   "query": "livenessProbe healthz",
+   "names": [
+    "k8s.yaml",
+    "runbook.md",
+    "style.md",
+    "onboarding.md",
+    "embeddings.md",
+    "chunker.rs",
+    "dmesg.log",
+    "nginx.conf",
+    "app.log",
+    "backup.sh",
+    "notes.md",
+    "cache_test.rs",
+    "faq.md",
+    "cache.rs",
+    "slug_test.rs"
+   ],
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 24,
+   "query": "kubectl rollout status",
+   "names": [
+    "deploy.sh",
+    "k8s.yaml",
+    "onboarding.md",
+    "api.md",
+    "backup.sh",
+    "shopping.txt",
+    "csv_export.rs",
+    "alerts.yaml",
+    "recipe.md",
+    "nginx.conf",
+    "auth_server.rs",
+    "config.rs",
+    "login_page.ts",
+    "app.log",
+    "runbook.md",
+    "cache.rs",
+    "dmesg.log",
+    "sales.tsv",
+    "embeddings.md",
+    "queue.rs",
+    "ratelimit_test.rs",
+    "syslog.log",
+    "notes.md",
+    "app.log",
+    "ratelimit.rs"
+   ],
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 25,
+   "query": "docker push registry.example.com",
+   "names": [
+    "deploy.sh",
+    "k8s.yaml",
+    "queue_test.rs",
+    "users.csv",
+    "queue.rs",
+    "faq.md",
+    "app.log",
+    "syslog.log",
+    "cache.rs",
+    "app.log",
+    "nginx.conf",
+    "metrics.csv",
+    "onboarding.md",
+    "hybrid_search.rs",
+    "config.rs"
+   ],
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 26,
+   "query": "reciprocal rank fusion",
+   "names": [
+    "hybrid_search.rs",
+    "sales.tsv",
+    "runbook.md",
+    "queue_test.rs",
+    "store.rs",
+    "cache.rs",
+    "deploy.sh",
+    "faq.md",
+    "csv_export.rs",
+    "nginx.conf",
+    "embeddings.md",
+    "ratelimit.rs",
+    "auth_server.rs",
+    "queue.rs",
+    "users.csv",
+    "onboarding.md",
+    "k8s.yaml",
+    "alerts.yaml",
+    "dmesg.log",
+    "style.md",
+    "retry.rs",
+    "cache_test.rs",
+    "config.rs",
+    "chunker.rs",
+    "notes.md"
+   ],
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 27,
+   "query": "HashMap total_cmp",
+   "names": [
+    "cache.rs",
+    "hybrid_search.rs",
+    "backup.sh",
+    "api.md",
+    "scraper.py",
+    "json_rpc.rs",
+    "k8s.yaml",
+    "dmesg.log",
+    "faq.md",
+    "cache_test.rs",
+    "alerts.yaml",
+    "app.log",
+    "slug_test.rs",
+    "onboarding.md",
+    "queue.rs"
+   ],
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 28,
+   "query": "is_char_boundary",
+   "names": [
+    "chunker.rs",
+    "slugify.rs",
+    "dmesg.log",
+    "dmesg.log",
+    "embeddings.md",
+    "syslog.log",
+    "ratelimit_test.rs",
+    "slug_test.rs",
+    "app.log",
+    "store.rs",
+    "cache_test.rs",
+    "html_escape.rs",
+    "users.csv",
+    "sales.tsv",
+    "metrics.csv"
+   ],
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 29,
+   "query": "max_chars",
+   "names": [
+    "chunker.rs",
+    "slugify.rs",
+    "html_escape.rs",
+    "ratelimit_test.rs",
+    "ratelimit.rs",
+    "cache_test.rs",
+    "slug_test.rs",
+    "embeddings.md",
+    "metrics.csv",
+    "api.md",
+    "syslog.log",
+    "app.log",
+    "store.rs",
+    "k8s.yaml",
+    "queue_test.rs"
+   ],
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 30,
+   "query": "EGR2 calibration scales",
+   "names": [
+    "app.log",
+    "notes.md",
+    "alerts.yaml",
+    "embeddings.md",
+    "syslog.log",
+    "dmesg.log",
+    "deploy.sh",
+    "slugify.rs",
+    "syslog.log",
+    "users.csv",
+    "dmesg.log",
+    "metrics.csv",
+    "app.log",
+    "dates.rs",
+    "k8s.yaml",
+    "store.rs"
+   ],
+   "targets": [
+    "store.rs"
+   ],
+   "n_cand": 16,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 31,
+   "query": "Matryoshka leading coordinates",
+   "names": [
+    "embeddings.md",
+    "store.rs",
+    "syslog.log",
+    "metrics.csv",
+    "app.log",
+    "dmesg.log",
+    "syslog.log",
+    "app.log",
+    "chunker.rs",
+    "users.csv",
+    "notes.md",
+    "onboarding.md",
+    "slug_test.rs",
+    "dmesg.log",
+    "scraper.py"
+   ],
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 32,
+   "query": "BeautifulSoup html.parser",
+   "names": [
+    "scraper.py",
+    "login_page.ts",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "html_escape.rs",
+    "bundle.min.js",
+    "bundle.min.js",
+    "shopping.txt",
+    "backup.sh",
+    "nginx.conf",
+    "slug_test.rs",
+    "config.rs"
+   ],
+   "targets": [
+    "scraper.py"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 7
+    }
+   }
+  },
+  {
+   "idx": 33,
+   "query": "localStorage basket",
+   "names": [
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "shopping.txt",
+    "bundle.min.js",
+    "bundle.min.js",
+    "login_page.ts",
+    "bundle.min.js",
+    "backup.sh",
+    "cache.rs",
+    "deploy.sh",
+    "ratelimit_test.rs",
+    "scraper.py",
+    "cache_test.rs",
+    "recipe.md"
+   ],
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 6
+    }
+   }
+  },
+  {
+   "idx": 34,
+   "query": "dark chocolate bar",
+   "names": [
+    "recipe.md",
+    "shopping.txt",
+    "notes.md",
+    "style.md",
+    "k8s.yaml",
+    "onboarding.md",
+    "backup.sh",
+    "app.log",
+    "alerts.yaml",
+    "deploy.sh",
+    "runbook.md",
+    "dates.rs",
+    "scraper.py",
+    "faq.md",
+    "dmesg.log",
+    "embeddings.md",
+    "app.log",
+    "slug_test.rs",
+    "dmesg.log",
+    "metrics.csv",
+    "config.rs",
+    "api.md",
+    "slugify.rs",
+    "ratelimit_test.rs",
+    "syslog.log"
+   ],
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 35,
+   "query": "180 C 35 minutes",
+   "names": [
+    "recipe.md",
+    "sales.tsv",
+    "metrics.csv",
+    "api.md",
+    "syslog.log",
+    "app.log",
+    "syslog.log",
+    "app.log",
+    "dates.rs",
+    "alerts.yaml",
+    "notes.md",
+    "dmesg.log",
+    "dmesg.log",
+    "nginx.conf",
+    "users.csv"
+   ],
+   "targets": [
+    "recipe.md"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 36,
+   "query": "rss_mb latency_ms",
+   "names": [
+    "metrics.csv",
+    "alerts.yaml",
+    "config.rs",
+    "dmesg.log",
+    "ratelimit.rs",
+    "app.log",
+    "dmesg.log",
+    "api.md",
+    "store.rs",
+    "retry.rs",
+    "chunker.rs",
+    "k8s.yaml",
+    "notes.md",
+    "nginx.conf",
+    "faq.md"
+   ],
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 37,
+   "query": "queue depth saturated",
+   "names": [
+    "app.log",
+    "queue_test.rs",
+    "queue.rs",
+    "shopping.txt",
+    "ratelimit.rs",
+    "cache.rs",
+    "onboarding.md",
+    "hybrid_search.rs",
+    "recipe.md",
+    "ratelimit_test.rs",
+    "runbook.md",
+    "config.rs",
+    "app.log",
+    "dmesg.log",
+    "api.md",
+    "dates.rs",
+    "chunker.rs",
+    "k8s.yaml",
+    "deploy.sh",
+    "retry.rs",
+    "dmesg.log",
+    "embeddings.md",
+    "syslog.log",
+    "syslog.log",
+    "backup.sh"
+   ],
+   "targets": [
+    "app.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 38,
+   "query": "on-call incident severity",
+   "names": [
+    "runbook.md",
+    "alerts.yaml",
+    "app.log",
+    "app.log",
+    "onboarding.md",
+    "dmesg.log",
+    "syslog.log",
+    "syslog.log",
+    "api.md",
+    "sales.tsv",
+    "deploy.sh",
+    "faq.md",
+    "metrics.csv",
+    "nginx.conf",
+    "hybrid_search.rs",
+    "k8s.yaml",
+    "slug_test.rs",
+    "notes.md",
+    "users.csv",
+    "auth_server.rs",
+    "retry.rs",
+    "json_rpc.rs",
+    "dmesg.log",
+    "ratelimit.rs",
+    "slugify.rs"
+   ],
+   "targets": [
+    "runbook.md"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 39,
+   "query": "signin onclick",
+   "names": [
+    "login_page.ts",
+    "syslog.log",
+    "notes.md",
+    "bundle.min.js",
+    "scraper.py",
+    "bundle.min.js",
+    "auth_server.rs",
+    "bundle.min.js",
+    "users.csv",
+    "nginx.conf",
+    "bundle.min.js",
+    "syslog.log",
+    "bundle.min.js",
+    "bundle.min.js",
+    "bundle.min.js",
+    "shopping.txt",
+    "onboarding.md",
+    "recipe.md",
+    "slug_test.rs",
+    "faq.md",
+    "deploy.sh",
+    "slugify.rs",
+    "html_escape.rs",
+    "store.rs",
+    "json_rpc.rs"
+   ],
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 7
+    }
+   }
+  },
+  {
+   "idx": 40,
+   "query": "which peripheral kept dropping and coming back",
+   "names": [
+    "onboarding.md",
+    "style.md",
+    "embeddings.md",
+    "cache.rs",
+    "chunker.rs",
+    "queue_test.rs",
+    "runbook.md",
+    "backup.sh",
+    "queue.rs",
+    "shopping.txt",
+    "dmesg.log",
+    "ratelimit_test.rs",
+    "cache_test.rs",
+    "recipe.md",
+    "dmesg.log",
+    "nginx.conf",
+    "api.md",
+    "syslog.log",
+    "json_rpc.rs",
+    "app.log",
+    "faq.md",
+    "app.log",
+    "bundle.min.js",
+    "k8s.yaml",
+    "config.rs"
+   ],
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 17,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 18,
+     "top1": false,
+     "cut": 1
+    }
+   }
+  },
+  {
+   "idx": 41,
+   "query": "the machine punished a heavy compilation by terminating it",
+   "names": [
+    "runbook.md",
+    "embeddings.md",
+    "hybrid_search.rs",
+    "chunker.rs",
+    "onboarding.md",
+    "k8s.yaml",
+    "style.md",
+    "faq.md",
+    "recipe.md",
+    "alerts.yaml",
+    "notes.md",
+    "syslog.log",
+    "ratelimit.rs",
+    "nginx.conf",
+    "deploy.sh",
+    "cache.rs",
+    "app.log",
+    "dmesg.log",
+    "dmesg.log",
+    "config.rs",
+    "backup.sh",
+    "ratelimit_test.rs",
+    "app.log",
+    "html_escape.rs",
+    "csv_export.rs"
+   ],
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 4,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 4,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 42,
+   "query": "the disk turned unwritable following metadata damage",
+   "names": [
+    "store.rs",
+    "runbook.md",
+    "embeddings.md",
+    "dates.rs",
+    "backup.sh",
+    "notes.md",
+    "recipe.md",
+    "dmesg.log",
+    "dmesg.log",
+    "onboarding.md",
+    "ratelimit.rs",
+    "config.rs",
+    "app.log",
+    "k8s.yaml",
+    "shopping.txt",
+    "retry.rs",
+    "csv_export.rs",
+    "alerts.yaml",
+    "scraper.py",
+    "app.log",
+    "syslog.log",
+    "sales.tsv",
+    "hybrid_search.rs",
+    "syslog.log",
+    "slug_test.rs"
+   ],
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 15,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 15,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 43,
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "names": [
+    "users.csv",
+    "runbook.md",
+    "syslog.log",
+    "style.md",
+    "app.log",
+    "dates.rs",
+    "auth_server.rs",
+    "embeddings.md",
+    "notes.md",
+    "app.log",
+    "metrics.csv",
+    "ratelimit_test.rs",
+    "csv_export.rs",
+    "login_page.ts",
+    "recipe.md",
+    "shopping.txt",
+    "config.rs",
+    "k8s.yaml",
+    "sales.tsv",
+    "onboarding.md",
+    "retry.rs",
+    "nginx.conf",
+    "deploy.sh",
+    "syslog.log",
+    "chunker.rs"
+   ],
+   "targets": [
+    "syslog.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 44,
+   "query": "background dump finished and how big was it",
+   "names": [
+    "backup.sh",
+    "chunker.rs",
+    "app.log",
+    "dmesg.log",
+    "app.log",
+    "dmesg.log",
+    "syslog.log",
+    "runbook.md",
+    "queue.rs",
+    "style.md",
+    "faq.md",
+    "metrics.csv",
+    "auth_server.rs",
+    "onboarding.md",
+    "queue_test.rs",
+    "recipe.md",
+    "deploy.sh",
+    "login_page.ts",
+    "json_rpc.rs",
+    "shopping.txt",
+    "slug_test.rs",
+    "scraper.py",
+    "cache.rs",
+    "ratelimit_test.rs",
+    "nginx.conf"
+   ],
+   "targets": [
+    "app.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 5,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 5,
+     "top1": false,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 45,
+   "query": "excessive heat triggered an emergency halt",
+   "names": [
+    "runbook.md",
+    "alerts.yaml",
+    "app.log",
+    "retry.rs",
+    "k8s.yaml",
+    "app.log",
+    "api.md",
+    "ratelimit_test.rs",
+    "syslog.log",
+    "recipe.md",
+    "dmesg.log",
+    "bundle.min.js",
+    "faq.md",
+    "cache_test.rs",
+    "hybrid_search.rs",
+    "sales.tsv",
+    "bundle.min.js",
+    "bundle.min.js",
+    "nginx.conf",
+    "metrics.csv",
+    "scraper.py",
+    "bundle.min.js",
+    "bundle.min.js",
+    "style.md",
+    "bundle.min.js"
+   ],
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_cand": 25,
+   "arms": {
+    "W1": {
+     "rank": 13,
+     "top1": false,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 18,
+     "top1": false,
+     "cut": 6
+    }
+   }
+  },
+  {
+   "idx": 46,
+   "query": "Out of memory: Killed process",
+   "names": [
+    "dmesg.log",
+    "syslog.log",
+    "app.log",
+    "cache.rs",
+    "dmesg.log",
+    "chunker.rs",
+    "faq.md",
+    "embeddings.md",
+    "backup.sh",
+    "hybrid_search.rs",
+    "config.rs",
+    "nginx.conf",
+    "app.log",
+    "queue.rs",
+    "store.rs"
+   ],
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 47,
+   "query": "Failed password for invalid user",
+   "names": [
+    "syslog.log",
+    "syslog.log",
+    "app.log",
+    "runbook.md",
+    "deploy.sh",
+    "auth_server.rs",
+    "app.log",
+    "dmesg.log",
+    "metrics.csv",
+    "dmesg.log",
+    "nginx.conf",
+    "users.csv",
+    "alerts.yaml",
+    "dates.rs",
+    "backup.sh"
+   ],
+   "targets": [
+    "syslog.log"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 48,
+   "query": "device descriptor read/64",
+   "names": [
+    "dmesg.log",
+    "dmesg.log",
+    "config.rs",
+    "dates.rs",
+    "onboarding.md",
+    "ratelimit.rs",
+    "k8s.yaml",
+    "app.log",
+    "syslog.log",
+    "metrics.csv",
+    "deploy.sh",
+    "chunker.rs",
+    "store.rs",
+    "retry.rs",
+    "auth_server.rs"
+   ],
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    }
+   }
+  },
+  {
+   "idx": 49,
+   "query": "Call Trace",
+   "names": [
+    "runbook.md",
+    "faq.md",
+    "dmesg.log",
+    "backup.sh",
+    "app.log",
+    "onboarding.md",
+    "recipe.md",
+    "notes.md",
+    "json_rpc.rs",
+    "app.log",
+    "ratelimit.rs",
+    "alerts.yaml",
+    "dmesg.log",
+    "bundle.min.js",
+    "retry.rs"
+   ],
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_cand": 15,
+   "arms": {
+    "W1": {
+     "rank": 1,
+     "top1": true,
+     "cut": 0
+    },
+    "W2": {
+     "rank": 1,
+     "top1": true,
+     "cut": 1
+    }
+   }
+  }
+ ],
+ "fallbacks_W1": 57,
+ "candidates_W1": 1071,
+ "truncated": {
+  "W1": 0,
+  "W2": 57
+ },
+ "pairs": {
+  "W1": 1071,
+  "W2": 1071
+ },
+ "seconds": 185.7,
+ "max_pair_tokens": 1913
+}

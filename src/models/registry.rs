@@ -422,8 +422,10 @@ fn open_hs1_must_not_embed(
     _kind: RuntimeKind,
 ) -> Result<(Box<dyn Embedder>, LoadTimings)> {
     anyhow::bail!(
-        "`{}` is a cross-encoder JUDGE, not an embedder: it scores a (query, document) pair          and emits no vector, so it cannot fill an index. Keep f2llm (or gemma) as the          embedder and select hs1 with `--judge hs1` / EGR_JUDGE=hs1, which is where it \
-         belongs.",
+        "`{}` is a cross-encoder JUDGE, not an embedder: it scores a (query, document) \
+         pair and emits no vector, so it cannot fill an index. Keep f2llm (or gemma) as \
+         the embedder and select hs1 with `--judge hs1` / EGR_JUDGE=hs1, which is where \
+         it belongs.",
         spec.name
     )
 }

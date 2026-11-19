@@ -1,0 +1,45 @@
+artifact: hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+pools:    /media/ray/data/scratch/win-hs1/pools.json
+windows:  110w @ [0, 55, 110, 165]   220w @ [0, 110, 220]
+pairs scored: 7899  max pair tokens: 887 (ceiling 8192)
+
+arm                       n      top1      top3  found@10     MRR
+A  top-110 slice         48   36/48     40/48     45/48    0.8133
+B110 potion 4x110w       48   36/48     40/48     45/48    0.8084
+B220 potion 3x220w       48   36/48     39/48     46/48    0.8106
+C110 ORACLE 110w         48   37/48     40/48     46/48    0.8273
+C220 ORACLE 220w         48   36/48     39/48     46/48    0.8092
+
+candidate-set misses (not scored in any arm): [18, 19]
+
+THE THREE RECALL LOSSES (rank per arm; rel chunk word counts):
+  idx  9 ['deploy.sh'] words=[25]
+         A=20  B110=20  B220=20  C110=20  C220=20
+         picked_110: [{'chunk': 42, 'name': 'deploy.sh', 'chunk_words': 25, 'window_words': 25, 'window_is_whole_chunk': True, 'window_tail_offset': 0}]
+         picked_220: [{'chunk': 42, 'name': 'deploy.sh', 'chunk_words': 25, 'window_words': 25, 'window_is_whole_chunk': True, 'window_tail_offset': 0}]
+  idx 17 ['bundle.min.js'] words=[68, 67, 57, 68, 67]
+         A=14  B110=14  B220=15  C110=15  C220=15
+         picked_110: [{'chunk': 3, 'name': 'bundle.min.js', 'chunk_words': 68, 'window_words': 68, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 5, 'name': 'bundle.min.js', 'chunk_words': 67, 'window_words': 67, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 6, 'name': 'bundle.min.js', 'chunk_words': 57, 'window_words': 57, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 4, 'name': 'bundle.min.js', 'chunk_words': 68, 'window_words': 68, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 2, 'name': 'bundle.min.js', 'chunk_words': 67, 'window_words': 67, 'window_is_whole_chunk': True, 'window_tail_offset': 0}]
+         picked_220: [{'chunk': 3, 'name': 'bundle.min.js', 'chunk_words': 68, 'window_words': 68, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 5, 'name': 'bundle.min.js', 'chunk_words': 67, 'window_words': 67, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 6, 'name': 'bundle.min.js', 'chunk_words': 57, 'window_words': 57, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 4, 'name': 'bundle.min.js', 'chunk_words': 68, 'window_words': 68, 'window_is_whole_chunk': True, 'window_tail_offset': 0}, {'chunk': 2, 'name': 'bundle.min.js', 'chunk_words': 67, 'window_words': 67, 'window_is_whole_chunk': True, 'window_tail_offset': 0}]
+  idx 40 ['dmesg.log'] words=[262, 167]
+         A=15  B110=9  B220=5  C110=7  C220=6
+         picked_110: [{'chunk': 36, 'name': 'dmesg.log', 'chunk_words': 262, 'window_words': 110, 'window_is_whole_chunk': False, 'window_tail_offset': 0}, {'chunk': 37, 'name': 'dmesg.log', 'chunk_words': 167, 'window_words': 57, 'window_is_whole_chunk': False, 'window_tail_offset': 110}]
+         picked_220: [{'chunk': 36, 'name': 'dmesg.log', 'chunk_words': 262, 'window_words': 42, 'window_is_whole_chunk': False, 'window_tail_offset': 220}, {'chunk': 37, 'name': 'dmesg.log', 'chunk_words': 167, 'window_words': 167, 'window_is_whole_chunk': True, 'window_tail_offset': 0}]
+
+  B110 potion 4x110w: recovered idx [40] from outside-top-10 (A had [20, 14, 15])
+  B220 potion 3x220w: recovered idx [40] from outside-top-10 (A had [20, 14, 15])
+PRE-REGISTERED CRITERIA
+  B110 potion 4x110w
+    PRIMARY  recovered 1/3 (need >=2), top1 36 vs A 36 (may lose <=1)  -> FAIL
+    SECONDARY top3 40 vs A 40 (must not fall) -> PASS
+    VERDICT  DOES NOT CLEAR
+  B220 potion 3x220w
+    PRIMARY  recovered 1/3 (need >=2), top1 36 vs A 36 (may lose <=1)  -> FAIL
+    SECONDARY top3 39 vs A 40 (must not fall) -> FAIL
+    VERDICT  DOES NOT CLEAR
+
+headroom 110w: oracle rec10=46 vs potion-picked=45 vs A=45; oracle top1=37 vs A=36
+headroom 220w: oracle rec10=46 vs potion-picked=46 vs A=45; oracle top1=36 vs A=36
+
+queries whose RELEVANT chunk exceeds 110 words (windowing can act at all): 9/50 -> [40, 41, 42, 43, 45, 46, 47, 48, 49]
+...and exceeds 220 words (a 220w window can still truncate): 8/50 -> [40, 41, 42, 43, 46, 47, 48, 49]

@@ -1,0 +1,3963 @@
+{
+ "pools": "/media/ray/data/scratch/win-hs1/pools.json",
+ "artifact": "hs-rerank-1:fa59a8798e868226:609d8f4c067cd395",
+ "arms": [
+  "A",
+  "B110",
+  "B220",
+  "C110",
+  "C220"
+ ],
+ "windows": {
+  "110": [
+   0,
+   55,
+   110,
+   165
+  ],
+  "220": [
+   0,
+   110,
+   220
+  ]
+ },
+ "records": [
+  {
+   "idx": 0,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "swapping a temporary ticket for permanent keys",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_A": 6,
+   "rel_logit_A": -6.737310886383057,
+   "rank_B110": 6,
+   "rel_logit_B110": -6.737310886383057,
+   "picked_B110": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C110": 6,
+   "rel_logit_C110": -6.737310886383057,
+   "rank_B220": 6,
+   "rel_logit_B220": -6.737310886383057,
+   "picked_B220": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C220": 6,
+   "rel_logit_C220": -6.737310886383057,
+   "rel_window_110": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 1,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "keeping a session alive without asking the person to sign in again",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_A": 2,
+   "rel_logit_A": -3.765655994415283,
+   "rank_B110": 2,
+   "rel_logit_B110": -3.765655994415283,
+   "picked_B110": [
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C110": 2,
+   "rel_logit_C110": -3.765655994415283,
+   "rank_B220": 2,
+   "rel_logit_B220": -3.765655994415283,
+   "picked_B220": [
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C220": 2,
+   "rel_logit_C220": -3.765655994415283,
+   "rel_window_110": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 2,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "the control users press to hand off authentication to another service",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -2.668034553527832,
+   "rank_B110": 1,
+   "rel_logit_B110": -2.668034553527832,
+   "picked_B110": [
+    {
+     "slot": 6,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 29
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -2.668034553527832,
+   "rank_B220": 1,
+   "rel_logit_B220": -2.668034553527832,
+   "picked_B220": [
+    {
+     "slot": 6,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 29
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -2.668034553527832,
+   "rel_window_110": [
+    {
+     "chunk": 11,
+     "name": "login_page.ts",
+     "chunk_words": 29,
+     "window_words": 29,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 11,
+     "name": "login_page.ts",
+     "chunk_words": 29,
+     "window_words": 29,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 3,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -3.0763776302337646,
+   "rank_B110": 1,
+   "rel_logit_B110": -3.0763776302337646,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -3.0763776302337646,
+   "rank_B220": 1,
+   "rel_logit_B220": -3.0763776302337646,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -3.0763776302337646,
+   "rel_window_110": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 4,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -4.375762939453125,
+   "rank_B110": 1,
+   "rel_logit_B110": -4.375762939453125,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -4.375762939453125,
+   "rank_B220": 1,
+   "rel_logit_B220": -4.375762939453125,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -4.375762939453125,
+   "rel_window_110": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 5,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "linking stored coordinates to their originating records",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    15
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rank_A": 2,
+   "rel_logit_A": -3.1793739795684814,
+   "rank_B110": 2,
+   "rel_logit_B110": -3.1793739795684814,
+   "picked_B110": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 70
+    }
+   ],
+   "rank_C110": 2,
+   "rel_logit_C110": -3.1793739795684814,
+   "rank_B220": 2,
+   "rel_logit_B220": -3.1793739795684814,
+   "picked_B220": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 70
+    }
+   ],
+   "rank_C220": 2,
+   "rel_logit_C220": -3.1793739795684814,
+   "rel_window_110": [
+    {
+     "chunk": 15,
+     "name": "store.rs",
+     "chunk_words": 70,
+     "window_words": 70,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 15,
+     "name": "store.rs",
+     "chunk_words": 70,
+     "window_words": 70,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 6,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "how do complementary orderings of answers cooperate",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -6.073583126068115,
+   "rank_B110": 1,
+   "rel_logit_B110": -6.073583126068115,
+   "picked_B110": [
+    {
+     "slot": 6,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 98
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -6.073583126068115,
+   "rank_B220": 1,
+   "rel_logit_B220": -6.073583126068115,
+   "picked_B220": [
+    {
+     "slot": 6,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 98
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -6.073583126068115,
+   "rel_window_110": [
+    {
+     "chunk": 10,
+     "name": "hybrid_search.rs",
+     "chunk_words": 98,
+     "window_words": 98,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 10,
+     "name": "hybrid_search.rs",
+     "chunk_words": 98,
+     "window_words": 98,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 7,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    9
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -4.5591020584106445,
+   "rank_B110": 1,
+   "rel_logit_B110": -4.5591020584106445,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 105
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -4.5591020584106445,
+   "rank_B220": 1,
+   "rel_logit_B220": -4.5591020584106445,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 105
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -4.5591020584106445,
+   "rel_window_110": [
+    {
+     "chunk": 9,
+     "name": "embeddings.md",
+     "chunk_words": 105,
+     "window_words": 105,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 9,
+     "name": "embeddings.md",
+     "chunk_words": 105,
+     "window_words": 105,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 8,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "where to start when the site is failing",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rank_A": 2,
+   "rel_logit_A": -2.5615272521972656,
+   "rank_B110": 2,
+   "rel_logit_B110": -2.5615272521972656,
+   "picked_B110": [
+    {
+     "slot": 3,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    }
+   ],
+   "rank_C110": 2,
+   "rel_logit_C110": -2.5615272521972656,
+   "rank_B220": 3,
+   "rel_logit_B220": -2.5615272521972656,
+   "picked_B220": [
+    {
+     "slot": 3,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    }
+   ],
+   "rank_C220": 3,
+   "rel_logit_C220": -2.5615272521972656,
+   "rel_window_110": [
+    {
+     "chunk": 45,
+     "name": "runbook.md",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 45,
+     "name": "runbook.md",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 9,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "after uploading, how do we know the change took effect",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_A": 20,
+   "rel_logit_A": -9.231928825378418,
+   "rank_B110": 20,
+   "rel_logit_B110": -9.231928825378418,
+   "picked_B110": [
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 25
+    }
+   ],
+   "rank_C110": 20,
+   "rel_logit_C110": -9.231928825378418,
+   "rank_B220": 20,
+   "rel_logit_B220": -9.231928825378418,
+   "picked_B220": [
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 25
+    }
+   ],
+   "rank_C220": 20,
+   "rel_logit_C220": -9.231928825378418,
+   "rel_window_110": [
+    {
+     "chunk": 42,
+     "name": "deploy.sh",
+     "chunk_words": 25,
+     "window_words": 25,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 42,
+     "name": "deploy.sh",
+     "chunk_words": 25,
+     "window_words": 25,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 10,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_A": 7,
+   "rel_logit_A": -6.688826560974121,
+   "rank_B110": 7,
+   "rel_logit_B110": -6.688826560974121,
+   "picked_B110": [
+    {
+     "slot": 13,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 40
+    }
+   ],
+   "rank_C110": 7,
+   "rel_logit_C110": -6.688826560974121,
+   "rank_B220": 7,
+   "rel_logit_B220": -6.688826560974121,
+   "picked_B220": [
+    {
+     "slot": 13,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 40
+    }
+   ],
+   "rank_C220": 7,
+   "rel_logit_C220": -6.688826560974121,
+   "rel_window_110": [
+    {
+     "chunk": 43,
+     "name": "k8s.yaml",
+     "chunk_words": 40,
+     "window_words": 40,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 43,
+     "name": "k8s.yaml",
+     "chunk_words": 40,
+     "window_words": 40,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 11,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "things i need to restock in the pantry",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -2.149592638015747,
+   "rank_B110": 1,
+   "rel_logit_B110": -2.149592638015747,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 33
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -2.149592638015747,
+   "rank_B220": 1,
+   "rel_logit_B220": -2.149592638015747,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 33
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -2.149592638015747,
+   "rel_window_110": [
+    {
+     "chunk": 14,
+     "name": "shopping.txt",
+     "chunk_words": 33,
+     "window_words": 33,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 14,
+     "name": "shopping.txt",
+     "chunk_words": 33,
+     "window_words": 33,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 12,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "baking instructions for a sweet dessert",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -0.8541920185089111,
+   "rank_B110": 1,
+   "rel_logit_B110": -0.8541920185089111,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 60
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -0.8541920185089111,
+   "rank_B220": 1,
+   "rel_logit_B220": -0.8541920185089111,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 60
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -0.8541920185089111,
+   "rel_window_110": [
+    {
+     "chunk": 12,
+     "name": "recipe.md",
+     "chunk_words": 60,
+     "window_words": 60,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 12,
+     "name": "recipe.md",
+     "chunk_words": 60,
+     "window_words": 60,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 13,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "numbers showing processor load over time",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    17
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -4.351952075958252,
+   "rank_B110": 1,
+   "rel_logit_B110": -4.351952075958252,
+   "picked_B110": [
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 5
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -4.351952075958252,
+   "rank_B220": 1,
+   "rel_logit_B220": -4.351952075958252,
+   "picked_B220": [
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 5
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -4.351952075958252,
+   "rel_window_110": [
+    {
+     "chunk": 17,
+     "name": "metrics.csv",
+     "chunk_words": 5,
+     "window_words": 5,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 17,
+     "name": "metrics.csv",
+     "chunk_words": 5,
+     "window_words": 5,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 14,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "record of a meltdown with clocks on every line",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -6.831783294677734,
+   "rank_B110": 1,
+   "rel_logit_B110": -6.831783294677734,
+   "picked_B110": [
+    {
+     "slot": 13,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 71
+    },
+    {
+     "slot": 22,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 21
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -6.831783294677734,
+   "rank_B220": 1,
+   "rel_logit_B220": -6.831783294677734,
+   "picked_B220": [
+    {
+     "slot": 13,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 71
+    },
+    {
+     "slot": 22,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 21
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -6.831783294677734,
+   "rel_window_110": [
+    {
+     "chunk": 35,
+     "name": "app.log",
+     "chunk_words": 71,
+     "window_words": 71,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 16,
+     "name": "app.log",
+     "chunk_words": 21,
+     "window_words": 21,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 35,
+     "name": "app.log",
+     "chunk_words": 71,
+     "window_words": 71,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 16,
+     "name": "app.log",
+     "chunk_words": 21,
+     "window_words": 21,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 15,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "pulling headlines and anchors from a remote site",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    13
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -0.7048110365867615,
+   "rank_B110": 1,
+   "rel_logit_B110": -0.7048110365867615,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 35
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -0.7048110365867615,
+   "rank_B220": 1,
+   "rel_logit_B220": -0.7048110365867615,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 35
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -0.7048110365867615,
+   "rel_window_110": [
+    {
+     "chunk": 13,
+     "name": "scraper.py",
+     "chunk_words": 35,
+     "window_words": 35,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 13,
+     "name": "scraper.py",
+     "chunk_words": 35,
+     "window_words": 35,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 16,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "where selected items persist between visits",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    2,
+    6,
+    4,
+    1
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_A": 4,
+   "rel_logit_A": -7.2264251708984375,
+   "rank_B110": 4,
+   "rel_logit_B110": -7.2264251708984375,
+   "picked_B110": [
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 14,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 17,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    },
+    {
+     "slot": 20,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 22,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    }
+   ],
+   "rank_C110": 4,
+   "rel_logit_C110": -7.2264251708984375,
+   "rank_B220": 4,
+   "rel_logit_B220": -7.2264251708984375,
+   "picked_B220": [
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 14,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 17,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    },
+    {
+     "slot": 20,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 22,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    }
+   ],
+   "rank_C220": 4,
+   "rel_logit_C220": -7.2264251708984375,
+   "rel_window_110": [
+    {
+     "chunk": 3,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 2,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 6,
+     "name": "bundle.min.js",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 4,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 1,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 3,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 2,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 6,
+     "name": "bundle.min.js",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 4,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 1,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 17,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    5,
+    6,
+    4,
+    2
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_A": 14,
+   "rel_logit_A": -8.435426712036133,
+   "rank_B110": 14,
+   "rel_logit_B110": -8.435426712036133,
+   "picked_B110": [
+    {
+     "slot": 18,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 19,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 21,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    },
+    {
+     "slot": 23,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 24,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    }
+   ],
+   "rank_C110": 15,
+   "rel_logit_C110": -8.435426712036133,
+   "rank_B220": 15,
+   "rel_logit_B220": -8.435426712036133,
+   "picked_B220": [
+    {
+     "slot": 18,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 19,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 21,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    },
+    {
+     "slot": 23,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 24,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    }
+   ],
+   "rank_C220": 15,
+   "rel_logit_C220": -8.435426712036133,
+   "rel_window_110": [
+    {
+     "chunk": 3,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 5,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 6,
+     "name": "bundle.min.js",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 4,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 2,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 3,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 5,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 6,
+     "name": "bundle.min.js",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 4,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 2,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 18,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "repeating a failed network call with increasing pause",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rel_word_counts": [],
+   "rank_A": null,
+   "rel_logit_A": null,
+   "rank_B110": null,
+   "rel_logit_B110": null,
+   "picked_B110": [],
+   "rank_C110": null,
+   "rel_logit_C110": null,
+   "rank_B220": null,
+   "rel_logit_B220": null,
+   "picked_B220": [],
+   "rank_C220": null,
+   "rel_logit_C220": null,
+   "rel_window_110": [],
+   "rel_window_220": []
+  },
+  {
+   "idx": 19,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "how is the amount of everything added up",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rel_word_counts": [],
+   "rank_A": null,
+   "rel_logit_A": null,
+   "rank_B110": null,
+   "rel_logit_B110": null,
+   "picked_B110": [],
+   "rank_C110": null,
+   "rel_logit_C110": null,
+   "rank_B220": null,
+   "rel_logit_B220": null,
+   "picked_B220": [],
+   "rank_C220": null,
+   "rel_logit_C220": null,
+   "rel_window_110": [],
+   "rel_window_220": []
+  },
+  {
+   "idx": 20,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "access_token refresh_token",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.1246321201324463,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.1246321201324463,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.1246321201324463,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.1246321201324463,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.1246321201324463,
+   "rel_window_110": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 21,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "token_endpoint grant_type",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 5.140223026275635,
+   "rank_B110": 1,
+   "rel_logit_B110": 5.140223026275635,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 5.140223026275635,
+   "rank_B220": 1,
+   "rel_logit_B220": 5.140223026275635,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 69
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 5.140223026275635,
+   "rel_window_110": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 0,
+     "name": "auth_server.rs",
+     "chunk_words": 69,
+     "window_words": 69,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 22,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "maxUnavailable maxSurge",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.3254647254943848,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.3254647254943848,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 40
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.3254647254943848,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.3254647254943848,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 40
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.3254647254943848,
+   "rel_window_110": [
+    {
+     "chunk": 43,
+     "name": "k8s.yaml",
+     "chunk_words": 40,
+     "window_words": 40,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 43,
+     "name": "k8s.yaml",
+     "chunk_words": 40,
+     "window_words": 40,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 23,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "livenessProbe healthz",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.5248515605926514,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.5248515605926514,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 40
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.5248515605926514,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.5248515605926514,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 40
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.5248515605926514,
+   "rel_window_110": [
+    {
+     "chunk": 43,
+     "name": "k8s.yaml",
+     "chunk_words": 40,
+     "window_words": 40,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 43,
+     "name": "k8s.yaml",
+     "chunk_words": 40,
+     "window_words": 40,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 24,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "kubectl rollout status",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.3639907836914062,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.3639907836914062,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 25
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.3639907836914062,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.3639907836914062,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 25
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.3639907836914062,
+   "rel_window_110": [
+    {
+     "chunk": 42,
+     "name": "deploy.sh",
+     "chunk_words": 25,
+     "window_words": 25,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 42,
+     "name": "deploy.sh",
+     "chunk_words": 25,
+     "window_words": 25,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 25,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "docker push registry.example.com",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.4177122116088867,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.4177122116088867,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 25
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.4177122116088867,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.4177122116088867,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 25
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.4177122116088867,
+   "rel_window_110": [
+    {
+     "chunk": 42,
+     "name": "deploy.sh",
+     "chunk_words": 25,
+     "window_words": 25,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 42,
+     "name": "deploy.sh",
+     "chunk_words": 25,
+     "window_words": 25,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 26,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "reciprocal rank fusion",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 4.788725852966309,
+   "rank_B110": 1,
+   "rel_logit_B110": 4.788725852966309,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 98
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 4.788725852966309,
+   "rank_B220": 1,
+   "rel_logit_B220": 4.788725852966309,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 98
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 4.788725852966309,
+   "rel_window_110": [
+    {
+     "chunk": 10,
+     "name": "hybrid_search.rs",
+     "chunk_words": 98,
+     "window_words": 98,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 10,
+     "name": "hybrid_search.rs",
+     "chunk_words": 98,
+     "window_words": 98,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 27,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "HashMap total_cmp",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.256092071533203,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.256092071533203,
+   "picked_B110": [
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 98
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.256092071533203,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.256092071533203,
+   "picked_B220": [
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 98
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.256092071533203,
+   "rel_window_110": [
+    {
+     "chunk": 10,
+     "name": "hybrid_search.rs",
+     "chunk_words": 98,
+     "window_words": 98,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 10,
+     "name": "hybrid_search.rs",
+     "chunk_words": 98,
+     "window_words": 98,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 28,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "is_char_boundary",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 1.518705129623413,
+   "rank_B110": 1,
+   "rel_logit_B110": 1.518705129623413,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 1.518705129623413,
+   "rank_B220": 1,
+   "rel_logit_B220": 1.518705129623413,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 1.518705129623413,
+   "rel_window_110": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 29,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "max_chars",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.0376572608947754,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.0376572608947754,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.0376572608947754,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.0376572608947754,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 77
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.0376572608947754,
+   "rel_window_110": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 8,
+     "name": "chunker.rs",
+     "chunk_words": 77,
+     "window_words": 77,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 30,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "EGR2 calibration scales",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 16,
+   "rel_in_union": [
+    15
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.6856276988983154,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.6856276988983154,
+   "picked_B110": [
+    {
+     "slot": 15,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 70
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.6856276988983154,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.6856276988983154,
+   "picked_B220": [
+    {
+     "slot": 15,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 70
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.6856276988983154,
+   "rel_window_110": [
+    {
+     "chunk": 15,
+     "name": "store.rs",
+     "chunk_words": 70,
+     "window_words": 70,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 15,
+     "name": "store.rs",
+     "chunk_words": 70,
+     "window_words": 70,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 31,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "Matryoshka leading coordinates",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    9
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 5.348857402801514,
+   "rank_B110": 1,
+   "rel_logit_B110": 5.348857402801514,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 105
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 5.348857402801514,
+   "rank_B220": 1,
+   "rel_logit_B220": 5.348857402801514,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 105
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 5.348857402801514,
+   "rel_window_110": [
+    {
+     "chunk": 9,
+     "name": "embeddings.md",
+     "chunk_words": 105,
+     "window_words": 105,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 9,
+     "name": "embeddings.md",
+     "chunk_words": 105,
+     "window_words": 105,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 32,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "BeautifulSoup html.parser",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    13
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.851189613342285,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.851189613342285,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 35
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.851189613342285,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.851189613342285,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 35
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.851189613342285,
+   "rel_window_110": [
+    {
+     "chunk": 13,
+     "name": "scraper.py",
+     "chunk_words": 35,
+     "window_words": 35,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 13,
+     "name": "scraper.py",
+     "chunk_words": 35,
+     "window_words": 35,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 33,
+   "stratum": "lexical",
+   "category": "minified",
+   "query": "localStorage basket",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    6,
+    4,
+    2,
+    5,
+    3,
+    1
+   ],
+   "rel_word_counts": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.683025360107422,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.683025360107422,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    },
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 4,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 5,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 7,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.683025360107422,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.683025360107422,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    },
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 4,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    },
+    {
+     "slot": 5,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 68
+    },
+    {
+     "slot": 7,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 67
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.683025360107422,
+   "rel_window_110": [
+    {
+     "chunk": 6,
+     "name": "bundle.min.js",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 4,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 2,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 5,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 3,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 1,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 6,
+     "name": "bundle.min.js",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 4,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 2,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 5,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 3,
+     "name": "bundle.min.js",
+     "chunk_words": 68,
+     "window_words": 68,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 1,
+     "name": "bundle.min.js",
+     "chunk_words": 67,
+     "window_words": 67,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 34,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "dark chocolate bar",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -0.4245389699935913,
+   "rank_B110": 1,
+   "rel_logit_B110": -0.4245389699935913,
+   "picked_B110": [
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 33
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -0.4245389699935913,
+   "rank_B220": 1,
+   "rel_logit_B220": -0.4245389699935913,
+   "picked_B220": [
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 33
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -0.4245389699935913,
+   "rel_window_110": [
+    {
+     "chunk": 14,
+     "name": "shopping.txt",
+     "chunk_words": 33,
+     "window_words": 33,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 14,
+     "name": "shopping.txt",
+     "chunk_words": 33,
+     "window_words": 33,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 35,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "180 C 35 minutes",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 2.683879852294922,
+   "rank_B110": 1,
+   "rel_logit_B110": 2.683879852294922,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 60
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 2.683879852294922,
+   "rank_B220": 1,
+   "rel_logit_B220": 2.683879852294922,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 60
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 2.683879852294922,
+   "rel_window_110": [
+    {
+     "chunk": 12,
+     "name": "recipe.md",
+     "chunk_words": 60,
+     "window_words": 60,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 12,
+     "name": "recipe.md",
+     "chunk_words": 60,
+     "window_words": 60,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 36,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "rss_mb latency_ms",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    17
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.1733083724975586,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.1733083724975586,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 5
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.1733083724975586,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.1733083724975586,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 5
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.1733083724975586,
+   "rel_window_110": [
+    {
+     "chunk": 17,
+     "name": "metrics.csv",
+     "chunk_words": 5,
+     "window_words": 5,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 17,
+     "name": "metrics.csv",
+     "chunk_words": 5,
+     "window_words": 5,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 37,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "queue depth saturated",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    16,
+    35
+   ],
+   "rel_word_counts": [
+    21,
+    71
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.560728073120117,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.560728073120117,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 21
+    },
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 71
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.560728073120117,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.560728073120117,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 21
+    },
+    {
+     "slot": 12,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 71
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.560728073120117,
+   "rel_window_110": [
+    {
+     "chunk": 16,
+     "name": "app.log",
+     "chunk_words": 21,
+     "window_words": 21,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 35,
+     "name": "app.log",
+     "chunk_words": 71,
+     "window_words": 71,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 16,
+     "name": "app.log",
+     "chunk_words": 21,
+     "window_words": 21,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 35,
+     "name": "app.log",
+     "chunk_words": 71,
+     "window_words": 71,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 38,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "on-call incident severity",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.1864099502563477,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.1864099502563477,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.1864099502563477,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.1864099502563477,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 57
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.1864099502563477,
+   "rel_window_110": [
+    {
+     "chunk": 45,
+     "name": "runbook.md",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 45,
+     "name": "runbook.md",
+     "chunk_words": 57,
+     "window_words": 57,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 39,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "signin onclick",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 4.044084548950195,
+   "rank_B110": 1,
+   "rel_logit_B110": 4.044084548950195,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 29
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 4.044084548950195,
+   "rank_B220": 1,
+   "rel_logit_B220": 4.044084548950195,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 29
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 4.044084548950195,
+   "rel_window_110": [
+    {
+     "chunk": 11,
+     "name": "login_page.ts",
+     "chunk_words": 29,
+     "window_words": 29,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 11,
+     "name": "login_page.ts",
+     "chunk_words": 29,
+     "window_words": 29,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 40,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "which peripheral kept dropping and coming back",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rank_A": 15,
+   "rel_logit_A": -8.925006866455078,
+   "rank_B110": 9,
+   "rel_logit_B110": -8.167903900146484,
+   "picked_B110": [
+    {
+     "slot": 10,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 4,
+     "words": 110
+    },
+    {
+     "slot": 14,
+     "window": 2,
+     "offset": 110,
+     "n_windows": 4,
+     "words": 57
+    }
+   ],
+   "rank_C110": 7,
+   "rel_logit_C110": -7.939702987670898,
+   "rank_B220": 5,
+   "rel_logit_B220": -7.575024127960205,
+   "picked_B220": [
+    {
+     "slot": 10,
+     "window": 2,
+     "offset": 220,
+     "n_windows": 3,
+     "words": 42
+    },
+    {
+     "slot": 14,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    }
+   ],
+   "rank_C220": 6,
+   "rel_logit_C220": -7.575024127960205,
+   "rel_window_110": [
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 57,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 110
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 42,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 220
+    },
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 41,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "the machine punished a heavy compilation by terminating it",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_A": 8,
+   "rel_logit_A": -9.101940155029297,
+   "rank_B110": 9,
+   "rel_logit_B110": -9.101940155029297,
+   "picked_B110": [
+    {
+     "slot": 17,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 4,
+     "words": 110
+    },
+    {
+     "slot": 18,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 4,
+     "words": 110
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -6.388099670410156,
+   "rank_B220": 5,
+   "rel_logit_B220": -8.214028358459473,
+   "picked_B220": [
+    {
+     "slot": 17,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    },
+    {
+     "slot": 18,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 3,
+     "words": 220
+    }
+   ],
+   "rank_C220": 6,
+   "rel_logit_C220": -8.214028358459473,
+   "rel_window_110": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 220,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 42,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "the disk turned unwritable following metadata damage",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rank_A": 6,
+   "rel_logit_A": -7.674907684326172,
+   "rank_B110": 15,
+   "rel_logit_B110": -9.273677825927734,
+   "picked_B110": [
+    {
+     "slot": 7,
+     "window": 1,
+     "offset": 55,
+     "n_windows": 4,
+     "words": 110
+    },
+    {
+     "slot": 8,
+     "window": 2,
+     "offset": 110,
+     "n_windows": 4,
+     "words": 57
+    }
+   ],
+   "rank_C110": 7,
+   "rel_logit_C110": -7.674907684326172,
+   "rank_B220": 4,
+   "rel_logit_B220": -7.074028015136719,
+   "picked_B220": [
+    {
+     "slot": 7,
+     "window": 2,
+     "offset": 220,
+     "n_windows": 3,
+     "words": 42
+    },
+    {
+     "slot": 8,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    }
+   ],
+   "rank_C220": 4,
+   "rel_logit_C220": -7.074028015136719,
+   "rel_window_110": [
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 55
+    },
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 57,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 110
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 42,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 220
+    },
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 43,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -4.7758564949035645,
+   "rank_B110": 1,
+   "rel_logit_B110": -4.7758564949035645,
+   "picked_B110": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 14
+    },
+    {
+     "slot": 23,
+     "window": 1,
+     "offset": 55,
+     "n_windows": 4,
+     "words": 110
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -4.7758564949035645,
+   "rank_B220": 1,
+   "rel_logit_B220": -4.349539279937744,
+   "picked_B220": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 14
+    },
+    {
+     "slot": 23,
+     "window": 2,
+     "offset": 220,
+     "n_windows": 3,
+     "words": 27
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -4.3017377853393555,
+   "rel_window_110": [
+    {
+     "chunk": 39,
+     "name": "syslog.log",
+     "chunk_words": 14,
+     "window_words": 14,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 38,
+     "name": "syslog.log",
+     "chunk_words": 247,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 55
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 39,
+     "name": "syslog.log",
+     "chunk_words": 14,
+     "window_words": 14,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 38,
+     "name": "syslog.log",
+     "chunk_words": 247,
+     "window_words": 27,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 220
+    }
+   ]
+  },
+  {
+   "idx": 44,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "background dump finished and how big was it",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rank_A": 2,
+   "rel_logit_A": -7.107676029205322,
+   "rank_B110": 3,
+   "rel_logit_B110": -7.107676029205322,
+   "picked_B110": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 71
+    },
+    {
+     "slot": 4,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 21
+    }
+   ],
+   "rank_C110": 4,
+   "rel_logit_C110": -7.107676029205322,
+   "rank_B220": 4,
+   "rel_logit_B220": -7.107676029205322,
+   "picked_B220": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 71
+    },
+    {
+     "slot": 4,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 21
+    }
+   ],
+   "rank_C220": 4,
+   "rel_logit_C220": -7.107676029205322,
+   "rel_window_110": [
+    {
+     "chunk": 35,
+     "name": "app.log",
+     "chunk_words": 71,
+     "window_words": 71,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 16,
+     "name": "app.log",
+     "chunk_words": 21,
+     "window_words": 21,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 35,
+     "name": "app.log",
+     "chunk_words": 71,
+     "window_words": 71,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 16,
+     "name": "app.log",
+     "chunk_words": 21,
+     "window_words": 21,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 45,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "excessive heat triggered an emergency halt",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37
+   ],
+   "rel_word_counts": [
+    167
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -5.280840873718262,
+   "rank_B110": 1,
+   "rel_logit_B110": -4.924192428588867,
+   "picked_B110": [
+    {
+     "slot": 10,
+     "window": 1,
+     "offset": 55,
+     "n_windows": 4,
+     "words": 110
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": -4.924192428588867,
+   "rank_B220": 1,
+   "rel_logit_B220": -4.782140731811523,
+   "picked_B220": [
+    {
+     "slot": 10,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": -4.782140731811523,
+   "rel_window_110": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 55
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 46,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Out of memory: Killed process",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    38,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    247,
+    262
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 4.459362983703613,
+   "rank_B110": 1,
+   "rel_logit_B110": 5.249198913574219,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 4,
+     "words": 110
+    },
+    {
+     "slot": 1,
+     "window": 2,
+     "offset": 110,
+     "n_windows": 4,
+     "words": 110
+    },
+    {
+     "slot": 4,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 4,
+     "words": 110
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 5.249198913574219,
+   "rank_B220": 1,
+   "rel_logit_B220": 4.7925639152526855,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    },
+    {
+     "slot": 1,
+     "window": 1,
+     "offset": 110,
+     "n_windows": 3,
+     "words": 137
+    },
+    {
+     "slot": 4,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 3,
+     "words": 220
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 4.7925639152526855,
+   "rel_window_110": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 38,
+     "name": "syslog.log",
+     "chunk_words": 247,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 110
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 38,
+     "name": "syslog.log",
+     "chunk_words": 247,
+     "window_words": 137,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 110
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 220,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 47,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Failed password for invalid user",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rank_A": 1,
+   "rel_logit_A": 3.872429609298706,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.8068037033081055,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 14
+    },
+    {
+     "slot": 1,
+     "window": 1,
+     "offset": 55,
+     "n_windows": 4,
+     "words": 110
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.872429609298706,
+   "rank_B220": 1,
+   "rel_logit_B220": -2.899860382080078,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 14
+    },
+    {
+     "slot": 1,
+     "window": 2,
+     "offset": 220,
+     "n_windows": 3,
+     "words": 27
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 4.034669876098633,
+   "rel_window_110": [
+    {
+     "chunk": 39,
+     "name": "syslog.log",
+     "chunk_words": 14,
+     "window_words": 14,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 38,
+     "name": "syslog.log",
+     "chunk_words": 247,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 55
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 39,
+     "name": "syslog.log",
+     "chunk_words": 14,
+     "window_words": 14,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 38,
+     "name": "syslog.log",
+     "chunk_words": 247,
+     "window_words": 27,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 220
+    }
+   ]
+  },
+  {
+   "idx": 48,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "device descriptor read/64",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -5.211049556732178,
+   "rank_B110": 1,
+   "rel_logit_B110": 3.4132981300354004,
+   "picked_B110": [
+    {
+     "slot": 0,
+     "window": 2,
+     "offset": 110,
+     "n_windows": 4,
+     "words": 57
+    },
+    {
+     "slot": 1,
+     "window": 1,
+     "offset": 55,
+     "n_windows": 4,
+     "words": 110
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 3.6290435791015625,
+   "rank_B220": 1,
+   "rel_logit_B220": 3.279263973236084,
+   "picked_B220": [
+    {
+     "slot": 0,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    },
+    {
+     "slot": 1,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 3,
+     "words": 220
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 3.279263973236084,
+   "rel_window_110": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 57,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 110
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 55
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 220,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 0
+    }
+   ]
+  },
+  {
+   "idx": 49,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Call Trace",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_A": 1,
+   "rel_logit_A": -0.3096109926700592,
+   "rank_B110": 1,
+   "rel_logit_B110": 0.9155018925666809,
+   "picked_B110": [
+    {
+     "slot": 2,
+     "window": 1,
+     "offset": 55,
+     "n_windows": 4,
+     "words": 110
+    },
+    {
+     "slot": 12,
+     "window": 3,
+     "offset": 165,
+     "n_windows": 4,
+     "words": 97
+    }
+   ],
+   "rank_C110": 1,
+   "rel_logit_C110": 0.9155018925666809,
+   "rank_B220": 1,
+   "rel_logit_B220": 0.062338992953300476,
+   "picked_B220": [
+    {
+     "slot": 2,
+     "window": 0,
+     "offset": 0,
+     "n_windows": 1,
+     "words": 167
+    },
+    {
+     "slot": 12,
+     "window": 2,
+     "offset": 220,
+     "n_windows": 3,
+     "words": 42
+    }
+   ],
+   "rank_C220": 1,
+   "rel_logit_C220": 0.062338992953300476,
+   "rel_window_110": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 110,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 55
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 97,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 165
+    }
+   ],
+   "rel_window_220": [
+    {
+     "chunk": 37,
+     "name": "dmesg.log",
+     "chunk_words": 167,
+     "window_words": 167,
+     "window_is_whole_chunk": true,
+     "window_tail_offset": 0
+    },
+    {
+     "chunk": 36,
+     "name": "dmesg.log",
+     "chunk_words": 262,
+     "window_words": 42,
+     "window_is_whole_chunk": false,
+     "window_tail_offset": 220
+    }
+   ]
+  }
+ ],
+ "timings_s": {
+  "A": 34.449686765670776,
+  "B110": 34.74643158912659,
+  "B220": 35.78328561782837,
+  "C110": 84.41026473045349,
+  "C220": 79.49959015846252,
+  "loc110": 0.1456611156463623,
+  "loc220": 0.14708352088928223
+ },
+ "max_pair_tokens": 887,
+ "n_pairs": 7899
+}

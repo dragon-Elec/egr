@@ -44,6 +44,12 @@ arms WITHIN a row of this table, never across reports.
 
 ## Latency — the honest split (median over 50 cold invocations)
 
+**Both columns were measured with `EGR_NO_DAEMON=1`.** That was necessary for a
+like-for-like comparison of the two arms, but it makes neither column the
+shipped default: `--judge embedder` normally finds or spawns a daemon and
+therefore does NOT pay its 476 ms load. Read these as isolation measurements;
+the warm-daemon table below is what a user actually experiences.
+
 | stage | hs1 | embedder |
 |---|---:|---:|
 | judge load | **819 ms** | 476 ms |
@@ -51,11 +57,22 @@ arms WITHIN a row of this table, never across reports.
 | **total `quick`** | **1742 ms** | 2094 ms |
 | max total | 2708 ms | 3550 ms |
 
-hs1 is **faster end-to-end despite the bigger load**, because a cross-encoder
-scores 28 pairs in one shot where the embedder must embed 29 texts and then do
-29 dot products. Half the hs1 number is load: **each `quick` call pays one hs1
-model load** (no daemon serves a cross-encoder — see the integration commit),
-so a warm-process figure would be ~0.9 s. Do not average the two away.
+In isolation hs1 is faster, because a cross-encoder scores 28 pairs in one shot
+where the embedder must embed 29 texts and then do 29 dot products. Half the
+hs1 number is load: **each `quick` call pays one hs1 model load** (no daemon
+serves a cross-encoder — see the integration commit).
+
+### Warm daemon — the real default (my own runs, 5 queries, 2026-11-19)
+
+| arm | total | what stays resident after the run |
+|---|---:|---|
+| `--judge embedder` (daemon warm) | **1.56 s** median | daemon 378 MB fresh → **630 MB** after 6 requests (ORT arena high-water) |
+| `--judge hs1` (in-process) | **1.77 s** median | **nothing** — the model dies with the process |
+
+Once the daemon exists the ordering above reverses: the embedder arm is **~0.2 s
+faster** and keeps a several-hundred-MB process alive between runs. Neither
+dominates. The earlier "hs1 is faster end-to-end" reading was an artifact of
+daemon-less measurement on both sides and is retracted here.
 
 ## Peak RSS — the RAM objection is DEAD
 
@@ -72,8 +89,16 @@ is mmap'd and only the touched token rows become resident, so the session's
 anonymous heap carries the graph and KV state, not the weights. The Python
 figure counted an interpreter plus numpy buffers; the standalone probe ran
 one session with no potion leg to share the ORT runtime with.
-**The RAM argument against hs1 does not survive measurement in the shipped
+**The 400-550 MB objection to hs1 does not survive measurement in the shipped
 path.**
+
+CAVEAT, required because the table above is `EGR_NO_DAEMON=1` on BOTH arms: the
+f2llm column is a *client* figure and misses the daemon that the default path
+leaves running (**378 MB fresh, 630 MB after 6 requests** on this box). The
+honest total for `--judge embedder` is client + daemon, and on that accounting
+hs1 is the cheaper arm to keep loaded while being ~0.2 s slower per call. The
++41 MB delta is real for the transient heap; do not read it as the whole
+memory story.
 
 ## Selection vs ranking: a real finding (idx 9 / 17 / 19 / 40)
 

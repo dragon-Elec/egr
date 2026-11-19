@@ -433,9 +433,12 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   template; no `query:`/`document:` prefixes) and yields ONE raw logit, and
   the candidate list is ordered by that logit descending. Raw, never
   squashed: a sigmoid would compress exactly the gaps that do the ordering.
-  Measured on this repo's probe stratum (50 queries, `probe/corpus`):
-  **35/50 top-1, 39/50 top-3, MRR .757**, against f2llm's **29/50, 37/50,
-  .693**. It needs `models/hs-rerank-1/` (195 MB). If those artifacts are
+  Measured on this repo's probe corpus (50 queries, real `egr quick`
+  invocations): **36/50 top-1, 40/50 top-3, MRR .7770**, against f2llm's
+  **30/50, 38/50, .7134**. hs1 orders better and **finds fewer**: 45 of 50
+  documents in the top 10 against f2llm's 48, so never quote top-1 without
+  the recall side. It needs `models/hs-rerank-1/` (195 MB). If those artifacts
+  are
   absent and hs1 was NOT explicitly asked for, the run falls back to
   `embedder` with one stderr note; an explicit `--judge hs1` fails naming the
   missing files.
@@ -443,7 +446,12 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   each slice and ranks by cosine, in one `embed_batch` call — the pre-hs1
   behaviour and the **rollback**. It is also the warm-daemon path: the
   cross-encoder runs in-process (no scorer request kind on the wire yet), so
-  this is the arm that reuses a running daemon.
+  this is the arm that reuses a running daemon. In practice that makes it
+  **~0.2 s faster** than `hs1` (1.56 s vs 1.77 s median over 5 queries with a
+  warm daemon) while keeping a ~380-630 MB daemon resident between runs;
+  `hs1` pays one ~820 ms load per invocation and leaves nothing behind.
+  Neither is dominant — the choice is ordering quality against a resident
+  process.
 
 A cross-encoder is **not** an index embedder: it emits no vector, so it can
 never fill `vectors.bin` and its identity never enters `model_id`. `hs1` is

@@ -1,0 +1,150 @@
+--- idx 0 (1.66s) swapping a temporary ticket for permanent keys
+191548 1.65
+
+--- idx 1 (1.26s) keeping a session alive without asking the person to sign in again
+191264 1.25
+
+--- idx 2 (1.57s) the control users press to hand off authentication to another service
+190696 1.56
+
+--- idx 3 (1.74s) chopping an overgrown record into safe segments keeping symbols intact
+190832 1.73
+
+--- idx 4 (1.65s) why measuring by raw octets is wrong for foreign alphabets
+191164 1.64
+
+--- idx 5 (1.73s) linking stored coordinates to their originating records
+190964 1.73
+
+--- idx 6 (2.08s) how do complementary orderings of answers cooperate
+191304 2.07
+
+--- idx 7 (1.76s) shrinking a numeric list while its separations stay meaningful
+190940 1.76
+
+--- idx 8 (1.67s) where to start when the site is failing
+192308 1.67
+
+--- idx 9 (1.52s) after uploading, how do we know the change took effect
+190780 1.51
+
+--- idx 10 (1.33s) what keeps ailing pods from being sent traffic until they answer
+191068 1.33
+
+--- idx 11 (1.83s) things i need to restock in the pantry
+192924 1.82
+
+--- idx 12 (1.61s) baking instructions for a sweet dessert
+190364 1.60
+
+--- idx 13 (2.49s) numbers showing processor load over time
+191640 2.48
+
+--- idx 14 (1.79s) record of a meltdown with clocks on every line
+191200 1.79
+
+--- idx 15 (1.36s) pulling headlines and anchors from a remote site
+189596 1.35
+
+--- idx 16 (2.05s) where selected items persist between visits
+190832 2.05
+
+--- idx 17 (2.44s) preventing a burst of keystrokes from spamming the other machine
+191464 2.43
+
+--- idx 18 (1.64s) repeating a failed network call with increasing pause
+190852 1.64
+
+--- idx 19 (1.49s) how is the amount of everything added up
+190804 1.48
+
+--- idx 20 (0.94s) access_token refresh_token
+193632 0.93
+
+--- idx 21 (0.77s) token_endpoint grant_type
+193344 0.76
+
+--- idx 22 (0.66s) maxUnavailable maxSurge
+193624 0.65
+
+--- idx 23 (0.80s) livenessProbe healthz
+193608 0.79
+
+--- idx 24 (1.43s) kubectl rollout status
+193084 1.42
+
+--- idx 25 (1.17s) docker push registry.example.com
+193236 1.17
+
+--- idx 26 (1.41s) reciprocal rank fusion
+193240 1.41
+
+--- idx 27 (1.10s) HashMap total_cmp
+193284 1.09
+
+--- idx 28 (1.09s) is_char_boundary
+193936 1.09
+
+--- idx 29 (0.92s) max_chars
+193132 0.92
+
+--- idx 30 (1.18s) EGR2 calibration scales
+193476 1.17
+
+--- idx 31 (1.13s) Matryoshka leading coordinates
+193564 1.13
+
+--- idx 32 (1.48s) BeautifulSoup html.parser
+192860 1.47
+
+--- idx 33 (1.58s) localStorage basket
+192908 1.57
+
+--- idx 34 (1.52s) dark chocolate bar
+193200 1.52
+
+--- idx 35 (1.09s) 180 C 35 minutes
+193416 1.08
+
+--- idx 36 (1.07s) rss_mb latency_ms
+193192 1.06
+
+--- idx 37 (1.54s) queue depth saturated
+192780 1.53
+
+--- idx 38 (1.73s) on-call incident severity
+193040 1.73
+
+--- idx 39 (2.28s) signin onclick
+193264 2.28
+
+--- idx 40 (1.58s) which peripheral kept dropping and coming back
+191288 1.57
+
+--- idx 41 (1.51s) the machine punished a heavy compilation by terminating it
+191040 1.51
+
+--- idx 42 (1.67s) the disk turned unwritable following metadata damage
+191252 1.66
+
+--- idx 43 (1.38s) repeated rejected logins using well-known account names from a single origin
+193720 1.37
+
+--- idx 44 (1.60s) background dump finished and how big was it
+191308 1.60
+
+--- idx 45 (2.78s) excessive heat triggered an emergency halt
+190952 2.77
+
+--- idx 46 (1.35s) Out of memory: Killed process
+193220 1.35
+
+--- idx 47 (1.15s) Failed password for invalid user
+193596 1.15
+
+--- idx 48 (1.14s) device descriptor read/64
+193264 1.13
+
+--- idx 49 (1.05s) Call Trace
+192988 1.04
+

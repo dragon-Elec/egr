@@ -1,0 +1,51 @@
+idx	stratum	rank	total_ms	judge_load_ms	score_ms	rss_mb	truncated	via_daemon	query	expected
+0	semantic	8	2034	889	1018	567		False	swapping a temporary ticket for permanent keys	auth_server.rs
+1	semantic	1	1919	847	937	592		False	keeping a session alive without asking the person to sign in again	auth_server.rs
+2	semantic	1	2121	866	1123	594		False	the control users press to hand off authentication to another service	login_page.ts
+3	semantic	1	2058	822	1102	593		False	chopping an overgrown record into safe segments keeping symbols intact	chunker.rs
+4	semantic	1	2186	847	1207	594		False	why measuring by raw octets is wrong for foreign alphabets	chunker.rs
+5	semantic	3	2258	858	1268	590		False	linking stored coordinates to their originating records	store.rs
+6	semantic	1	2305	874	1298	581		False	how do complementary orderings of answers cooperate	hybrid_search.rs
+7	semantic	1	2319	843	1345	591		False	shrinking a numeric list while its separations stay meaningful	embeddings.md
+8	semantic	2	2207	837	1238	593		False	where to start when the site is failing	runbook.md
+9	semantic	0	1975	837	996	595		False	after uploading, how do we know the change took effect	deploy.sh
+10	semantic	3	1866	862	871	591		False	what keeps ailing pods from being sent traffic until they answer	k8s.yaml
+11	semantic	1	2135	834	1170	588		False	things i need to restock in the pantry	shopping.txt
+12	semantic	1	2208	864	1211	593		False	baking instructions for a sweet dessert	recipe.md
+13	semantic	1	2577	872	1573	567		False	numbers showing processor load over time	metrics.csv
+14	semantic	1	2249	855	1262	590		False	record of a meltdown with clocks on every line	app.log
+15	semantic	1	1933	858	940	595		False	pulling headlines and anchors from a remote site	scraper.py
+16	semantic	4	2221	858	1231	580		False	where selected items persist between visits	bundle.min.js
+17	semantic	0	2385	838	1416	581		False	preventing a burst of keystrokes from spamming the other machine	bundle.min.js
+18	semantic	0	2108	841	1132	588		False	repeating a failed network call with increasing pause	bundle.min.js|lib/retry.rs
+19	semantic	0	2192	849	1207	595		False	how is the amount of everything added up	bundle.min.js
+20	lexical	1	1629	868	623	568		False	access_token refresh_token	auth_server.rs
+21	lexical	1	1730	879	706	567		False	token_endpoint grant_type	auth_server.rs
+22	lexical	1	1427	843	458	568		False	maxUnavailable maxSurge	k8s.yaml
+23	lexical	1	1606	828	651	568		False	livenessProbe healthz	k8s.yaml
+24	lexical	1	1873	846	895	590		False	kubectl rollout status	deploy.sh
+25	lexical	1	1563	848	586	567		False	docker push registry.example.com	deploy.sh
+26	lexical	1	1952	873	947	593		False	reciprocal rank fusion	hybrid_search.rs
+27	lexical	1	1626	867	629	568		False	HashMap total_cmp	hybrid_search.rs
+28	lexical	1	1849	855	864	567		False	is_char_boundary	chunker.rs
+29	lexical	1	1604	852	621	568		False	max_chars	chunker.rs
+30	lexical	1	1873	853	888	568		False	EGR2 calibration scales	store.rs
+31	lexical	1	1880	856	895	567		False	Matryoshka leading coordinates	embeddings.md
+32	lexical	1	1743	842	770	567		False	BeautifulSoup html.parser	scraper.py
+33	lexical	1	1861	843	888	568		False	localStorage basket	bundle.min.js
+34	lexical	1	2012	839	1041	591		False	dark chocolate bar	shopping.txt
+35	lexical	1	1813	860	823	568		False	180 C 35 minutes	recipe.md
+36	lexical	1	1743	851	762	568		False	rss_mb latency_ms	metrics.csv
+37	lexical	1	2228	841	1255	589		False	queue depth saturated	app.log
+38	lexical	1	2435	906	1397	583		False	on-call incident severity	runbook.md
+39	lexical	1	2369	883	1352	568		False	signin onclick	login_page.ts
+40	semantic	0	2323	868	1321	591		False	which peripheral kept dropping and coming back	dmesg.log
+41	semantic	5	2275	837	1305	591		False	the machine punished a heavy compilation by terminating it	dmesg.log
+42	semantic	2	2239	876	1230	590		False	the disk turned unwritable following metadata damage	dmesg.log
+43	semantic	1	2064	893	1038	596		False	repeated rejected logins using well-known account names from a single origin	syslog.log
+44	semantic	4	2352	858	1362	590		False	background dump finished and how big was it	app.log
+45	semantic	1	2505	868	1503	568		False	excessive heat triggered an emergency halt	dmesg.log
+46	lexical	1	1987	854	1002	572		False	Out of memory: Killed process	dmesg.log|syslog.log
+47	lexical	1	1938	893	909	567		False	Failed password for invalid user	syslog.log
+48	lexical	1	1983	849	1001	568		False	device descriptor read/64	dmesg.log
+49	lexical	1	1840	885	822	568		False	Call Trace	dmesg.log

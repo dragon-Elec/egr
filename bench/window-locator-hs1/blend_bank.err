@@ -1,0 +1,53 @@
+artifact hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+chunk tokens max=978 n512=0
+[ 0] heads=25 picks=25
+[ 1] heads=25 picks=25
+[ 2] heads=25 picks=25
+[ 3] heads=25 picks=25
+[ 4] heads=25 picks=25
+[ 5] heads=25 picks=25
+[ 6] heads=25 picks=25
+[ 7] heads=25 picks=25
+[ 8] heads=25 picks=25
+[ 9] heads=25 picks=25
+[10] heads=25 picks=25
+[11] heads=25 picks=25
+[12] heads=25 picks=25
+[13] heads=25 picks=25
+[14] heads=25 picks=25
+[15] heads=25 picks=25
+[16] heads=25 picks=25
+[17] heads=25 picks=25
+[18] heads=25 picks=25
+[19] heads=25 picks=25
+[20] heads=15 picks=15
+[21] heads=15 picks=15
+[22] heads=15 picks=15
+[23] heads=15 picks=15
+[24] heads=25 picks=25
+[25] heads=15 picks=15
+[26] heads=25 picks=25
+[27] heads=15 picks=15
+[28] heads=15 picks=15
+[29] heads=15 picks=15
+[30] heads=16 picks=16
+[31] heads=15 picks=15
+[32] heads=15 picks=15
+[33] heads=15 picks=15
+[34] heads=25 picks=25
+[35] heads=15 picks=15
+[36] heads=15 picks=15
+[37] heads=25 picks=25
+[38] heads=25 picks=25
+[39] heads=25 picks=25
+[40] heads=25 picks=25
+[41] heads=25 picks=25
+[42] heads=25 picks=25
+[43] heads=25 picks=25
+[44] heads=25 picks=25
+[45] heads=25 picks=25
+[46] heads=15 picks=15
+[47] heads=15 picks=15
+[48] heads=15 picks=15
+[49] heads=15 picks=15
+done 50 q pairs=2142 head=40.0s pick=22.4s max_pair=806

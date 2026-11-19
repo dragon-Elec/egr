@@ -1,0 +1,90 @@
+artifact: hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+candidates: 1021 over 48 queries
+shipped pairs/query (one slice per candidate): 25
+max pair tokens this bank: 806 (ceiling 8192)
+
+REPRODUCING THE ORCHESTRATOR'S TABLE
+arm                                top1     top3  found@10      MRR  pairs/q    corr
+A shipped S110                   36/48    40/48    45/48    0.8133       25       —
+blend-slice-maxsim>0.00          35/48    42/48    47/48    0.8118     28.8  +0.125
+blend-slice-maxsim>0.15          35/48    42/48    47/48    0.8118     28.7  +0.121
+blend-slice-maxsim>0.20          35/48    42/48    47/48    0.8118     27.9  +0.109
+blend-slice-maxsim>0.26          35/48    41/48    45/48    0.7996     26.0  +0.053
+blend-slice-maxsim>0.35          35/48    40/48    45/48    0.7987     23.9  +0.020
+blend-slice-pmean>0.00           35/48    42/48    46/48    0.8043     30.5  +0.168
+blend-slice-pmean>0.15           35/48    42/48    46/48    0.8033     26.4  +0.085
+blend-slice-pmean>0.20           35/48    41/48    45/48    0.8019     24.0  +0.033
+blend-slice-pmean>0.26           36/48    40/48    45/48    0.8059     22.5  -0.007
+blend-slice-pmean>0.35           36/48    40/48    45/48    0.8133     21.8  -0.027
+blend-w0-maxsim>0.00             36/48    43/48    47/48    0.8302     28.8  +0.188
+blend-w0-maxsim>0.15             36/48    43/48    47/48    0.8302     28.7  +0.186
+blend-w0-maxsim>0.20             36/48    43/48    47/48    0.8336     27.9  +0.186
+blend-w0-maxsim>0.26             36/48    44/48    46/48    0.8281     26.0  +0.161
+blend-w0-maxsim>0.35             34/48    41/48    46/48    0.7948     23.9  +0.148
+blend-w0-pmean>0.00              35/48    43/48    47/48    0.8052     30.5  +0.207
+blend-w0-pmean>0.15              35/48    43/48    46/48    0.8044     26.4  +0.179
+blend-w0-pmean>0.20              35/48    42/48    47/48    0.8163     24.0  +0.160
+blend-w0-pmean>0.26              37/48    41/48    45/48    0.8277     22.5  +0.135
+blend-w0-pmean>0.35              36/48    40/48    44/48    0.8053     21.8  +0.120
+
+pick32 (replace, ref)        35/48    41/48    47/48    0.8083     28.8  +0.119
+
+C4 — MONOTONICITY vs the SHIPPED slice (blend >= slice, ALL candidates)
+  head=slice maxsim : checked 1021 candidates, violations 0  -> PASS
+  head=slice pmean  : checked 1021 candidates, violations 0  -> PASS
+  head=w0    maxsim : checked 1021 candidates, violations 101  -> BUG
+      idx 0 slot 0: head -5.3068 blend -5.7186
+      idx 0 slot 2: head -6.7373 blend -7.3080
+      idx 0 slot 5: head -12.2075 blend -12.2118
+      idx 0 slot 14: head -8.2269 blend -9.2944
+      idx 0 slot 18: head -9.4256 blend -9.4641
+  head=w0    pmean  : checked 1021 candidates, violations 93  -> BUG
+      idx 0 slot 0: head -5.3068 blend -5.5030
+      idx 0 slot 2: head -6.7373 blend -7.3080
+      idx 0 slot 3: head -6.9184 blend -7.3714
+      idx 0 slot 14: head -8.2269 blend -9.2944
+      idx 0 slot 18: head -9.4256 blend -9.4641
+
+CRITERIA
+  blend-slice-maxsim >0.00: C1=n C2=Y C3=Y  -> fail
+  blend-slice-maxsim >0.15: C1=n C2=Y C3=Y  -> fail
+  blend-slice-maxsim >0.20: C1=n C2=Y C3=Y  -> fail
+  blend-slice-maxsim >0.26: C1=n C2=Y C3=Y  -> fail
+  blend-slice-maxsim >0.35: C1=n C2=Y C3=Y  -> fail
+  blend-slice-pmean  >0.00: C1=n C2=Y C3=Y  -> fail
+  blend-slice-pmean  >0.15: C1=n C2=Y C3=Y  -> fail
+  blend-slice-pmean  >0.20: C1=n C2=Y C3=Y  -> fail
+  blend-slice-pmean  >0.26: C1=n C2=Y C3=Y  -> fail
+  blend-slice-pmean  >0.35: C1=n C2=Y C3=Y  -> fail
+  blend-w0-maxsim >0.00: C1=Y C2=Y C3=Y  -> PASS
+  blend-w0-maxsim >0.15: C1=Y C2=Y C3=Y  -> PASS
+  blend-w0-maxsim >0.20: C1=Y C2=Y C3=Y  -> PASS
+  blend-w0-maxsim >0.26: C1=Y C2=Y C3=Y  -> PASS
+  blend-w0-maxsim >0.35: C1=n C2=Y C3=Y  -> fail
+  blend-w0-pmean  >0.00: C1=n C2=Y C3=n  -> fail
+  blend-w0-pmean  >0.15: C1=n C2=Y C3=Y  -> fail
+  blend-w0-pmean  >0.20: C1=n C2=Y C3=Y  -> fail
+  blend-w0-pmean  >0.26: C1=n C2=Y C3=Y  -> fail
+  blend-w0-pmean  >0.35: C1=n C2=Y C3=Y  -> fail
+
+NO ARM PASSES ALL CRITERIA (C4 violations by head term: slice=0, w0=101)
+
+idx 40: A=15 targets=['dmesg.log']
+   rel dmesg.log: head=-8.9250 maxsim_win=-7.6208(conf 0.206, win#39) pmean=-7.6170(conf 0.115) n_win=46 windowed=True
+   rel dmesg.log: head=-9.5978 maxsim_win=-6.1934(conf 0.241, win#30) pmean=-6.8109(conf 0.161) n_win=32 windowed=True
+idx 42: A=6 targets=['dmesg.log']
+   rel dmesg.log: head=-10.0884 maxsim_win=-9.4489(conf 0.252, win#15) pmean=-7.3576(conf 0.169) n_win=46 windowed=True
+   rel dmesg.log: head=-7.6749 maxsim_win=-6.7569(conf 0.222, win#3) pmean=-6.0883(conf 0.203) n_win=32 windowed=True
+idx 17: A=14 targets=['bundle.min.js']
+   rel bundle.min.js: head=-8.6725 maxsim_win=-7.5847(conf 0.209, win#46) pmean=-8.4634(conf 0.105) n_win=61 windowed=True
+   rel bundle.min.js: head=-9.9083 maxsim_win=-7.7388(conf 0.206, win#23) pmean=-6.4462(conf 0.135) n_win=61 windowed=True
+   rel bundle.min.js: head=-9.9148 maxsim_win=-5.4704(conf 0.213, win#49) pmean=-5.1224(conf 0.132) n_win=55 windowed=True
+   rel bundle.min.js: head=-10.2362 maxsim_win=-7.7009(conf 0.206, win#42) pmean=-7.2419(conf 0.095) n_win=60 windowed=True
+   rel bundle.min.js: head=-8.4354 maxsim_win=-8.3209(conf 0.201, win#37) pmean=-8.2414(conf 0.094) n_win=59 windowed=True
+idx 13: A=1 targets=['metrics.csv']
+   rel metrics.csv: head=-4.3520 maxsim_win=-4.3520(conf nan, win#0) pmean=-4.3520(conf nan) n_win=1 windowed=False
+idx 14: A=1 targets=['app.log']
+   rel app.log: head=-8.9937 maxsim_win=-8.3315(conf 0.172, win#4) pmean=-7.7792(conf 0.151) n_win=22 windowed=True
+   rel app.log: head=-6.8318 maxsim_win=-6.8318(conf nan, win#0) pmean=-6.8318(conf nan) n_win=1 windowed=False
+idx 5: A=2 targets=['store.rs']
+   rel store.rs: head=-3.1794 maxsim_win=-3.0027(conf 0.329, win#3) pmean=-4.0723(conf 0.213) n_win=12 windowed=True

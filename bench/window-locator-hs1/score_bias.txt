@@ -1,0 +1,13 @@
+candidates with window data: 1071
+ penalty   top1   top3  found     MRR
+    0.00  35/48  43/48  47/48  0.8207
+    0.25  35/48  41/48  47/48  0.7957
+    0.50  35/48  38/48  47/48  0.7899
+    0.75  33/48  38/48  46/48  0.7580
+    1.00  33/48  35/48  43/48  0.7406
+
+A reference (arms.json): top1=36 top3=40 found=45 MRR=.8133
+
+queries B32 recovers from outside the top 10:
+  idx 17: A=14 B32=4 max_windows=61 total=409
+  idx 40: A=15 B32=2 max_windows=55 total=241

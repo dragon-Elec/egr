@@ -11,8 +11,8 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 use commands::{
-    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, default_hint,
-    json_str, resolve_knobs,
+    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet,
+    default_hint, json_str, parse_detail, resolve_judge, resolve_knobs,
 };
 
 #[derive(Parser)]
@@ -231,6 +231,11 @@ enum Cmd {
         /// both. 0 disables the transient FTS build. Candidate-selection only.
         #[arg(long, value_name = "N|auto")]
         bm25_quota: Option<String>,
+        /// Stage-2 judge: `hs1` (default; a cross-encoder, measured 36 top-1
+        /// vs f2llm's 31) or `embedder` (cosine rollback, warm daemon path).
+        /// env EGR_JUDGE.
+        #[arg(long, value_name = "NAME")]
+        judge: Option<String>,
     },
     /// Index status: paths, chunk counts, model, consistency verdict.
     Status {
@@ -631,6 +636,7 @@ fn main() -> Result<()> {
             union_cap,
             static_depth,
             bm25_quota,
+            judge,
         } => {
             // Same class of validation as `search`'s flags: a nonpositive
             // --budget or --max-bytes is a malformed invocation, exit 2
@@ -664,6 +670,10 @@ fn main() -> Result<()> {
                 Ok(v) => v,
                 Err(e) => usage_fail(json_errors, &e),
             };
+            let (judge, judge_explicit) = match resolve_judge(judge.as_deref()) {
+                Ok(j) => j,
+                Err(e) => usage_fail(json_errors, &e),
+            };
             cmd_quick(
                 &query,
                 &path,
@@ -676,6 +686,8 @@ fn main() -> Result<()> {
                 no_ignore,
                 rerank_slice_words,
                 overrides,
+                judge,
+                judge_explicit,
                 cli.json,
             )
         }
@@ -780,6 +792,7 @@ mod embedder;
 mod f2llm;
 mod freshness;
 mod infer;
+mod judge;
 mod limits;
 mod models;
 mod ortenv;
@@ -814,17 +827,4 @@ fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
         eprintln!("error: {e:#}");
     }
     std::process::exit(2);
-}
-
-/// `--detail`/`--show` level parsing (one definition, used by `search` and
-/// `quick`; a rejected value is a usage error handled by the caller).
-fn parse_detail(s: &str) -> Result<Detail> {
-    match s {
-        "paths" => Ok(Detail::Paths),
-        "snippet" => Ok(Detail::Snippet),
-        "full" => Ok(Detail::Full),
-        other => Err(anyhow::anyhow!(
-            "--detail must be paths, snippet or full (got '{other}')"
-        )),
-    }
 }

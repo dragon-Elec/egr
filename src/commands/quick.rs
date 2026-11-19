@@ -134,6 +134,8 @@ pub(crate) fn cmd_quick(
     // usage-class exit 2, not a command failure).
     rerank_slice_words: usize,
     overrides: quick::route::Overrides,
+    judge: crate::judge::Choice,
+    judge_explicit: bool,
     json: bool,
 ) -> Result<()> {
     let k = k_in.clamp(1, 100);
@@ -164,6 +166,8 @@ pub(crate) fn cmd_quick(
         no_ignore,
         rerank_slice_words,
         overrides,
+        judge,
+        judge_explicit,
     };
     let out = quick::run(&opts).with_context(|| "quick failed")?;
     if json {
@@ -179,17 +183,19 @@ pub(crate) fn cmd_quick(
         // --json mode (which returned above).
         if !super::quiet() {
             eprintln!(
-                "timings: walk={} static={} fts={} rerank={} embedder_load={} daemon={} \
-                 via_daemon={} total={} mode={} est_seconds={:.1}s",
+                "timings: walk={} static={} fts={} rerank={} judge_load={} embedder_load={} \
+                 daemon={} via_daemon={} total={} mode={} judge={} est_seconds={:.1}s",
                 out.timings.walk,
                 out.timings.static_ms,
                 out.timings.fts,
                 out.timings.rerank,
+                out.timings.judge_load,
                 out.timings.embedder_load,
                 out.timings.daemon,
                 out.timings.via_daemon,
                 out.timings.total,
                 out.mode,
+                out.judge.as_deref().unwrap_or("-"),
                 out.est_seconds
             );
             // Skips are named, not counted silently (§2.5) — human mode only;
@@ -207,6 +213,23 @@ pub(crate) fn cmd_quick(
         }
     }
     Ok(())
+}
+
+/// Resolve `--judge`: flag > `EGR_JUDGE` > [`judge::Choice::DEFAULT`].
+///
+/// Separate from [`resolve_knobs`] because it is not a ranking *shape* knob:
+/// it selects WHICH model judges, and a bad value must be a usage error naming
+/// both arms (exit 2), never a silent fallback to the other judge. `None` from
+/// the parser means "not a judge"; the caller decides the exit class.
+/// Returns the choice and whether it was EXPLICIT (flag or env present).
+pub(crate) fn resolve_judge(flag: Option<&str>) -> Result<(crate::judge::Choice, bool)> {
+    if let Some(v) = flag {
+        let c = crate::judge::Choice::parse(v)
+            .ok_or_else(|| anyhow::anyhow!("--judge must be hs1 or embedder (got '{v}')"))?;
+        return Ok((c, true));
+    }
+    let explicit = std::env::var_os("EGR_JUDGE").is_some();
+    Ok((crate::judge::Choice::from_env()?, explicit))
 }
 
 #[cfg(test)]

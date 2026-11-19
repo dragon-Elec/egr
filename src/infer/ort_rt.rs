@@ -20,7 +20,10 @@ use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
 use tokenizers::Encoding;
 
-use crate::infer::{BatchOutput, InferenceRuntime, LoadRequest, LoadedModel, Pooling, RuntimeKind};
+use crate::infer::{
+    BatchOutput, InferenceRuntime, LoadRequest, LoadedModel, LoadedScorer, Pooling, RuntimeKind,
+    ScoredOutput,
+};
 
 /// The shared ort environment. One per process (`src/ortenv.rs`): ort permits
 /// exactly one successful `init().build()`, and the daemon plus a probe both
@@ -84,6 +87,44 @@ impl InferenceRuntime for OrtRuntime {
             session,
             dim: req.dim as usize,
             position_ids: req.graph.position_ids,
+            output: req.output,
+        }))
+    }
+
+    /// The cross-encoder arm. Kept in this file (not a separate module) because
+    /// it shares the session policy above — same environment singleton, same
+    /// thread count — so an ort-vs-ort comparison of scorer and embedder is
+    /// not secretly a comparison of two ORT configurations.
+    fn load_scorer(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
+        anyhow::ensure!(
+            req.pooling == Pooling::GraphScalar,
+            "`{}` declares {:?} pooling; the pair scorer serves graph-scalar models \
+             (cross-encoders) only, and a vector model must go through the embedder path",
+            req.model_name,
+            req.pooling
+        );
+        anyhow::ensure!(
+            !req.graph.position_ids,
+            "`{}` declares a `position_ids` graph input, which the pair-scorer path does not \
+             feed — hs1's export takes only input_ids/attention_mask. Route this model through \
+             the embedder path instead.",
+            req.model_name
+        );
+        let mut sb = Session::builder(env())
+            .map_err(|e| anyhow::anyhow!("session builder: {e}"))?
+            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .map_err(|e| anyhow::anyhow!("opt level: {e}"))?
+            .with_intra_threads(intra_threads())
+            .map_err(|e| anyhow::anyhow!("intra threads: {e}"))?;
+        // `commit_from_file` on the small graph alone: the weights live in
+        // `model.onnx.data` beside it and ORT resolves the external-data
+        // reference relative to the graph's own path, so the pair must not be
+        // split or copied.
+        let session = sb
+            .commit_from_file(req.weights)
+            .map_err(|e| anyhow::anyhow!("load scorer {}: {e}", req.weights.display()))?;
+        Ok(Box::new(OrtScorer {
+            session,
             output: req.output,
         }))
     }
@@ -201,5 +242,84 @@ impl LoadedModel for OrtModel {
              write NaN into the index (SPEC §2.5). Report the chunk that triggered it."
         );
         Ok(BatchOutput { vectors: out })
+    }
+}
+
+/// hs1 / any cross-encoder: `input_ids` + `attention_mask` in, one logit per
+/// PAIR out (`[batch, 1]`).
+///
+/// No `position_ids`: ModernBERT's `sans_pos` config uses no learned position
+/// table and the export does not declare the input — feeding it would fail the
+/// session. No pooling either: `classifier_pooling: cls` happens inside the
+/// graph, which is why the output is already `[batch, 1]`.
+struct OrtScorer {
+    session: Session,
+    output: &'static str,
+}
+
+impl LoadedScorer for OrtScorer {
+    fn kind(&self) -> RuntimeKind {
+        RuntimeKind::Ort
+    }
+
+    fn score(&mut self, encodings: &[Encoding]) -> Result<ScoredOutput> {
+        let batch = encodings.len();
+        let max_len = encodings
+            .iter()
+            .map(|e| e.get_ids().len())
+            .max()
+            .unwrap_or(1)
+            .max(1);
+
+        let mut ids = vec![0i64; batch * max_len];
+        let mut mask = vec![0i64; batch * max_len];
+        for (row, enc) in encodings.iter().enumerate() {
+            let row_ids = enc.get_ids();
+            let row_mask = enc.get_attention_mask();
+            anyhow::ensure!(
+                row_ids.len() == row_mask.len(),
+                "tokenizer produced mismatched ids/mask lengths for a pair"
+            );
+            anyhow::ensure!(
+                !row_ids.is_empty(),
+                "empty pair encoding — a judge must never score empty text"
+            );
+            let base = row * max_len;
+            for col in 0..row_ids.len() {
+                ids[base + col] = row_ids[col] as i64;
+                mask[base + col] = row_mask[col] as i64;
+            }
+        }
+
+        let ids_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), ids).context("ids shape")?;
+        let mask_arr =
+            ndarray::Array2::<i64>::from_shape_vec((batch, max_len), mask).context("mask shape")?;
+        let inputs = ort::inputs![
+            "input_ids" => Tensor::from_array(ids_arr).context("ids tensor")?,
+            "attention_mask" => Tensor::from_array(mask_arr).context("mask tensor")?,
+        ];
+        let outputs = self.session.run(inputs).context("scorer inference")?;
+        let logits = outputs[self.output]
+            .try_extract_tensor::<f32>()
+            .with_context(|| format!("extract {}", self.output))?;
+        let shape = logits.0.to_vec();
+        let data = logits.1;
+        // One scalar per pair, NOT a class distribution: a `[batch, N]` shape
+        // with N > 1 means the export changed task head and ranking by column
+        // 0 would be a silent lie about which number ordered the results.
+        anyhow::ensure!(
+            shape == [batch as i64, 1],
+            "unexpected {} shape {shape:?}, expected [{batch},1] — a pair scorer emits one \
+             logit per pair",
+            self.output
+        );
+        let scores: Vec<f32> = data.to_vec();
+        anyhow::ensure!(
+            scores.len() == batch,
+            "scorer returned {} scores for {batch} pair(s)",
+            scores.len()
+        );
+        Ok(ScoredOutput { scores })
     }
 }

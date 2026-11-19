@@ -56,17 +56,17 @@ mod potion;
 pub(crate) mod render;
 pub(crate) mod route;
 #[cfg(test)]
+mod judge_tests;
+#[cfg(test)]
 mod tests;
 
 use anyhow::{Result, bail};
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::backend;
 use crate::chunker;
 use crate::commands::FileStats;
 use crate::commands::fs::{MAX_FILE_BYTES, canonical, collect_files};
-use crate::embedder::Embedder;
 use crate::limits;
 use crate::search;
 use crate::store;
@@ -106,6 +106,13 @@ pub(crate) struct QuickOptions<'a> {
     /// Explicit overrides for the query-shape router (static depth, BM25
     /// quota, union cap). `None` = the shape default (`auto`).
     pub overrides: route::Overrides,
+    /// Which judge decides stage 2's order (`--judge`/`EGR_JUDGE`; the
+    /// default is hs1 — measured better on the probe stratum).
+    pub judge: crate::judge::Choice,
+    /// Whether the user NAMED that judge. A default whose artifacts are
+    /// missing falls back to the embedder with a note; an explicit request
+    /// fails naming the files (`judge::open_with`).
+    pub judge_explicit: bool,
 }
 
 /// One chunk of one file, with REAL source line numbers from the chunker —
@@ -302,7 +309,17 @@ pub(crate) struct QuickTimings {
     pub static_ms: u64,
     pub fts: u64,
     pub rerank: u64,
-    /// f2llm load (rerank backend); 0 when the daemon served or no rerank ran.
+    /// Load cost of the JUDGE, in ms; 0 when the daemon served it (the
+    /// cosine arm) or no rerank ran. Kept separate from
+    /// `embedder_load` ON PURPOSE: the judge is not the index embedder, and
+    /// one number carrying both would make "which model did this run pay
+    /// for?" unanswerable — the exact conflation `timings_ms` exists to
+    /// prevent. `--judge embedder` fills this from the embedder's own
+    /// constructor, so the two fields agree there by construction.
+    pub judge_load: u64,
+    /// Legacy field, still emitted for parser compatibility: for `quick` it
+    /// was always the RERANK backend's load, never the index embedder's.
+    /// `judge_load` is the honest name; both carry the same value.
     pub embedder_load: u64,
     pub session_load: u64,
     pub tokenizer_load: u64,
@@ -343,6 +360,9 @@ pub(crate) struct Outcome {
     /// semantic rerank backend exists — reranking with stub hash noise can
     /// only hurt, so it is skipped with a note).
     pub mode: &'static str,
+    /// The judge that decided the order, by artifact identity; `None` when no
+    /// rerank ran. `mode` says a rerank ran; this says WHAT ran it.
+    pub judge: Option<String>,
     pub est_seconds: f64,
     pub files: usize,
     pub suppressed_same_file: usize,
@@ -355,6 +375,7 @@ impl std::fmt::Debug for Outcome {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Outcome")
             .field("mode", &self.mode)
+            .field("judge", &self.judge)
             .field("files", &self.files)
             .field("results", &self.results.len())
             .field("est_seconds", &self.est_seconds)
@@ -579,69 +600,99 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     let rrf_of: HashMap<i64, search::FusedHit> = fused.iter().map(|h| (h.id, *h)).collect();
     let bm25_of: HashMap<i64, f32> = bm25_hits.iter().copied().collect();
 
-    // ---- optional f2llm rerank on slices, ONE embed_batch ----------------
+    // ---- stage 2: the JUDGE over slices, ONE batched call ----------------
+    //
+    // Two arms behind one trait (`crate::judge`): hs1, a cross-encoder that
+    // emits one logit per (query, slice), and the embedder + cosine it
+    // replaced (kept as the rollback). Both take the WHOLE candidate set in
+    // one call — over the daemon each call is a socket round trip, so 28
+    // per-slice calls would turn the ~6 ms warm win into 28 round trips.
     let mut mode = "static-only";
-    let mut rerank_cos: HashMap<usize, f32> = HashMap::new();
+    let mut judge_name: Option<String> = None;
+    let mut judge_source: Option<&'static str> = None;
+    let mut rerank_score: HashMap<usize, f32> = HashMap::new();
     if plan.rerank {
         let t = std::time::Instant::now();
-        let mut b = backend::select(None)?;
-        timings.embedder_load = b.load_ms();
-        if b.model_id().starts_with("stub") {
-            // A stub backend produces deterministic hash noise; reranking by
-            // it can only reorder away good static hits. Skip and say so —
-            // `mode` stays honest (`static-only`) instead of claiming a
-            // rerank that never ran on anything semantic.
+        let mut judge = crate::judge::open_with(opts.judge, opts.judge_explicit)?;
+        if !judge.semantic() {
+            // A stub backend produces deterministic hash noise; judging by it
+            // can only reorder away good static hits. Skip and say so — `mode`
+            // stays honest (`static-only`) instead of claiming a rerank that
+            // never ran on anything semantic. (hs1 is always semantic; this
+            // arm exists for `--judge embedder` with EGR_EMBEDDER=stub.)
             crate::embedder::status_line(&format!(
-                "note: rerank backend is {} (no semantic model) — ranking by the static leg only",
-                b.model_id()
+                "note: judge is {} (no semantic model) — ranking by the static leg only",
+                judge.name()
             ));
         } else {
-            // ONE embed_batch for [query] + all slices: over the daemon each
-            // call is a socket round trip, so 25 per-slice calls would turn
-            // the ~6 ms warm win into 25 round trips.
-            let mut texts: Vec<String> = Vec::with_capacity(order.len() + 1);
-            texts.push(b.query_input(opts.query));
-            for &i in &order {
-                texts.push(b.chunk_input(
-                    &chunks[i].path,
-                    &slice_words(chunk_body(&arena, &chunks[i]), opts.rerank_slice_words),
-                ));
-            }
-            // §9.8: the rerank leg embeds [query] + slices in ONE call, so
-            // it can lose text exactly like `search` can — and it did: a
-            // 9014-token query was cut to 2048 and reranked at exit 0 as if
-            // the caller had typed the whole thing (measured, `egr quick`
-            // with a 3000-char CJK-Extension-B query). The label names both
-            // possible offenders: a slice is `slice_words(body, 110)`, which
-            // is short for space-separated text but is the WHOLE chunk for a
-            // script that has no spaces.
-            let since = limits::mark(&b);
-            let v = b.embed_batch(&texts)?;
-            limits::enforce(&b, since, Some("the query or a rerank slice".to_string()))?;
-            anyhow::ensure!(
-                v.len() == order.len() + 1,
-                "rerank returned {} vectors for {} texts",
-                v.len(),
-                texts.len()
-            );
-            let mut q = v[0].clone();
-            normalize(&mut q);
-            for (slot, &i) in order.iter().enumerate() {
-                rerank_cos.insert(i, dot(&v[1 + slot], &q)?);
-            }
-            // Output order = rerank cosine, stable tie-break on the static order.
-            order.sort_by(|&a, &b| {
-                rerank_cos[&b]
-                    .partial_cmp(&rerank_cos[&a])
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-            timings.rerank = t.elapsed().as_millis() as u64;
-            timings.daemon = b.daemon_ms();
-            let load = b.load();
-            timings.session_load = load.session_load_ms;
-            timings.tokenizer_load = load.tokenizer_load_ms;
-            timings.via_daemon = b.via_daemon();
-            mode = "static+rerank";
+        // The slice text is built ONCE into owned strings: `Pair` borrows it.
+        let slices: Vec<String> = order
+            .iter()
+            .map(|&i| {
+                slice_words(
+                    chunk_body(&arena, &chunks[i]),
+                    opts.rerank_slice_words,
+                )
+            })
+            .collect();
+        let pairs: Vec<crate::judge::Pair<'_>> = order
+            .iter()
+            .enumerate()
+            .map(|(slot, &i)| crate::judge::Pair {
+                query: opts.query,
+                path: &chunks[i].path,
+                body: &slices[slot],
+            })
+            .collect();
+        // §9.8: the rerank leg scores the query plus every slice in ONE call,
+        // so it can lose text exactly like `search` can — and it did: a
+        // 9014-token query was cut to 2048 and reranked at exit 0 as if the
+        // caller had typed the whole thing (measured, `egr quick` with a
+        // 3000-char CJK-Extension-B query). The label names both possible
+        // offenders: a slice is `slice_words(body, 110)`, which is short for
+        // space-separated text but is the WHOLE chunk for a script that has
+        // no spaces.
+        let since = judge.truncated().count;
+        let scores = judge.score(&pairs)?;
+        limits::enforce_truncated(
+            judge.truncated(),
+            since,
+            judge.name(),
+            judge.via_daemon(),
+            Some("the query or a rerank slice".to_string()),
+        )?;
+        anyhow::ensure!(
+            scores.len() == order.len(),
+            "judge `{}` returned {} scores for {} candidates",
+            judge.name(),
+            scores.len(),
+            order.len()
+        );
+        for (slot, &i) in order.iter().enumerate() {
+            rerank_score.insert(i, scores[slot]);
+        }
+        // Output order = the judge's score, descending. Stable tie-break on
+        // the candidate order the legs produced (sort_by is stable, and
+        // `order` is already the deterministic static∪bm25 order).
+        order.sort_by(|&a, &b| {
+            rerank_score[&b]
+                .partial_cmp(&rerank_score[&a])
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        timings.rerank = t.elapsed().as_millis() as u64;
+        timings.daemon = judge.daemon_ms();
+        timings.judge_load = judge.load_ms();
+        // Same value, legacy key: `quick`'s `embedder_load` has always meant
+        // "the rerank backend's load". An existing parser reading it must not
+        // suddenly see 0 while a model was in fact loaded.
+        timings.embedder_load = timings.judge_load;
+        let load = judge.load();
+        timings.session_load = load.session_load_ms;
+        timings.tokenizer_load = load.tokenizer_load_ms;
+        timings.via_daemon = judge.via_daemon();
+        judge_name = Some(judge.name().to_string());
+        judge_source = Some(judge.source());
+        mode = "static+rerank";
         }
     }
     // est_seconds describes the work THIS run decided to do: recomputed
@@ -678,13 +729,15 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     for hit in kept.iter().take(opts.k) {
         let i = (hit.id - 1) as usize;
         let c = &chunks[i];
-        let reranked = rerank_cos.get(&i).copied();
+        let reranked = rerank_score.get(&i).copied();
         let cosine = reranked.or_else(|| static_of.get(&hit.id).copied());
         // Provenance for `cosine` under the same key: `static+rerank` emits
-        // the f2llm rerank cosine, `static-only` the potion static cosine.
-        // A model swap must never read as a relevance delta between runs.
+        // the JUDGE's score (an hs1 logit by default, a cosine under
+        // `--judge embedder`), `static-only` the potion static cosine. A
+        // model swap must never read as a relevance delta between runs, and
+        // a logit must never be read as a cosine — hence two names.
         let cosine_source = if reranked.is_some() {
-            "rerank"
+            judge_source.unwrap_or("rerank")
         } else {
             "static"
         };
@@ -709,6 +762,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     timings.total = t_total.elapsed().as_millis() as u64;
     Ok(Outcome {
         mode,
+        judge: judge_name,
         est_seconds: est,
         files,
         suppressed_same_file,

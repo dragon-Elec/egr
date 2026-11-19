@@ -38,9 +38,26 @@ use std::path::{Path, PathBuf};
 use crate::ceremony::Kind;
 use crate::embedder::{Embedder, GemmaEmbedder, LoadTimings, STUB_DIM};
 use crate::infer::{GraphInputs, Pooling, RuntimeKind};
+use crate::judge::Scorer;
 
 /// Builds the model's embedder for one runtime.
 pub type OpenFn = fn(&'static ModelSpec, RuntimeKind) -> Result<(Box<dyn Embedder>, LoadTimings)>;
+/// Builds the model's PAIR SCORER for one runtime (judges only).
+pub type OpenScorerFn = fn(&'static ModelSpec, RuntimeKind) -> Result<(Box<dyn Scorer>, LoadTimings)>;
+
+/// What a model is FOR. The distinction is load-bearing, not documentation:
+/// an embedder fills `vectors.bin` and its identity is the swap gate, while a
+/// judge ranks candidates and persists nothing. hs1 is a cross-encoder — it
+/// emits no vector at all — so letting it into the embedder path would
+/// invalidate every existing index (its `model_id` would replace f2llm's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// Produces embedding vectors: `index`, `search`, the daemon.
+    Embedder,
+    /// Produces one relevance score per `(query, document)` pair: `quick`'s
+    /// rerank. NEVER auto-detected and never accepted by `EGR_EMBEDDER`.
+    Judge,
+}
 /// Derives `(model_id, dim)` WITHOUT loading a model — the daemon client needs
 /// this to name a socket and open a store.
 pub type IdentityFn = fn(&'static ModelSpec) -> Result<(String, u32)>;
@@ -77,9 +94,17 @@ pub struct ModelSpec {
     pub graph: GraphInputs,
     pub runtimes: &'static [RuntimeKind],
     /// Participates in auto-detection. `false` for the stub, which is the
-    /// documented fallback rather than a detected model.
+    /// documented fallback rather than a detected model, and `false` for a
+    /// judge — auto-detection answers "what fills the index".
     pub auto_detect: bool,
+    /// Embedder or judge. [`pick`] and `EGR_EMBEDDER` filter on it, so a judge
+    /// can never be selected as the thing that writes vectors.
+    pub role: Role,
     pub open: OpenFn,
+    /// Present for judges, `None` for embedders. A separate slot rather than
+    /// an `Option` inside `open`: the two return different types, and a
+    /// shared slot would need a downcast at every call site.
+    pub open_scorer: Option<OpenScorerFn>,
     pub identity: IdentityFn,
 }
 
@@ -150,7 +175,9 @@ pub static MODELS: &[ModelSpec] = &[
         },
         runtimes: &[RuntimeKind::Ort, RuntimeKind::Burn],
         auto_detect: true,
+        role: Role::Embedder,
         open: open_f2llm,
+        open_scorer: None,
         identity: identity_f2llm,
     },
     ModelSpec {
@@ -187,8 +214,45 @@ pub static MODELS: &[ModelSpec] = &[
         // never a swap-gate one.
         runtimes: &[RuntimeKind::Ort, RuntimeKind::Burn],
         auto_detect: true,
+        role: Role::Embedder,
         open: open_gemma,
+        open_scorer: None,
         identity: identity_gemma,
+    },
+    ModelSpec {
+        name: "hs-rerank-1",
+        cli_name: "hs1",
+        dir_env: Some("EGR_HS1_DIR"),
+        default_dir: "models/hs-rerank-1",
+        tokenizer: "tokenizer.json",
+        // The graph and its external-data blob are ONE artifact: the export
+        // was already split (`initializer_cutoff_factor: 2.0`), ORT resolves
+        // `model.onnx.data` relative to `model.onnx`, and both must be listed
+        // so `ready()`/`identity()` see the same pair. Do not re-split it.
+        weights: &[(RuntimeKind::Ort, "model.onnx")],
+        always_required: &["model.onnx", "model.onnx.data"],
+        // No output width: a cross-encoder emits one scalar per pair. `0` is
+        // the honest value and every consumer that wants a vector refuses a
+        // judge before reading it (see `Role`).
+        dim: 0,
+        ceremony: Kind::Judge,
+        // `GraphScalar` is what a pair scorer asserts: the graph's own CLS
+        // pooling produced `[batch, 1]`, so the runtime pools nothing.
+        pooling: Pooling::GraphScalar,
+        graph: GraphInputs {
+            // ModernBERT with `position_embedding_type: sans_pos` has no
+            // learned position table and the export declares no such input.
+            position_ids: false,
+            zero_multimodal: false,
+        },
+        // ort only. There is no burn port of a cross-encoder head, and
+        // claiming one would be a load that cannot work.
+        runtimes: &[RuntimeKind::Ort],
+        auto_detect: false,
+        role: Role::Judge,
+        open: open_hs1_must_not_embed,
+        open_scorer: Some(open_hs1_scorer),
+        identity: identity_hs1,
     },
     ModelSpec {
         name: "stub",
@@ -207,7 +271,9 @@ pub static MODELS: &[ModelSpec] = &[
         },
         runtimes: &[RuntimeKind::Ort],
         auto_detect: false,
+        role: Role::Embedder,
         open: open_stub,
+        open_scorer: None,
         identity: |_| Ok((format!("stub-{STUB_DIM}"), STUB_DIM)),
     },
 ];
@@ -220,18 +286,46 @@ pub fn stub_spec() -> &'static ModelSpec {
         .expect("the registry always carries the stub arm")
 }
 
+/// Look up ANY entry by name (embedder or judge). Callers that must not be
+/// handed a judge use [`embedder_by_cli_name`] instead — that is the
+/// distinction `Role` exists for, and `EGR_EMBEDDER` is the dangerous one.
 pub fn by_cli_name(name: &str) -> Option<&'static ModelSpec> {
     MODELS.iter().find(|s| s.cli_name == name)
+}
+
+/// The embedder-scoped lookup: `None` for a judge name, so `EGR_EMBEDDER=hs1`
+/// is rejected with the valid embedder list instead of replacing the index
+/// model with a cross-encoder.
+pub fn embedder_by_cli_name(name: &str) -> Option<&'static ModelSpec> {
+    MODELS
+        .iter()
+        .find(|s| s.cli_name == name && s.role == Role::Embedder)
 }
 
 /// Valid `--embedder`/`EGR_EMBEDDER` names, in registry order, for the loud
 /// error a typo must produce.
 pub fn cli_names() -> String {
+    embedder_cli_names()
+}
+
+/// Valid embedder names (the `--embedder` affordance). Judges are named by
+/// `--judge` instead — listing `hs1` here would invite exactly the swap this
+/// registry refuses.
+pub fn embedder_cli_names() -> String {
     MODELS
         .iter()
+        .filter(|s| s.role == Role::Embedder)
         .map(|s| s.cli_name)
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The judge entry `quick` uses when `--judge hs1` is selected.
+pub fn judge_spec() -> &'static ModelSpec {
+    MODELS
+        .iter()
+        .find(|s| s.cli_name == "hs1")
+        .expect("the registry always carries the hs1 judge")
 }
 
 /// The model auto-detection picks for this runtime: registry order, first entry
@@ -240,7 +334,7 @@ pub fn cli_names() -> String {
 pub fn pick(kind: RuntimeKind) -> &'static ModelSpec {
     MODELS
         .iter()
-        .find(|s| s.auto_detect && s.ready(kind))
+        .find(|s| s.role == Role::Embedder && s.auto_detect && s.ready(kind))
         .unwrap_or_else(|| stub_spec())
 }
 
@@ -316,6 +410,55 @@ fn open_gemma(
             }
         }
     }
+}
+
+/// hs1 is not an embedder, and this is where that becomes an error instead of
+/// a comment. Reaching here means something asked the registry to EMBED with
+/// the cross-encoder — which would either fail deep inside ORT (no vector
+/// output) or, worse, hand a caller a bogus id that replaced f2llm's in an
+/// existing index.
+fn open_hs1_must_not_embed(
+    spec: &'static ModelSpec,
+    _kind: RuntimeKind,
+) -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    anyhow::bail!(
+        "`{}` is a cross-encoder JUDGE, not an embedder: it scores a (query, document) pair          and emits no vector, so it cannot fill an index. Keep f2llm (or gemma) as the          embedder and select hs1 with `--judge hs1` / EGR_JUDGE=hs1, which is where it \
+         belongs.",
+        spec.name
+    )
+}
+
+fn open_hs1_scorer(
+    spec: &'static ModelSpec,
+    kind: RuntimeKind,
+) -> Result<(Box<dyn Scorer>, LoadTimings)> {
+    // The tokenizer, attention budget and truncation evidence are the
+    // judge module's business; the graph comes through `infer::load_scorer`,
+    // so there is still exactly one place that assembles a cross-encoder's
+    // `LoadRequest`.
+    crate::judge::open_cross_encoder(spec, kind)
+}
+
+fn identity_hs1(spec: &'static ModelSpec) -> Result<(String, u32)> {
+    let dir = spec.dir();
+    for f in spec.always_required {
+        anyhow::ensure!(
+            dir.join(f).is_file(),
+            "hs1 artifacts are missing from {} ({f} absent) — stage model.onnx + \
+             model.onnx.data + tokenizer.json, or run with --judge embedder",
+            dir.display()
+        );
+    }
+    // Hash the GRAPH and the TOKENIZER, not the external-data blob: the blob
+    // is the weights and the graph pins them, but hashing 160 MB on every
+    // `quick` would cost more than the rerank itself (the same argument
+    // `cached_identity` documents). The graph file is small and changes with
+    // any re-export, which is what identity needs to notice.
+    let w = crate::embedder::cached_identity(&dir.join("model.onnx"))?;
+    let t = crate::embedder::cached_identity(&spec.tokenizer_path(&dir))?;
+    // dim 0: a judge has no vector width. Consumers that want one check
+    // `role` first.
+    Ok((format!("hs-rerank-1:{}:{}", &w[..16], &t[..16]), 0))
 }
 
 fn identity_gemma(spec: &'static ModelSpec) -> Result<(String, u32)> {
@@ -437,18 +580,75 @@ mod tests {
     }
 
     /// `--embedder <typo>` must fail naming every valid value, not just the
-    /// first: the message is the whole affordance.
+    /// first: the message is the whole affordance. Every EMBEDDER, that is —
+    /// a judge is deliberately absent, because offering `hs1` as an
+    /// `--embedder` value would invite the one swap this registry refuses.
     #[test]
-    fn cli_names_covers_the_registry() {
+    fn cli_names_covers_every_embedder_and_no_judge() {
         let names = cli_names();
-        for spec in MODELS {
+        for spec in MODELS.iter().filter(|s| s.role == Role::Embedder) {
             assert!(
                 names.contains(spec.cli_name),
                 "cli_names() omits {}: {names}",
                 spec.cli_name
             );
         }
+        for spec in MODELS.iter().filter(|s| s.role == Role::Judge) {
+            assert!(
+                !names.contains(spec.cli_name),
+                "cli_names() must not offer the judge {}: {names}",
+                spec.cli_name
+            );
+            assert!(
+                embedder_by_cli_name(spec.cli_name).is_none(),
+                "a judge must not resolve through the embedder lookup"
+            );
+        }
         assert!(by_cli_name("nope").is_none());
+    }
+
+    /// Role invariants: an embedder declares a width and an embed
+    /// constructor; a judge declares neither a width nor an embedder
+    /// constructor, and the judge entry exists with a scorer constructor.
+    /// These are the registry-side half of "hs1 can never fill the index".
+    #[test]
+    fn roles_are_structurally_separated() {
+        for spec in MODELS {
+            match spec.role {
+                Role::Embedder => {
+                    assert!(spec.dim > 0, "{}: an embedder needs a width", spec.name);
+                    assert!(
+                        spec.open_scorer.is_none(),
+                        "{}: an embedder must not claim a scorer",
+                        spec.name
+                    );
+                }
+                Role::Judge => {
+                    assert!(!spec.auto_detect, "{}: a judge is never detected", spec.name);
+                    assert!(spec.dim == 0, "{}: a judge has no width", spec.name);
+                    assert!(
+                        spec.open_scorer.is_some(),
+                        "{}: a judge needs a scorer constructor",
+                        spec.name
+                    );
+                }
+            }
+        }
+        let hs1 = judge_spec();
+        assert_eq!(hs1.role, Role::Judge);
+        assert_eq!(hs1.ceremony, crate::ceremony::Kind::Judge);
+        assert_eq!(
+            hs1.pooling,
+            crate::infer::Pooling::GraphScalar,
+            "a cross-encoder's graph emits the scalar; the runtime pools nothing"
+        );
+        // The external-data blob is part of the artifact, not an optional
+        // extra: ORT resolves it relative to the graph.
+        assert!(hs1.always_required.contains(&"model.onnx.data"));
+        assert!(
+            !hs1.always_required.contains(&"model_int8.onnx"),
+            "hs1 is not the index model and must not name its anchor"
+        );
     }
 
     /// The runtime parser refuses junk instead of defaulting, and accepts the

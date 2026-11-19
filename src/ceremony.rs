@@ -17,6 +17,10 @@ use std::path::Path;
 
 /// Which backend's template to apply. `Stub` is raw; the two real backends
 /// have different training templates and must never share one.
+/// `Judge` is the odd one out and is deliberately present: `quick`'s rerank
+/// asks a cross-encoder `(query, document)` and the pair template is ceremony
+/// in exactly the same sense, so it belongs in this table rather than in
+/// `quick`. See [`pair`].
 /// `Debug` is required by `limits::Limits` (the resolved policy is printed in
 /// refusal messages during development) — a derive on the consumer cannot work
 /// without it here.
@@ -25,6 +29,10 @@ pub enum Kind {
     Stub,
     Gemma,
     F2llm,
+    /// A cross-encoder JUDGE (`hs-rerank-1`). Produces no vector, so it is
+    /// never an index ceremony: [`from_model_id`] can return it, but the two
+    /// EMBEDDER-side entry points ([`document`], [`query`]) refuse it loudly.
+    Judge,
 }
 
 impl Kind {
@@ -40,9 +48,30 @@ impl Kind {
             Kind::Gemma
         } else if model_id.starts_with("f2llm-80m-q8") {
             Kind::F2llm
+        } else if model_id.starts_with("hs-rerank-1") {
+            Kind::Judge
         } else {
             // stub-{dim} and anything unrecognized: raw bodies.
             Kind::Stub
+        }
+    }
+
+    /// True when this kind decorates text that is PERSISTED in an index.
+    ///
+    /// The digest and every indexed-text caller is gated on this, so a judge
+    /// can never contribute a chunk's text: it has no document template at
+    /// all, and `document()` below errors rather than inventing one.
+    pub fn is_embedder(self) -> bool {
+        !matches!(self, Kind::Judge)
+    }
+
+    /// Stable name for messages and the digest.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Stub => "stub",
+            Kind::Gemma => "gemma",
+            Kind::F2llm => "f2llm",
+            Kind::Judge => "judge",
         }
     }
 }
@@ -84,6 +113,14 @@ pub fn document(kind: Kind, doc_title: &str, path: &str, body: &str) -> String {
         Kind::Gemma => format!("title: {} | text: {body}", document_title(path, doc_title)),
         Kind::F2llm if doc_title.is_empty() => body.to_string(),
         Kind::F2llm => format!("title: {} | text: {body}", document_title(path, doc_title)),
+        // There is no honest document string for a judge: it scores a PAIR and
+        // never contributes text to an index. A "reasonable default" here
+        // would be a silent cross-encoder-vs-embedder mix-up, which is the one
+        // failure this whole split exists to prevent (see `Kind::Judge`).
+        Kind::Judge => unreachable!(
+            "ceremony::document called for Kind::Judge — a cross-encoder has no document \
+             template; this is a routing bug (a judge must never reach the index path)"
+        ),
     }
 }
 
@@ -98,6 +135,56 @@ pub fn query(kind: Kind, query_task: &str, text: &str) -> String {
         Kind::Stub => text.to_string(),
         Kind::Gemma => format!("task: {query_task} | query: {text}"),
         Kind::F2llm => format!("Instruct: {query_task}\nQuery: {text}"),
+        // Same rule as `document`: no query template exists for a pair model,
+        // because hs1's whole ceremony is "the tokenizer's pair template".
+        Kind::Judge => unreachable!(
+            "ceremony::query called for Kind::Judge — a cross-encoder takes a PAIR; use \
+             ceremony::pair with the raw query text"
+        ),
+    }
+}
+
+/// The JUDGE ceremony: what a cross-encoder scores.
+///
+/// The whole definition is **"a pair, no prefixes"**. The tokenizer's own
+/// `TemplateProcessing` inserts the separators (`<bos> A <eos> B <eos>` for
+/// hs1), so this returns the two RAW pieces and nothing else: a `query:` /
+/// `document:` / `title:` prefix would land inside sequence A or B and be
+/// scored as content, which is exactly the wrong-model ceremony the hs1 probe
+/// warned about.
+///
+/// `path` is accepted because every caller of a document-side emitter already
+/// holds it, and a future judge trained with filename context would need it —
+/// but no shipped judge uses it, and this one deliberately ignores it rather
+/// than inventing a prefix the model was not trained on.
+///
+/// **NOT part of `document_digest`, and it must never be.** The digest answers
+/// "would a change force a re-embed of the index?"; a judge embeds nothing and
+/// persists nothing (`quick` is a read-only path, SPEC §2.7), so there is no
+/// cache entry for a judge-ceremony change to miss. Folding it in would make
+/// swapping the judge look like a chunking change and force a pointless full
+/// re-index — the same reasoning that keeps the model id and `--query-task`
+/// out. The function exists so the pair shape has ONE definition instead of
+/// one per call site.
+pub fn pair(kind: Kind, q: &str, path: &str, body: &str) -> (String, String) {
+    match kind {
+        Kind::Stub => (q.to_string(), body.to_string()),
+        Kind::Gemma | Kind::F2llm => {
+            // An EMBEDDER used as a judge: the rerank then scores the same
+            // decorated strings the index stores, which is what `--judge
+            // f2llm` (the rollback) means. Documented, not silently shared —
+            // the caller names the judge in its JSON.
+            (
+                query(kind, &std::env::var("EGR_QUERY_TASK").unwrap_or_default(), q),
+                document(
+                    kind,
+                    &std::env::var("EGR_DOC_TITLE").unwrap_or_default(),
+                    path,
+                    body,
+                ),
+            )
+        }
+        Kind::Judge => (q.to_string(), body.to_string()),
     }
 }
 
@@ -133,6 +220,12 @@ impl Ceremony {
         query(self.kind, &self.query_task, text)
     }
 
+    /// The judge's pair ceremony — see [`pair`]. Present so a caller that
+    /// holds a `Ceremony` does not re-derive the env it already resolved.
+    pub fn pair(&self, query: &str, path: &str, body: &str) -> (String, String) {
+        pair(self.kind, query, path, body)
+    }
+
     /// Effective doc_title as resolved from the environment — the value the
     /// digest needs. Private on purpose: outside this module the digest is the
     /// only sanctioned way to consume it, so nobody can “almost reproduce”
@@ -150,6 +243,10 @@ impl Ceremony {
             Kind::Stub => false,
             Kind::Gemma => text.starts_with(&format!("task: {} | query: ", self.query_task)),
             Kind::F2llm => text.starts_with(&format!("Instruct: {}\nQuery: ", self.query_task)),
+            // A judge is pair-shaped: it has no single-string query form, so
+            // nothing can carry its query prefix (`is_query` is a daemon
+            // diagnostics tag; the honest answer for a pair is "neither").
+            Kind::Judge => false,
         }
     }
 }
@@ -204,6 +301,12 @@ impl Ceremony {
 ///     future change persists a rerank slice, move it into the input list
 ///     below AND bump the version prefix.
 ///
+/// A JUDGE ([`Kind::Judge`]) never appears in this digest. It embeds nothing
+/// and persists nothing, so there is no cache entry a judge change could miss;
+/// folding it in would make `--judge` look like a chunking change and force a
+/// pointless full re-index. The refusal is explicit rather than an ignore: a
+/// caller that asks for the digest OF a judge is confused about roles.
+///
 /// Version tag: a digest input list that changes shape (new knob, changed
 /// default) MUST bump this prefix so an index built one commit earlier is
 /// re-embedded even when every resolved knob happens to compare equal —
@@ -214,6 +317,12 @@ pub fn document_digest(kind: Kind) -> String {
     // doc_title actually decorates is the backend's business (f2llm/gemma
     // prefix, stub embeds raw — see the comment above for why the digest
     // includes it regardless).
+    assert!(
+        kind.is_embedder(),
+        "ceremony::document_digest asked for a judge ({:?}): a cross-encoder has no \
+         document ceremony and must never key an index digest",
+        kind
+    );
     let c = Ceremony::from_env(kind);
     // chunk_max_chars / chunk_overlap_lines: mirror the chunker's fallbacks
     // exactly, because the digest must answer what the CHUNKER did, not
@@ -233,11 +342,7 @@ pub fn document_digest(kind: Kind) -> String {
         .unwrap_or(crate::chunker::CHUNK_OVERLAP_LINES);
     let key = format!(
         "egr-doc-ceremony-v1|kind={}|doc_title={}|chunk_max_chars={cap}|chunk_overlap_lines={overlap}",
-        match kind {
-            Kind::Stub => "stub",
-            Kind::Gemma => "gemma",
-            Kind::F2llm => "f2llm",
-        },
+        kind.as_str(),
         c.doc_title_for_digest(),
     );
     blake3::hash(key.as_bytes()).to_hex().to_string()

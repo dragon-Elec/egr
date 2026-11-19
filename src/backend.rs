@@ -169,6 +169,9 @@ impl Embedder for Backend {
         // needs, because `limits::enforce` sees the embedder, not the enum.
         Backend::via_daemon(self)
     }
+    fn daemon_ms(&self) -> u64 {
+        Backend::daemon_ms(self)
+    }
     fn embed_batch(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         match self {
             Backend::Local { emb, .. } => emb.embed_batch(texts),

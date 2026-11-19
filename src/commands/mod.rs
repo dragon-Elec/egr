@@ -31,7 +31,7 @@ mod status;
 pub(crate) use check_burn::check_burn;
 pub(crate) use drop::cmd_drop;
 pub(crate) use index::cmd_index;
-pub(crate) use quick::{cmd_quick, resolve_knobs};
+pub(crate) use quick::{cmd_quick, resolve_judge, resolve_knobs};
 pub(crate) use search::cmd_search;
 pub(crate) use status::{cmd_status, cmd_status_fleet};
 
@@ -41,6 +41,21 @@ pub(crate) use status::{cmd_status, cmd_status_fleet};
 /// cannot invent its own notion of quiet and leak into a machine run.
 pub(crate) fn quiet() -> bool {
     std::env::var_os("EGR_QUIET").is_some() || std::env::var_os("EGR_MCP_QUIET").is_some()
+}
+
+/// `--detail`/`--show` level parsing (one definition, used by `search` and
+/// `quick`; a rejected value is a usage error handled by the caller — exit 2,
+/// per SPEC §7.4). Lives beside `Detail` so the parser and the enum cannot
+/// drift; `main` re-imports it.
+pub(crate) fn parse_detail(s: &str) -> anyhow::Result<Detail> {
+    match s {
+        "paths" => Ok(Detail::Paths),
+        "snippet" => Ok(Detail::Snippet),
+        "full" => Ok(Detail::Full),
+        other => Err(anyhow::anyhow!(
+            "--detail must be paths, snippet or full (got '{other}')"
+        )),
+    }
 }
 
 /// How much of each hit to emit. `paths` is the cheap list; `snippet` adds a

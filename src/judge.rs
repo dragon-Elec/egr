@@ -1,0 +1,464 @@
+//! The JUDGE: what decides `egr quick`'s stage-2 order.
+//!
+//! A judge answers one question — "how relevant is THIS document to THIS
+//! query?" — and there are two ways to answer it:
+//!
+//!   - **cross-encoder** (`hs-rerank-1`): tokenize `(query, document)` as a
+//!     PAIR and read one logit out of the graph. Measured better on our own
+//!     probe stratum: 36 top-1 / 40 top-3 / MRR .8133, against f2llm's
+//!     31 / 39 / .7513. This is the default.
+//!   - **embedder** (`f2llm`, `gemma`): embed both sides and take the cosine.
+//!     Kept because it is the rollback, and because a box without the hs1
+//!     artifacts must still rerank.
+//!
+//! # Why this module exists at all
+//!
+//! The two arms produce *different numbers of different kinds*: a cosine is
+//! bounded in [-1, 1] and a cross-encoder logit is unbounded. Only the ORDER
+//! is comparable, so the trait returns a score plus the provenance that must
+//! travel into the JSON (`judge`, `cosine_source`). Nothing above this module
+//! is allowed to assume a range.
+//!
+//! # The one thing that must not happen
+//!
+//! **A cross-encoder can never become the index embedder.** It emits no
+//! vector, `vectors.bin` has no row for it, and `model_id` must not change
+//! because the judge changed — that would invalidate every existing index.
+//! The types enforce it rather than a comment: [`Scorer`] has no
+//! `embed_batch`, [`crate::infer::LoadedScorer`] is separate from
+//! `LoadedModel`, and the registry states a `Role::Judge` for hs1 so
+//! auto-detection and `EGR_EMBEDDER` cannot pick it.
+//!
+//! # Cost
+//!
+//! Load is the expensive part of a judge: hs1 is 160 MB of f32 weights behind
+//! a 34 MB tokenizer. A `quick` run pays it once, in-process, unless a daemon
+//! is already serving the same judge (`crate::daemon` has no scorer request
+//! kind yet — see [`open`]). Measured numbers live in `bench/` and in the
+//! commit that added this file; `quick` reports `judge_load` separately so a
+//! slow run is never ambiguous about whether it paid for a load.
+
+use anyhow::{Context, Result};
+
+use crate::ceremony;
+use crate::embedder::{self, Embedder, LoadTimings};
+use crate::infer::{self, LoadedScorer, RuntimeKind};
+use crate::limits::{self, Truncated};
+
+/// Which judge to use. `Hs1` is the default (measured better); `Embedder`
+/// is the rollback and the only arm that works without hs1's artifacts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// `hs-rerank-1`, a cross-encoder: one logit per `(query, document)`.
+    Hs1,
+    /// The configured embedder, scored by cosine — today's behaviour.
+    Embedder,
+}
+
+impl Choice {
+    pub const DEFAULT: Choice = Choice::Hs1;
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Choice::Hs1 => "hs1",
+            Choice::Embedder => "embedder",
+        }
+    }
+
+    /// `None` on unknown input rather than a silent default: `--judge hs-1`
+    /// (typo) must not quietly run the thing the user was trying to avoid.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "hs1" | "hs-rerank-1" | "rerank" => Some(Choice::Hs1),
+            "embedder" | "f2llm" | "gemma" => Some(Choice::Embedder),
+            _ => None,
+        }
+    }
+
+    /// The value `QuickOptions` carries; spelled once so the CLI, the env and
+    /// `quick`'s own default cannot disagree.
+    pub fn from_env() -> Result<Self> {
+        match std::env::var("EGR_JUDGE") {
+            Err(_) => Ok(Choice::DEFAULT),
+            Ok(v) => Choice::parse(&v).with_context(|| {
+                format!("EGR_JUDGE={v:?} is not a judge — use `hs1` or `embedder` (--judge hs1|embedder)")
+            }),
+        }
+    }
+}
+
+/// One `(query, document)` pair, already through the judge's ceremony.
+pub struct Pair<'a> {
+    pub query: &'a str,
+    pub path: &'a str,
+    pub body: &'a str,
+}
+
+/// A loaded judge. `score` returns ONE number per pair, in input order.
+///
+/// Raw values, no squashing: hs1's logits are not probabilities and a sigmoid
+/// would compress the gaps that decide the ranking. The two arms are not on a
+/// common scale — consumers order, they do not compare across judges.
+pub trait Scorer: Send + Sync {
+    /// What to name in `judge` (and inside `cosine_source`) — the identity of
+    /// the thing that decided the order, not the flag the user typed.
+    fn name(&self) -> &str;
+    /// `"rerank"` for a cross-encoder logit, `"rerank_cosine"` for a cosine.
+    /// Feeds `cosine_source` so `cosine` never changes meaning silently.
+    fn source(&self) -> &'static str;
+    /// Score every pair. ONE batched call for the whole candidate set: over
+    /// the daemon each call is a socket round trip, and in-process the batch
+    /// is what keeps the forward efficient (see `infer::score_all`).
+    fn score(&mut self, pairs: &[Pair<'_>]) -> Result<Vec<f32>>;
+    /// Token-cap losses recorded so far — the `Truncated` contract, owned by
+    /// the same `limits::enforce_truncated` policy the embedders use.
+    fn truncated(&self) -> Truncated {
+        Truncated::default()
+    }
+    fn load(&self) -> LoadTimings {
+        LoadTimings::default()
+    }
+    /// True when a daemon answered the scoring (SPEC §7.0). False for the
+    /// cross-encoder — [`open`] runs it in-process — and delegated for the
+    /// cosine arm, which shares the embedder's daemon.
+    fn via_daemon(&self) -> bool {
+        false
+    }
+    /// False only for a backend that produces no semantics at all (the stub's
+    /// hash noise). `quick` skips the rerank rather than ranking by it.
+    fn semantic(&self) -> bool {
+        true
+    }
+    /// `timings_ms.judge_load`: the load cost THIS process paid for the
+    /// judge. 0 when a daemon served the scoring or nothing was loaded.
+    fn load_ms(&self) -> u64 {
+        0
+    }
+    /// `timings_ms.daemon`: socket round trips for the scoring call.
+    fn daemon_ms(&self) -> u64 {
+        0
+    }
+}
+
+/// The hs1 arm: a cross-encoder through the runtime seam.
+struct CrossEncoder {
+    model: Box<dyn LoadedScorer>,
+    tokenizer: tokenizers::Tokenizer,
+    /// Artifact identity (`hs-rerank-1:<blake3>:<blake3>`). Named in `judge`
+    /// so two builds of "hs1" are distinguishable in a JSON diff.
+    model_id: String,
+    /// Weight+tokenizer load cost, measured around the constructor.
+    load_ms: u64,
+    max_attention_units: usize,
+    limits: limits::Limits,
+    truncated: Truncated,
+    load: LoadTimings,
+}
+
+impl CrossEncoder {
+    fn open(spec: &'static crate::models::registry::ModelSpec, rt: RuntimeKind) -> Result<Self> {
+        let mut load = LoadTimings::default();
+        let dir = spec.dir();
+        let tok_path = spec.tokenizer_path(&dir);
+        // The small graph AND its external-data blob: ORT resolves the
+        // reference relative to the graph, so a missing blob is a load
+        // failure with an ORT message — checking first makes it a sentence
+        // with a path.
+        let mut required: Vec<std::path::PathBuf> = vec![tok_path.clone()];
+        required.extend(spec.always_required.iter().map(|f| dir.join(f)));
+        for f in &required {
+            anyhow::ensure!(
+                f.is_file(),
+                "judge artifact missing: {} — stage models/hs-rerank-1/ (model.onnx + \
+                 model.onnx.data + tokenizer.json) or run with --judge embedder",
+                f.display()
+            );
+        }
+
+        let t = std::time::Instant::now();
+        let lim = limits::resolve(crate::ceremony::Kind::Judge)?
+            .context("hs1 must have a token-limit policy")?;
+        let mut tokenizer = tokenizers::Tokenizer::from_file(&tok_path)
+            .map_err(|e| anyhow::anyhow!("load judge tokenizer {}: {e}", tok_path.display()))?;
+        // Truncation ON, and with the pair strategy HF uses: the LONGER side
+        // is cut first, which for a short query and a long slice is exactly
+        // the side we can afford to lose. Silent truncation is still refused
+        // at the caller (`limits::enforce_truncated`) — this only decides
+        // WHICH side gets cut when it happens.
+        tokenizer
+            .with_truncation(Some(tokenizers::TruncationParams {
+                max_length: lim.token_limit,
+                strategy: tokenizers::TruncationStrategy::LongestFirst,
+                ..Default::default()
+            }))
+            .map_err(|e| anyhow::anyhow!("set judge truncation: {e}"))?;
+        load.tokenizer_load_ms = t.elapsed().as_millis() as u64;
+
+        let (model_id, _dim) = (spec.identity)(spec)?;
+        let t = std::time::Instant::now();
+        let model = infer::load_scorer(spec, rt).with_context(|| {
+            format!(
+                "load judge `{}` through the {} runtime (--judge embedder scores with the \
+                 configured embedder instead and needs no hs1 artifacts)",
+                spec.name,
+                rt.as_str()
+            )
+        })?;
+        load.session_load_ms = t.elapsed().as_millis() as u64;
+
+        Ok(Self {
+            model,
+            tokenizer,
+            model_id,
+            load_ms: load.session_load_ms + load.tokenizer_load_ms,
+            max_attention_units: attention_units(),
+            limits: lim,
+            truncated: Truncated::default(),
+            load,
+        })
+    }
+}
+
+/// Attention-unit budget for the judge; same knob and same default as every
+/// embedder (`EGR_ATTENTION_UNITS`), because the cost it bounds is the same
+/// `rows × max_len²` score buffer.
+fn attention_units() -> usize {
+    std::env::var("EGR_ATTENTION_UNITS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1_000_000)
+}
+
+impl Scorer for CrossEncoder {
+    fn name(&self) -> &str {
+        &self.model_id
+    }
+    fn source(&self) -> &'static str {
+        "rerank"
+    }
+    fn truncated(&self) -> Truncated {
+        self.truncated
+    }
+    fn load(&self) -> LoadTimings {
+        self.load
+    }
+    fn load_ms(&self) -> u64 {
+        self.load_ms
+    }
+    fn score(&mut self, pairs: &[Pair<'_>]) -> Result<Vec<f32>> {
+        if pairs.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The ceremony is the tokenizer's own pair template, so the pieces
+        // handed to it are RAW (see `ceremony::pair`).
+        let c = ceremony::Ceremony::from_env(crate::ceremony::Kind::Judge);
+        let texts: Vec<(String, String)> = pairs
+            .iter()
+            .map(|p| c.pair(p.query, p.path, p.body))
+            .collect();
+        let (scores, cut) = infer::score_all(
+            self.model.as_mut(),
+            &self.tokenizer,
+            &texts,
+            self.max_attention_units,
+            self.limits.token_limit,
+        )?;
+        limits::accumulate(&mut self.truncated, cut);
+        Ok(scores)
+    }
+}
+
+/// The rollback arm: today's behaviour, the configured embedder + cosine.
+struct CosineJudge {
+    /// A `backend::Backend`, i.e. the daemon when one answers — the whole
+    /// point of keeping this arm (see [`open`]).
+    emb: Box<dyn Embedder>,
+    load: LoadTimings,
+    load_ms: u64,
+}
+
+impl Scorer for CosineJudge {
+    fn name(&self) -> &str {
+        self.emb.model_id()
+    }
+    fn source(&self) -> &'static str {
+        // NOT "rerank": that name has always meant an f2llm cosine, and reusing
+        // it for a logit would let two incomparable numbers share a key.
+        "rerank_cosine"
+    }
+    fn truncated(&self) -> Truncated {
+        self.emb.truncated()
+    }
+    fn via_daemon(&self) -> bool {
+        self.emb.via_daemon()
+    }
+    fn semantic(&self) -> bool {
+        !self.emb.model_id().starts_with("stub")
+    }
+    fn load(&self) -> LoadTimings {
+        self.load
+    }
+    fn load_ms(&self) -> u64 {
+        self.load_ms
+    }
+    fn daemon_ms(&self) -> u64 {
+        self.emb.daemon_ms()
+    }
+    fn score(&mut self, pairs: &[Pair<'_>]) -> Result<Vec<f32>> {
+        if pairs.is_empty() {
+            return Ok(Vec::new());
+        }
+        // ONE batch for [query] + all documents: over the daemon each call is
+        // a socket round trip, so per-slice calls would turn the warm win into
+        // 28 round trips (the reason the old code batched `[query] + slices`).
+        let mut texts: Vec<String> = Vec::with_capacity(pairs.len() + 1);
+        texts.push(self.emb.query_input(pairs[0].query));
+        for p in pairs {
+            texts.push(self.emb.chunk_input(p.path, p.body));
+        }
+        let v = self.emb.embed_batch(&texts)?;
+        anyhow::ensure!(
+            v.len() == pairs.len() + 1,
+            "judge returned {} vectors for {} texts",
+            v.len(),
+            texts.len()
+        );
+        let mut q = v[0].clone();
+        normalize(&mut q);
+        let dim = q.len();
+        v[1..]
+            .iter()
+            .enumerate()
+            .map(|(slot, d)| {
+                anyhow::ensure!(
+                    d.len() == dim,
+                    "judge vector {slot} has width {}, the query has {dim}",
+                    d.len()
+                );
+                Ok(dot(d, &q))
+            })
+            .collect()
+    }
+}
+
+fn normalize(v: &mut [f32]) {
+    let n: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if n > 0.0 {
+        for x in v.iter_mut() {
+            *x /= n;
+        }
+    }
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+}
+
+/// Load the judge, honouring whether the user NAMED it.
+///
+/// `explicit` says whether the user NAMED this judge (`--judge` or EGR_JUDGE)
+/// or it is the default. The distinction decides what a missing artifact
+/// means: an explicit request fails with the paths and the remedy, while the
+/// DEFAULT falls back to the embedder with a loud note. Without that split,
+/// shipping a new default would break every box that never downloaded 195 MB
+/// of judge weights — a default must not be able to do that.
+pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
+    if choice == Choice::Hs1 {
+        let spec = crate::models::registry::judge_spec();
+        let rt = RuntimeKind::resolved()?;
+        if !spec.ready(rt) {
+            let missing: Vec<String> = spec
+                .always_required
+                .iter()
+                .chain(std::iter::once(&spec.tokenizer))
+                .map(|f| spec.dir().join(f).display().to_string())
+                .filter(|p| !std::path::Path::new(p).is_file())
+                .collect();
+            if explicit {
+                anyhow::bail!(
+                    "--judge hs1 was requested but its artifacts are missing: {} \
+                     — stage models/hs-rerank-1/ (model.onnx + model.onnx.data + \
+                     tokenizer.json), or run with --judge embedder to score with the \
+                     configured embedder's cosine",
+                    missing.join(", ")
+                );
+            }
+            embedder::status_line(&format!(
+                "note: the default judge (hs1) is not staged — missing {}. Falling back \
+                 to `--judge embedder` (f2llm cosine). Stage models/hs-rerank-1/ for \
+                 the measured-better judge.",
+                missing.join(", ")
+            ));
+            return open_with(Choice::Embedder, false);
+        }
+    }
+    open(choice)
+}
+
+/// Resolve and load the judge for this invocation.
+///
+/// **In-process, not through the daemon.** A scorer is a different capability
+/// from an embedder, so serving it over the existing socket would need a new
+/// request kind, a second session in the daemon (doubling its RSS) and a
+/// version handshake — none of which is justified before the quality win is
+/// landed. The cost is one hs1 load per `quick` run: `judge_load` reports the
+/// measured milliseconds and the status line names it, so a slow run is never
+/// ambiguous about what it paid for (the numbers are in the commit that added
+/// this file, not projected here).
+/// When a daemon DOES serve the embedder, `--judge embedder` keeps the warm
+/// path; that is the fallback for a box that cannot afford the load.
+pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
+    match choice {
+        Choice::Hs1 => {
+            let spec = crate::models::registry::judge_spec();
+            let rt = RuntimeKind::resolved()?;
+            let t = std::time::Instant::now();
+            let open = spec
+                .open_scorer
+                .context("hs1 is registered without a scorer constructor")?;
+            let (s, _load) = open(spec, rt)?;
+            let ms = t.elapsed().as_millis();
+            embedder::status_line(&format!(
+                "judge: {} [{}] ({}, in-process — no daemon serves a cross-encoder yet; \
+                 +{ms} ms load, {:.0} MB weights)",
+                s.name(),
+                choice.as_str(),
+                rt.as_str(),
+                spec.always_required
+                    .iter()
+                    .filter_map(|f| std::fs::metadata(spec.dir().join(f)).ok())
+                    .map(|m| m.len())
+                    .sum::<u64>() as f64
+                    / 1e6
+            ));
+            Ok(s)
+        }
+        Choice::Embedder => {
+            // The SAME constructor `search`/`index` use, so the rollback's
+            // ranking is byte-identical to the pre-hs1 behaviour and the
+            // daemon path is reused (`truncated`, `via_daemon` come along).
+            let b = crate::backend::select(None)?;
+            let (load, load_ms) = (b.load(), b.load_ms());
+            Ok(Box::new(CosineJudge {
+                emb: Box::new(b),
+                load,
+                load_ms,
+            }))
+        }
+    }
+}
+
+/// The registry's hs1 constructor entry point. It lives here because the
+/// tokenizer and the truncation policy are this module's business, while the
+/// GRAPH comes through `infer::load_scorer` — so a cross-encoder's
+/// `LoadRequest` is assembled in exactly one place.
+pub(crate) fn open_cross_encoder(
+    spec: &'static crate::models::registry::ModelSpec,
+    kind: RuntimeKind,
+) -> Result<(Box<dyn Scorer>, LoadTimings)> {
+    let ce = CrossEncoder::open(spec, kind)?;
+    Ok((Box::new(ce), LoadTimings::default()))
+}
+
+#[cfg(test)]
+mod tests;

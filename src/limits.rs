@@ -119,6 +119,13 @@ fn table(kind: Kind) -> Option<(&'static str, usize, f64)> {
         Kind::Stub => None,
         Kind::F2llm => Some(("f2llm-80m", 40_960, 1.0)),
         Kind::Gemma => Some(("gemma-2-q8", 262_144, 1.0)),
+        // hs1 is a JUDGE, not an embedder — but it is a tokenizer-backed model
+        // all the same, and `quick`'s rerank can cut a pair's document. Its
+        // ceiling is `max_position_embeddings: 8192` from
+        // models/hs-rerank-1/config.json. This entry is what lets the same
+        // `--max-tokens` policy and the same refusal messages apply to the
+        // judge; it can never reach `Store::init`, which only sees embedders.
+        Kind::Judge => Some(("hs-rerank-1", 8192, 1.0)),
     }
 }
 
@@ -128,6 +135,7 @@ pub fn model_name_for(model_id: &str) -> &'static str {
     match Kind::from_model_id(model_id) {
         Kind::F2llm => "f2llm-80m",
         Kind::Gemma => "gemma-2-q8",
+        Kind::Judge => "hs-rerank-1",
         Kind::Stub => "stub",
     }
 }
@@ -425,7 +433,29 @@ pub fn mark<E: Embedder + ?Sized>(e: &E) -> u64 {
 /// that must not fail (the daemon, whose client owns the policy) reports the
 /// count instead.
 pub fn enforce<E: Embedder + ?Sized>(e: &E, since: u64, label: Option<String>) -> Result<()> {
-    let mut t = e.truncated();
+    enforce_truncated(
+        e.truncated(),
+        since,
+        e.model_name(),
+        e.via_daemon(),
+        label,
+    )
+}
+
+/// [`enforce`] on raw evidence, for a caller that is NOT an `Embedder`.
+///
+/// The judge (`crate::judge`) is the reason: it scores pairs and owns no
+/// vector, so it cannot implement `Embedder` — and duplicating the refusal
+/// arithmetic in a second place is how two policies drift. One definition,
+/// two front doors.
+pub fn enforce_truncated(
+    evidence: Truncated,
+    since: u64,
+    model: &str,
+    via_daemon: bool,
+    label: Option<String>,
+) -> Result<()> {
+    let mut t = evidence;
     if t.count <= since || allow_truncation() {
         return Ok(());
     }
@@ -439,8 +469,8 @@ pub fn enforce<E: Embedder + ?Sized>(e: &E, since: u64, label: Option<String>) -
     t.count -= since;
     Err(TruncationRefusal {
         info: t,
-        model: e.model_name().to_string(),
-        via_daemon: e.via_daemon(),
+        model: model.to_string(),
+        via_daemon,
         named: label,
     }
     .into())

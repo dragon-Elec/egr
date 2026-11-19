@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-fn tmp(tag: &str) -> PathBuf {
+pub(super) fn tmp(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("egr-test-quick-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
@@ -86,7 +86,15 @@ fn slice_line_numbers_match_source() {
 
 // ---- 3/4/6/7/8. command behaviour: drive quick::run in-process ---------
 
-fn opts_for<'a>(query: &'a str, path: &'a Path, budget_s: f64, fast: bool) -> QuickOptions<'a> {
+/// Default `QuickOptions` for a test: the shipped default judge, which for
+/// these stub-backend tests is skipped by `semantic()` and lands on
+/// `static-only` exactly as before hs1 existed.
+pub(super) fn opts_for<'a>(
+    query: &'a str,
+    path: &'a Path,
+    budget_s: f64,
+    fast: bool,
+) -> QuickOptions<'a> {
     QuickOptions {
         query,
         target: path,
@@ -98,6 +106,12 @@ fn opts_for<'a>(query: &'a str, path: &'a Path, budget_s: f64, fast: bool) -> Qu
         no_ignore: false,
         rerank_slice_words: SLICE_WORDS,
         overrides: route::Overrides::default(),
+        // These tests run with EGR_EMBEDDER=stub and assert the static-only
+        // shape; the judge is pinned to the ROLLBACK arm so they stay
+        // hermetic (no 195 MB load) and so the stub-skip rule they test is
+        // exercised where it still exists. The hs1 default has its own test.
+        judge: crate::judge::Choice::Embedder,
+        judge_explicit: true,
     }
 }
 

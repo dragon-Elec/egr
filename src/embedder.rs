@@ -80,6 +80,13 @@ pub trait Embedder: Send + Sync {
     fn via_daemon(&self) -> bool {
         false
     }
+    /// Milliseconds spent on socket round trips, summed over the embed calls
+    /// of this invocation. 0 in-process (SPEC §7.0). Exposed here so a caller
+    /// that holds an `Embedder` (the cosine judge) can report the same
+    /// `timings_ms.daemon` the backend enum does, without downcasting.
+    fn daemon_ms(&self) -> u64 {
+        0
+    }
 }
 
 /// Deterministic stub: hash(text) → seed → unit vector.

@@ -2,8 +2,9 @@
 //! (`query`, `k`, `files`, `suppressed_same_file`, `results[]` with
 //! `rank`/`path`/`line`/`line_end`/`legs`/`cosine`/`bm25`/`rrf`, plus
 //! `match` at `--detail snippet` / `body` at `--detail full`), so existing
-//! consumers parse both. Additions: top-level `mode` and `est_seconds`, and
-//! per-hit `cosine_source` naming the model behind `cosine`.
+//! consumers parse both. Additions: top-level `mode`, `judge` and
+//! `est_seconds`, and per-hit `cosine_source` naming the model behind
+//! `cosine`.
 //!
 //! `line`/`line_end` are REAL source line numbers from the chunker (the
 //! chunks carry them); `match` is only a term locator (`synthetic:false`)
@@ -61,6 +62,13 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
     s.push_str(&json_str(query));
     s.push_str(&format!(",\"k\":{k}"));
     s.push_str(&format!(",\"mode\":\"{}\"", out.mode));
+    // WHICH model ordered the results, by artifact identity. Alongside
+    // `cosine_source` this is the pair that keeps a run auditable: `mode` says
+    // a rerank ran, `judge` says what ran it.
+    match &out.judge {
+        Some(j) => s.push_str(&format!(",\"judge\":{}", json_str(j))),
+        None => s.push_str(",\"judge\":null"),
+    }
     s.push_str(&format!(",\"est_seconds\":{:.2}", out.est_seconds));
     s.push_str(&format!(",\"files\":{}", out.files));
     s.push_str(&format!(
@@ -99,8 +107,9 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
             Some(c) => s.push_str(&format!(",\"cosine\":{:.4}", c)),
             None => s.push_str(",\"cosine\":null"),
         }
-        // Always present: names the model behind `cosine` ("rerank" | "static")
-        // so a model swap between modes cannot read as a relevance delta.
+        // Always present: names the model behind `cosine` ("rerank" (hs1
+        // logit) | "rerank_cosine" (embedder cosine) | "static" (potion)) so a
+        // model swap between modes cannot read as a relevance delta.
         s.push_str(&format!(",\"cosine_source\":\"{}\"", hit.cosine_source));
         match hit.bm25 {
             Some(b) => s.push_str(&format!(",\"bm25\":{:.4}", b)),
@@ -139,14 +148,18 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
     s.push(']');
     // Same `timings_ms` convention as `search`: always present, integer
     // milliseconds, a zero means the stage did not run. `--fast` therefore
-    // reports rerank=0 embedder_load=0 — machine-checkable, like every
+    // reports rerank=0 embedder_load=0; `judge`=null names the same fact
+    // without inference. `judge_load` is the judge's OWN load cost, kept
+    // distinct from `embedder_load` so a cross-encoder load is never read as
+    // an index-embedder load — machine-checkable, like every
     // other elided stage in this codebase.
     s.push_str(&format!(
-        ",\"timings_ms\":{{\"walk\":{},\"static\":{},\"fts\":{},\"rerank\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}}",
+        ",\"timings_ms\":{{\"walk\":{},\"static\":{},\"fts\":{},\"rerank\":{},\"judge_load\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}}",
         out.timings.walk,
         out.timings.static_ms,
         out.timings.fts,
         out.timings.rerank,
+        out.timings.judge_load,
         out.timings.embedder_load,
         out.timings.session_load,
         out.timings.tokenizer_load,
@@ -165,7 +178,7 @@ pub(crate) fn render_human(out: &Outcome, query: &str, detail: Detail) {
     }
     for (rank, hit) in out.results.iter().enumerate() {
         println!(
-            "{:>2}. {}:{}-{} (cos {:>5.3})",
+            "{:>2}. {}:{}-{} (score {:>8.4})",
             rank + 1,
             hit.path,
             hit.line,

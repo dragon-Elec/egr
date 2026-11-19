@@ -126,6 +126,13 @@ pub enum Pooling {
     Mean,
     /// No model: blake3-seeded unit vectors (control arm, tests).
     Hash,
+    /// The graph emits ONE SCALAR per row (`[batch, 1]`) — a cross-encoder's
+    /// relevance score. There is nothing to pool, so this arm exists to let
+    /// the registry state what the export does and to make every EMBEDDER
+    /// path refuse the model by name (`ort_rt` serves `LastToken` only).
+    /// A model declaring this is a judge: it produces no vector, so it can
+    /// never fill `vectors.bin` (`models/registry.rs` `Role`).
+    GraphScalar,
 }
 
 /// Which extra graph inputs a model's ONNX export declares. Only the ort
@@ -169,6 +176,24 @@ pub trait InferenceRuntime: Send + Sync {
     /// cannot honour `req.dim` must say so here rather than emit vectors of
     /// the wrong width.
     fn load(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedModel>>;
+
+    /// Load a PAIR SCORER (a cross-encoder).
+    ///
+    /// A separate entry point, not a flag on [`Self::load`]: the two return
+    /// different shapes (vector per text vs one scalar per pair), so a runtime
+    /// that cannot score must answer here rather than be handed a
+    /// `LoadedModel` it would have to lie through. The default refuses and
+    /// names the runtime — a scorer is a capability, and "not implemented"
+    /// must never read as "returns zeros" (constraint 6).
+    fn load_scorer(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
+        anyhow::bail!(
+            "runtime `{}` has no pair-scorer implementation, and `{}` is a cross-encoder \
+             that needs one (supported: ort). Pick a judge that embeds (--judge f2llm) or \
+             run on ort.",
+            self.kind().as_str(),
+            req.model_name
+        )
+    }
 }
 
 /// A loaded model: one forward over one already-tokenized, length-homogeneous
@@ -194,6 +219,32 @@ pub struct BatchOutput {
     /// One unit-norm vector per encoding, in slice order. Normalisation is
     /// `embed_all`'s job (one definition for every runtime).
     pub vectors: Vec<Vec<f32>>,
+}
+
+/// A loaded CROSS-ENCODER: ONE scalar per `(query, document)` pair.
+///
+/// Deliberately not a method on [`LoadedModel`]. An embedder emits a vector
+/// per text and a scorer emits one number per PAIR, so the return shapes
+/// cannot merge; more importantly the split is a safety property — the
+/// `Embedder` trait, `model_id` and `vectors.bin` are all built from
+/// [`LoadedModel`], so a scorer is structurally unable to write an index.
+/// hs1 (`models/hs-rerank-1`) is a judge and MUST stay one: swapping it in as
+/// the index embedder would invalidate every existing index.
+pub trait LoadedScorer: Send + Sync {
+    fn kind(&self) -> RuntimeKind;
+
+    /// One forward over already-tokenized PAIR encodings — the tokenizer's own
+    /// pair template already applied (`<bos> A <eos> B <eos>`). Returns RAW
+    /// logits in slice order. Not probabilities: ranking uses the raw value,
+    /// because a sigmoid compresses exactly the gaps that do the ordering.
+    fn score(&mut self, encodings: &[Encoding]) -> Result<ScoredOutput>;
+}
+
+/// What one scoring forward produced.
+#[derive(Debug)]
+pub struct ScoredOutput {
+    /// One raw score per pair, in slice order.
+    pub scores: Vec<f32>,
 }
 
 /// Build the runtime for `kind`.
@@ -352,6 +403,101 @@ pub fn embed_all(
     Ok((out, cut))
 }
 
+/// Tokenize PAIRS, bucket, run, restore order — the scoring twin of
+/// [`embed_all`], so a judge inherits the same length bucketing and the same
+/// truncation-evidence contract instead of growing its own copy.
+///
+/// `pairs` are `(query, document)` in the CALLER's order; each is tokenized as
+/// a PAIR with `add_special_tokens = true`, i.e. the tokenizer's own template
+/// (`<bos> A <eos> B <eos>` for hs1) inserts the separators. Nothing here
+/// prefixes `query:`/`document:` — a prefix would land INSIDE sequence A or B
+/// and be scored as document text.
+///
+/// The tokenizer's truncation strategy is HF's default for a pair
+/// (`LongestFirst`), so an over-long document is cut before the query is.
+/// Evidence is recorded exactly like `embed_all`: slice-local, remapped through
+/// the sort permutation, policy left to `limits::enforce` at the caller.
+pub fn score_all(
+    model: &mut dyn LoadedScorer,
+    tokenizer: &tokenizers::Tokenizer,
+    pairs: &[(String, String)],
+    attention_units: usize,
+    token_limit: usize,
+) -> Result<(Vec<f32>, Truncated)> {
+    if pairs.is_empty() {
+        return Ok((Vec::new(), Truncated::default()));
+    }
+    let inputs: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|(q, d)| (q.as_str(), d.as_str()))
+        .collect();
+    let encodings = tokenizer
+        .encode_batch(inputs, true)
+        .map_err(|e| anyhow::anyhow!("tokenize pair batch: {e}"))?;
+
+    let mut order: Vec<usize> = (0..encodings.len()).collect();
+    order.sort_by_key(|&i| encodings[i].get_ids().len());
+
+    let mut out: Vec<f32> = vec![f32::NAN; encodings.len()];
+    let mut cut = Truncated::default();
+    let mut start = 0usize;
+    let mut batch_max = 0usize;
+
+    let flush = |model: &mut dyn LoadedScorer,
+                 slice: &[usize],
+                 out: &mut Vec<f32>,
+                 cut: &mut Truncated|
+     -> Result<()> {
+        let batch: Vec<Encoding> = slice.iter().map(|&i| encodings[i].clone()).collect();
+        let evidence =
+            limits::count_truncations(token_limit, batch.iter().map(limits::row_evidence));
+        let ScoredOutput { scores } = model.score(&batch)?;
+        anyhow::ensure!(
+            scores.len() == slice.len(),
+            "runtime `{}` returned {} scores for a {}-pair slice",
+            model.kind().as_str(),
+            scores.len(),
+            slice.len()
+        );
+        limits::accumulate(cut, Truncated::remap(evidence, slice, pairs.len()));
+        for (slot, s) in slice.iter().zip(scores) {
+            out[*slot] = s;
+        }
+        Ok(())
+    };
+
+    for cursor in 0..order.len() {
+        let len = encodings[order[cursor]].get_ids().len().max(1);
+        let candidate_max = batch_max.max(len);
+        let rows = cursor - start + 1;
+        let cost = rows
+            .saturating_mul(candidate_max)
+            .saturating_mul(candidate_max);
+        if cursor > start && cost > attention_units {
+            flush(model, &order[start..cursor], &mut out, &mut cut)?;
+            start = cursor;
+            batch_max = len;
+        } else {
+            batch_max = candidate_max;
+        }
+    }
+    if start < order.len() {
+        flush(model, &order[start..], &mut out, &mut cut)?;
+    }
+
+    // A NaN logit orders itself unpredictably (every comparison false), so it
+    // is refused here rather than silently sorting to the bottom.
+    let nonfinite = out.iter().filter(|s| !s.is_finite()).count();
+    anyhow::ensure!(
+        nonfinite == 0,
+        "{nonfinite} of {} pair score(s) came back non-finite — refusing to rank on them \
+         (a NaN logit compares false against everything and would land in an arbitrary \
+         position)",
+        out.len()
+    );
+    Ok((out, cut))
+}
+
 /// Build a model's `Embedder` through the registry — the ONLY constructor path
 /// (R7: no inline backend construction at call sites).
 ///
@@ -381,6 +527,57 @@ pub(crate) fn open_model(
     (spec.open)(spec, kind)
 }
 
+/// Load a judge's GRAPH (a [`LoadedScorer`]) through the registry's entry —
+/// the scoring twin of [`open_model`], and the only place a `LoadRequest` for
+/// a cross-encoder is assembled.
+///
+/// Deliberately returns [`LoadedScorer`], not `Embedder`: the value cannot
+/// embed, so no caller can accidentally route a score into the index (see
+/// [`LoadedScorer`]). The registry's `open_scorer` fn pointer is what a
+/// command calls; this is the mechanism under it.
+pub(crate) fn load_scorer(
+    spec: &'static crate::models::registry::ModelSpec,
+    kind: RuntimeKind,
+) -> Result<Box<dyn LoadedScorer>> {
+    anyhow::ensure!(
+        spec.role == crate::models::registry::Role::Judge,
+        "`{}` is registered as an embedder; `infer::load_scorer` only serves judges",
+        spec.name
+    );
+    anyhow::ensure!(
+        spec.runtimes.contains(&kind),
+        "judge `{}` does not support runtime `{}` (supported: {}). Use \
+         `--infer-runtime {}` or --judge f2llm.",
+        spec.name,
+        kind.as_str(),
+        spec.runtimes
+            .iter()
+            .map(|r| r.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+        spec.runtimes
+            .first()
+            .map(|r| r.as_str())
+            .unwrap_or(RuntimeKind::DEFAULT.as_str())
+    );
+    let dir = spec.dir();
+    let weights = spec.weights_for(&dir, kind).with_context(|| {
+        format!(
+            "judge `{}` ships no weights for runtime `{}`",
+            spec.name,
+            kind.as_str()
+        )
+    })?;
+    runtime(kind)?.load_scorer(&LoadRequest {
+        weights: &weights,
+        model_name: spec.name,
+        dim: spec.dim,
+        pooling: spec.pooling,
+        graph: spec.graph,
+        output: "logits",
+    })
+}
+
 /// The `model_id` a DAEMON SOCKET is named after.
 ///
 /// Deliberately NOT the index identity. `model_id` must stay runtime-free (the
@@ -408,10 +605,13 @@ pub(crate) fn socket_key(model_id: &str, runtime: RuntimeKind) -> String {
 pub(crate) fn identity() -> Result<(String, u32)> {
     use crate::models::registry;
     if let Some(name) = std::env::var("EGR_EMBEDDER").ok() {
-        let spec = registry::by_cli_name(&name).ok_or_else(|| {
+        // Embedder-scoped on purpose: a JUDGE entry has an identity too (it
+        // hashes real artifacts), and letting that name pick a socket would
+        // put a cross-encoder's id where an index's `model_id` belongs.
+        let spec = registry::embedder_by_cli_name(&name).ok_or_else(|| {
             anyhow::anyhow!(
                 "EGR_EMBEDDER must be one of: {} (got '{name}')",
-                registry::cli_names()
+                registry::embedder_cli_names()
             )
         })?;
         return (spec.identity)(spec);

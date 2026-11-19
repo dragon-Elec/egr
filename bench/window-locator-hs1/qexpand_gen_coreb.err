@@ -1,0 +1,7 @@
+[sentinel 01:18:21] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 01:18:21] start ram_avail 4405 MB (floor 900), vram_used 585 MB (ceiling 6500), grace 20s
+hs1 hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+coreb: 120 queries, 780 docs to write
+coreb: 120 queries, 900 corpus chunks
+E-hs1 vocabulary: 711 corpus tokens; sample ['int', 'for', 'return', 'main', 'end', 'long', 'new', 'result', 'fmt', 'else']
+resuming: 104 queries already expanded

@@ -49,11 +49,38 @@ Arm A re-scored to **36/40/45/.8133**, the committed reference. Trusted.
 | **pick32 (1 draw)** | 35/48 | 41/48 | **47/48** | .8083 | 21.3¹ | 1.00 | +0.059 | +0.088 |
 | **E2 (2 nominal draws)** | 35/48 | 42/48 | 47/48 | .8118 | **42.5** | **2.00** | **0.000** | **+0.117** |
 | **E2s (gated second draw)** | 35/48 | 42/48 | 47/48 | .8118 | 27.9 | 1.31 | 0.000 | +0.104 |
-| **RRF k=60** | 36/48 | 41/48 | **46/48** | **.8154** | 21.3¹ | 1.00 | 0.000 | 0.000 |
+| **RRF k=60** | 36/48 | 41/48 | **46/48** | **.8154** | **28.8** | **1.36** | 0.000 | 0.000 |
 
 ¹ pairs/q is over the 48 scored queries, whose unions are smaller than 25
 (median 21.3); the shipped figure of 25 counts every candidate in all 50. The
-**ratio** column is what matters and it is unaffected: E2 is exactly **2.00×**.
+E2 and E2s ratios are unaffected by that denominator: E2 is exactly **2.00×**.
+
+> **CORRECTION (2026-11-19, after the implementation lane's audit).** The RRF
+> row originally read `21.3 / 1.00`, on the claim that "the static leg adds
+> zero judge pairs". **That claim was false.** The leg this arm fused is
+> `maxsim_logit`, which is hs1's JUDGE logit on the located window —
+> verified `maxsim_logit == win_logits[maxsim_pick]` on **379 of 379**
+> windowed candidates, exactly. So every windowed candidate paid a **second
+> judge draw**:
+>
+> ```
+> head pairs (48 queries)         1021        = 21.3/q
+> extra judge pairs (windowed)     363        =  7.6/q   (363/48)
+> RRF-maxsim TRUE total           1384        = 28.8/q  = 1.36x shipped
+> ```
+>
+> The multiplier is not a constant: it is `1 + (windowed candidates / total
+> candidates)`, because only windowed candidates take the second draw. On this
+> corpus that fraction is 363/1021 = 0.355, so 1.355×. The corrected row above
+> uses the measured values.
+>
+> **What does NOT change:** RRF-maxsim's metrics (36/41/46/.8154) and its
+> `corr(score, N_effective) = 0.000`, because the arm still takes one draw per
+> candidate *per leg* and the bias analysis was never about judge calls. The
+> loader-value claim in `REPORT_RRF_PMEAN.md` ("+1 found / +4 top1 from
+> swapping the located leg's signal") is a **picker comparison between two
+> judge-scored legs** and still holds. What is retracted is only the cost
+> number.
 
 ### Criteria
 

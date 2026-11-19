@@ -21,7 +21,7 @@ query (q30) has a 15-of-16 union there. Both compromises are declared below.
 | arm | top1 | top3 | found@10 | MRR | pairs/q | × ship | queries whose rank moved |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **A (shipped slice)** | **36/48** | 40/48 | 45/48 | .8133 | 21.3 | 1.00 | — |
-| **RRF-maxsim** (needs loader) | **36/48** | 41/48 | **46/48** | **.8154** | 21.3 | 1.00 | 11 |
+| **RRF-maxsim** (needs loader) | **36/48** | 41/48 | **46/48** | **.8154** | **28.8** | **1.36** | 11 |
 | **RRF-pmean** (loader-free) | 32/48 | 39/48 | **45/48** | .7630 | 21.3 | 1.00 | 11 |
 | RRF-pmean-logit (loader-free) | 35/48 | 41/48 | **45/48** | .7986 | 21.3¹ | 1.00¹ | 9 |
 | **RRF-static** (loader-free) | 26/48 | 36/48 | **44/48** | .6799 | 21.3 | 1.00 | 17 |
@@ -31,6 +31,22 @@ window**. It looks free above because only the 442 windowed candidates have a
 pmean window at all; the other **579 short candidates** would need an extra
 hs1 call each to join that leg honestly, so its true cost is ~1.5–2× pairs. It
 is reported for completeness, not as a candidate.
+
+> **CORRECTION (2026-11-19, implementation-lane audit).** This report said RRF
+> arms cost "the same as A — one hs1 draw per candidate; the second leg is a
+> static score and needs no judge call". **Wrong for `RRF-maxsim`.** Its leg is
+> `maxsim_logit`, hs1's JUDGE logit on the located window (verified identical to
+> `win_logits[maxsim_pick]` on 379/379 windowed candidates), so it pays a second
+> judge draw on every windowed candidate: **+363 pairs / 48 queries = 7.6/q**,
+> making its true cost **28.8/q = 1.36×**, not 1.00×. `RRF-pmean` and
+> `RRF-static` genuinely are 1.00× — their legs are static quantities
+> (`pmean_conf`, stage-1 order) — so only the maxsim row is corrected.
+>
+> The report's central comparison (RRF-maxsim 46 found vs RRF-pmean 45, both
+> judge-scored legs, same k, same queries) is unaffected: both legs are judge
+> logits in that comparison, so the difference remains attributable to the
+> picker's agreement with the judge (+0.792 vs +0.264 Spearman), not to a cost
+> asymmetry between the arms.
 
 ### Leg-leg Spearman vs the head leg (median over queries)
 

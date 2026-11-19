@@ -409,7 +409,7 @@ does **not** explain quick's ordering either: `quick`'s output order comes
 from the decided leg's score (f2llm rerank cosine, or potion static cosine
 under `--fast`), not from the fusion sum.
 
-### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--judge hs1|embedder] [--budget SECONDS] [--rerank-slice-words N] [--union-cap N] [--static-depth N|auto] [--bm25-quota N|auto] [--no-ignore]`
+### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--judge hs1|embedder] [--locator off|pick|maxsim-rrf] [--budget SECONDS] [--rerank-slice-words N] [--union-cap N] [--static-depth N|auto] [--bm25-quota N|auto] [--no-ignore]`
 
 One-shot semantic retrieval over a tree that has **never been indexed**: walk
 it, chunk it, rank, print, exit. No index directory, no persistent state,
@@ -462,7 +462,7 @@ snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
 language gets depth 25 and the semantic side leads (equal-weight fusion
 measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
 
-**Ranking knobs (five flags; each has an `EGR_`-prefixed env twin, and a flag
+**Ranking knobs (six flags; each has an `EGR_`-prefixed env twin, and a flag
 beats the env beats the default).** `--judge` selects a MODEL; the rest are
 candidate-selection / input-shape knobs. None is ceremony: `quick` is a
 no-index, read-only path that persists nothing, so none of them enters
@@ -470,6 +470,32 @@ no-index, read-only path that persists nothing, so none of them enters
 all (a judge change must never force a re-index).
 - `--judge hs1|embedder` (default `hs1`; env `EGR_JUDGE`): the stage-2 model,
   described above. Junk is exit 2 naming both arms, never a silent fallback.
+- `--locator off|pick|maxsim-rrf` (default `off`; env `EGR_LOCATOR`): a static
+  per-token window locator over the potion table that can change **which text
+  the judge reads** and/or **reorder** rerank candidates. It is judge-agnostic:
+  it composes with `--judge hs1` and `--judge embedder` alike, and it never
+  changes the `judge`/`judge_load` fields.
+  - `off` — today's behaviour, and byte-identical to it. The 16 MB table is
+    never opened (`timings_ms.locator` is 0).
+  - `pick` — a candidate whose chunk is longer than one 32-token window is
+    judged on its **located window** instead of the head slice; short chunks
+    are unchanged. One judge draw per candidate, so the cost is **exactly 1.00×**
+    the judged pairs of `off`. Measured on the probe corpus: **47/48 found@10,
+    35/48 top1, 0.8083 MRR** against `off`'s 45/36/0.8133.
+  - `maxsim-rrf` — keeps today's slices and **adds a second judged text** (the
+    located window) for every windowed candidate, then fuses the two judge
+    orders with RRF (k=60). Measured **46/48 found@10, 36/48 top1, 0.8154 MRR**.
+    **Cost is `1 + windowed/total` judged pairs** — 1.36× on the probe corpus
+    (379 windowed of 1021 candidates), and exactly 2.00× on a corpus where
+    every candidate is windowed. `timings_ms.judge_pairs` reports the real
+    figure per run; do not infer it from the flag name.
+
+  All three modes are **reorder-only**: `quick` persists nothing, so
+  `--locator` is excluded from `ceremony::document_digest` for the same reason
+  `--union-cap` is (memory #3147). Junk is exit 2 naming the three values.
+  There is deliberately **no** mode that ranks by the raw static MaxSim score:
+  that shape measured 27/48 top1 and 44/48 found — worse than the shipped
+  default — so it is a documented null in `bench/`, not a knob.
 - `--rerank-slice-words N` (default 110; env `EGR_RERANK_SLICE_WORDS`): rerank
   slice length in words. **`0` reranks the WHOLE chunk** (no slicing). This is
   the one that changes the text reaching the embedder (slices are embedded) — it
@@ -490,7 +516,9 @@ all (a judge change must never force a re-index).
   `legs`/`cosine`/`bm25`/`rrf`, `match` at `--detail snippet`, `body` at
   `--detail full`), plus top-level `mode` (`"static+rerank"` |
   `"static-only"`), `judge` (the artifact identity of the model that ordered
-  the results — `null` when no rerank ran), `est_seconds` (recomputed after
+  the results — `null` when no rerank ran), **`locator` (`"pick"` /
+  `"maxsim-rrf"` / `null`)** naming the window locator that touched the order,
+  `est_seconds` (recomputed after
   backend selection, so it matches the work actually done — a stub rerank
   backend excludes the rerank term), and a per-hit `cosine_source`
   (`"rerank"` = an hs1 logit | `"rerank_cosine"` = an embedder's cosine |
@@ -557,15 +585,21 @@ all (a judge change must never force a re-index).
   (`binary`/`too_big`/`non_utf8`/`failed`) are counted and named in the JSON.
 - `timings_ms` uses `search`'s convention (integer ms, `0` = stage did not
   run): `walk`, `static`, `fts`, `rerank`, `judge_load`, `embedder_load`,
-  `session_load`, `tokenizer_load`, `daemon`, `via_daemon`, `total`.
+  `session_load`, `tokenizer_load`, `daemon`, `via_daemon`, **`locator`**,
+  **`judge_pairs`**, `total`.
   `judge_load` is the JUDGE's load cost and `embedder_load` is kept at the
   same value for parser compatibility — for `quick` it has always meant "the
-  rerank backend's load", never the index embedder's.
+  rerank backend's load", never the index embedder's. `locator` is the
+  locator's own cost (0 when `--locator off`), kept separate for the same
+  reason. **`judge_pairs` is the count of texts actually sent to the judge**,
+  emitted so a run's cost is machine-checkable: `maxsim-rrf` pays a second draw
+  on every windowed candidate, and a report that claimed otherwise is why this
+  field exists.
 - Requires the potion artifact at `models/potion/`: `quick` is the only
   command that loads it (sha256-verified like every backend, SPEC §5).
 
 JSON:
-`{"query","k","mode","judge","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs","cosine","cosine_source","bm25","rrf","match"?|"body"?}],"timings_ms":{…}}`
+`{"query","k","mode","judge","locator","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs","cosine","cosine_source","bm25","rrf","match"?|"body"?}],"timings_ms":{…}}`
 
 Measured on `probe/corpus` (6 cores, 42 files; median of 50 queries, hs1
 judge, in-process): walk 10 ms, static 88 ms, fts 1 ms, **judge load 845 ms**,

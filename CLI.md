@@ -409,7 +409,7 @@ does **not** explain quick's ordering either: `quick`'s output order comes
 from the decided leg's score (f2llm rerank cosine, or potion static cosine
 under `--fast`), not from the fusion sum.
 
-### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--budget SECONDS] [--rerank-slice-words N] [--union-cap N] [--static-depth N|auto] [--bm25-quota N|auto] [--no-ignore]`
+### `egr quick <QUERY> <PATH> [--k N] [--detail paths|snippet|full] [--per-file N] [--fast] [--judge hs1|embedder] [--budget SECONDS] [--rerank-slice-words N] [--union-cap N] [--static-depth N|auto] [--bm25-quota N|auto] [--no-ignore]`
 
 One-shot semantic retrieval over a tree that has **never been indexed**: walk
 it, chunk it, rank, print, exit. No index directory, no persistent state,
@@ -424,17 +424,44 @@ refused in ~1 s at flat memory instead of being read into RAM first.
 
 Two stages. A tiny static filter (`potion-code-16M-v2`, 16 MB, ~880 chunks/s)
 scores EVERY chunk; a candidate set (static top 15/25 ∪ BM25 top 10, deduped,
-capped at 28) is then reranked by the normal f2llm backend over ~110-word
-slices in ONE `embed_batch` call, so a warm daemon (~6 ms) actually pays off.
+capped at 28) is then **judged** over ~110-word slices in ONE batched call.
+
+**`--judge`** (env `EGR_JUDGE`, default `hs1`) selects the stage-2 model:
+
+- `hs1` (default) — `hs-rerank-1`, a **cross-encoder**. Each `(query, slice)`
+  is tokenized as a PAIR (the tokenizer's own `<bos> A <eos> B <eos>`
+  template; no `query:`/`document:` prefixes) and yields ONE raw logit, and
+  the candidate list is ordered by that logit descending. Raw, never
+  squashed: a sigmoid would compress exactly the gaps that do the ordering.
+  Measured on this repo's probe stratum (50 queries, `probe/corpus`):
+  **35/50 top-1, 39/50 top-3, MRR .757**, against f2llm's **29/50, 37/50,
+  .693**. It needs `models/hs-rerank-1/` (195 MB). If those artifacts are
+  absent and hs1 was NOT explicitly asked for, the run falls back to
+  `embedder` with one stderr note; an explicit `--judge hs1` fails naming the
+  missing files.
+- `embedder` — the configured embedder (`f2llm`/`gemma`) embeds the query and
+  each slice and ranks by cosine, in one `embed_batch` call — the pre-hs1
+  behaviour and the **rollback**. It is also the warm-daemon path: the
+  cross-encoder runs in-process (no scorer request kind on the wire yet), so
+  this is the arm that reuses a running daemon.
+
+A cross-encoder is **not** an index embedder: it emits no vector, so it can
+never fill `vectors.bin` and its identity never enters `model_id`. `hs1` is
+deliberately not a valid `--embedder`/`EGR_EMBEDDER` value.
+
 Query-shape routing is deterministic: identifier-ish queries (`/`, `::`,
 snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
 language gets depth 25 and the semantic side leads (equal-weight fusion
 measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
 
-**Ranking knobs (four flags; each has an `EGR_`-prefixed env twin, and a flag
-beats the env beats the default).** These are candidate-selection / input-shape
-knobs, not ceremony: `quick` is a no-index, read-only path that persists
-nothing, so none of them enters `ceremony::document_digest`.
+**Ranking knobs (five flags; each has an `EGR_`-prefixed env twin, and a flag
+beats the env beats the default).** `--judge` selects a MODEL; the rest are
+candidate-selection / input-shape knobs. None is ceremony: `quick` is a
+no-index, read-only path that persists nothing, so none of them enters
+`ceremony::document_digest` — including the judge, which embeds nothing at
+all (a judge change must never force a re-index).
+- `--judge hs1|embedder` (default `hs1`; env `EGR_JUDGE`): the stage-2 model,
+  described above. Junk is exit 2 naming both arms, never a silent fallback.
 - `--rerank-slice-words N` (default 110; env `EGR_RERANK_SLICE_WORDS`): rerank
   slice length in words. **`0` reranks the WHOLE chunk** (no slicing). This is
   the one that changes the text reaching the embedder (slices are embedded) — it
@@ -454,12 +481,16 @@ nothing, so none of them enters `ceremony::document_digest`.
   `suppressed_same_file`, `results[]` with `rank`/`path`/`line`/`line_end`/
   `legs`/`cosine`/`bm25`/`rrf`, `match` at `--detail snippet`, `body` at
   `--detail full`), plus top-level `mode` (`"static+rerank"` |
-  `"static-only"`), `est_seconds` (recomputed after backend selection, so
-  it matches the work actually done — a stub rerank backend excludes the
-  rerank term), and a per-hit `cosine_source` (`"rerank"` = f2llm |
-  `"static"` = potion) naming which model produced `cosine` — the same
-  key swaps model between modes, and this field keeps a model swap from
-  reading as a relevance delta. `line`/`line_end` are REAL source line
+  `"static-only"`), `judge` (the artifact identity of the model that ordered
+  the results — `null` when no rerank ran), `est_seconds` (recomputed after
+  backend selection, so it matches the work actually done — a stub rerank
+  backend excludes the rerank term), and a per-hit `cosine_source`
+  (`"rerank"` = an hs1 logit | `"rerank_cosine"` = an embedder's cosine |
+  `"static"` = potion) naming which model produced `cosine` — the same key
+  swaps model between modes, and these fields keep a model swap from reading
+  as a relevance delta. **`cosine` is a logit under `hs1` and a cosine under
+  `embedder`/`static`: only the ORDER is comparable across judges, never the
+  value.** `line`/`line_end` are REAL source line
   numbers from the chunker. `match` is a term locator (`synthetic: false`)
   ONLY when the lexical leg actually found the hit's chunk; every
   rerank- or static-scored hit reports a preview (`synthetic: true`) —
@@ -507,26 +538,36 @@ nothing, so none of them enters `ceremony::document_digest`.
     a 15 GB tree is refused in ~1 s while still walking.
 - **All-binary or no-text tree**: exit 1 with counts named
   (`"412 files, 412 binary"`), not exit-0 "no results".
-- **`--fast`**: static + BM25 only, no f2llm rerank (~1.1 s at 2 MB versus
-  ~2.6 s), `mode: "static-only"`. Quality ceiling: ranking is
-  potion-cosine, which is noisier than the f2llm rerank — fine for a
-  quick-look, not for adjudication. `timings_ms` proves the skip:
-  `rerank=0 embedder_load=0`, same zero-means-elided contract as
+- **`--fast`**: static + BM25 only, no judge (~1.1 s at 2 MB versus ~2 s),
+  `mode: "static-only"`, `judge: null`. Quality ceiling: ranking is
+  potion-cosine, which is noisier than either judge — fine for a quick-look,
+  not for adjudication. `timings_ms` proves the skip: `rerank=0
+  judge_load=0 embedder_load=0`, same zero-means-elided contract as
   `--vector-weight 0`.
 - Walk behaviour matches `index` exactly (same walker): ignore files,
   explicit-path wins, `--no-ignore`. Skip categories
   (`binary`/`too_big`/`non_utf8`/`failed`) are counted and named in the JSON.
 - `timings_ms` uses `search`'s convention (integer ms, `0` = stage did not
-  run): `walk`, `static`, `fts`, `rerank`, `embedder_load`, `session_load`,
-  `tokenizer_load`, `daemon`, `via_daemon`, `total`.
+  run): `walk`, `static`, `fts`, `rerank`, `judge_load`, `embedder_load`,
+  `session_load`, `tokenizer_load`, `daemon`, `via_daemon`, `total`.
+  `judge_load` is the JUDGE's load cost and `embedder_load` is kept at the
+  same value for parser compatibility — for `quick` it has always meant "the
+  rerank backend's load", never the index embedder's.
 - Requires the potion artifact at `models/potion/`: `quick` is the only
   command that loads it (sha256-verified like every backend, SPEC §5).
 
 JSON:
-`{"query","k","mode","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs","cosine","cosine_source","bm25","rrf","match"?|"body"?}],"timings_ms":{…}}`
+`{"query","k","mode","judge","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs","cosine","cosine_source","bm25","rrf","match"?|"body"?}],"timings_ms":{…}}`
 
-Measured on the reference tree (6 cores, 2 MB / 942 chunks / ~669k tokens):
-walk+chunk 0.01 s, static 1.07 s, f2llm rerank of ≤28 slices 1.5–2.6 s → **~3 s wall**, ~1.1 s with `--fast`, peak RSS ~197 MB (bounded by `--max-bytes`, not tree size).
+Measured on `probe/corpus` (6 cores, 42 files; median of 50 queries, hs1
+judge, in-process): walk 10 ms, static 88 ms, fts 1 ms, **judge load 845 ms**,
+judge scoring ~851 ms → **total ~1.8 s**, **peak RSS ~568 MB** (median; max
+595). With `--judge embedder` on the same box: judge load 472 ms, scoring
+1434 ms, total ~2.0 s, peak ~530 MB. `--fast` is ~0.1 s + potion load.
+Peak RSS stays O(retained text + model), bounded by `--max-bytes` rather than
+tree size — but note the hs1 session is the dominant term (~450 MB marginal,
+the split-mmapped weights plus ORT state), so `quick` with hs1 is a ~0.6 GB
+process, not a ~0.2 GB one.
 
 ### `egr status`
 

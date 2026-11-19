@@ -1,0 +1,68 @@
+jina artifact: jina-reranker-v1-tiny-en:5fa8508528828b4a:0046da43cc8c424b
+ceremony ids:  [0, 28489, 30774, 2, 2, 49121, 33920, 2]  (<s> A </s> </s> B </s>, cls=0 sep=2)
+pools:         pools.json
+hs1 artifact:  hs-rerank-1:fa59a8798e868226:609d8f4c067cd395  (Arm A reused, hs1 not loaded here)
+pairs scored:  2142   max pair tokens: 965 (ceiling 8192)
+pairs exactly at 512 tokens: 0  (must be 0 — no truncation)
+  J-slice  pair tokens: n=1071 median=87 max=965 mean=165
+  J-whole  pair tokens: n=1071 median=87 max=965 mean=190
+
+per-query top1-vs-top2 logit margin (flat judge => noisy order)
+  J-slice  median gap 0.4636 min +0.0025 max 3.9360
+  J-whole  median gap 0.5150 min +0.0016 max 3.9492
+
+arm                        n     top1     top3 found@10     MRR
+hs1-A 110w slice          48   36/48    40/48    45/48   0.8133
+J-slice jina 110w         48   30/48    34/48    39/48   0.6993
+J-whole jina whole        48   31/48    34/48    40/48   0.7038
+
+candidate-set misses (excluded, same for every arm): [18, 19]
+
+C1 — reproduction gate (jina-slice vs hs1-A)
+  top1 30 vs hs1 36 (need >= 30)
+  found@10 39 vs hs1 45 (need >= 39)
+  -> IN hs1 BALLPARK
+
+C2 — DECISIVE: J-whole vs J-slice (same model, width is the only change)
+  delta top1     +1
+  delta top3     +0
+  delta found@10 +1
+  delta MRR      +0.0045
+  gain criterion (found@10 >= +2 OR top1 >= +2): NOT MET
+  no-fall criterion (top3 >= 0 AND MRR >= 0):    MET
+  VERDICT: CONTEXT DOES NOT HELP — selectivity binds; the jina wide-context line is closed and the selector/loader road is strengthened
+
+per-query J-whole vs J-slice: improved 4 [14, 41, 43, 48]
+                              worsened 6 [0, 1, 2, 8, 17, 44]
+                              unchanged 38
+queries whose relevant chunk is <=110 words (arms are near-identical by construction): 41
+
+C4 — per stratum (top1 / top3 / found@10 / MRR)
+  lexical (n_total=24)
+    hs1-A 110w slice         24/24 24/24 24/24 1.0000
+    J-slice jina 110w        23/24 24/24 24/24 0.9792
+    J-whole jina whole       24/24 24/24 24/24 1.0000
+  semantic (n_total=26)
+    hs1-A 110w slice         12/24 16/24 21/24 0.6266
+    J-slice jina 110w         7/24 10/24 15/24 0.4195
+    J-whole jina whole        7/24 10/24 16/24 0.4077
+
+C3 — latency (REPLICA: python ORT 1.27 CPU, intra=6; shipped is ORT 1.31/Rust)
+  J-slice  per-query median   348.6 ms  p90  1027.7 ms  total   22657 ms -> x50   17431 ms
+  J-whole  per-query median   482.9 ms  p90  1031.2 ms  total   27928 ms -> x50   24145 ms
+  across repeat runs (same pools, same session config):
+    J-slice  run totals ms: 22657 22457 22817  -> MEDIAN 22657 ms per 50-query run
+    J-whole  run totals ms: 27928 27941 28405  -> MEDIAN 27941 ms per 50-query run
+  session load 184 ms (excluded from the arm numbers)
+  hs1 on record (REPLICA, that lane): ~800 ms/slice run, ~1028 ms/whole run
+
+THE MOTIVATING QUERIES (relevant chunk > 110 words): rank per arm
+  idx 40 sema words=[262, 167] hs1-A=15 J-slice=1 J-whole=1  'which peripheral kept dropping and coming back'
+  idx 41 sema words=[167, 262] hs1-A=8 J-slice=5 J-whole=3  'the machine punished a heavy compilation by termin'
+  idx 42 sema words=[262, 167] hs1-A=6 J-slice=2 J-whole=2  'the disk turned unwritable following metadata dama'
+  idx 43 sema words=[14, 247] hs1-A=1 J-slice=7 J-whole=5  'repeated rejected logins using well-known account '
+  idx 45 sema words=[167] hs1-A=1 J-slice=1 J-whole=1  'excessive heat triggered an emergency halt'
+  idx 46 lexi words=[167, 247, 262] hs1-A=1 J-slice=1 J-whole=1  'Out of memory: Killed process'
+  idx 47 lexi words=[14, 247] hs1-A=1 J-slice=1 J-whole=1  'Failed password for invalid user'
+  idx 48 lexi words=[167, 262] hs1-A=1 J-slice=2 J-whole=1  'device descriptor read/64'
+  idx 49 lexi words=[167, 262] hs1-A=1 J-slice=1 J-whole=1  'Call Trace'

@@ -1,0 +1,64 @@
+queries where >=1 CANDIDATE exceeds 110 words (extra text scored): 43/50
+queries where the RELEVANT chunk exceeds 110 words (answer may be cut): 9/50 -> [40, 41, 42, 43, 45, 46, 47, 48, 49]
+
+subset                       arm          n   top1   top3 found@10     MRR
+ALL scored                   hs1-A       48     36     40       45  0.8133
+ALL scored                   J-slice     48     30     34       39  0.6993
+ALL scored                   J-whole     48     31     34       40  0.7038
+
+candidate >110w              hs1-A       41     32     36       39  0.8438
+candidate >110w              J-slice     41     26     30       33  0.7102
+candidate >110w              J-whole     41     27     30       34  0.7154
+
+relevant >110w               hs1-A        9      6      6        8  0.7065
+relevant >110w               J-slice      9      5      7        9  0.7048
+relevant >110w               J-whole      9      6      8        9  0.7815
+
+sign test (all): improved 4 [14, 41, 43, 48] worsened 6 [0, 1, 2, 8, 17, 44] p=0.7539
+sign test (candidate >110w): improved 4 [14, 41, 43, 48] worsened 6 [0, 1, 2, 8, 17, 44] p=0.7539
+sign test (relevant >110w): improved 3 [41, 43, 48] worsened 0 [] p=0.2500
+
+logit margins (top1 - top2 within a query; a flat judge = noisy ranks)
+  (computed from stored scores in section 4 below for idx 40 only;
+   per-query top-2 gap requires the raw score vectors — not stored)
+
+--- idx 40: 'which peripheral kept dropping and coming back'
+    targets=['dmesg.log'] union_n=25
+    ranks  hs1-A=15 J-slice=1 J-whole=1
+    rel logits  slice=-1.3102 whole=-1.2504
+    top logits  slice=-1.3102 whole=-1.2504
+    top5 slice=['dmesg.log', 'bundle.min.js', 'app.log', 'k8s.yaml', 'dmesg.log']
+    top5 whole=['dmesg.log', 'dmesg.log', 'bundle.min.js', 'syslog.log', 'app.log']
+    rel chunk dmesg.log words=262
+      words 1-110 ends: 'Receiver [ 0.512009] ata1.00: ATA-11: Samsung SSD 870 EVO 1TB, SVT02B6Q, max'
+      words 110+     : 'SVT02B6Q, max UDMA/133 [ 0.534211] ata1.00: configured for UDMA/133 [ 0.552310] sd 0:0:0:0: [sda] 1953525168 512-byte logical blocks: (1.00 TB/932'
+    rel chunk dmesg.log words=167
+      words 1-110 ends: 'systemd-shutdown[1]: Sending SIGTERM to remaining processes [ 1103.004312] usb 2-3: reset SuperSpeed'
+      words 110+     : 'reset SuperSpeed USB device number 4 using xhci_hcd [ 1103.442198] sd 2:0:0:0: [sdb] tag#0 FAILED Result: hostbyte=DID_ERROR driverbyte=DRIVER_OK [ 1103.442210]'
+
+--- idx 41: 'the machine punished a heavy compilation by terminating it'
+    targets=['dmesg.log'] union_n=25
+    ranks  hs1-A=8 J-slice=5 J-whole=3
+    rel logits  slice=-1.4361 whole=-1.3975
+    top logits  slice=-1.3058 whole=-1.3058
+    top5 slice=['onboarding.md', 'notes.md', 'runbook.md', 'hybrid_search.rs', 'dmesg.log']
+    top5 whole=['onboarding.md', 'notes.md', 'dmesg.log', 'runbook.md', 'dmesg.log']
+    rel chunk dmesg.log words=167
+      words 1-110 ends: 'systemd-shutdown[1]: Sending SIGTERM to remaining processes [ 1103.004312] usb 2-3: reset SuperSpeed'
+      words 110+     : 'reset SuperSpeed USB device number 4 using xhci_hcd [ 1103.442198] sd 2:0:0:0: [sdb] tag#0 FAILED Result: hostbyte=DID_ERROR driverbyte=DRIVER_OK [ 1103.442210]'
+    rel chunk dmesg.log words=262
+      words 1-110 ends: 'Receiver [ 0.512009] ata1.00: ATA-11: Samsung SSD 870 EVO 1TB, SVT02B6Q, max'
+      words 110+     : 'SVT02B6Q, max UDMA/133 [ 0.534211] ata1.00: configured for UDMA/133 [ 0.552310] sd 0:0:0:0: [sda] 1953525168 512-byte logical blocks: (1.00 TB/932'
+
+--- idx 43: 'repeated rejected logins using well-known account names from a single origin'
+    targets=['syslog.log'] union_n=25
+    ranks  hs1-A=1 J-slice=7 J-whole=5
+    rel logits  slice=-1.5354 whole=-1.4911
+    top logits  slice=-1.4319 whole=-1.4319
+    top5 slice=['users.csv', 'auth_server.rs', 'recipe.md', 'app.log', 'metrics.csv']
+    top5 whole=['users.csv', 'auth_server.rs', 'recipe.md', 'app.log', 'syslog.log']
+    rel chunk syslog.log words=14
+    rel chunk syslog.log words=247
+      words 1-110 ends: 'port 22162 ssh2 Nov 9 09:21:00 workstation sshd[4534]: error: maximum authentication attempts'
+      words 110+     : 'authentication attempts exceeded for invalid user postgres from 45.155.205.233 port 22180 ssh2 [preauth] Nov 9 09:25:12 workstation kernel: [ 900.112233]'
+

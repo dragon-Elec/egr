@@ -1,0 +1,75 @@
+48 scored queries
+  and: 50 records, query form 'and', pairs {'pick': 1071, 'pack': 1071, 'static': 1071}, max pair tokens 583
+  or: 50 records, query form 'or', pairs {'pick': 1071, 'pack': 1071, 'static': 1071}, max pair tokens 588
+
+arm                        top1     top3  found@10      MRR  pairs/q
+A (shipped)              36/48    40/48    45/48    0.8133     21.3
+pick32 (needs loader)    35/48   41/48   47/48   0.8083     21.3
+RRF-maxsim (loader)      36/48   41/48   46/48   0.8154     21.3
+and-pick                 35/48    39/48    44/48    0.7870     21.4
+and-pack                 33/48    37/48    44/48    0.7578     21.4
+and-static               34/48    42/48    44/48    0.8003     21.4
+or-pick                  33/48    38/48    46/48    0.7648     21.4
+or-pack                  32/48    36/48    44/48    0.7415     21.4
+or-static                33/48    40/48    46/48    0.7753     21.4
+
+C1 — quality bar (found >= 46 at top1 >= 35)
+  and-pick                 found 44 top1 35 -> fail
+  and-pack                 found 44 top1 33 -> fail
+  and-static               found 44 top1 34 -> fail
+  or-pick                  found 46 top1 33 -> fail
+  or-pack                  found 44 top1 32 -> fail
+  or-static                found 46 top1 33 -> fail
+  => NULL — no BM25 arm clears the bar
+
+C2 — the three recall losses (A ranks 20 / 14 / 15)
+  idx 9: query='after uploading, how do we know the change took effect'
+    and-pick                 rank=21 win=0/1 terms=[]
+      '#!/usr/bin/env bash set -euo pipefail IMAGE="registry.example.com/app:${TAG:?tag required}" docker build -t'
+    and-pack                 rank=18 win=0/1
+      '#!/usr/bin/env bash set -euo pipefail IMAGE="registry.example.com/app:${TAG:?tag required}" docker build -t'
+    and-static               rank=21 win=0/1
+      '#!/usr/bin/env bash set -euo pipefail IMAGE="registry.example.com/app:${TAG:?tag required}" docker build -t'
+    or-pick                  rank=22 win=0/1 terms=[]
+      '#!/usr/bin/env bash set -euo pipefail IMAGE="registry.example.com/app:${TAG:?tag required}" docker build -t'
+    or-pack                  rank=19 win=0/1
+      '#!/usr/bin/env bash set -euo pipefail IMAGE="registry.example.com/app:${TAG:?tag required}" docker build -t'
+    or-static                rank=21 win=0/1
+      '#!/usr/bin/env bash set -euo pipefail IMAGE="registry.example.com/app:${TAG:?tag required}" docker build -t'
+
+  idx 17: query='preventing a burst of keystrokes from spamming the other machine'
+    and-pick                 rank=10 win=0/61 terms=['a']
+      'r _a15=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return'
+    and-pack                 rank=12 win=0/61
+      'r _a15=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b15(e,t){return t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b15(e,t){return e.reduce(function(e,n){return'
+    and-static               rank=12 win=0/61
+      'r _a15=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return'
+    or-pick                  rank=8 win=25/61 terms=['a']
+      '_a18=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return'
+    or-pack                  rank=13 win=25/61
+      'r _a15=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t.concat(e)}catch(e){return[]}}var _a16=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t=JSON.parse(localStorage.getItem("basket")||"[]");return t.concat(e)}catch(e){return[]}}var _a17=function(e){var t.concat(e)}catch(e){return[]}}var'
+    or-static                rank=8 win=0/61
+      'r _a15=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return'
+
+  idx 40: query='which peripheral kept dropping and coming back'
+    and-pick                 rank=1 win=0/46 terms=[]
+      '[ 0.000000] Linux version 6.8.0-45-generic (buildd@lcy02-amd64-042) (gcc'
+    and-pack                 rank=16 win=0/46
+      '[ 0.000000] Linux version 6.8.0-45-generic (buildd@lcy02-amd64-042) (gcc (buildd@lcy02-amd64-042) (gcc 13.2.0)'
+    and-static               rank=11 win=8/46
+      '0.004120] ACPI: Early table checksum verification disabled [ 0.021551] ACPI:'
+    or-pick                  rank=3 win=0/46 terms=[]
+      '[ 0.000000] Linux version 6.8.0-45-generic (buildd@lcy02-amd64-042) (gcc'
+    or-pack                  rank=16 win=0/46
+      '[ 0.000000] Linux version 6.8.0-45-generic (buildd@lcy02-amd64-042) (gcc (buildd@lcy02-amd64-042) (gcc 13.2.0)'
+    or-static                rank=12 win=8/46
+      '0.004120] ACPI: Early table checksum verification disabled [ 0.021551] ACPI:'
+
+C3 — leg-leg Spearman: BM25 window rank vs MaxSim window rank
+  and: BM25 pick == MaxSim pick on 91/461 = 19.7% of multi-window candidates
+  or: BM25 pick == MaxSim pick on 124/461 = 26.9% of multi-window candidates
+
+C4 — selection cost
+  and: pick 373.3 ms/q  pack 812.9 ms/q  static 353.0 ms/q
+  or: pick 379.8 ms/q  pack 837.5 ms/q  static 367.7 ms/q
+

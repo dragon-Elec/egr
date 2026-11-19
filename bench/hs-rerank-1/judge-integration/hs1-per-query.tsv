@@ -1,0 +1,51 @@
+idx	stratum	rank	total_ms	judge_load_ms	score_ms	rss_mb	query	expected
+0	semantic	6	1808	847	831	584	swapping a temporary ticket for permanent keys	auth_server.rs
+1	semantic	2	1703	850	721	595	keeping a session alive without asking the person to sign in again	auth_server.rs
+2	semantic	1	1863	846	887	590	the control users press to hand off authentication to another service	login_page.ts
+3	semantic	1	1880	846	901	590	chopping an overgrown record into safe segments keeping symbols intact	chunker.rs
+4	semantic	1	1844	840	875	567	why measuring by raw octets is wrong for foreign alphabets	chunker.rs
+5	semantic	2	1814	841	840	568	linking stored coordinates to their originating records	store.rs
+6	semantic	1	2199	818	1250	567	how do complementary orderings of answers cooperate	hybrid_search.rs
+7	semantic	1	1895	848	910	567	shrinking a numeric list while its separations stay meaningful	embeddings.md
+8	semantic	2	1841	841	870	567	where to start when the site is failing	runbook.md
+9	semantic	0	1813	839	843	591	after uploading, how do we know the change took effect	deploy.sh
+10	semantic	7	1724	848	738	594	what keeps ailing pods from being sent traffic until they answer	k8s.yaml
+11	semantic	1	1903	848	922	584	things i need to restock in the pantry	shopping.txt
+12	semantic	1	1749	835	786	567	baking instructions for a sweet dessert	recipe.md
+13	semantic	1	2263	837	1294	567	numbers showing processor load over time	metrics.csv
+14	semantic	1	1836	836	872	578	record of a meltdown with clocks on every line	app.log
+15	semantic	1	1658	829	695	591	pulling headlines and anchors from a remote site	scraper.py
+16	semantic	4	2062	846	1087	567	where selected items persist between visits	bundle.min.js
+17	semantic	0	2032	843	1060	567	preventing a burst of keystrokes from spamming the other machine	bundle.min.js
+18	semantic	0	1803	822	850	585	repeating a failed network call with increasing pause	bundle.min.js|lib/retry.rs
+19	semantic	0	1739	842	765	567	how is the amount of everything added up	bundle.min.js
+20	lexical	1	1346	827	388	567	access_token refresh_token	auth_server.rs
+21	lexical	1	1417	846	438	568	token_endpoint grant_type	auth_server.rs
+22	lexical	1	1299	835	335	568	maxUnavailable maxSurge	k8s.yaml
+23	lexical	1	1334	842	363	568	livenessProbe healthz	k8s.yaml
+24	lexical	1	1797	838	825	589	kubectl rollout status	deploy.sh
+25	lexical	1	1611	853	626	568	docker push registry.example.com	deploy.sh
+26	lexical	1	1711	830	747	588	reciprocal rank fusion	hybrid_search.rs
+27	lexical	1	1524	833	558	568	HashMap total_cmp	hybrid_search.rs
+28	lexical	1	1443	829	484	568	is_char_boundary	chunker.rs
+29	lexical	1	1360	837	394	567	max_chars	chunker.rs
+30	lexical	1	1578	839	610	568	EGR2 calibration scales	store.rs
+31	lexical	1	1422	831	463	567	Matryoshka leading coordinates	embeddings.md
+32	lexical	1	1792	833	830	567	BeautifulSoup html.parser	scraper.py
+33	lexical	1	1803	837	839	567	localStorage basket	bundle.min.js
+34	lexical	1	1698	822	745	567	dark chocolate bar	shopping.txt
+35	lexical	1	1564	834	601	567	180 C 35 minutes	recipe.md
+36	lexical	1	1440	835	476	568	rss_mb latency_ms	metrics.csv
+37	lexical	1	1724	831	764	568	queue depth saturated	app.log
+38	lexical	1	1881	834	915	581	on-call incident severity	runbook.md
+39	lexical	1	2144	856	1157	567	signin onclick	login_page.ts
+40	semantic	0	1782	840	812	567	which peripheral kept dropping and coming back	dmesg.log
+41	semantic	8	1762	828	800	573	the machine punished a heavy compilation by terminating it	dmesg.log
+42	semantic	6	1840	842	867	567	the disk turned unwritable following metadata damage	dmesg.log
+43	semantic	1	1822	832	855	592	repeated rejected logins using well-known account names from a single origin	syslog.log
+44	semantic	2	1812	850	826	585	background dump finished and how big was it	app.log
+45	semantic	1	2652	836	1683	590	excessive heat triggered an emergency halt	dmesg.log
+46	lexical	0	1597	821	644	567	Out of memory: Killed process	dmesg.log|syslog.log
+47	lexical	1	1525	837	556	568	Failed password for invalid user	syslog.log
+48	lexical	1	1610	858	620	567	device descriptor read/64	dmesg.log
+49	lexical	1	1451	823	499	567	Call Trace	dmesg.log

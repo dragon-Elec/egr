@@ -1,0 +1,51 @@
+idx	stratum	rank	total_ms	judge_load_ms	score_ms	rss_mb	query	expected
+0	semantic	4	2218	484	1611	538	swapping a temporary ticket for permanent keys	auth_server.rs
+1	semantic	2	1768	476	1170	543	keeping a session alive without asking the person to sign in again	auth_server.rs
+2	semantic	4	2098	476	1498	545	the control users press to hand off authentication to another service	login_page.ts
+3	semantic	1	2261	468	1670	541	chopping an overgrown record into safe segments keeping symbols intact	chunker.rs
+4	semantic	2	2196	479	1594	525	why measuring by raw octets is wrong for foreign alphabets	chunker.rs
+5	semantic	1	2290	476	1684	528	linking stored coordinates to their originating records	store.rs
+6	semantic	1	2632	536	1969	518	how do complementary orderings of answers cooperate	hybrid_search.rs
+7	semantic	3	2284	476	1680	531	shrinking a numeric list while its separations stay meaningful	embeddings.md
+8	semantic	4	2170	491	1549	527	where to start when the site is failing	runbook.md
+9	semantic	7	2059	467	1468	552	after uploading, how do we know the change took effect	deploy.sh
+10	semantic	8	1881	482	1276	550	what keeps ailing pods from being sent traffic until they answer	k8s.yaml
+11	semantic	1	2393	523	1747	534	things i need to restock in the pantry	shopping.txt
+12	semantic	1	2091	469	1499	519	baking instructions for a sweet dessert	recipe.md
+13	semantic	4	2912	466	2326	512	numbers showing processor load over time	metrics.csv
+14	semantic	2	2253	478	1654	533	record of a meltdown with clocks on every line	app.log
+15	semantic	1	1829	475	1231	548	pulling headlines and anchors from a remote site	scraper.py
+16	semantic	8	2615	474	2018	518	where selected items persist between visits	bundle.min.js
+17	semantic	9	3192	471	2597	571	preventing a burst of keystrokes from spamming the other machine	bundle.min.js
+18	semantic	0	2255	497	1633	538	repeating a failed network call with increasing pause	bundle.min.js|lib/retry.rs
+19	semantic	0	2144	470	1551	533	how is the amount of everything added up	bundle.min.js
+20	lexical	1	1463	474	868	464	access_token refresh_token	auth_server.rs
+21	lexical	1	1322	493	710	461	token_endpoint grant_type	auth_server.rs
+22	lexical	1	1128	481	526	451	maxUnavailable maxSurge	k8s.yaml
+23	lexical	1	1352	482	748	433	livenessProbe healthz	k8s.yaml
+24	lexical	1	1982	478	1382	545	kubectl rollout status	deploy.sh
+25	lexical	1	1732	472	1135	498	docker push registry.example.com	deploy.sh
+26	lexical	1	1969	500	1346	550	reciprocal rank fusion	hybrid_search.rs
+27	lexical	1	1618	472	1024	537	HashMap total_cmp	hybrid_search.rs
+28	lexical	1	1643	477	1045	515	is_char_boundary	chunker.rs
+29	lexical	1	1538	492	924	473	max_chars	chunker.rs
+30	lexical	1	1736	485	1129	500	EGR2 calibration scales	store.rs
+31	lexical	1	1644	476	1046	509	Matryoshka leading coordinates	embeddings.md
+32	lexical	1	2059	472	1464	508	BeautifulSoup html.parser	scraper.py
+33	lexical	1	2106	476	1502	508	localStorage basket	bundle.min.js
+34	lexical	2	2149	520	1497	535	dark chocolate bar	shopping.txt
+35	lexical	1	1642	471	1049	509	180 C 35 minutes	recipe.md
+36	lexical	1	1600	490	987	519	rss_mb latency_ms	metrics.csv
+37	lexical	1	2131	471	1538	528	queue depth saturated	app.log
+38	lexical	3	2360	490	1728	535	on-call incident severity	runbook.md
+39	lexical	1	2818	471	2228	523	signin onclick	login_page.ts
+40	semantic	4	2203	492	1588	504	which peripheral kept dropping and coming back	dmesg.log
+41	semantic	2	2097	471	1505	528	the machine punished a heavy compilation by terminating it	dmesg.log
+42	semantic	1	2230	473	1633	528	the disk turned unwritable following metadata damage	dmesg.log
+43	semantic	1	1919	474	1320	551	repeated rejected logins using well-known account names from a single origin	syslog.log
+44	semantic	2	2193	469	1596	532	background dump finished and how big was it	app.log
+45	semantic	1	3550	473	2950	604	excessive heat triggered an emergency halt	dmesg.log
+46	lexical	1	1872	474	1275	514	Out of memory: Killed process	dmesg.log|syslog.log
+47	lexical	1	1724	475	1126	492	Failed password for invalid user	syslog.log
+48	lexical	1	1739	493	1123	493	device descriptor read/64	dmesg.log
+49	lexical	4	1666	486	1055	518	Call Trace	dmesg.log

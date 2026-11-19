@@ -1,0 +1,34 @@
+{
+ "artifact": "potion tok_onnx.json (no_truncation)",
+ "probe": {
+  "files": {
+   "n": 42,
+   "median": 78.0,
+   "p90": 263,
+   "max": 5784,
+   "over_510": 3,
+   "over_2048": 1
+  },
+  "per_candidate": {
+   "n": 1071,
+   "median": 82,
+   "p90": 1260,
+   "max": 5784,
+   "over_510": 173,
+   "over_2048": 57
+  },
+  "distinct_files": 42
+ },
+ "coreb": {
+  "files": {
+   "n": 900,
+   "median": 254.5,
+   "p90": 673,
+   "max": 1469,
+   "over_510": 171,
+   "over_2048": 0
+  },
+  "docs_written": 900,
+  "note": "one doc == one file, so W1 fallback never fires and W2 == W1"
+ }
+}

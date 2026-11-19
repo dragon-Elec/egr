@@ -81,6 +81,11 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 
 ## Hard rules for this repo
 
+- **The tool is `shell`, and there is no `bash` tool.** Run every command
+  through `shell` — `cargo build`, `git status`, `grep`, a pipeline, anything.
+  There is no `bash` tool to call, so a lane that "uses the bash tool" is
+  writing a call that does not exist and wasting a turn discovering it. If you
+  catch yourself about to name a `bash` tool, that is the mistake: use `shell`.
 - **Hard cap 35 KB (35,840 B) per source file; aim ~30 KB.** Split at a natural
   seam, one file per commit, public API unchanged (`pub use` re-exports). A test
   edit during a pure split means the seam is wrong. **Current violation:
@@ -125,6 +130,8 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   silent branch and promises logs afterwards is shipping an unobservable branch.
 
 ## Build & test
+
+All of these run through the `shell` tool (there is no `bash` tool).
 
 ```bash
 cd /media/ray/data/maintainance/basic-RE/egr

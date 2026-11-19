@@ -65,6 +65,13 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
     // WHICH model ordered the results, by artifact identity. Alongside
     // `cosine_source` this is the pair that keeps a run auditable: `mode` says
     // a rerank ran, `judge` says what ran it.
+    // `locator` sits beside `judge` for the same reason: it names what moved the
+    // order. Absent (null) when `--locator off`, so a reader can tell a plain
+    // rerank from a locator-assisted one without guessing.
+    match out.locator {
+        Some(l) => s.push_str(&format!(",\"locator\":\"{l}\"")),
+        None => s.push_str(",\"locator\":null"),
+    }
     match &out.judge {
         Some(j) => s.push_str(&format!(",\"judge\":{}", json_str(j))),
         None => s.push_str(",\"judge\":null"),
@@ -154,7 +161,7 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
     // an index-embedder load — machine-checkable, like every
     // other elided stage in this codebase.
     s.push_str(&format!(
-        ",\"timings_ms\":{{\"walk\":{},\"static\":{},\"fts\":{},\"rerank\":{},\"judge_load\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"daemon\":{},\"via_daemon\":{},\"total\":{}}}",
+        ",\"timings_ms\":{{\"walk\":{},\"static\":{},\"fts\":{},\"rerank\":{},\"judge_load\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"daemon\":{},\"via_daemon\":{},\"locator\":{},\"judge_pairs\":{},\"total\":{}}}",
         out.timings.walk,
         out.timings.static_ms,
         out.timings.fts,
@@ -165,6 +172,8 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
         out.timings.tokenizer_load,
         out.timings.daemon,
         out.timings.via_daemon,
+        out.timings.locator,
+        out.timings.judge_pairs,
         out.timings.total
     ));
     s.push('}');

@@ -136,6 +136,7 @@ pub(crate) fn cmd_quick(
     overrides: quick::route::Overrides,
     judge: crate::judge::Choice,
     judge_explicit: bool,
+    locator: crate::quick::LocatorMode,
     json: bool,
 ) -> Result<()> {
     let k = k_in.clamp(1, 100);
@@ -168,6 +169,7 @@ pub(crate) fn cmd_quick(
         overrides,
         judge,
         judge_explicit,
+        locator,
     };
     let out = quick::run(&opts).with_context(|| "quick failed")?;
     if json {
@@ -222,6 +224,30 @@ pub(crate) fn cmd_quick(
 /// both arms (exit 2), never a silent fallback to the other judge. `None` from
 /// the parser means "not a judge"; the caller decides the exit class.
 /// Returns the choice and whether it was EXPLICIT (flag or env present).
+/// Validate `--locator` / `EGR_LOCATOR`.
+///
+/// Three values, each with a distinct measured meaning (see `LocatorMode`):
+/// `off` (default), `pick`, `maxsim-rrf`. Junk is a usage-class error (exit 2)
+/// with the accepted list, rather than a silent fallback to `off` — a knob
+/// that quietly ignores a typo is a knob that lies about what ran.
+pub(crate) fn resolve_locator(flag: Option<&str>) -> Result<crate::quick::LocatorMode> {
+    let raw = match flag {
+        Some(v) => v.to_string(),
+        None => match std::env::var("EGR_LOCATOR") {
+            Ok(v) => v,
+            Err(_) => return Ok(crate::quick::LocatorMode::default()),
+        },
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" | "off" => Ok(crate::quick::LocatorMode::Off),
+        "pick" => Ok(crate::quick::LocatorMode::Pick),
+        "maxsim-rrf" => Ok(crate::quick::LocatorMode::MaxSimRrf),
+        other => anyhow::bail!(
+            "--locator must be one of: off (default), pick, maxsim-rrf (got '{other}')"
+        ),
+    }
+}
+
 pub(crate) fn resolve_judge(flag: Option<&str>) -> Result<(crate::judge::Choice, bool)> {
     if let Some(v) = flag {
         let c = crate::judge::Choice::parse(v)

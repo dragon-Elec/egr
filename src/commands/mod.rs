@@ -31,7 +31,7 @@ mod status;
 pub(crate) use check_burn::check_burn;
 pub(crate) use drop::cmd_drop;
 pub(crate) use index::cmd_index;
-pub(crate) use quick::{cmd_quick, resolve_judge, resolve_knobs};
+pub(crate) use quick::{cmd_quick, resolve_judge, resolve_knobs, resolve_locator};
 pub(crate) use search::cmd_search;
 pub(crate) use status::{cmd_status, cmd_status_fleet};
 
@@ -243,3 +243,27 @@ impl FileStats {
 
 #[cfg(test)]
 mod cli_tests;
+
+/// Emit the §7.4 envelope on stdout (when `--json`) with the usage hint and
+/// exit 2. One definition for every argv-level usage failure: rejected flag
+/// names (via `Cli::try_parse`), rejected flag VALUES (`--embedder bogus`,
+/// `--threads 0`, `--detail zzz`, …) and structural argv errors. Exit 2 is
+/// the documented class for "your invocation is malformed" (SPEC §7.4):
+/// an agent that branches on it must see the SAME code whether clap or the
+/// value validator caught the mistake — before v0.7.1 value errors exited 1
+/// and misrouted exactly that agent.
+pub(crate) fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
+    if json_errors {
+        let msg = format!("{e:#}");
+        println!(
+            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+            json_str(&msg),
+            json_str("fix the arguments; see `egr --help`")
+        );
+    } else {
+        // Human mode: clap's own error rendering goes to stderr; match it so
+        // the failure is visible on the same stream a human watches.
+        eprintln!("error: {e:#}");
+    }
+    std::process::exit(2);
+}

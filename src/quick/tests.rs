@@ -111,6 +111,7 @@ pub(super) fn opts_for<'a>(
         // hermetic (no 195 MB load) and so the stub-skip rule they test is
         // exercised where it still exists. The hs1 default has its own test.
         judge: crate::judge::Choice::Embedder,
+        locator: crate::quick::LocatorMode::Off,
         judge_explicit: true,
     }
 }

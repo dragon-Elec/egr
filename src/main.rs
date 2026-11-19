@@ -11,6 +11,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 use commands::{
+    resolve_locator,
     Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet,
     default_hint, json_str, parse_detail, resolve_judge, resolve_knobs,
 };
@@ -236,6 +237,13 @@ enum Cmd {
         /// env EGR_JUDGE.
         #[arg(long, value_name = "NAME")]
         judge: Option<String>,
+        /// Window locator: `off` (default), `pick` or `maxsim-rrf`. Both live
+        /// modes only REORDER rerank candidates — no embedded text changes, so
+        /// neither is a ceremony digest input. `pick` costs no extra judge
+        /// pairs; `maxsim-rrf` judges a second text for every LONG chunk, so
+        /// its cost is `1 + long/total`. env EGR_LOCATOR.
+        #[arg(long, value_name = "MODE")]
+        locator: Option<String>,
     },
     /// Index status: paths, chunk counts, model, consistency verdict.
     Status {
@@ -547,7 +555,7 @@ fn main() -> Result<()> {
         // used to fall through to the command-failure exit (1), which
         // misrouted agents that branch on "exit 2 = my invocation was
         // malformed, fix and retry".
-        usage_fail(json_errors, &e);
+        commands::usage_fail(json_errors, &e);
     }
     // SAFETY: single-threaded; no embedder or walker exists yet. The backend
     // modules read their settings from the environment, which keeps them free
@@ -568,7 +576,7 @@ fn main() -> Result<()> {
     let Some(cmd) = cli.cmd else {
         // No subcommand and no mode: the invocation is malformed. Exit 2 (SPEC
         // §7.4) rather than printing help on the failure path.
-        usage_fail(json_errors, &anyhow::anyhow!("a subcommand is required"));
+        commands::usage_fail(json_errors, &anyhow::anyhow!("a subcommand is required"));
     };
 
     match cmd {
@@ -610,7 +618,7 @@ fn main() -> Result<()> {
             // the command-failure path (exit 1).
             let level = match parse_detail(&detail) {
                 Ok(l) => l,
-                Err(e) => usage_fail(json_errors, &e),
+                Err(e) => commands::usage_fail(json_errors, &e),
             };
             // --show is a deprecated alias for --detail full; it wins when
             // both are given (the more explicit ask).
@@ -637,23 +645,24 @@ fn main() -> Result<()> {
             static_depth,
             bm25_quota,
             judge,
+            locator,
         } => {
             // Same class of validation as `search`'s flags: a nonpositive
             // --budget or --max-bytes is a malformed invocation, exit 2
             // (SPEC §7.4). cmd_quick keeps its own guards for non-argv
             // callers; this arm is the argv path.
             if budget <= 0.0 {
-                usage_fail(
+                commands::usage_fail(
                     json_errors,
                     &anyhow::anyhow!("--budget must be > 0 (got {budget})"),
                 );
             }
             if max_bytes == 0 {
-                usage_fail(json_errors, &anyhow::anyhow!("--max-bytes must be > 0 (got 0)"));
+                commands::usage_fail(json_errors, &anyhow::anyhow!("--max-bytes must be > 0 (got 0)"));
             }
             let level = match parse_detail(&detail) {
                 Ok(l) => l,
-                Err(e) => usage_fail(json_errors, &e),
+                Err(e) => commands::usage_fail(json_errors, &e),
             };
             // The four ranking knobs are flag-value validation too: a bad
             // value (negative slice, out-of-range cap, `0` depth, junk) is a
@@ -668,11 +677,15 @@ fn main() -> Result<()> {
                 bm25_quota,
             ) {
                 Ok(v) => v,
-                Err(e) => usage_fail(json_errors, &e),
+                Err(e) => commands::usage_fail(json_errors, &e),
             };
             let (judge, judge_explicit) = match resolve_judge(judge.as_deref()) {
                 Ok(j) => j,
-                Err(e) => usage_fail(json_errors, &e),
+                Err(e) => commands::usage_fail(json_errors, &e),
+            };
+            let locator = match resolve_locator(locator.as_deref()) {
+                Ok(l) => l,
+                Err(e) => commands::usage_fail(json_errors, &e),
             };
             cmd_quick(
                 &query,
@@ -688,6 +701,7 @@ fn main() -> Result<()> {
                 overrides,
                 judge,
                 judge_explicit,
+                locator,
                 cli.json,
             )
         }
@@ -804,27 +818,3 @@ mod snippet;
 mod store;
 #[cfg(test)]
 mod testlock;
-
-/// Emit the §7.4 envelope on stdout (when `--json`) with the usage hint and
-/// exit 2. One definition for every argv-level usage failure: rejected flag
-/// names (via `Cli::try_parse`), rejected flag VALUES (`--embedder bogus`,
-/// `--threads 0`, `--detail zzz`, …) and structural argv errors. Exit 2 is
-/// the documented class for "your invocation is malformed" (SPEC §7.4):
-/// an agent that branches on it must see the SAME code whether clap or the
-/// value validator caught the mistake — before v0.7.1 value errors exited 1
-/// and misrouted exactly that agent.
-fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
-    if json_errors {
-        let msg = format!("{e:#}");
-        println!(
-            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-            json_str(&msg),
-            json_str("fix the arguments; see `egr --help`")
-        );
-    } else {
-        // Human mode: clap's own error rendering goes to stderr; match it so
-        // the failure is visible on the same stream a human watches.
-        eprintln!("error: {e:#}");
-    }
-    std::process::exit(2);
-}

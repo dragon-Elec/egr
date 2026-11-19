@@ -434,6 +434,54 @@ use super::{LocatorMode, QuickChunk, QuickOptions};
 /// judge saw must never vanish from the output because a static leg missed it.
 /// `Off`/`Pick` return `order` untouched — `Pick` has already changed WHICH
 /// text was judged, so reordering on top of it would be a different arm.
+/// Fuse the head-slice judge order with the LOCATED-WINDOW judge order.
+///
+/// Both legs are judge outputs, which is what the measured arm did. Scores are
+/// per SLOT (not per chunk) because the caller's `order` is a permutation of
+/// slots into chunks and the window scores were produced in that same order.
+pub(crate) fn fuse_judged(
+    order: Vec<usize>,
+    window_score: &std::collections::HashMap<usize, f32>,
+) -> Vec<usize> {
+    if window_score.is_empty() {
+        return order;
+    }
+    // Rank the located-window leg: descending score, stable on slot for ties.
+    let mut leg: Vec<(usize, f32)> = order
+        .iter()
+        .enumerate()
+        .map(|(slot, _)| (slot, window_score.get(&slot).copied().unwrap_or(f32::NEG_INFINITY)))
+        .collect();
+    leg.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
+    let worst = order.len() + 1;
+    let mut leg_rank: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    for (r, (slot, _)) in leg.iter().enumerate() {
+        leg_rank.insert(*slot, r + 1);
+    }
+    // A candidate with no located window keeps the worst leg rank rather than
+    // being dropped: the judge saw it, so it must stay in the output.
+    let mut fused: Vec<(usize, f32)> = order
+        .iter()
+        .enumerate()
+        .map(|(slot, &i)| {
+            let jr = (slot + 1) as f32;
+            let lr = leg_rank.get(&slot).copied().unwrap_or(worst) as f32;
+            (i, 1.0 / (60.0 + jr) + 1.0 / (60.0 + lr))
+        })
+        .collect();
+    fused.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
+    fused.into_iter().map(|(i, _)| i).collect()
+}
+
+#[allow(dead_code)]
 pub(crate) fn fuse(mode: LocatorMode, order: Vec<usize>, located: &LocatorRun) -> Vec<usize> {
     if mode != LocatorMode::MaxSimRrf {
         return order;
@@ -546,6 +594,11 @@ pub(crate) fn run(
     });
     for (rank, (i, _)) in scored.iter().enumerate() {
         out.rank_of.insert(*i, rank + 1);
+    }
+    if std::env::var("EGR_LOCATOR_DEBUG").is_ok() {
+        for (i, sc) in &scored {
+            eprintln!("LEG {:.6} {}", sc, chunks[*i].path);
+        }
     }
     crate::embedder::status_line(&format!(
         "locator: {} over {} candidates ({} windowed, {} query tokens, table {:.1} MB) \

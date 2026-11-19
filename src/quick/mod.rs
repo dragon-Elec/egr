@@ -52,11 +52,16 @@
 //! all-binary tree exits 1 with counts named.
 
 mod fts;
+mod locator;
+mod rerank;
+
 mod potion;
 pub(crate) mod render;
 pub(crate) mod route;
 #[cfg(test)]
 mod judge_tests;
+#[cfg(test)]
+mod locator_wiring_tests;
 #[cfg(test)]
 mod tests;
 
@@ -113,6 +118,42 @@ pub(crate) struct QuickOptions<'a> {
     /// missing falls back to the embedder with a note; an explicit request
     /// fails naming the files (`judge::open_with`).
     pub judge_explicit: bool,
+    /// Window-locator mode (`--locator` / `EGR_LOCATOR`). Default `Off`.
+    pub locator: LocatorMode,
+}
+
+/// What the static window locator is allowed to do to the rerank ORDER.
+///
+/// Both live modes are RANKING changes only: no embedded text changes, so
+/// neither enters `ceremony::document_digest` (memory #3147 — the same
+/// reasoning that keeps `--union-cap` and `--rerank-slice-words` out: a knob
+/// that reorders candidates cannot make an index stale).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum LocatorMode {
+    /// Today's behaviour: judged slices, ordered by judge score.
+    #[default]
+    Off,
+    /// Windowed candidates are JUDGED on their located window instead of the
+    /// head slice; short candidates are unchanged. One judge draw per
+    /// candidate, so this is the 1.00x-cost arm — measured 47/48 found@10,
+    /// 35/48 top1, .8083 MRR on the probe corpus.
+    Pick,
+    /// Candidates are judged on today's slice, then ordered by RRF(k=60) of
+    /// the judge rank and the locator's rank. Measured 46/48 found@10, 36/48
+    /// top1, .8154 MRR. **Costs a second judge draw on every windowed
+    /// candidate** — see `timings.locator_pairs` and CLI.md; the multiplier is
+    /// `1 + windowed/total`.
+    MaxSimRrf,
+}
+
+impl LocatorMode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            LocatorMode::Off => "off",
+            LocatorMode::Pick => "pick",
+            LocatorMode::MaxSimRrf => "maxsim-rrf",
+        }
+    }
 }
 
 /// One chunk of one file, with REAL source line numbers from the chunker —
@@ -325,6 +366,14 @@ pub(crate) struct QuickTimings {
     pub tokenizer_load: u64,
     /// Socket round trips for the rerank; 0 in-process / `--fast`.
     pub daemon: u64,
+    /// Time spent in the static window locator (table load + window scoring),
+    /// in ms; 0 when `--locator off` or no rerank ran.
+    pub locator: u64,
+    /// Judge pairs this run actually paid. Emitted so the locator's cost is
+    /// machine-checkable rather than a claim: `maxsim-rrf` pays a second draw
+    /// on every windowed candidate, and a report that says otherwise is how
+    /// this number came to be needed.
+    pub judge_pairs: usize,
     pub via_daemon: bool,
     pub total: u64,
 }
@@ -363,6 +412,10 @@ pub(crate) struct Outcome {
     /// The judge that decided the order, by artifact identity; `None` when no
     /// rerank ran. `mode` says a rerank ran; this says WHAT ran it.
     pub judge: Option<String>,
+    /// The window locator that touched the order, `None` when `--locator off`.
+    /// Emitted because a changed ORDER with no field naming the cause is exactly
+    /// the kind of unattributable delta `cosine_source` exists to prevent.
+    pub locator: Option<&'static str>,
     pub est_seconds: f64,
     pub files: usize,
     pub suppressed_same_file: usize,
@@ -607,94 +660,18 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     // replaced (kept as the rollback). Both take the WHOLE candidate set in
     // one call — over the daemon each call is a socket round trip, so 28
     // per-slice calls would turn the ~6 ms warm win into 28 round trips.
-    let mut mode = "static-only";
-    let mut judge_name: Option<String> = None;
-    let mut judge_source: Option<&'static str> = None;
-    let mut rerank_score: HashMap<usize, f32> = HashMap::new();
-    if plan.rerank {
-        let t = std::time::Instant::now();
-        let mut judge = crate::judge::open_with(opts.judge, opts.judge_explicit)?;
-        if !judge.semantic() {
-            // A stub backend produces deterministic hash noise; judging by it
-            // can only reorder away good static hits. Skip and say so — `mode`
-            // stays honest (`static-only`) instead of claiming a rerank that
-            // never ran on anything semantic. (hs1 is always semantic; this
-            // arm exists for `--judge embedder` with EGR_EMBEDDER=stub.)
-            crate::embedder::status_line(&format!(
-                "note: judge is {} (no semantic model) — ranking by the static leg only",
-                judge.name()
-            ));
-        } else {
-        // The slice text is built ONCE into owned strings: `Pair` borrows it.
-        let slices: Vec<String> = order
-            .iter()
-            .map(|&i| {
-                slice_words(
-                    chunk_body(&arena, &chunks[i]),
-                    opts.rerank_slice_words,
-                )
-            })
-            .collect();
-        let pairs: Vec<crate::judge::Pair<'_>> = order
-            .iter()
-            .enumerate()
-            .map(|(slot, &i)| crate::judge::Pair {
-                query: opts.query,
-                path: &chunks[i].path,
-                body: &slices[slot],
-            })
-            .collect();
-        // §9.8: the rerank leg scores the query plus every slice in ONE call,
-        // so it can lose text exactly like `search` can — and it did: a
-        // 9014-token query was cut to 2048 and reranked at exit 0 as if the
-        // caller had typed the whole thing (measured, `egr quick` with a
-        // 3000-char CJK-Extension-B query). The label names both possible
-        // offenders: a slice is `slice_words(body, 110)`, which is short for
-        // space-separated text but is the WHOLE chunk for a script that has
-        // no spaces.
-        let since = judge.truncated().count;
-        let scores = judge.score(&pairs)?;
-        limits::enforce_truncated(
-            judge.truncated(),
-            since,
-            judge.name(),
-            judge.via_daemon(),
-            Some("the query or a rerank slice".to_string()),
-        )?;
-        anyhow::ensure!(
-            scores.len() == order.len(),
-            "judge `{}` returned {} scores for {} candidates",
-            judge.name(),
-            scores.len(),
-            order.len()
-        );
-        for (slot, &i) in order.iter().enumerate() {
-            rerank_score.insert(i, scores[slot]);
-        }
-        // Output order = the judge's score, descending. Stable tie-break on
-        // the candidate order the legs produced (sort_by is stable, and
-        // `order` is already the deterministic static∪bm25 order).
-        order.sort_by(|&a, &b| {
-            rerank_score[&b]
-                .partial_cmp(&rerank_score[&a])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        timings.rerank = t.elapsed().as_millis() as u64;
-        timings.daemon = judge.daemon_ms();
-        timings.judge_load = judge.load_ms();
-        // Same value, legacy key: `quick`'s `embedder_load` has always meant
-        // "the rerank backend's load". An existing parser reading it must not
-        // suddenly see 0 while a model was in fact loaded.
-        timings.embedder_load = timings.judge_load;
-        let load = judge.load();
-        timings.session_load = load.session_load_ms;
-        timings.tokenizer_load = load.tokenizer_load_ms;
-        timings.via_daemon = judge.via_daemon();
-        judge_name = Some(judge.name().to_string());
-        judge_source = Some(judge.source());
-        mode = "static+rerank";
-        }
+    let rerank = if plan.rerank {
+        rerank::stage(opts, &arena, &chunks, order.clone(), &mut timings)?
+    } else {
+        rerank::Rerank::default()
+    };
+    let rerank_score = rerank.rerank_score;
+    if !rerank.order.is_empty() {
+        order = rerank.order;
     }
+    let mode = rerank.mode;
+    let judge_name = rerank.judge_name;
+    let judge_source = rerank.judge_source;
     // est_seconds describes the work THIS run decided to do: recomputed
     // from the actual mode, not the pre-selection plan. A stub rerank
     // backend skips the rerank (mode stays static-only) — keeping the plan's
@@ -763,6 +740,7 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     Ok(Outcome {
         mode,
         judge: judge_name,
+        locator: (opts.locator != LocatorMode::Off).then(|| opts.locator.as_str()),
         est_seconds: est,
         files,
         suppressed_same_file,

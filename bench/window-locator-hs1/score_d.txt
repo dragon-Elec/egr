@@ -1,0 +1,113 @@
+artifact: hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+reference arms from: bench/window-locator-hs1/arms.json
+max chunk tokens: 978 (proves no baked 512 cap)
+max hs1 pair tokens: 971 (ceiling 8192)
+hs1 pairs scored: 5355
+
+arm                n     top1     top3  found@10      MRR
+A                 48  36/48    40/48    45/48     0.8133
+B110-mean         48  36/48    40/48    45/48     0.8084
+C110-oracle       48  37/48    40/48    46/48     0.8273
+D110-maxsim       48  37/48    40/48    45/48     0.8168
+D220-maxsim       48  37/48    41/48    45/48     0.8272
+D110-top5         48  37/48    40/48    45/48     0.8169
+D128tok           48  37/48    39/48    45/48     0.8199
+D256tok           48  37/48    42/48    44/48     0.8261
+
+PRE-REGISTERED CRITERIA
+  D110-maxsim
+    found@10 45 vs B110-mean 45  MRR 0.8168 vs A 0.8133
+    idx40 rank=12  idx42 rank=6  both-in-top10=False
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): PASS
+    oracle gap: found@10 +1, top1 +0, MRR +0.0106
+  D220-maxsim
+    found@10 45 vs B110-mean 45  MRR 0.8272 vs A 0.8133
+    idx40 rank=12  idx42 rank=2  both-in-top10=False
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): PASS
+    oracle gap: found@10 +1, top1 +0, MRR +0.0002
+  D110-top5
+    found@10 45 vs B110-mean 45  MRR 0.8169 vs A 0.8133
+    idx40 rank=11  idx42 rank=6  both-in-top10=False
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): PASS
+    oracle gap: found@10 +1, top1 +0, MRR +0.0104
+  D128tok
+    found@10 45 vs B110-mean 45  MRR 0.8199 vs A 0.8133
+    idx40 rank=15  idx42 rank=4  both-in-top10=False
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): PASS
+    oracle gap: found@10 +1, top1 +0, MRR +0.0074
+  D256tok
+    found@10 44 vs B110-mean 45  MRR 0.8261 vs A 0.8133
+    idx40 rank=14  idx42 rank=4  both-in-top10=False
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): FAIL
+    oracle gap: found@10 +2, top1 +0, MRR +0.0012
+
+idx 40: 'which peripheral kept dropping and coming back' targets=['dmesg.log'] rel_words=[262, 167]
+   A            rank=15
+   B110-mean    rank=9
+   C110-oracle  rank=7
+   D110-maxsim  rank=12 logit=-9.292988777160645
+       picked window 1 (offset 55 words, 110w of 4 windows) loc_score=0.2442
+       picked window 0 (offset 0 words, 110w of 4 windows) loc_score=0.2815
+   D220-maxsim  rank=12 logit=-9.456554412841797
+       picked window 0 (offset 0 words, 220w of 3 windows) loc_score=0.2631
+       picked window 0 (offset 0 words, 167w of 1 windows) loc_score=0.2872
+   D110-top5    rank=11 logit=-9.292988777160645
+       picked window 1 (offset 55 words, 110w of 4 windows) loc_score=1.3851
+       picked window 0 (offset 0 words, 110w of 4 windows) loc_score=1.5052
+   D128tok      rank=15 logit=-9.503369331359863
+       picked window 9 (offset 199 words, 51w of 11 windows) loc_score=0.2310
+       picked window 0 (offset 0 words, 42w of 8 windows) loc_score=0.2627
+   D256tok      rank=14 logit=-9.493692398071289
+       picked window 4 (offset 172 words, 90w of 5 windows) loc_score=0.2417
+       picked window 2 (offset 77 words, 88w of 4 windows) loc_score=0.2717
+
+idx 42: 'the disk turned unwritable following metadata damage' targets=['dmesg.log'] rel_words=[262, 167]
+   A            rank=6
+   B110-mean    rank=15
+   C110-oracle  rank=7
+   D110-maxsim  rank=6 logit=-7.482283592224121
+       picked window 0 (offset 0 words, 110w of 4 windows) loc_score=0.3340
+       picked window 0 (offset 0 words, 110w of 4 windows) loc_score=0.2993
+   D220-maxsim  rank=2 logit=-6.680147171020508
+       picked window 0 (offset 0 words, 220w of 3 windows) loc_score=0.3397
+       picked window 0 (offset 0 words, 167w of 1 windows) loc_score=0.3001
+   D110-top5    rank=6 logit=-7.482283592224121
+       picked window 0 (offset 0 words, 110w of 4 windows) loc_score=2.2523
+       picked window 0 (offset 0 words, 110w of 4 windows) loc_score=1.8563
+   D128tok      rank=4 logit=-7.172861099243164
+       picked window 2 (offset 33 words, 43w of 11 windows) loc_score=0.2860
+       picked window 0 (offset 0 words, 42w of 8 windows) loc_score=0.2749
+   D256tok      rank=4 logit=-7.0175371170043945
+       picked window 1 (offset 33 words, 90w of 5 windows) loc_score=0.3176
+       picked window 0 (offset 0 words, 77w of 4 windows) loc_score=0.2990
+
+PER-QUERY DIFF vs A (D110-maxsim if present, else first D arm)
+  D110-maxsim: improved 6, worsened 4, identical 38
+    + idx  1: 2 -> 1  keeping a session alive without asking the person to
+    + idx  9: 20 -> 19  after uploading, how do we know the change took effe
+    + idx 10: 7 -> 3  what keeps ailing pods from being sent traffic until
+    + idx 17: 14 -> 13  preventing a burst of keystrokes from spamming the o
+    + idx 40: 15 -> 12  which peripheral kept dropping and coming back
+    + idx 41: 8 -> 5  the machine punished a heavy compilation by terminat
+    - idx  0: 6 -> 8  swapping a temporary ticket for permanent keys
+    - idx  5: 2 -> 3  linking stored coordinates to their originating reco
+    - idx  8: 2 -> 3  where to start when the site is failing
+    - idx 44: 2 -> 4  background dump finished and how big was it
+
+WHERE THE PICKER CAN ACT (relevant chunk has >1 window at 110w)
+  43/48 queries: [0, 1, 2, 3, 4, 5, 7, 8, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+    A              found@10 39/41 top1 32/41 MRR 0.8438
+    B110           found@10 39/41 top1 32/41 MRR 0.8381
+    C110           found@10 40/41 top1 33/41 MRR 0.8602
+    D110-maxsim    found@10 39/41 top1 33/41 MRR 0.8431
+    D220-maxsim    found@10 39/41 top1 33/41 MRR 0.8553
+    D110-top5      found@10 39/41 top1 33/41 MRR 0.8433
+    D128tok        found@10 39/41 top1 32/41 MRR 0.8305
+    D256tok        found@10 38/41 top1 33/41 MRR 0.8480
+
+timings (s): {'D110-maxsim': 41.39, 'D220-maxsim': 44.95, 'D110-top5': 40.01, 'D128tok': 30.42, 'D256tok': 36.2, 'pick': 3.99}

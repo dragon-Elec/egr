@@ -1,0 +1,74 @@
+artifact: hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+reference arms from: bench/window-locator-hs1/arms.json
+max chunk tokens: 978 (proves no baked 512 cap)
+max hs1 pair tokens: 124 (ceiling 8192)
+hs1 pairs scored: 2142
+
+arm                n     top1     top3  found@10      MRR
+A                 48  36/48    40/48    45/48     0.8133
+B110-mean         48  36/48    40/48    45/48     0.8084
+C110-oracle       48  37/48    40/48    46/48     0.8273
+D32tok            48  34/48    42/48    47/48     0.8066
+D48tok            48  33/48    44/48    47/48     0.7951
+
+PRE-REGISTERED CRITERIA
+  D32tok
+    found@10 47 vs B110-mean 45  MRR 0.8066 vs A 0.8133
+    idx40 rank=2  idx42 rank=2  both-in-top10=True
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): PASS
+    oracle gap: found@10 -1, top1 +3, MRR +0.0208
+  D48tok
+    found@10 47 vs B110-mean 45  MRR 0.7951 vs A 0.8133
+    idx40 rank=1  idx42 rank=3  both-in-top10=True
+    C1 (beat B110 found@10 AND MRR>=A AND hold idx40+idx42): FAIL
+    C2 (within 1 of oracle found@10 46): PASS
+    oracle gap: found@10 -1, top1 +4, MRR +0.0322
+
+idx 40: 'which peripheral kept dropping and coming back' targets=['dmesg.log'] rel_words=[262, 167]
+   A            rank=15
+   B110-mean    rank=9
+   C110-oracle  rank=7
+   D32tok       rank=2 logit=-6.1934075355529785
+       picked window 39 (offset 217 words, 17w of 46 windows) loc_score=0.2060
+       picked window 30 (offset 149 words, 16w of 32 windows) loc_score=0.2412
+   D48tok       rank=1 logit=-6.328990936279297
+       picked window 26 (offset 217 words, 23w of 31 windows) loc_score=0.2060
+       picked window 20 (offset 149 words, 18w of 21 windows) loc_score=0.2412
+
+idx 42: 'the disk turned unwritable following metadata damage' targets=['dmesg.log'] rel_words=[262, 167]
+   A            rank=6
+   B110-mean    rank=15
+   C110-oracle  rank=7
+   D32tok       rank=2 logit=-6.756852149963379
+       picked window 15 (offset 70 words, 14w of 46 windows) loc_score=0.2525
+       picked window 3 (offset 17 words, 15w of 32 windows) loc_score=0.2224
+   D48tok       rank=3 logit=-6.750943660736084
+       picked window 10 (offset 70 words, 21w of 31 windows) loc_score=0.2525
+       picked window 2 (offset 17 words, 17w of 21 windows) loc_score=0.2347
+
+PER-QUERY DIFF vs A (D110-maxsim if present, else first D arm)
+  D32tok: improved 8, worsened 5, identical 35
+    + idx  5: 2 -> 1  linking stored coordinates to their originating reco
+    + idx  9: 20 -> 14  after uploading, how do we know the change took effe
+    + idx 10: 7 -> 5  what keeps ailing pods from being sent traffic until
+    + idx 16: 4 -> 2  where selected items persist between visits
+    + idx 17: 14 -> 6  preventing a burst of keystrokes from spamming the o
+    + idx 40: 15 -> 2  which peripheral kept dropping and coming back
+    + idx 41: 8 -> 3  the machine punished a heavy compilation by terminat
+    + idx 42: 6 -> 2  the disk turned unwritable following metadata damage
+    - idx  0: 6 -> 9  swapping a temporary ticket for permanent keys
+    - idx  6: 1 -> 3  how do complementary orderings of answers cooperate
+    - idx 13: 1 -> 2  numbers showing processor load over time
+    - idx 14: 1 -> 4  record of a meltdown with clocks on every line
+    - idx 44: 2 -> 4  background dump finished and how big was it
+
+WHERE THE PICKER CAN ACT (relevant chunk has >1 window at 110w)
+  43/48 queries: [0, 1, 2, 3, 4, 5, 7, 8, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+    A              found@10 39/41 top1 32/41 MRR 0.8438
+    B110           found@10 39/41 top1 32/41 MRR 0.8381
+    C110           found@10 40/41 top1 33/41 MRR 0.8602
+    D32tok         found@10 41/41 top1 31/41 MRR 0.8442
+    D48tok         found@10 41/41 top1 29/41 MRR 0.8200
+
+timings (s): {'D32tok': 9.82, 'D48tok': 13.32, 'pick': 3.91}

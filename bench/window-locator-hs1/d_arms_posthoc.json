@@ -1,0 +1,2453 @@
+{
+ "pools": "bench/window-locator-hs1/pools.json",
+ "artifact": "hs-rerank-1:fa59a8798e868226:609d8f4c067cd395",
+ "arms": [
+  "D32tok",
+  "D48tok"
+ ],
+ "arm_specs": {
+  "D32tok": {
+   "kind": "token",
+   "width": 32,
+   "offsets": null,
+   "stride": 16,
+   "rule": "mean"
+  },
+  "D48tok": {
+   "kind": "token",
+   "width": 48,
+   "offsets": null,
+   "stride": 24,
+   "rule": "mean"
+  }
+ },
+ "windows_110": [
+  0,
+  55,
+  110,
+  165
+ ],
+ "windows_220": [
+  0,
+  110,
+  220
+ ],
+ "records": [
+  {
+   "idx": 0,
+   "stratum": "semantic",
+   "query": "swapping a temporary ticket for permanent keys",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D32tok": 9,
+   "rel_logit_D32tok": -7.307960033416748,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 12,
+     "word_end": 27,
+     "n_windows": 13,
+     "loc_score": 0.4247834384441376,
+     "words": 15
+    }
+   ],
+   "rank_D48tok": 7,
+   "rel_logit_D48tok": -7.164320468902588,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 27,
+     "n_windows": 8,
+     "loc_score": 0.4247834384441376,
+     "words": 27
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 1,
+   "stratum": "semantic",
+   "query": "keeping a session alive without asking the person to sign in again",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D32tok": 2,
+   "rel_logit_D32tok": -5.575138568878174,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 22,
+     "n_windows": 13,
+     "loc_score": 0.3626819849014282,
+     "words": 22
+    }
+   ],
+   "rank_D48tok": 2,
+   "rel_logit_D48tok": -4.914610862731934,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 27,
+     "n_windows": 8,
+     "loc_score": 0.3626819849014282,
+     "words": 27
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 2,
+   "stratum": "semantic",
+   "query": "the control users press to hand off authentication to another service",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -2.363509178161621,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 12,
+     "n_windows": 5,
+     "loc_score": 0.19970765709877014,
+     "words": 12
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -2.6476964950561523,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 20,
+     "n_windows": 3,
+     "loc_score": 0.20076948404312134,
+     "words": 20
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 3,
+   "stratum": "semantic",
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -4.1974897384643555,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 23,
+     "n_windows": 10,
+     "loc_score": 0.2965868413448334,
+     "words": 23
+    }
+   ],
+   "rank_D48tok": 2,
+   "rel_logit_D48tok": -4.311400890350342,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 6,
+     "loc_score": 0.3348623514175415,
+     "words": 35
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 4,
+   "stratum": "semantic",
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -5.351251602172852,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 11,
+     "word_end": 35,
+     "n_windows": 10,
+     "loc_score": 0.33668023347854614,
+     "words": 24
+    }
+   ],
+   "rank_D48tok": 2,
+   "rel_logit_D48tok": -5.186783790588379,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 6,
+     "loc_score": 0.33668023347854614,
+     "words": 35
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 5,
+   "stratum": "semantic",
+   "query": "linking stored coordinates to their originating records",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    15
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -3.0027027130126953,
+   "picked_D32tok": [
+    {
+     "window": 3,
+     "word_offset": 26,
+     "word_end": 47,
+     "n_windows": 12,
+     "loc_score": 0.32900914549827576,
+     "words": 21
+    }
+   ],
+   "rank_D48tok": 2,
+   "rel_logit_D48tok": -2.5294885635375977,
+   "picked_D48tok": [
+    {
+     "window": 2,
+     "word_offset": 26,
+     "word_end": 54,
+     "n_windows": 8,
+     "loc_score": 0.32900914549827576,
+     "words": 28
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 6,
+   "stratum": "semantic",
+   "query": "how do complementary orderings of answers cooperate",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_D32tok": 3,
+   "rel_logit_D32tok": -7.979334831237793,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 11,
+     "word_end": 33,
+     "n_windows": 16,
+     "loc_score": 0.2165883630514145,
+     "words": 22
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -6.165563583374023,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 10,
+     "loc_score": 0.23906394839286804,
+     "words": 33
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 7,
+   "stratum": "semantic",
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    9
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -3.2341256141662598,
+   "picked_D32tok": [
+    {
+     "window": 4,
+     "word_offset": 53,
+     "word_end": 81,
+     "n_windows": 8,
+     "loc_score": 0.4342406690120697,
+     "words": 28
+    }
+   ],
+   "rank_D48tok": 2,
+   "rel_logit_D48tok": -4.530417442321777,
+   "picked_D48tok": [
+    {
+     "window": 2,
+     "word_offset": 39,
+     "word_end": 81,
+     "n_windows": 5,
+     "loc_score": 0.45262274146080017,
+     "words": 42
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 8,
+   "stratum": "semantic",
+   "query": "where to start when the site is failing",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rank_D32tok": 2,
+   "rel_logit_D32tok": -3.887948513031006,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 12,
+     "word_end": 39,
+     "n_windows": 4,
+     "loc_score": 0.4365023374557495,
+     "words": 27
+    }
+   ],
+   "rank_D48tok": 3,
+   "rel_logit_D48tok": -4.0916852951049805,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 39,
+     "n_windows": 2,
+     "loc_score": 0.46675390005111694,
+     "words": 39
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 9,
+   "stratum": "semantic",
+   "query": "after uploading, how do we know the change took effect",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_D32tok": 14,
+   "rel_logit_D32tok": -7.563790321350098,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 6,
+     "n_windows": 4,
+     "loc_score": 0.21918441355228424,
+     "words": 6
+    }
+   ],
+   "rank_D48tok": 22,
+   "rel_logit_D48tok": -9.755793571472168,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 5,
+     "word_end": 25,
+     "n_windows": 3,
+     "loc_score": 0.230606809258461,
+     "words": 20
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 10,
+   "stratum": "semantic",
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_D32tok": 5,
+   "rel_logit_D32tok": -6.533543109893799,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 8,
+     "word_end": 23,
+     "n_windows": 5,
+     "loc_score": 0.18454881012439728,
+     "words": 15
+    }
+   ],
+   "rank_D48tok": 6,
+   "rel_logit_D48tok": -6.946349143981934,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 23,
+     "n_windows": 3,
+     "loc_score": 0.18646390736103058,
+     "words": 23
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 11,
+   "stratum": "semantic",
+   "query": "things i need to restock in the pantry",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -2.791017532348633,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 24,
+     "n_windows": 2,
+     "loc_score": 0.3705378770828247,
+     "words": 24
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -2.276357650756836,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 0.3705378770828247,
+     "words": 33
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 12,
+   "stratum": "semantic",
+   "query": "baking instructions for a sweet dessert",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -2.1767313480377197,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 16,
+     "word_end": 43,
+     "n_windows": 4,
+     "loc_score": 0.5435218214988708,
+     "words": 27
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -2.6542742252349854,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 43,
+     "n_windows": 2,
+     "loc_score": 0.6411715149879456,
+     "words": 43
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 13,
+   "stratum": "semantic",
+   "query": "numbers showing processor load over time",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    17
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rank_D32tok": 2,
+   "rel_logit_D32tok": -4.853418827056885,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 2,
+     "n_windows": 6,
+     "loc_score": 0.274802565574646,
+     "words": 2
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -4.133377552032471,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 3,
+     "n_windows": 4,
+     "loc_score": 0.29338082671165466,
+     "words": 3
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 14,
+   "stratum": "semantic",
+   "query": "record of a meltdown with clocks on every line",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rank_D32tok": 4,
+   "rel_logit_D32tok": -8.16062068939209,
+   "picked_D32tok": [
+    {
+     "window": 4,
+     "word_offset": 10,
+     "word_end": 17,
+     "n_windows": 22,
+     "loc_score": 0.1718897670507431,
+     "words": 7
+    },
+    {
+     "window": 1,
+     "word_offset": 4,
+     "word_end": 17,
+     "n_windows": 3,
+     "loc_score": 0.18957386910915375,
+     "words": 13
+    }
+   ],
+   "rank_D48tok": 2,
+   "rel_logit_D48tok": -6.460089683532715,
+   "picked_D48tok": [
+    {
+     "window": 2,
+     "word_offset": 5,
+     "word_end": 17,
+     "n_windows": 15,
+     "loc_score": 0.17830060422420502,
+     "words": 12
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 17,
+     "n_windows": 2,
+     "loc_score": 0.18957386910915375,
+     "words": 17
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 15,
+   "stratum": "semantic",
+   "query": "pulling headlines and anchors from a remote site",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    13
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -2.944179058074951,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 18,
+     "n_windows": 6,
+     "loc_score": 0.3442396819591522,
+     "words": 18
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -1.362787127494812,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 22,
+     "n_windows": 4,
+     "loc_score": 0.3650948703289032,
+     "words": 22
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 16,
+   "stratum": "semantic",
+   "query": "where selected items persist between visits",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    2,
+    6,
+    4,
+    1
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_D32tok": 2,
+   "rel_logit_D32tok": -6.1209001541137695,
+   "picked_D32tok": [
+    {
+     "window": 54,
+     "word_offset": 60,
+     "word_end": 63,
+     "n_windows": 61,
+     "loc_score": 0.20543892681598663,
+     "words": 3
+    },
+    {
+     "window": 57,
+     "word_offset": 64,
+     "word_end": 67,
+     "n_windows": 59,
+     "loc_score": 0.22518233954906464,
+     "words": 3
+    },
+    {
+     "window": 37,
+     "word_offset": 39,
+     "word_end": 42,
+     "n_windows": 55,
+     "loc_score": 0.2205129861831665,
+     "words": 3
+    },
+    {
+     "window": 1,
+     "word_offset": 2,
+     "word_end": 5,
+     "n_windows": 60,
+     "loc_score": 0.20452791452407837,
+     "words": 3
+    },
+    {
+     "window": 34,
+     "word_offset": 38,
+     "word_end": 42,
+     "n_windows": 59,
+     "loc_score": 0.21271836757659912,
+     "words": 4
+    }
+   ],
+   "rank_D48tok": 3,
+   "rel_logit_D48tok": -5.9897003173828125,
+   "picked_D48tok": [
+    {
+     "window": 2,
+     "word_offset": 4,
+     "word_end": 9,
+     "n_windows": 40,
+     "loc_score": 0.20987719297409058,
+     "words": 5
+    },
+    {
+     "window": 38,
+     "word_offset": 64,
+     "word_end": 67,
+     "n_windows": 39,
+     "loc_score": 0.22518233954906464,
+     "words": 3
+    },
+    {
+     "window": 24,
+     "word_offset": 38,
+     "word_end": 42,
+     "n_windows": 37,
+     "loc_score": 0.22792582213878632,
+     "words": 4
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 40,
+     "loc_score": 0.20452791452407837,
+     "words": 5
+    },
+    {
+     "window": 22,
+     "word_offset": 37,
+     "word_end": 42,
+     "n_windows": 39,
+     "loc_score": 0.21271836757659912,
+     "words": 5
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 17,
+   "stratum": "semantic",
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    5,
+    6,
+    4,
+    2
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_D32tok": 6,
+   "rel_logit_D32tok": -5.470440864562988,
+   "picked_D32tok": [
+    {
+     "window": 46,
+     "word_offset": 51,
+     "word_end": 54,
+     "n_windows": 61,
+     "loc_score": 0.20938436686992645,
+     "words": 3
+    },
+    {
+     "window": 23,
+     "word_offset": 25,
+     "word_end": 28,
+     "n_windows": 61,
+     "loc_score": 0.20596785843372345,
+     "words": 3
+    },
+    {
+     "window": 49,
+     "word_offset": 53,
+     "word_end": 55,
+     "n_windows": 55,
+     "loc_score": 0.21310991048812866,
+     "words": 2
+    },
+    {
+     "window": 42,
+     "word_offset": 47,
+     "word_end": 50,
+     "n_windows": 60,
+     "loc_score": 0.2060595005750656,
+     "words": 3
+    },
+    {
+     "window": 37,
+     "word_offset": 41,
+     "word_end": 45,
+     "n_windows": 59,
+     "loc_score": 0.20087851583957672,
+     "words": 4
+    }
+   ],
+   "rank_D48tok": 7,
+   "rel_logit_D48tok": -4.855447769165039,
+   "picked_D48tok": [
+    {
+     "window": 33,
+     "word_offset": 54,
+     "word_end": 59,
+     "n_windows": 40,
+     "loc_score": 0.21250194311141968,
+     "words": 5
+    },
+    {
+     "window": 15,
+     "word_offset": 24,
+     "word_end": 28,
+     "n_windows": 40,
+     "loc_score": 0.20596785843372345,
+     "words": 4
+    },
+    {
+     "window": 32,
+     "word_offset": 51,
+     "word_end": 55,
+     "n_windows": 37,
+     "loc_score": 0.21310991048812866,
+     "words": 4
+    },
+    {
+     "window": 23,
+     "word_offset": 38,
+     "word_end": 42,
+     "n_windows": 40,
+     "loc_score": 0.20659400522708893,
+     "words": 4
+    },
+    {
+     "window": 2,
+     "word_offset": 3,
+     "word_end": 8,
+     "n_windows": 39,
+     "loc_score": 0.20770232379436493,
+     "words": 5
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 18,
+   "stratum": "semantic",
+   "query": "repeating a failed network call with increasing pause",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rel_word_counts": [],
+   "rank_D32tok": null,
+   "rel_logit_D32tok": null,
+   "picked_D32tok": [],
+   "rank_D48tok": null,
+   "rel_logit_D48tok": null,
+   "picked_D48tok": [],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 19,
+   "stratum": "semantic",
+   "query": "how is the amount of everything added up",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rel_word_counts": [],
+   "rank_D32tok": null,
+   "rel_logit_D32tok": null,
+   "picked_D32tok": [],
+   "rank_D48tok": null,
+   "rel_logit_D48tok": null,
+   "picked_D48tok": [],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 20,
+   "stratum": "lexical",
+   "query": "access_token refresh_token",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 1.2510123252868652,
+   "picked_D32tok": [
+    {
+     "window": 6,
+     "word_offset": 37,
+     "word_end": 48,
+     "n_windows": 13,
+     "loc_score": 1.000000238418579,
+     "words": 11
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 1.405028223991394,
+   "picked_D48tok": [
+    {
+     "window": 4,
+     "word_offset": 37,
+     "word_end": 56,
+     "n_windows": 8,
+     "loc_score": 1.000000238418579,
+     "words": 19
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 21,
+   "stratum": "lexical",
+   "query": "token_endpoint grant_type",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 5.705776214599609,
+   "picked_D32tok": [
+    {
+     "window": 2,
+     "word_offset": 22,
+     "word_end": 33,
+     "n_windows": 13,
+     "loc_score": 1.000000238418579,
+     "words": 11
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 5.385814189910889,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 17,
+     "word_end": 33,
+     "n_windows": 8,
+     "loc_score": 1.000000238418579,
+     "words": 16
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 22,
+   "stratum": "lexical",
+   "query": "maxUnavailable maxSurge",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 2.7308883666992188,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 15,
+     "n_windows": 5,
+     "loc_score": 1.0,
+     "words": 15
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 2.9636969566345215,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 23,
+     "n_windows": 3,
+     "loc_score": 1.0,
+     "words": 23
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 23,
+   "stratum": "lexical",
+   "query": "livenessProbe healthz",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.144486904144287,
+   "picked_D32tok": [
+    {
+     "window": 4,
+     "word_offset": 28,
+     "word_end": 40,
+     "n_windows": 5,
+     "loc_score": 0.9999998807907104,
+     "words": 12
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.3809165954589844,
+   "picked_D48tok": [
+    {
+     "window": 2,
+     "word_offset": 23,
+     "word_end": 40,
+     "n_windows": 3,
+     "loc_score": 0.9999998807907104,
+     "words": 17
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 24,
+   "stratum": "lexical",
+   "query": "kubectl rollout status",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.5843544006347656,
+   "picked_D32tok": [
+    {
+     "window": 3,
+     "word_offset": 14,
+     "word_end": 25,
+     "n_windows": 4,
+     "loc_score": 1.0000004768371582,
+     "words": 11
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.0287861824035645,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 5,
+     "word_end": 25,
+     "n_windows": 3,
+     "loc_score": 1.0000004768371582,
+     "words": 20
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 25,
+   "stratum": "lexical",
+   "query": "docker push registry.example.com",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.3676934242248535,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 5,
+     "word_end": 15,
+     "n_windows": 4,
+     "loc_score": 1.0000004768371582,
+     "words": 10
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.2211151123046875,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 15,
+     "n_windows": 3,
+     "loc_score": 1.0000004768371582,
+     "words": 15
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 26,
+   "stratum": "lexical",
+   "query": "reciprocal rank fusion",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 4.4673967361450195,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 22,
+     "n_windows": 16,
+     "loc_score": 1.0000003576278687,
+     "words": 22
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 4.801996231079102,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 10,
+     "loc_score": 1.0000003576278687,
+     "words": 33
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 27,
+   "stratum": "lexical",
+   "query": "HashMap total_cmp",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.3496737480163574,
+   "picked_D32tok": [
+    {
+     "window": 13,
+     "word_offset": 86,
+     "word_end": 90,
+     "n_windows": 16,
+     "loc_score": 0.9176727533340454,
+     "words": 4
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 2.7216968536376953,
+   "picked_D48tok": [
+    {
+     "window": 8,
+     "word_offset": 83,
+     "word_end": 90,
+     "n_windows": 10,
+     "loc_score": 0.9176727533340454,
+     "words": 7
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 28,
+   "stratum": "lexical",
+   "query": "is_char_boundary",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.0218563079833984,
+   "picked_D32tok": [
+    {
+     "window": 6,
+     "word_offset": 57,
+     "word_end": 66,
+     "n_windows": 10,
+     "loc_score": 1.000000238418579,
+     "words": 9
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 2.726163864135742,
+   "picked_D48tok": [
+    {
+     "window": 4,
+     "word_offset": 57,
+     "word_end": 72,
+     "n_windows": 6,
+     "loc_score": 1.000000238418579,
+     "words": 15
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 29,
+   "stratum": "lexical",
+   "query": "max_chars",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 1.5266140699386597,
+   "picked_D32tok": [
+    {
+     "window": 2,
+     "word_offset": 23,
+     "word_end": 39,
+     "n_windows": 10,
+     "loc_score": 1.0000001192092896,
+     "words": 16
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 0.7753503322601318,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 17,
+     "word_end": 42,
+     "n_windows": 6,
+     "loc_score": 1.0000001192092896,
+     "words": 25
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 30,
+   "stratum": "lexical",
+   "query": "EGR2 calibration scales",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 16,
+   "rel_in_union": [
+    15
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 4.060418128967285,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 15,
+     "n_windows": 12,
+     "loc_score": 1.000000238418579,
+     "words": 15
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 4.316916465759277,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 26,
+     "n_windows": 8,
+     "loc_score": 1.000000238418579,
+     "words": 26
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 31,
+   "stratum": "lexical",
+   "query": "Matryoshka leading coordinates",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    9
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 4.251402378082275,
+   "picked_D32tok": [
+    {
+     "window": 2,
+     "word_offset": 28,
+     "word_end": 53,
+     "n_windows": 8,
+     "loc_score": 0.9999997019767761,
+     "words": 25
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 4.351157188415527,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 21,
+     "word_end": 61,
+     "n_windows": 5,
+     "loc_score": 0.9999997019767761,
+     "words": 40
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 32,
+   "stratum": "lexical",
+   "query": "BeautifulSoup html.parser",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    13
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.57749342918396,
+   "picked_D32tok": [
+    {
+     "window": 1,
+     "word_offset": 10,
+     "word_end": 22,
+     "n_windows": 6,
+     "loc_score": 0.9999996423721313,
+     "words": 12
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.0494532585144043,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 22,
+     "n_windows": 4,
+     "loc_score": 0.9999996423721313,
+     "words": 22
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 33,
+   "stratum": "lexical",
+   "query": "localStorage basket",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    6,
+    4,
+    2,
+    5,
+    3,
+    1
+   ],
+   "rel_word_counts": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.274966239929199,
+   "picked_D32tok": [
+    {
+     "window": 3,
+     "word_offset": 4,
+     "word_end": 7,
+     "n_windows": 55,
+     "loc_score": 1.0,
+     "words": 3
+    },
+    {
+     "window": 1,
+     "word_offset": 2,
+     "word_end": 5,
+     "n_windows": 60,
+     "loc_score": 1.0,
+     "words": 3
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 3,
+     "n_windows": 59,
+     "loc_score": 1.0,
+     "words": 3
+    },
+    {
+     "window": 6,
+     "word_offset": 6,
+     "word_end": 10,
+     "n_windows": 61,
+     "loc_score": 1.0,
+     "words": 4
+    },
+    {
+     "window": 4,
+     "word_offset": 5,
+     "word_end": 9,
+     "n_windows": 61,
+     "loc_score": 1.0,
+     "words": 4
+    },
+    {
+     "window": 10,
+     "word_offset": 11,
+     "word_end": 15,
+     "n_windows": 59,
+     "loc_score": 1.0,
+     "words": 4
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 2.888540029525757,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 2,
+     "word_end": 7,
+     "n_windows": 37,
+     "loc_score": 1.0,
+     "words": 5
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 40,
+     "loc_score": 1.0,
+     "words": 5
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 4,
+     "n_windows": 39,
+     "loc_score": 1.0,
+     "words": 4
+    },
+    {
+     "window": 4,
+     "word_offset": 6,
+     "word_end": 10,
+     "n_windows": 40,
+     "loc_score": 1.0,
+     "words": 4
+    },
+    {
+     "window": 2,
+     "word_offset": 4,
+     "word_end": 9,
+     "n_windows": 40,
+     "loc_score": 1.0,
+     "words": 5
+    },
+    {
+     "window": 6,
+     "word_offset": 10,
+     "word_end": 15,
+     "n_windows": 39,
+     "loc_score": 1.0,
+     "words": 5
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 34,
+   "stratum": "lexical",
+   "query": "dark chocolate bar",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -1.1980509757995605,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 24,
+     "n_windows": 2,
+     "loc_score": 1.0000005960464478,
+     "words": 24
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -1.1426860094070435,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 33
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 35,
+   "stratum": "lexical",
+   "query": "180 C 35 minutes",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.7376856803894043,
+   "picked_D32tok": [
+    {
+     "window": 2,
+     "word_offset": 29,
+     "word_end": 57,
+     "n_windows": 4,
+     "loc_score": 1.0000004768371582,
+     "words": 28
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.4724526405334473,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 22,
+     "word_end": 60,
+     "n_windows": 2,
+     "loc_score": 1.0000004768371582,
+     "words": 38
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 36,
+   "stratum": "lexical",
+   "query": "rss_mb latency_ms",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    17
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 2.9984192848205566,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 2,
+     "n_windows": 6,
+     "loc_score": 0.9999998211860657,
+     "words": 2
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.4636034965515137,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 3,
+     "n_windows": 4,
+     "loc_score": 0.9999998211860657,
+     "words": 3
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 37,
+   "stratum": "lexical",
+   "query": "queue depth saturated",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    16,
+    35
+   ],
+   "rel_word_counts": [
+    21,
+    71
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 4.309938907623291,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 9,
+     "n_windows": 3,
+     "loc_score": 0.9999997019767761,
+     "words": 9
+    },
+    {
+     "window": 14,
+     "word_offset": 45,
+     "word_end": 52,
+     "n_windows": 22,
+     "loc_score": 0.9999997019767761,
+     "words": 7
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.7801671028137207,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 17,
+     "n_windows": 2,
+     "loc_score": 0.9999997019767761,
+     "words": 17
+    },
+    {
+     "window": 9,
+     "word_offset": 43,
+     "word_end": 52,
+     "n_windows": 15,
+     "loc_score": 0.9999997019767761,
+     "words": 9
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 38,
+   "stratum": "lexical",
+   "query": "on-call incident severity",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.2866060733795166,
+   "picked_D32tok": [
+    {
+     "window": 3,
+     "word_offset": 39,
+     "word_end": 57,
+     "n_windows": 4,
+     "loc_score": 0.9999998807907104,
+     "words": 18
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.384145975112915,
+   "picked_D48tok": [
+    {
+     "window": 1,
+     "word_offset": 18,
+     "word_end": 57,
+     "n_windows": 2,
+     "loc_score": 0.9999998807907104,
+     "words": 39
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 39,
+   "stratum": "lexical",
+   "query": "signin onclick",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 4.499621868133545,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 12,
+     "n_windows": 5,
+     "loc_score": 1.0000005960464478,
+     "words": 12
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 4.404619216918945,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 20,
+     "n_windows": 3,
+     "loc_score": 1.0000005960464478,
+     "words": 20
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 40,
+   "stratum": "semantic",
+   "query": "which peripheral kept dropping and coming back",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rank_D32tok": 2,
+   "rel_logit_D32tok": -6.1934075355529785,
+   "picked_D32tok": [
+    {
+     "window": 39,
+     "word_offset": 217,
+     "word_end": 234,
+     "n_windows": 46,
+     "loc_score": 0.2059866338968277,
+     "words": 17
+    },
+    {
+     "window": 30,
+     "word_offset": 149,
+     "word_end": 165,
+     "n_windows": 32,
+     "loc_score": 0.2411710023880005,
+     "words": 16
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -6.328990936279297,
+   "picked_D48tok": [
+    {
+     "window": 26,
+     "word_offset": 217,
+     "word_end": 240,
+     "n_windows": 31,
+     "loc_score": 0.2059866338968277,
+     "words": 23
+    },
+    {
+     "window": 20,
+     "word_offset": 149,
+     "word_end": 167,
+     "n_windows": 21,
+     "loc_score": 0.2411710023880005,
+     "words": 18
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 41,
+   "stratum": "semantic",
+   "query": "the machine punished a heavy compilation by terminating it",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_D32tok": 3,
+   "rel_logit_D32tok": -7.040186405181885,
+   "picked_D32tok": [
+    {
+     "window": 4,
+     "word_offset": 23,
+     "word_end": 34,
+     "n_windows": 32,
+     "loc_score": 0.2908758223056793,
+     "words": 11
+    },
+    {
+     "window": 15,
+     "word_offset": 70,
+     "word_end": 84,
+     "n_windows": 46,
+     "loc_score": 0.24362047016620636,
+     "words": 14
+    }
+   ],
+   "rank_D48tok": 3,
+   "rel_logit_D48tok": -7.055217742919922,
+   "picked_D48tok": [
+    {
+     "window": 3,
+     "word_offset": 27,
+     "word_end": 38,
+     "n_windows": 21,
+     "loc_score": 0.29263636469841003,
+     "words": 11
+    },
+    {
+     "window": 10,
+     "word_offset": 70,
+     "word_end": 91,
+     "n_windows": 31,
+     "loc_score": 0.24362047016620636,
+     "words": 21
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 42,
+   "stratum": "semantic",
+   "query": "the disk turned unwritable following metadata damage",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rank_D32tok": 2,
+   "rel_logit_D32tok": -6.756852149963379,
+   "picked_D32tok": [
+    {
+     "window": 15,
+     "word_offset": 70,
+     "word_end": 84,
+     "n_windows": 46,
+     "loc_score": 0.25245746970176697,
+     "words": 14
+    },
+    {
+     "window": 3,
+     "word_offset": 17,
+     "word_end": 32,
+     "n_windows": 32,
+     "loc_score": 0.22240810096263885,
+     "words": 15
+    }
+   ],
+   "rank_D48tok": 3,
+   "rel_logit_D48tok": -6.750943660736084,
+   "picked_D48tok": [
+    {
+     "window": 10,
+     "word_offset": 70,
+     "word_end": 91,
+     "n_windows": 31,
+     "loc_score": 0.25245746970176697,
+     "words": 21
+    },
+    {
+     "window": 2,
+     "word_offset": 17,
+     "word_end": 34,
+     "n_windows": 21,
+     "loc_score": 0.23471927642822266,
+     "words": 17
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 43,
+   "stratum": "semantic",
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -4.778156757354736,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 12,
+     "n_windows": 2,
+     "loc_score": 0.27813366055488586,
+     "words": 12
+    },
+    {
+     "window": 35,
+     "word_offset": 237,
+     "word_end": 247,
+     "n_windows": 36,
+     "loc_score": 0.29919925332069397,
+     "words": 10
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -4.769327163696289,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.27813366055488586,
+     "words": 14
+    },
+    {
+     "window": 5,
+     "word_offset": 48,
+     "word_end": 68,
+     "n_windows": 24,
+     "loc_score": 0.3434162437915802,
+     "words": 20
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 44,
+   "stratum": "semantic",
+   "query": "background dump finished and how big was it",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rank_D32tok": 4,
+   "rel_logit_D32tok": -6.277655601501465,
+   "picked_D32tok": [
+    {
+     "window": 21,
+     "word_offset": 66,
+     "word_end": 71,
+     "n_windows": 22,
+     "loc_score": 0.2756770849227905,
+     "words": 5
+    },
+    {
+     "window": 1,
+     "word_offset": 4,
+     "word_end": 17,
+     "n_windows": 3,
+     "loc_score": 0.19785526394844055,
+     "words": 13
+    }
+   ],
+   "rank_D48tok": 3,
+   "rel_logit_D48tok": -6.277655601501465,
+   "picked_D48tok": [
+    {
+     "window": 14,
+     "word_offset": 66,
+     "word_end": 71,
+     "n_windows": 15,
+     "loc_score": 0.2756770849227905,
+     "words": 5
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 17,
+     "n_windows": 2,
+     "loc_score": 0.20616967976093292,
+     "words": 17
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 45,
+   "stratum": "semantic",
+   "query": "excessive heat triggered an emergency halt",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37
+   ],
+   "rel_word_counts": [
+    167
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": -4.359804153442383,
+   "picked_D32tok": [
+    {
+     "window": 19,
+     "word_offset": 85,
+     "word_end": 99,
+     "n_windows": 32,
+     "loc_score": 0.2894960343837738,
+     "words": 14
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": -4.139751434326172,
+   "picked_D48tok": [
+    {
+     "window": 12,
+     "word_offset": 82,
+     "word_end": 99,
+     "n_windows": 21,
+     "loc_score": 0.2894960343837738,
+     "words": 17
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 46,
+   "stratum": "lexical",
+   "query": "Out of memory: Killed process",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    38,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    247,
+    262
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 5.673403739929199,
+   "picked_D32tok": [
+    {
+     "window": 3,
+     "word_offset": 17,
+     "word_end": 32,
+     "n_windows": 32,
+     "loc_score": 1.0000005960464478,
+     "words": 15
+    },
+    {
+     "window": 17,
+     "word_offset": 120,
+     "word_end": 136,
+     "n_windows": 36,
+     "loc_score": 1.0000005960464478,
+     "words": 16
+    },
+    {
+     "window": 5,
+     "word_offset": 16,
+     "word_end": 31,
+     "n_windows": 46,
+     "loc_score": 0.38439762592315674,
+     "words": 15
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 6.00832462310791,
+   "picked_D48tok": [
+    {
+     "window": 2,
+     "word_offset": 17,
+     "word_end": 34,
+     "n_windows": 21,
+     "loc_score": 1.0000005960464478,
+     "words": 17
+    },
+    {
+     "window": 11,
+     "word_offset": 118,
+     "word_end": 138,
+     "n_windows": 24,
+     "loc_score": 1.0000005960464478,
+     "words": 20
+    },
+    {
+     "window": 4,
+     "word_offset": 25,
+     "word_end": 42,
+     "n_windows": 31,
+     "loc_score": 0.40034088492393494,
+     "words": 17
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 47,
+   "stratum": "lexical",
+   "query": "Failed password for invalid user",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 3.1078197956085205,
+   "picked_D32tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 12,
+     "n_windows": 2,
+     "loc_score": 0.6104344129562378,
+     "words": 12
+    },
+    {
+     "window": 8,
+     "word_offset": 52,
+     "word_end": 65,
+     "n_windows": 36,
+     "loc_score": 1.0000001192092896,
+     "words": 13
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 3.7034404277801514,
+   "picked_D48tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.6104344129562378,
+     "words": 14
+    },
+    {
+     "window": 5,
+     "word_offset": 48,
+     "word_end": 68,
+     "n_windows": 24,
+     "loc_score": 1.0000001192092896,
+     "words": 20
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 48,
+   "stratum": "lexical",
+   "query": "device descriptor read/64",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 5.5969719886779785,
+   "picked_D32tok": [
+    {
+     "window": 28,
+     "word_offset": 136,
+     "word_end": 150,
+     "n_windows": 32,
+     "loc_score": 0.9999998211860657,
+     "words": 14
+    },
+    {
+     "window": 34,
+     "word_offset": 183,
+     "word_end": 200,
+     "n_windows": 46,
+     "loc_score": 0.539822518825531,
+     "words": 17
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 5.403526306152344,
+   "picked_D48tok": [
+    {
+     "window": 18,
+     "word_offset": 130,
+     "word_end": 150,
+     "n_windows": 21,
+     "loc_score": 0.9999998211860657,
+     "words": 20
+    },
+    {
+     "window": 22,
+     "word_offset": 177,
+     "word_end": 200,
+     "n_windows": 31,
+     "loc_score": 0.539822518825531,
+     "words": 23
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 49,
+   "stratum": "lexical",
+   "query": "Call Trace",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_D32tok": 1,
+   "rel_logit_D32tok": 0.3004615008831024,
+   "picked_D32tok": [
+    {
+     "window": 10,
+     "word_offset": 51,
+     "word_end": 64,
+     "n_windows": 32,
+     "loc_score": 0.9999995231628418,
+     "words": 13
+    },
+    {
+     "window": 9,
+     "word_offset": 41,
+     "word_end": 51,
+     "n_windows": 46,
+     "loc_score": 0.210916668176651,
+     "words": 10
+    }
+   ],
+   "rank_D48tok": 1,
+   "rel_logit_D48tok": 0.1539134681224823,
+   "picked_D48tok": [
+    {
+     "window": 6,
+     "word_offset": 44,
+     "word_end": 64,
+     "n_windows": 21,
+     "loc_score": 0.9999995231628418,
+     "words": 20
+    },
+    {
+     "window": 5,
+     "word_offset": 30,
+     "word_end": 49,
+     "n_windows": 31,
+     "loc_score": 0.210916668176651,
+     "words": 19
+    }
+   ],
+   "n_multi_window_110": 2
+  }
+ ],
+ "timings_s": {
+  "D32tok": 9.816772937774658,
+  "D48tok": 13.316755533218384,
+  "pick": 3.9088258743286133
+ },
+ "max_pair_tokens": 124,
+ "max_chunk_tokens": 978,
+ "n_pairs": 2142
+}

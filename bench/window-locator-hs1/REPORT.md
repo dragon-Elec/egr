@@ -171,6 +171,17 @@ a ceiling and not a design.
 truncated; hs1's `LongestFirst` pair truncation never fired. No `truncated`
 evidence to report because there was none.
 
+## Follow-up on the same pools: `REPORT_MAXSIM.md`
+
+The picker this report blamed was later replaced with a per-token MaxSim
+locator over the SAME potion table (no new model). Result: the pre-registered
+gate still fails on idx 40 — because hs1 itself prefers boot filler to the
+answer line there — but the picker holds idx 42 and takes top1 to the oracle's
+level, and a 32-token window recovers BOTH idx 40 and idx 42 and beats the
+oracle's found@10 (47 vs 46) at a cost of three top-1 hits on short chunks.
+See `REPORT_MAXSIM.md`. Its reference arms are this file's `arms.json`,
+loaded and never re-run.
+
 ## What to do with this
 
 1. **Ship nothing.** The gate failed; the 110-word slice stays.

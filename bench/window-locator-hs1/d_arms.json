@@ -1,0 +1,4840 @@
+{
+ "pools": "bench/window-locator-hs1/pools.json",
+ "artifact": "hs-rerank-1:fa59a8798e868226:609d8f4c067cd395",
+ "arms": [
+  "D110-maxsim",
+  "D220-maxsim",
+  "D110-top5",
+  "D128tok",
+  "D256tok"
+ ],
+ "arm_specs": {
+  "D110-maxsim": {
+   "kind": "word",
+   "width": 110,
+   "offsets": [
+    0,
+    55,
+    110,
+    165
+   ],
+   "stride": null,
+   "rule": "mean"
+  },
+  "D220-maxsim": {
+   "kind": "word",
+   "width": 220,
+   "offsets": [
+    0,
+    110,
+    220
+   ],
+   "stride": null,
+   "rule": "mean"
+  },
+  "D110-top5": {
+   "kind": "word",
+   "width": 110,
+   "offsets": [
+    0,
+    55,
+    110,
+    165
+   ],
+   "stride": null,
+   "rule": "top5"
+  },
+  "D128tok": {
+   "kind": "token",
+   "width": 128,
+   "offsets": null,
+   "stride": 64,
+   "rule": "mean"
+  },
+  "D256tok": {
+   "kind": "token",
+   "width": 256,
+   "offsets": null,
+   "stride": 128,
+   "rule": "mean"
+  }
+ },
+ "windows_110": [
+  0,
+  55,
+  110,
+  165
+ ],
+ "windows_220": [
+  0,
+  110,
+  220
+ ],
+ "records": [
+  {
+   "idx": 0,
+   "stratum": "semantic",
+   "query": "swapping a temporary ticket for permanent keys",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D110-maxsim": 8,
+   "rel_logit_D110-maxsim": -6.554098606109619,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 0.4247834384441376,
+     "words": 69
+    }
+   ],
+   "rank_D220-maxsim": 8,
+   "rel_logit_D220-maxsim": -6.554098606109619,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 0.4247834384441376,
+     "words": 69
+    }
+   ],
+   "rank_D110-top5": 8,
+   "rel_logit_D110-top5": -6.554098606109619,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 2.6257238388061523,
+     "words": 69
+    }
+   ],
+   "rank_D128tok": 5,
+   "rel_logit_D128tok": -6.208503723144531,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 48,
+     "n_windows": 3,
+     "loc_score": 0.4247834384441376,
+     "words": 48
+    }
+   ],
+   "rank_D256tok": 8,
+   "rel_logit_D256tok": -6.554098606109619,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 0.4247834384441376,
+     "words": 69
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 1,
+   "stratum": "semantic",
+   "query": "keeping a session alive without asking the person to sign in again",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -3.575514316558838,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 0.3728477656841278,
+     "words": 69
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -3.575514316558838,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 0.3728477656841278,
+     "words": 69
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -3.575514316558838,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 3.1871094703674316,
+     "words": 69
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -3.191774368286133,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 48,
+     "n_windows": 3,
+     "loc_score": 0.3698805868625641,
+     "words": 48
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -3.575514316558838,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 0.3728477656841278,
+     "words": 69
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 2,
+   "stratum": "semantic",
+   "query": "the control users press to hand off authentication to another service",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -2.737419605255127,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 0.20576930046081543,
+     "words": 29
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -2.737419605255127,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 0.20576930046081543,
+     "words": 29
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -2.737419605255127,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 1.3029963970184326,
+     "words": 29
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -2.737419605255127,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 0.20576930046081543,
+     "words": 29
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -2.737419605255127,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 0.20576930046081543,
+     "words": 29
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 3,
+   "stratum": "semantic",
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -3.2405846118927,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 0.34580135345458984,
+     "words": 77
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -3.2405846118927,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 0.34580135345458984,
+     "words": 77
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -3.2405846118927,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 2.4991097450256348,
+     "words": 77
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -3.306973457336426,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 66,
+     "n_windows": 2,
+     "loc_score": 0.34125038981437683,
+     "words": 66
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -3.2405846118927,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 0.34580135345458984,
+     "words": 77
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 4,
+   "stratum": "semantic",
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -5.301651477813721,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 0.41668304800987244,
+     "words": 77
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -5.301651477813721,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 0.41668304800987244,
+     "words": 77
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -5.301651477813721,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 3.195258617401123,
+     "words": 77
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -4.8219499588012695,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 66,
+     "n_windows": 2,
+     "loc_score": 0.41668304800987244,
+     "words": 66
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -5.301651477813721,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 0.41668304800987244,
+     "words": 77
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 5,
+   "stratum": "semantic",
+   "query": "linking stored coordinates to their originating records",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    15
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rank_D110-maxsim": 3,
+   "rel_logit_D110-maxsim": -3.715179443359375,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 0.4438566267490387,
+     "words": 70
+    }
+   ],
+   "rank_D220-maxsim": 3,
+   "rel_logit_D220-maxsim": -3.715179443359375,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 0.4438566267490387,
+     "words": 70
+    }
+   ],
+   "rank_D110-top5": 3,
+   "rel_logit_D110-top5": -3.715179443359375,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 2.766266345977783,
+     "words": 70
+    }
+   ],
+   "rank_D128tok": 4,
+   "rel_logit_D128tok": -3.9084601402282715,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 58,
+     "n_windows": 3,
+     "loc_score": 0.4438566267490387,
+     "words": 58
+    }
+   ],
+   "rank_D256tok": 3,
+   "rel_logit_D256tok": -3.715179443359375,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 0.4438566267490387,
+     "words": 70
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 6,
+   "stratum": "semantic",
+   "query": "how do complementary orderings of answers cooperate",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -7.178738117218018,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 0.29567068815231323,
+     "words": 98
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -7.178738117218018,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 0.29567068815231323,
+     "words": 98
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -7.178738117218018,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 1.5947314500808716,
+     "words": 98
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -6.410173416137695,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 4,
+     "loc_score": 0.2809787094593048,
+     "words": 57
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -7.045696258544922,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 96,
+     "n_windows": 2,
+     "loc_score": 0.29567068815231323,
+     "words": 96
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 7,
+   "stratum": "semantic",
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    9
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -5.0462446212768555,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 0.4991335868835449,
+     "words": 105
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -5.0462446212768555,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 0.4991335868835449,
+     "words": 105
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -5.0462446212768555,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 3.511918544769287,
+     "words": 105
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -4.871769428253174,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 104,
+     "n_windows": 2,
+     "loc_score": 0.4991335868835449,
+     "words": 104
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -5.0462446212768555,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 0.4991335868835449,
+     "words": 105
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 8,
+   "stratum": "semantic",
+   "query": "where to start when the site is failing",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rank_D110-maxsim": 3,
+   "rel_logit_D110-maxsim": -4.134171485900879,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.48662835359573364,
+     "words": 57
+    }
+   ],
+   "rank_D220-maxsim": 2,
+   "rel_logit_D220-maxsim": -4.134171485900879,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.48662835359573364,
+     "words": 57
+    }
+   ],
+   "rank_D110-top5": 3,
+   "rel_logit_D110-top5": -4.134171485900879,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 3.3055529594421387,
+     "words": 57
+    }
+   ],
+   "rank_D128tok": 3,
+   "rel_logit_D128tok": -4.134171485900879,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.48662835359573364,
+     "words": 57
+    }
+   ],
+   "rank_D256tok": 2,
+   "rel_logit_D256tok": -4.134171485900879,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.48662835359573364,
+     "words": 57
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 9,
+   "stratum": "semantic",
+   "query": "after uploading, how do we know the change took effect",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_D110-maxsim": 19,
+   "rel_logit_D110-maxsim": -9.32861328125,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 0.23426121473312378,
+     "words": 25
+    }
+   ],
+   "rank_D220-maxsim": 19,
+   "rel_logit_D220-maxsim": -9.32861328125,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 0.23426121473312378,
+     "words": 25
+    }
+   ],
+   "rank_D110-top5": 19,
+   "rel_logit_D110-top5": -9.32861328125,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.4756819009780884,
+     "words": 25
+    }
+   ],
+   "rank_D128tok": 19,
+   "rel_logit_D128tok": -9.32861328125,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 0.23426121473312378,
+     "words": 25
+    }
+   ],
+   "rank_D256tok": 19,
+   "rel_logit_D256tok": -9.32861328125,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 0.23426121473312378,
+     "words": 25
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 10,
+   "stratum": "semantic",
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_D110-maxsim": 3,
+   "rel_logit_D110-maxsim": -6.490311145782471,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.20594163239002228,
+     "words": 40
+    }
+   ],
+   "rank_D220-maxsim": 3,
+   "rel_logit_D220-maxsim": -6.490311145782471,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.20594163239002228,
+     "words": 40
+    }
+   ],
+   "rank_D110-top5": 3,
+   "rel_logit_D110-top5": -6.490311145782471,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 1.323812484741211,
+     "words": 40
+    }
+   ],
+   "rank_D128tok": 4,
+   "rel_logit_D128tok": -6.490311145782471,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.20594163239002228,
+     "words": 40
+    }
+   ],
+   "rank_D256tok": 3,
+   "rel_logit_D256tok": -6.490311145782471,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.20594163239002228,
+     "words": 40
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 11,
+   "stratum": "semantic",
+   "query": "things i need to restock in the pantry",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -2.276357650756836,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 0.3705378770828247,
+     "words": 33
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -2.276357650756836,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 0.3705378770828247,
+     "words": 33
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -2.276357650756836,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 2.6970410346984863,
+     "words": 33
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -2.276357650756836,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 0.3705378770828247,
+     "words": 33
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -2.276357650756836,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 0.3705378770828247,
+     "words": 33
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 12,
+   "stratum": "semantic",
+   "query": "baking instructions for a sweet dessert",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -2.268007278442383,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 0.6411715149879456,
+     "words": 60
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -2.268007278442383,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 0.6411715149879456,
+     "words": 60
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -2.268007278442383,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 3.6679234504699707,
+     "words": 60
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -2.268007278442383,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 0.6411715149879456,
+     "words": 60
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -2.268007278442383,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 0.6411715149879456,
+     "words": 60
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 13,
+   "stratum": "semantic",
+   "query": "numbers showing processor load over time",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    17
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -3.784883499145508,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.29338082671165466,
+     "words": 5
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -3.784883499145508,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.29338082671165466,
+     "words": 5
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -3.784883499145508,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 1.6508681774139404,
+     "words": 5
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -3.784883499145508,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.29338082671165466,
+     "words": 5
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -3.784883499145508,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.29338082671165466,
+     "words": 5
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 14,
+   "stratum": "semantic",
+   "query": "record of a meltdown with clocks on every line",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -7.160272121429443,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 0.20518967509269714,
+     "words": 71
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.2118988335132599,
+     "words": 21
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -7.160272121429443,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 0.20518967509269714,
+     "words": 71
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.2118988335132599,
+     "words": 21
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -7.160272121429443,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 1.2462568283081055,
+     "words": 71
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 1.494550108909607,
+     "words": 21
+    }
+   ],
+   "rank_D128tok": 2,
+   "rel_logit_D128tok": -7.160272121429443,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 5,
+     "loc_score": 0.18718895316123962,
+     "words": 25
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.2118988335132599,
+     "words": 21
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -7.160272121429443,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 52,
+     "n_windows": 2,
+     "loc_score": 0.2034960687160492,
+     "words": 52
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.2118988335132599,
+     "words": 21
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 15,
+   "stratum": "semantic",
+   "query": "pulling headlines and anchors from a remote site",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    13
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -0.45556116104125977,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.4754764437675476,
+     "words": 35
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -0.45556116104125977,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.4754764437675476,
+     "words": 35
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -0.45556116104125977,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 3.0958523750305176,
+     "words": 35
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -0.45556116104125977,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.4754764437675476,
+     "words": 35
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -0.45556116104125977,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.4754764437675476,
+     "words": 35
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 16,
+   "stratum": "semantic",
+   "query": "where selected items persist between visits",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    2,
+    6,
+    4,
+    1
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_D110-maxsim": 4,
+   "rel_logit_D110-maxsim": -7.2264251708984375,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.21078820526599884,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.23241229355335236,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.2446337342262268,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.20452791452407837,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.23089279234409332,
+     "words": 67
+    }
+   ],
+   "rank_D220-maxsim": 4,
+   "rel_logit_D220-maxsim": -7.2264251708984375,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.21078820526599884,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.23241229355335236,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.2446337342262268,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.20452791452407837,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.23089279234409332,
+     "words": 67
+    }
+   ],
+   "rank_D110-top5": 4,
+   "rel_logit_D110-top5": -7.2264251708984375,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.1762754917144775,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.2760179042816162,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 1.36407470703125,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.1441798210144043,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.2554718255996704,
+     "words": 67
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -5.952393531799316,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 15,
+     "loc_score": 0.21028272807598114,
+     "words": 10
+    },
+    {
+     "window": 13,
+     "word_offset": 58,
+     "word_end": 67,
+     "n_windows": 14,
+     "loc_score": 0.2303510457277298,
+     "words": 9
+    },
+    {
+     "window": 8,
+     "word_offset": 35,
+     "word_end": 42,
+     "n_windows": 13,
+     "loc_score": 0.22810636460781097,
+     "words": 7
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 15,
+     "loc_score": 0.20452791452407837,
+     "words": 10
+    },
+    {
+     "window": 1,
+     "word_offset": 4,
+     "word_end": 15,
+     "n_windows": 14,
+     "loc_score": 0.22288288176059723,
+     "words": 11
+    }
+   ],
+   "rank_D256tok": 2,
+   "rel_logit_D256tok": -6.517871379852295,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 7,
+     "loc_score": 0.21028272807598114,
+     "words": 19
+    },
+    {
+     "window": 6,
+     "word_offset": 54,
+     "word_end": 67,
+     "n_windows": 7,
+     "loc_score": 0.2303510457277298,
+     "words": 13
+    },
+    {
+     "window": 3,
+     "word_offset": 26,
+     "word_end": 42,
+     "n_windows": 6,
+     "loc_score": 0.23611624538898468,
+     "words": 16
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 7,
+     "loc_score": 0.20452791452407837,
+     "words": 19
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 18,
+     "n_windows": 7,
+     "loc_score": 0.22288288176059723,
+     "words": 18
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 17,
+   "stratum": "semantic",
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    5,
+    6,
+    4,
+    2
+   ],
+   "rel_word_counts": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_D110-maxsim": 13,
+   "rel_logit_D110-maxsim": -8.435426712036133,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.22453069686889648,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.22122256457805634,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.24416647851467133,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.2234669178724289,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.2180042862892151,
+     "words": 67
+    }
+   ],
+   "rank_D220-maxsim": 13,
+   "rel_logit_D220-maxsim": -8.435426712036133,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.22453069686889648,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.22122256457805634,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.24416647851467133,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 0.2234669178724289,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 0.2180042862892151,
+     "words": 67
+    }
+   ],
+   "rank_D110-top5": 13,
+   "rel_logit_D110-top5": -8.435426712036133,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.504201889038086,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.4645041227340698,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 1.6981353759765625,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.504201889038086,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.4554729461669922,
+     "words": 67
+    }
+   ],
+   "rank_D128tok": 11,
+   "rel_logit_D128tok": -7.165311336517334,
+   "picked_D128tok": [
+    {
+     "window": 9,
+     "word_offset": 40,
+     "word_end": 49,
+     "n_windows": 15,
+     "loc_score": 0.22453069686889648,
+     "words": 9
+    },
+    {
+     "window": 4,
+     "word_offset": 18,
+     "word_end": 27,
+     "n_windows": 15,
+     "loc_score": 0.22015877068042755,
+     "words": 9
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 13,
+     "loc_score": 0.2223038673400879,
+     "words": 10
+    },
+    {
+     "window": 2,
+     "word_offset": 9,
+     "word_end": 19,
+     "n_windows": 15,
+     "loc_score": 0.2234669178724289,
+     "words": 10
+    },
+    {
+     "window": 8,
+     "word_offset": 36,
+     "word_end": 46,
+     "n_windows": 14,
+     "loc_score": 0.2180042862892151,
+     "words": 10
+    }
+   ],
+   "rank_D256tok": 14,
+   "rel_logit_D256tok": -9.102724075317383,
+   "picked_D256tok": [
+    {
+     "window": 4,
+     "word_offset": 36,
+     "word_end": 54,
+     "n_windows": 7,
+     "loc_score": 0.22453069686889648,
+     "words": 18
+    },
+    {
+     "window": 1,
+     "word_offset": 9,
+     "word_end": 27,
+     "n_windows": 7,
+     "loc_score": 0.22015877068042755,
+     "words": 18
+    },
+    {
+     "window": 4,
+     "word_offset": 35,
+     "word_end": 52,
+     "n_windows": 6,
+     "loc_score": 0.22590255737304688,
+     "words": 17
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 7,
+     "loc_score": 0.2234669178724289,
+     "words": 19
+    },
+    {
+     "window": 3,
+     "word_offset": 27,
+     "word_end": 46,
+     "n_windows": 7,
+     "loc_score": 0.2180042862892151,
+     "words": 19
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 18,
+   "stratum": "semantic",
+   "query": "repeating a failed network call with increasing pause",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rel_word_counts": [],
+   "rank_D110-maxsim": null,
+   "rel_logit_D110-maxsim": null,
+   "picked_D110-maxsim": [],
+   "rank_D220-maxsim": null,
+   "rel_logit_D220-maxsim": null,
+   "picked_D220-maxsim": [],
+   "rank_D110-top5": null,
+   "rel_logit_D110-top5": null,
+   "picked_D110-top5": [],
+   "rank_D128tok": null,
+   "rel_logit_D128tok": null,
+   "picked_D128tok": [],
+   "rank_D256tok": null,
+   "rel_logit_D256tok": null,
+   "picked_D256tok": [],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 19,
+   "stratum": "semantic",
+   "query": "how is the amount of everything added up",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rel_word_counts": [],
+   "rank_D110-maxsim": null,
+   "rel_logit_D110-maxsim": null,
+   "picked_D110-maxsim": [],
+   "rank_D220-maxsim": null,
+   "rel_logit_D220-maxsim": null,
+   "picked_D220-maxsim": [],
+   "rank_D110-top5": null,
+   "rel_logit_D110-top5": null,
+   "picked_D110-top5": [],
+   "rank_D128tok": null,
+   "rel_logit_D128tok": null,
+   "picked_D128tok": [],
+   "rank_D256tok": null,
+   "rel_logit_D256tok": null,
+   "picked_D256tok": [],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 20,
+   "stratum": "lexical",
+   "query": "access_token refresh_token",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 1.677088975906372,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 69
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 1.677088975906372,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 69
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 1.677088975906372,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 5.000001430511475,
+     "words": 69
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 0.3427286744117737,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 48,
+     "n_windows": 3,
+     "loc_score": 1.000000238418579,
+     "words": 48
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 1.677088975906372,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 69
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 21,
+   "stratum": "lexical",
+   "query": "token_endpoint grant_type",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rel_word_counts": [
+    69
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 4.639298439025879,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 69
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 4.639298439025879,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 69
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 4.639298439025879,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 5.000001430511475,
+     "words": 69
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 4.465604782104492,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 48,
+     "n_windows": 3,
+     "loc_score": 1.000000238418579,
+     "words": 48
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 4.639298439025879,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 69,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 69
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 22,
+   "stratum": "lexical",
+   "query": "maxUnavailable maxSurge",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 2.852631092071533,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 40
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 2.852631092071533,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 40
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 2.852631092071533,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 5.000000953674316,
+     "words": 40
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 2.852631092071533,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 40
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.852631092071533,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 40
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 23,
+   "stratum": "lexical",
+   "query": "livenessProbe healthz",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rel_word_counts": [
+    40
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 2.9928722381591797,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 40
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 2.9928722381591797,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 40
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 2.9928722381591797,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 3.999999523162842,
+     "words": 40
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 2.9928722381591797,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 40
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.9928722381591797,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 40,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 40
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 24,
+   "stratum": "lexical",
+   "query": "kubectl rollout status",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 2.6641693115234375,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 2.6641693115234375,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 2.6641693115234375,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 3.0000011920928955,
+     "words": 25
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 2.6641693115234375,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.6641693115234375,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 25,
+   "stratum": "lexical",
+   "query": "docker push registry.example.com",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    42
+   ],
+   "rel_word_counts": [
+    25
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 2.616447925567627,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 2.616447925567627,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 2.616447925567627,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 5.000003337860107,
+     "words": 25
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 2.616447925567627,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.616447925567627,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 25,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 25
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 26,
+   "stratum": "lexical",
+   "query": "reciprocal rank fusion",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 5.24432897567749,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 1.0000003576278687,
+     "words": 98
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 5.24432897567749,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 1.0000003576278687,
+     "words": 98
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 5.24432897567749,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 3.0000009536743164,
+     "words": 98
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 5.134523391723633,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 4,
+     "loc_score": 1.0000003576278687,
+     "words": 57
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 5.228798866271973,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 96,
+     "n_windows": 2,
+     "loc_score": 1.0000003576278687,
+     "words": 96
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 27,
+   "stratum": "lexical",
+   "query": "HashMap total_cmp",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    10
+   ],
+   "rel_word_counts": [
+    98
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 1.9926557540893555,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 98
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 1.9926557540893555,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 98
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 1.9926557540893555,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 98,
+     "n_windows": 1,
+     "loc_score": 4.000000476837158,
+     "words": 98
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 0.49598121643066406,
+   "picked_D128tok": [
+    {
+     "window": 2,
+     "word_offset": 57,
+     "word_end": 96,
+     "n_windows": 4,
+     "loc_score": 0.9176727533340454,
+     "words": 39
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.0565247535705566,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 96,
+     "n_windows": 2,
+     "loc_score": 1.0,
+     "words": 96
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 28,
+   "stratum": "lexical",
+   "query": "is_char_boundary",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 1.556567907333374,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 77
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 1.556567907333374,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 77
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 1.556567907333374,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 5.000001430511475,
+     "words": 77
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 1.678633451461792,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 66,
+     "n_windows": 2,
+     "loc_score": 1.000000238418579,
+     "words": 66
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 1.556567907333374,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 77
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 29,
+   "stratum": "lexical",
+   "query": "max_chars",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rel_word_counts": [
+    77
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 1.7728397846221924,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 1.0000001192092896,
+     "words": 77
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 1.7728397846221924,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 1.0000001192092896,
+     "words": 77
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 1.7728397846221924,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 3.000000476837158,
+     "words": 77
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 1.9719526767730713,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 66,
+     "n_windows": 2,
+     "loc_score": 1.0000001192092896,
+     "words": 66
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 1.7728397846221924,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 1,
+     "loc_score": 1.0000001192092896,
+     "words": 77
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 30,
+   "stratum": "lexical",
+   "query": "EGR2 calibration scales",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 16,
+   "rel_in_union": [
+    15
+   ],
+   "rel_word_counts": [
+    70
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.4822628498077393,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 70
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.4822628498077393,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 70
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.4822628498077393,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 5.000001430511475,
+     "words": 70
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 3.6439261436462402,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 58,
+     "n_windows": 3,
+     "loc_score": 1.000000238418579,
+     "words": 58
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 3.4822628498077393,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 70,
+     "n_windows": 1,
+     "loc_score": 1.000000238418579,
+     "words": 70
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 31,
+   "stratum": "lexical",
+   "query": "Matryoshka leading coordinates",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    9
+   ],
+   "rel_word_counts": [
+    105
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 5.092412948608398,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 105
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 5.092412948608398,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 105
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 5.092412948608398,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 4.999999523162842,
+     "words": 105
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 5.091266632080078,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 104,
+     "n_windows": 2,
+     "loc_score": 0.9999997019767761,
+     "words": 104
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 5.092412948608398,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 105,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 105
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 32,
+   "stratum": "lexical",
+   "query": "BeautifulSoup html.parser",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    13
+   ],
+   "rel_word_counts": [
+    35
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.2977027893066406,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.9999996423721313,
+     "words": 35
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.2977027893066406,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.9999996423721313,
+     "words": 35
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.2977027893066406,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 3.9999985694885254,
+     "words": 35
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 3.2977027893066406,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.9999996423721313,
+     "words": 35
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 3.2977027893066406,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 35,
+     "n_windows": 1,
+     "loc_score": 0.9999996423721313,
+     "words": 35
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 33,
+   "stratum": "lexical",
+   "query": "localStorage basket",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    6,
+    4,
+    2,
+    5,
+    3,
+    1
+   ],
+   "rel_word_counts": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 2.683025360107422,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 67
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 2.683025360107422,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 1.0,
+     "words": 67
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 2.683025360107422,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 2.0,
+     "words": 57
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 2.0,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 2.0,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 2.0,
+     "words": 67
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 68,
+     "n_windows": 1,
+     "loc_score": 2.0,
+     "words": 68
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 67,
+     "n_windows": 1,
+     "loc_score": 2.0,
+     "words": 67
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 3.11081600189209,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 13,
+     "loc_score": 1.0,
+     "words": 10
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 15,
+     "loc_score": 1.0,
+     "words": 10
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 14,
+     "loc_score": 1.0,
+     "words": 10
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 15,
+     "loc_score": 1.0,
+     "words": 10
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 10,
+     "n_windows": 15,
+     "loc_score": 1.0,
+     "words": 10
+    },
+    {
+     "window": 1,
+     "word_offset": 4,
+     "word_end": 15,
+     "n_windows": 14,
+     "loc_score": 1.0,
+     "words": 11
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.9695932865142822,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 6,
+     "loc_score": 1.0,
+     "words": 19
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 7,
+     "loc_score": 1.0,
+     "words": 19
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 7,
+     "loc_score": 1.0,
+     "words": 19
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 18,
+     "n_windows": 7,
+     "loc_score": 1.0,
+     "words": 18
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 19,
+     "n_windows": 7,
+     "loc_score": 1.0,
+     "words": 19
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 18,
+     "n_windows": 7,
+     "loc_score": 1.0,
+     "words": 18
+    }
+   ],
+   "n_multi_window_110": 0
+  },
+  {
+   "idx": 34,
+   "stratum": "lexical",
+   "query": "dark chocolate bar",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rel_word_counts": [
+    33
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -1.1426860094070435,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 33
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -1.1426860094070435,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 33
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -1.1426860094070435,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 3.0000016689300537,
+     "words": 33
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -1.1426860094070435,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 33
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -1.1426860094070435,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 33,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 33
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 35,
+   "stratum": "lexical",
+   "query": "180 C 35 minutes",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    12
+   ],
+   "rel_word_counts": [
+    60
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 2.7624521255493164,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 60
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 2.7624521255493164,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 60
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 2.7624521255493164,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 4.000001907348633,
+     "words": 60
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 2.7624521255493164,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 60
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 2.7624521255493164,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 60,
+     "n_windows": 1,
+     "loc_score": 1.0000004768371582,
+     "words": 60
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 36,
+   "stratum": "lexical",
+   "query": "rss_mb latency_ms",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    17
+   ],
+   "rel_word_counts": [
+    5
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.3814735412597656,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.9999998211860657,
+     "words": 5
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.3814735412597656,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.9999998211860657,
+     "words": 5
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.3814735412597656,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 5.0,
+     "words": 5
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 3.3814735412597656,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.9999998211860657,
+     "words": 5
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 3.3814735412597656,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 5,
+     "n_windows": 1,
+     "loc_score": 0.9999998211860657,
+     "words": 5
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 37,
+   "stratum": "lexical",
+   "query": "queue depth saturated",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    16,
+    35
+   ],
+   "rel_word_counts": [
+    21,
+    71
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.713804244995117,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 21
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 71
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.713804244995117,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 21
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 71
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.713804244995117,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 2.9999990463256836,
+     "words": 21
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 2.9999990463256836,
+     "words": 71
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 3.713804244995117,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 21
+    },
+    {
+     "window": 2,
+     "word_offset": 24,
+     "word_end": 52,
+     "n_windows": 5,
+     "loc_score": 0.9999997019767761,
+     "words": 28
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 3.713804244995117,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.9999997019767761,
+     "words": 21
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 52,
+     "n_windows": 2,
+     "loc_score": 0.9999997019767761,
+     "words": 52
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 38,
+   "stratum": "lexical",
+   "query": "on-call incident severity",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rel_word_counts": [
+    57
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.1239171028137207,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 57
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.1239171028137207,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 57
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.1239171028137207,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 4.999999523162842,
+     "words": 57
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 3.1239171028137207,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 57
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 3.1239171028137207,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 57,
+     "n_windows": 1,
+     "loc_score": 0.9999998807907104,
+     "words": 57
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 39,
+   "stratum": "lexical",
+   "query": "signin onclick",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rel_word_counts": [
+    29
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 4.256997585296631,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 29
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 4.256997585296631,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 29
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 4.256997585296631,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 2.0000011920928955,
+     "words": 29
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 4.256997585296631,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 29
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 4.256997585296631,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 29,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 29
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 40,
+   "stratum": "semantic",
+   "query": "which peripheral kept dropping and coming back",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rank_D110-maxsim": 12,
+   "rel_logit_D110-maxsim": -9.292988777160645,
+   "picked_D110-maxsim": [
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 0.24422958493232727,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.281450092792511,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 12,
+   "rel_logit_D220-maxsim": -9.456554412841797,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 0.26309189200401306,
+     "words": 220
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 0.2871982753276825,
+     "words": 167
+    }
+   ],
+   "rank_D110-top5": 11,
+   "rel_logit_D110-top5": -9.292988777160645,
+   "picked_D110-top5": [
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 1.385127305984497,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.5051839351654053,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 15,
+   "rel_logit_D128tok": -9.503369331359863,
+   "picked_D128tok": [
+    {
+     "window": 9,
+     "word_offset": 199,
+     "word_end": 250,
+     "n_windows": 11,
+     "loc_score": 0.23096422851085663,
+     "words": 51
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 42,
+     "n_windows": 8,
+     "loc_score": 0.26268792152404785,
+     "words": 42
+    }
+   ],
+   "rank_D256tok": 14,
+   "rel_logit_D256tok": -9.493692398071289,
+   "picked_D256tok": [
+    {
+     "window": 4,
+     "word_offset": 172,
+     "word_end": 262,
+     "n_windows": 5,
+     "loc_score": 0.24168606102466583,
+     "words": 90
+    },
+    {
+     "window": 2,
+     "word_offset": 77,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 0.27172261476516724,
+     "words": 88
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 41,
+   "stratum": "semantic",
+   "query": "the machine punished a heavy compilation by terminating it",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_D110-maxsim": 5,
+   "rel_logit_D110-maxsim": -8.61784839630127,
+   "picked_D110-maxsim": [
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 0.3452669382095337,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.3033469617366791,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 5,
+   "rel_logit_D220-maxsim": -8.566951751708984,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 0.400185227394104,
+     "words": 167
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 0.3100947141647339,
+     "words": 220
+    }
+   ],
+   "rank_D110-top5": 5,
+   "rel_logit_D110-top5": -8.61784839630127,
+   "picked_D110-top5": [
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 2.279240608215332,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.8975101709365845,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 9,
+   "rel_logit_D128tok": -9.308967590332031,
+   "picked_D128tok": [
+    {
+     "window": 5,
+     "word_offset": 90,
+     "word_end": 137,
+     "n_windows": 8,
+     "loc_score": 0.3394342362880707,
+     "words": 47
+    },
+    {
+     "window": 3,
+     "word_offset": 54,
+     "word_end": 103,
+     "n_windows": 11,
+     "loc_score": 0.26017239689826965,
+     "words": 49
+    }
+   ],
+   "rank_D256tok": 12,
+   "rel_logit_D256tok": -9.515705108642578,
+   "picked_D256tok": [
+    {
+     "window": 2,
+     "word_offset": 77,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 0.3406166732311249,
+     "words": 88
+    },
+    {
+     "window": 1,
+     "word_offset": 33,
+     "word_end": 123,
+     "n_windows": 5,
+     "loc_score": 0.2809777557849884,
+     "words": 90
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 42,
+   "stratum": "semantic",
+   "query": "the disk turned unwritable following metadata damage",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rel_word_counts": [
+    262,
+    167
+   ],
+   "rank_D110-maxsim": 6,
+   "rel_logit_D110-maxsim": -7.482283592224121,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.3339586555957794,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.29933783411979675,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 2,
+   "rel_logit_D220-maxsim": -6.680147171020508,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 0.3397276699542999,
+     "words": 220
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 0.3000582754611969,
+     "words": 167
+    }
+   ],
+   "rank_D110-top5": 6,
+   "rel_logit_D110-top5": -7.482283592224121,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 2.2523467540740967,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.856255292892456,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 4,
+   "rel_logit_D128tok": -7.172861099243164,
+   "picked_D128tok": [
+    {
+     "window": 2,
+     "word_offset": 33,
+     "word_end": 76,
+     "n_windows": 11,
+     "loc_score": 0.28602221608161926,
+     "words": 43
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 42,
+     "n_windows": 8,
+     "loc_score": 0.2749428153038025,
+     "words": 42
+    }
+   ],
+   "rank_D256tok": 4,
+   "rel_logit_D256tok": -7.0175371170043945,
+   "picked_D256tok": [
+    {
+     "window": 1,
+     "word_offset": 33,
+     "word_end": 123,
+     "n_windows": 5,
+     "loc_score": 0.31758564710617065,
+     "words": 90
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 4,
+     "loc_score": 0.299041211605072,
+     "words": 77
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 43,
+   "stratum": "semantic",
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -4.769327163696289,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.27813366055488586,
+     "words": 14
+    },
+    {
+     "window": 2,
+     "word_offset": 110,
+     "word_end": 220,
+     "n_windows": 4,
+     "loc_score": 0.47445937991142273,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -4.009410381317139,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.27813366055488586,
+     "words": 14
+    },
+    {
+     "window": 1,
+     "word_offset": 110,
+     "word_end": 247,
+     "n_windows": 3,
+     "loc_score": 0.513076663017273,
+     "words": 137
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -4.769327163696289,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 2.2271032333374023,
+     "words": 14
+    },
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 4.026650428771973,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -4.769327163696289,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.27813366055488586,
+     "words": 14
+    },
+    {
+     "window": 4,
+     "word_offset": 111,
+     "word_end": 171,
+     "n_windows": 9,
+     "loc_score": 0.43898117542266846,
+     "words": 60
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -4.769327163696289,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.27813366055488586,
+     "words": 14
+    },
+    {
+     "window": 1,
+     "word_offset": 52,
+     "word_end": 171,
+     "n_windows": 4,
+     "loc_score": 0.46609705686569214,
+     "words": 119
+    }
+   ],
+   "n_multi_window_110": 1
+  },
+  {
+   "idx": 44,
+   "stratum": "semantic",
+   "query": "background dump finished and how big was it",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rel_word_counts": [
+    71,
+    21
+   ],
+   "rank_D110-maxsim": 4,
+   "rel_logit_D110-maxsim": -7.239081382751465,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 0.33214271068573,
+     "words": 71
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.21005429327487946,
+     "words": 21
+    }
+   ],
+   "rank_D220-maxsim": 4,
+   "rel_logit_D220-maxsim": -7.239081382751465,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 0.33214271068573,
+     "words": 71
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.21005429327487946,
+     "words": 21
+    }
+   ],
+   "rank_D110-top5": 4,
+   "rel_logit_D110-top5": -7.239081382751465,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 71,
+     "n_windows": 1,
+     "loc_score": 2.0279297828674316,
+     "words": 71
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 1.2347426414489746,
+     "words": 21
+    }
+   ],
+   "rank_D128tok": 4,
+   "rel_logit_D128tok": -6.875734329223633,
+   "picked_D128tok": [
+    {
+     "window": 4,
+     "word_offset": 51,
+     "word_end": 71,
+     "n_windows": 5,
+     "loc_score": 0.2826448678970337,
+     "words": 20
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.21005429327487946,
+     "words": 21
+    }
+   ],
+   "rank_D256tok": 3,
+   "rel_logit_D256tok": -6.813810348510742,
+   "picked_D256tok": [
+    {
+     "window": 1,
+     "word_offset": 24,
+     "word_end": 71,
+     "n_windows": 2,
+     "loc_score": 0.29884880781173706,
+     "words": 47
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 21,
+     "n_windows": 1,
+     "loc_score": 0.21005429327487946,
+     "words": 21
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 45,
+   "stratum": "semantic",
+   "query": "excessive heat triggered an emergency halt",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37
+   ],
+   "rel_word_counts": [
+    167
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -5.831823825836182,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.3514850437641144,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -5.0548858642578125,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 0.3514850437641144,
+     "words": 167
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -5.831823825836182,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.8184795379638672,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": -4.166889190673828,
+   "picked_D128tok": [
+    {
+     "window": 5,
+     "word_offset": 90,
+     "word_end": 137,
+     "n_windows": 8,
+     "loc_score": 0.2965291142463684,
+     "words": 47
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -5.151026248931885,
+   "picked_D256tok": [
+    {
+     "window": 1,
+     "word_offset": 41,
+     "word_end": 120,
+     "n_windows": 4,
+     "loc_score": 0.3115594685077667,
+     "words": 79
+    }
+   ],
+   "n_multi_window_110": 2
+  },
+  {
+   "idx": 46,
+   "stratum": "lexical",
+   "query": "Out of memory: Killed process",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    38,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    247,
+    262
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.806523323059082,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.0000005960464478,
+     "words": 110
+    },
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 1.0000005960464478,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.43888095021247864,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.624497890472412,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 1.0000005960464478,
+     "words": 167
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 1.0000005960464478,
+     "words": 220
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 0.4677765369415283,
+     "words": 220
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.806523323059082,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 5.000003814697266,
+     "words": 110
+    },
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 5.000003814697266,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 2.4596805572509766,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 4.907554626464844,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 42,
+     "n_windows": 8,
+     "loc_score": 1.0000005960464478,
+     "words": 42
+    },
+    {
+     "window": 3,
+     "word_offset": 81,
+     "word_end": 141,
+     "n_windows": 9,
+     "loc_score": 1.0000005960464478,
+     "words": 60
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 34,
+     "n_windows": 11,
+     "loc_score": 0.42099320888519287,
+     "words": 34
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 4.109219074249268,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 4,
+     "loc_score": 1.0000005960464478,
+     "words": 77
+    },
+    {
+     "window": 1,
+     "word_offset": 52,
+     "word_end": 171,
+     "n_windows": 4,
+     "loc_score": 1.0000005960464478,
+     "words": 119
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 76,
+     "n_windows": 5,
+     "loc_score": 0.4250061810016632,
+     "words": 76
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 47,
+   "stratum": "lexical",
+   "query": "Failed password for invalid user",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rel_word_counts": [
+    14,
+    247
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 4.340485572814941,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.6104344129562378,
+     "words": 14
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.0000001192092896,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 4.419428825378418,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.6104344129562378,
+     "words": 14
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 1.0000001192092896,
+     "words": 220
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 4.340485572814941,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 3.0521717071533203,
+     "words": 14
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 5.0,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 4.728943824768066,
+   "picked_D128tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.6104344129562378,
+     "words": 14
+    },
+    {
+     "window": 1,
+     "word_offset": 30,
+     "word_end": 81,
+     "n_windows": 9,
+     "loc_score": 1.0000001192092896,
+     "words": 51
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 4.440679550170898,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 14,
+     "n_windows": 1,
+     "loc_score": 0.6104344129562378,
+     "words": 14
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 111,
+     "n_windows": 4,
+     "loc_score": 1.0000001192092896,
+     "words": 111
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 48,
+   "stratum": "lexical",
+   "query": "device descriptor read/64",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": 3.440739393234253,
+   "picked_D110-maxsim": [
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 0.9999998211860657,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.726394772529602,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": 3.0652623176574707,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 0.9999998211860657,
+     "words": 167
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 0.726394772529602,
+     "words": 220
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": 3.440739393234253,
+   "picked_D110-top5": [
+    {
+     "window": 1,
+     "word_offset": 55,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 4.999999046325684,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 3.6319737434387207,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 4.565319061279297,
+   "picked_D128tok": [
+    {
+     "window": 6,
+     "word_offset": 119,
+     "word_end": 165,
+     "n_windows": 8,
+     "loc_score": 0.9999998211860657,
+     "words": 46
+    },
+    {
+     "window": 6,
+     "word_offset": 122,
+     "word_end": 172,
+     "n_windows": 11,
+     "loc_score": 0.5869074463844299,
+     "words": 50
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": 3.5394129753112793,
+   "picked_D256tok": [
+    {
+     "window": 2,
+     "word_offset": 77,
+     "word_end": 165,
+     "n_windows": 4,
+     "loc_score": 0.9999998211860657,
+     "words": 88
+    },
+    {
+     "window": 1,
+     "word_offset": 33,
+     "word_end": 123,
+     "n_windows": 5,
+     "loc_score": 0.726394772529602,
+     "words": 90
+    }
+   ],
+   "n_multi_window_110": 3
+  },
+  {
+   "idx": 49,
+   "stratum": "lexical",
+   "query": "Call Trace",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rel_word_counts": [
+    167,
+    262
+   ],
+   "rank_D110-maxsim": 1,
+   "rel_logit_D110-maxsim": -1.0145068168640137,
+   "picked_D110-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.9999995231628418,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.21738210320472717,
+     "words": 110
+    }
+   ],
+   "rank_D220-maxsim": 1,
+   "rel_logit_D220-maxsim": -0.3151823580265045,
+   "picked_D220-maxsim": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 167,
+     "n_windows": 1,
+     "loc_score": 0.9999995231628418,
+     "words": 167
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 220,
+     "n_windows": 3,
+     "loc_score": 0.2284868061542511,
+     "words": 220
+    }
+   ],
+   "rank_D110-top5": 1,
+   "rel_logit_D110-top5": -1.0145068168640137,
+   "picked_D110-top5": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 1.9999990463256836,
+     "words": 110
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 110,
+     "n_windows": 4,
+     "loc_score": 0.43476420640945435,
+     "words": 110
+    }
+   ],
+   "rank_D128tok": 1,
+   "rel_logit_D128tok": 0.04439305514097214,
+   "picked_D128tok": [
+    {
+     "window": 1,
+     "word_offset": 23,
+     "word_end": 64,
+     "n_windows": 8,
+     "loc_score": 0.9999995231628418,
+     "words": 41
+    },
+    {
+     "window": 2,
+     "word_offset": 33,
+     "word_end": 76,
+     "n_windows": 11,
+     "loc_score": 0.21738210320472717,
+     "words": 43
+    }
+   ],
+   "rank_D256tok": 1,
+   "rel_logit_D256tok": -0.5554280281066895,
+   "picked_D256tok": [
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 77,
+     "n_windows": 4,
+     "loc_score": 0.9999995231628418,
+     "words": 77
+    },
+    {
+     "window": 0,
+     "word_offset": 0,
+     "word_end": 76,
+     "n_windows": 5,
+     "loc_score": 0.21738210320472717,
+     "words": 76
+    }
+   ],
+   "n_multi_window_110": 2
+  }
+ ],
+ "timings_s": {
+  "D110-maxsim": 41.390613317489624,
+  "D220-maxsim": 44.95182156562805,
+  "D110-top5": 40.01263785362244,
+  "D128tok": 30.424509048461914,
+  "D256tok": 36.202256202697754,
+  "pick": 3.986212730407715
+ },
+ "max_pair_tokens": 971,
+ "max_chunk_tokens": 978,
+ "n_pairs": 5355
+}

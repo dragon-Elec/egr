@@ -1,0 +1,23 @@
+108 triples; pearson=+0.7856 spearman=+0.4152
+argmax agreement 6/27
+  q40 c36: maxsim win1(off55) ms=0.244 hs=-9.293 | hs1 win3(off165) ms=0.242 hs=-8.818
+  q40 c37: maxsim win0(off0) ms=0.281 hs=-10.267 | hs1 win3(off165) ms=0.003 hs=-9.010
+  q41 c37: maxsim win1(off55) ms=0.345 hs=-8.618 | hs1 win3(off165) ms=0.001 hs=-6.388
+  q41 c38: maxsim win2(off110) ms=0.532 hs=-8.858 | hs1 win3(off165) ms=0.296 hs=-8.348
+  q42 c36: maxsim win0(off0) ms=0.334 hs=-10.155 | hs1 win1(off55) ms=0.318 hs=-9.402
+  q42 c38: maxsim win2(off110) ms=0.340 hs=-8.807 | hs1 win3(off165) ms=0.244 hs=-7.732
+  q43 c36: maxsim win1(off55) ms=0.395 hs=-13.104 | hs1 win0(off0) ms=0.385 hs=-12.095
+  q43 c37: maxsim win1(off55) ms=0.379 hs=-11.813 | hs1 win3(off165) ms=0.034 hs=-8.756
+  q45 c36: maxsim win1(off55) ms=0.329 hs=-12.520 | hs1 win2(off110) ms=0.314 hs=-11.756
+  q45 c37: maxsim win0(off0) ms=0.351 hs=-5.832 | hs1 win1(off55) ms=0.312 hs=-5.698
+  q45 c38: maxsim win2(off110) ms=0.425 hs=-10.562 | hs1 win0(off0) ms=0.293 hs=-8.460
+  q46 c38: maxsim win1(off55) ms=1.000 hs=+3.228 | hs1 win2(off110) ms=1.000 hs=+4.707
+  q47 c36: maxsim win1(off55) ms=0.359 hs=-12.710 | hs1 win0(off0) ms=0.217 hs=-12.301
+  q47 c37: maxsim win1(off55) ms=0.503 hs=-10.314 | hs1 win3(off165) ms=0.018 hs=-9.981
+  q47 c38: maxsim win0(off0) ms=1.000 hs=+4.340 | hs1 win1(off55) ms=1.000 hs=+4.561
+  q48 c36: maxsim win0(off0) ms=0.726 hs=-5.273 | hs1 win1(off55) ms=0.708 hs=-4.821
+  q48 c37: maxsim win1(off55) ms=1.000 hs=+3.441 | hs1 win2(off110) ms=1.000 hs=+3.665
+  q48 c38: maxsim win2(off110) ms=0.554 hs=-8.884 | hs1 win3(off165) ms=0.554 hs=-7.329
+  q49 c36: maxsim win0(off0) ms=0.217 hs=-11.555 | hs1 win1(off55) ms=0.170 hs=-11.349
+  q49 c37: maxsim win0(off0) ms=1.000 hs=-1.015 | hs1 win1(off55) ms=1.000 hs=+0.717
+  q49 c38: maxsim win0(off0) ms=0.166 hs=-11.032 | hs1 win3(off165) ms=0.135 hs=-9.367

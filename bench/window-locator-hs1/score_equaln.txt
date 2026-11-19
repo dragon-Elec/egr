@@ -1,0 +1,35 @@
+artifact: hs-rerank-1:fa59a8798e868226:609d8f4c067cd395
+1021 candidates over 48 scored queries
+max pair tokens banked: 806 (ceiling 8192)
+
+arm            top1     top3  found@10      MRR  pairs/q  x ship  corr(nom)  corr(eff)
+A            36/48    40/48    45/48    0.8133     21.3    1.00     +0.000     +0.000
+pick32       35/48    41/48    47/48    0.8083     21.3    1.00     +0.059     +0.088
+E2           35/48    42/48    47/48    0.8118     42.5    2.00     +0.000     +0.117
+E2s          35/48    42/48    47/48    0.8118     27.9    1.31     +0.000     +0.104
+RRF          36/48    41/48    46/48    0.8154     21.3    1.00     +0.000     +0.000
+
+CRITERIA
+  C1 E2 vs pick32: found 47 vs 47, top1 35 vs 35 -> FAIL
+  C2 E2 vs A:      found 47 vs 45, top1 35 vs 36 -> FAIL (equal-N fails outright)
+  C5 E2 pairs:     42.5/q vs 43 budget (2.00x) -> PASS
+     E2s pairs:    27.9/q (1.31x)
+  C4 RRF:          found 46 top1 36 MRR 0.8154 vs A 45/36/0.8133 -> WON (contradicts prior)
+
+C3 — JUDGE-AS-LOCATOR (within-chunk, two distinct texts)
+  windowed candidates with a distinct second draw: 363
+  located window outscored the head slice: 274 (75.5%)
+  head slice outscored the located window: 89 (24.5%)
+
+C6 — UNCHANGED CANDIDATES: did a rival's second draw move them?
+  queries whose relevant rank changed under E2: 9
+    idx  9: 20 -> 22   after uploading, how do we know the change t
+    idx 10: 7 -> 9   what keeps ailing pods from being sent traff
+    idx 14: 1 -> 3   record of a meltdown with clocks on every li
+    idx 16: 4 -> 2   where selected items persist between visits
+    idx 17: 14 -> 7   preventing a burst of keystrokes from spammi
+    idx 40: 15 -> 3   which peripheral kept dropping and coming ba
+    idx 41: 8 -> 3   the machine punished a heavy compilation by 
+    idx 42: 6 -> 4   the disk turned unwritable following metadat
+    idx 44: 2 -> 4   background dump finished and how big was it
+

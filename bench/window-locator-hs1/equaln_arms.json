@@ -1,0 +1,132 @@
+{
+ "artifact": "hs-rerank-1:fa59a8798e868226:609d8f4c067cd395",
+ "table": {
+  "A": {
+   "metrics": {
+    "n": 48,
+    "top1": 36,
+    "top3": 40,
+    "rec10": 45,
+    "mrr": 0.8133184523809524
+   },
+   "pairs_q": 21.270833333333332,
+   "corr_nominal": 0.0,
+   "corr_effective": 0.0
+  },
+  "pick32": {
+   "metrics": {
+    "n": 48,
+    "top1": 35,
+    "top3": 41,
+    "rec10": 47,
+    "mrr": 0.8082882395382396
+   },
+   "pairs_q": 21.270833333333332,
+   "corr_nominal": 0.05867962875443393,
+   "corr_effective": 0.08802601645125152
+  },
+  "E2": {
+   "metrics": {
+    "n": 48,
+    "top1": 35,
+    "top3": 42,
+    "rec10": 47,
+    "mrr": 0.8117935305435305
+   },
+   "pairs_q": 42.541666666666664,
+   "corr_nominal": 0.0,
+   "corr_effective": 0.11665251219121274
+  },
+  "E2s": {
+   "metrics": {
+    "n": 48,
+    "top1": 35,
+    "top3": 42,
+    "rec10": 47,
+    "mrr": 0.8117935305435305
+   },
+   "pairs_q": 27.895833333333332,
+   "corr_nominal": 0.0,
+   "corr_effective": 0.10356562589902674
+  },
+  "RRF": {
+   "metrics": {
+    "n": 48,
+    "top1": 36,
+    "top3": 41,
+    "rec10": 46,
+    "mrr": 0.815356691919192
+   },
+   "pairs_q": 21.270833333333332,
+   "corr_nominal": 0.0,
+   "corr_effective": 0.0
+  }
+ },
+ "judge_as_locator": {
+  "distinct": 363,
+  "located_wins": 274,
+  "head_wins": 89,
+  "located_frac": 0.7548209366391184
+ },
+ "c6_changed": [
+  [
+   9,
+   20,
+   22,
+   "after uploading, how do we know the change t"
+  ],
+  [
+   10,
+   7,
+   9,
+   "what keeps ailing pods from being sent traff"
+  ],
+  [
+   14,
+   1,
+   3,
+   "record of a meltdown with clocks on every li"
+  ],
+  [
+   16,
+   4,
+   2,
+   "where selected items persist between visits"
+  ],
+  [
+   17,
+   14,
+   7,
+   "preventing a burst of keystrokes from spammi"
+  ],
+  [
+   40,
+   15,
+   3,
+   "which peripheral kept dropping and coming ba"
+  ],
+  [
+   41,
+   8,
+   3,
+   "the machine punished a heavy compilation by "
+  ],
+  [
+   42,
+   6,
+   4,
+   "the disk turned unwritable following metadat"
+  ],
+  [
+   44,
+   2,
+   4,
+   "background dump finished and how big was it"
+  ]
+ ],
+ "criteria": {
+  "C1": false,
+  "C2": false,
+  "C5": true
+ }
+}

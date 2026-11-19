@@ -35,6 +35,10 @@ def run_one(query, judge, slice_words, daemon):
     env = dict(os.environ)
     env.pop("ORT_DYLIB_PATH", None)
     env["EGR_QUIET"] = "1"
+    # The truncation proof depends on refusal being fatal: an inherited
+    # "allow" would turn a cut pair into a silent success and this harness
+    # would report exit0 for a run that lost text.
+    env.pop("EGR_ALLOW_TRUNCATION", None)
     if daemon:
         env.pop("EGR_NO_DAEMON", None)
     else:
@@ -92,9 +96,17 @@ def main():
                 if len(bits) == 2 and bits[0].isdigit():
                     mem = bits[0]
                     break
+            # `quick`'s JSON carries NO `truncated` field (the embedder arms
+            # report it, `quick` does not), so this column records the only
+            # evidence the CLI actually gives: a zero exit code, which is
+            # reachable ONLY if `limits::enforce_truncated` did not fire.
+            # `EGR_ALLOW_TRUNCATION` is stripped from the env above, so an
+            # over-long pair is a hard refusal, not a silent cut. The gate is
+            # proven armed separately (REPORT.md: EGR_MAX_TOKENS=64 refuses).
+            truncated = "exit0" if p.returncode == 0 else f"rc{p.returncode}"
             fh.write(f"{i}\t{strat}\t{rank}\t{t['total']}\t{t['judge_load']}\t"
                      f"{t['rerank']-t['judge_load']}\t{int(mem)/1024:.0f}\t"
-                     f"{t.get('truncated','')}\t{t['via_daemon']}\t{query}\t{'|'.join(alts)}\n")
+                     f"{truncated}\t{t['via_daemon']}\t{query}\t{'|'.join(alts)}\n")
             fh.flush()
     print(f"# done: {len(rs)-len(fails)} ok, {len(fails)} failed -> {out_path}", file=sys.stderr)
     for f in fails:

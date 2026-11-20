@@ -462,6 +462,19 @@ snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
 language gets depth 25 and the semantic side leads (equal-weight fusion
 measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
 
+**NL queries on large corpora route to depth 40 + union-cap 40.** The
+threshold is `n_chunks >= 2 * union_cap` (56 at the shipped cap), the point at
+which the static leg still leaves the BM25 leg room instead of displacing it.
+Measured (`bench/depth-gate/`): explicit `--static-depth 40 --union-cap 40` on
+CoREB gave found@10 **112/120 vs 103**, McNemar +9/−0, p = 0.0039, all nine
+recoveries from the known misses, zero churn; the same flags on the probe
+(~50 chunks) gave **44/48 vs 45**, because the widened static union displaced
+the BM25 leg that wins short lexical queries. The conditional keeps both
+results. **The cap rises with the depth** (40, not 28) because the measured arm
+used cap 40 and a cap-28 truncation would cut candidates at static ranks 29–33
+of the widened band. An explicit `--static-depth` / `--union-cap` still
+overrides everything, for both query shapes.
+
 **A query longer than 6 words is natural language, whatever tokens it
 contains** — fixed 2026-11-20 (`src/quick/route.rs:identifierish`). Before the
 fix, two triggers judged the WHOLE query: `mixed_case = has_upper && has_lower`

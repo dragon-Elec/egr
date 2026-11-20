@@ -5,7 +5,7 @@
 //! the identifier leg. Measured: CoREB 120/120 identifier, NL 0/120, and a real
 //! user typing "Where is the config file?" got the identifier leg.
 
-use super::identifierish;
+use super::{identifierish, nl_deep_enough, plan_with, Overrides, UNION_CAP};
 
 // ---- the predicate fix (2026-11-20) -------------------------------------
 
@@ -62,4 +62,64 @@ fn identifier_shapes_survive_the_predicate_fix() {
     ] {
         assert!(identifierish(q), "must stay identifier-ish: {q:?}");
     }
+}
+
+// ---- the depth conditional (bench/depth-gate/) --------------------------
+
+#[test]
+fn threshold_is_twice_the_union_cap() {
+    assert!(!nl_deep_enough(2 * UNION_CAP - 1, UNION_CAP));
+    assert!(nl_deep_enough(2 * UNION_CAP, UNION_CAP));
+    // A user who raises the cap raises the threshold with it.
+    assert!(!nl_deep_enough(100, 60));
+    assert!(nl_deep_enough(120, 60));
+}
+
+#[test]
+fn nl_query_deepens_only_above_the_threshold() {
+    let ov = Overrides::default();
+    let small = plan_with("how does the chunker split words", false, &ov, 2 * UNION_CAP - 1);
+    assert_eq!(small.static_depth, 25);
+    assert_eq!(small.union_cap, UNION_CAP, "small corpora keep the shipped cap");
+    // The widened route reproduces the MEASURED configuration: depth 40 AND
+    // cap 40. At cap 28 the truncation would cut ranks 29-33 of the band.
+    let deep = plan_with("how does the chunker split words", false, &ov, 2 * UNION_CAP);
+    assert_eq!(deep.static_depth, 40);
+    assert_eq!(deep.union_cap, 40);
+}
+
+#[test]
+fn identifier_queries_never_deepen_at_any_corpus_size() {
+    let ov = Overrides::default();
+    for n in [1usize, 50, 56, 1000, 100_000] {
+        let p = plan_with("getUserById", false, &ov, n);
+        assert_eq!(p.static_depth, 15, "identifier depth at n={n}");
+        assert_eq!(p.bm25_quota, 10, "identifier quota at n={n}");
+        assert_eq!(p.union_cap, UNION_CAP, "identifier cap at n={n}");
+    }
+}
+
+#[test]
+fn explicit_overrides_beat_the_router_on_both_sides_of_the_threshold() {
+    for n in [10usize, 2 * UNION_CAP, 100_000] {
+        for q in ["how does the chunker split words", "getUserById"] {
+            let ov = Overrides {
+                static_depth: Some(33),
+                union_cap: Some(28),
+                ..Default::default()
+            };
+            let p = plan_with(q, false, &ov, n);
+            assert_eq!(p.static_depth, 33, "explicit depth wins: {q} n={n}");
+            assert_eq!(p.union_cap, 28, "explicit cap wins: {q} n={n}");
+        }
+    }
+}
+
+/// The probe corpus's scale is protected: depth 40 measured 44 vs 45 there.
+#[test]
+fn the_probe_scale_stays_on_the_shipped_configuration() {
+    let p = plan_with("which peripheral kept dropping and coming back", false,
+                      &Overrides::default(), 50);
+    assert_eq!(p.static_depth, 25, "small-corpus NL must NOT deepen");
+    assert_eq!(p.union_cap, UNION_CAP);
 }

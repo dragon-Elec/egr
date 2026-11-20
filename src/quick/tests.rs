@@ -14,6 +14,11 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
+/// A chunk count below the NL deep-routing threshold, for tests that pin the
+/// SMALL-corpus behaviour (depth 25). `route::nl_deep_enough`'s threshold is
+/// `2 * union_cap`, so this is comfortably under it.
+const SMALL: usize = 50;
+
 pub(super) fn tmp(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("egr-test-quick-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -123,7 +128,7 @@ pub(super) fn opts_for<'a>(
 #[test]
 fn defaults_are_byte_identical_to_pre_flag_behaviour() {
     // Router: explicit `auto` (Overrides::default) == the shape defaults.
-    let ident = route::plan_with("getUserById", false, &route::Overrides::default());
+    let ident = route::plan_with("getUserById", false, &route::Overrides::default(), SMALL);
     assert_eq!(ident.static_depth, 15);
     assert_eq!(ident.bm25_quota, 10);
     assert_eq!(ident.union_cap, route::UNION_CAP);
@@ -132,6 +137,7 @@ fn defaults_are_byte_identical_to_pre_flag_behaviour() {
         "how does the chunker split",
         false,
         &route::Overrides::default(),
+        SMALL,
     );
     assert_eq!(nl.static_depth, 25);
     assert_eq!(nl.bm25_quota, 0);
@@ -172,7 +178,7 @@ fn explicit_overrides_win_over_routing_for_both_shapes() {
         union_cap: Some(50),
     };
     for q in ["getUserById", "how does the chunker split words"] {
-        let p = route::plan_with(q, false, &ov);
+        let p = route::plan_with(q, false, &ov, SMALL);
         assert_eq!(
             p.static_depth, 40,
             "explicit depth overrides both shapes ({q})"
@@ -359,7 +365,7 @@ fn routing_is_deterministic() {
     assert!(!route::identifierish(
         "what keeps ailing pods from being sent traffic until they answer"
     ));
-    let ident = route::plan_with("getUserById", false, &route::Overrides::default());
+    let ident = route::plan_with("getUserById", false, &route::Overrides::default(), SMALL);
     assert_eq!(ident.static_depth, 15);
     assert_eq!(ident.bm25_quota, 10);
     assert_eq!(ident.union_cap, route::UNION_CAP);
@@ -367,11 +373,12 @@ fn routing_is_deterministic() {
         "how does the chunker split",
         false,
         &route::Overrides::default(),
+        SMALL,
     );
     assert_eq!(nl.static_depth, 25);
     assert_eq!(nl.bm25_quota, 0);
     assert_eq!(nl.union_cap, route::UNION_CAP);
-    assert!(!route::plan_with("x", true, &route::Overrides::default()).rerank);
+    assert!(!route::plan_with("x", true, &route::Overrides::default(), SMALL).rerank);
 }
 
 // ---- 5. zero-shared-token semantic retrieval ----------------------------

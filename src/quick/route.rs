@@ -21,6 +21,34 @@ const DEPTH_IDENT: usize = 15;
 const DEPTH_NL: usize = 25;
 const QUOTA_IDENT: usize = 10;
 
+/// NL depth on a corpus LARGE ENOUGH that widening cannot displace the BM25
+/// leg, and the union cap that goes WITH it.
+const DEPTH_NL_LARGE: usize = 40;
+/// The widened route raises the cap too, because the measured D40 arm ran
+/// `--static-depth 40 --union-cap 40`. At the shipped cap of 28 the union
+/// truncation would cut answers sitting at static ranks 29-33 in the widened
+/// band -- silently losing several of the nine recoveries. Reproducing the
+/// measured configuration means reproducing the cap: see `bench/depth-gate/`.
+const UNION_CAP_NL_LARGE: usize = 40;
+
+/// Chunk count at and above which an NL query routes to the deep configuration.
+///
+/// Derived from the MECHANISM: the depth-40 regression on the probe corpus
+/// happened because the static leg alone could fill the union cap, leaving no
+/// room for the BM25 leg's wins. `2 * cap` is where the static leg still leaves
+/// the other leg room instead of displacing it.
+///
+/// **Measured (`bench/depth-gate/`):** explicit `--static-depth 40
+/// --union-cap 40` on CoREB gave found@10 **112/120 vs 103**, McNemar
+/// **+9/-0, p = 0.0039**, every recovery from the E0-named misses, zero churn.
+/// The SAME flags on the probe (~50 chunks) gave **44/48 vs 45**: `deploy.sh`
+/// and `bundle.min.js` fell out because the wider static union displaced the
+/// BM25 leg that wins those short lexical queries. Depth right, unconditional
+/// application wrong -- this threshold is the conditional that keeps both.
+pub(crate) fn nl_deep_enough(n_chunks: usize, union_cap: usize) -> bool {
+    n_chunks >= 2 * union_cap
+}
+
 /// Word count above which a query is natural language regardless of the tokens
 /// it contains. Six covers `access_token refresh_token` (2), `rss_mb latency_ms`
 /// (2) and `docker push registry.example.com` (3) with room to spare, while a
@@ -122,19 +150,37 @@ pub(crate) fn identifierish(q: &str) -> bool {
 /// overrides that win over the shape test for BOTH query shapes. With
 /// `Overrides::default()` this is byte-identical to the pre-flag behaviour
 /// (the default-identity contract).
-pub(crate) fn plan_with(query: &str, fast: bool, ov: &Overrides) -> Plan {
+///
+/// `n_chunks` is the REAL chunk count from pass 2 (`retain_tree`), not the
+/// pass-1 byte projection: the threshold below is a recall decision, so it must
+/// use the quantity the static leg actually ranks. Callers that have not
+/// chunked yet (the census/budget gate, which needs only the shape-INDEPENDENT
+/// knobs) do not call this function.
+pub(crate) fn plan_with(query: &str, fast: bool, ov: &Overrides, n_chunks: usize) -> Plan {
     let ident = identifierish(query);
+    let deep = !ident && nl_deep_enough(n_chunks, ov.union_cap.unwrap_or(UNION_CAP));
+    // The widened route carries its OWN cap (see UNION_CAP_NL_LARGE). An
+    // explicit --union-cap still wins, because it is the user's decision.
+    let union_cap = ov.union_cap.unwrap_or(if deep {
+        UNION_CAP_NL_LARGE
+    } else {
+        UNION_CAP
+    });
     Plan {
         // 15/25 are the measured depths for the two query shapes (identifier
         // leg found its answer inside 15 in every identifier case; paraphrase
         // queries needed 25).
-        static_depth: ov
-            .static_depth
-            .unwrap_or(if ident { DEPTH_IDENT } else { DEPTH_NL }),
+        static_depth: ov.static_depth.unwrap_or(if ident {
+            DEPTH_IDENT
+        } else if deep {
+            DEPTH_NL_LARGE
+        } else {
+            DEPTH_NL
+        }),
         bm25_quota: ov
             .bm25_quota
             .unwrap_or(if ident { QUOTA_IDENT } else { QUOTA_NL }),
-        union_cap: ov.union_cap.unwrap_or(UNION_CAP),
+        union_cap,
         rerank: !fast,
     }
 }

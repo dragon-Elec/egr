@@ -535,7 +535,13 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         bail!("empty query — provide search terms");
     }
     let target = canonical(opts.target)?;
-    let plan = route::plan_with(opts.query, opts.fast, &opts.overrides);
+    // The census/budget gate needs only the two shape-INDEPENDENT knobs: the
+    // static-depth routing rule depends on the real chunk count, which pass 2
+    // produces, so the plan is built after chunking (see below). `union_cap`
+    // and `rerank` are resolved here from the overrides exactly as the router
+    // would, so the budget projection is unchanged.
+    let gate_union_cap = opts.overrides.union_cap.unwrap_or(route::UNION_CAP);
+    let gate_rerank = !opts.fast;
 
     // ---- pass 1: census, nothing retained (memory model, module docs) --
     // Both guards fire DURING this walk. The census's FileStats is a
@@ -550,8 +556,8 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         opts.no_ignore,
         opts.budget_s,
         opts.max_bytes,
-        plan.rerank,
-        plan.union_cap,
+        gate_rerank,
+        gate_union_cap,
     )?;
     if probe.files == 0 {
         bail!(
@@ -577,6 +583,13 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         probe.files,
         stats.failed
     );
+
+    // ---- the plan, now that the REAL chunk count is known ----------------
+    // `plan_with` routes NL queries to the deeper static pool only when the
+    // corpus is large enough that widening cannot displace the BM25 leg; the
+    // threshold needs `chunks.len()`, not the pass-1 byte projection (see
+    // `route::nl_deep_enough`, which cites the depth-gate measurement).
+    let plan = route::plan_with(opts.query, opts.fast, &opts.overrides, chunks.len());
 
     // ---- static filter (potion) -----------------------------------------
     // The tokenizer needs owned Strings, but building ONE page of ≤64 bodies

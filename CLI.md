@@ -462,6 +462,22 @@ snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
 language gets depth 25 and the semantic side leads (equal-weight fusion
 measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
 
+**A query longer than 6 words is natural language, whatever tokens it
+contains** — fixed 2026-11-20 (`src/quick/route.rs:identifierish`). Before the
+fix, two triggers judged the WHOLE query: `mixed_case = has_upper && has_lower`
+(true for any capitalised English sentence) and `'.'` as a path separator (true
+for any sentence ending in a period). Measured: CoREB's 120 natural-language
+queries routed identifier-ish **120/120, NL 0/120** — the NL leg was unreachable
+for exactly the queries it exists for, and a real user typing "Where is the
+config file?" got the identifier leg. Unflagged CoREB output matched
+`--static-depth 15 --bm25-quota 10` on 5/5 queries and differed from `25/0` on
+4/5. Scoping the token tests per-word was tried first and was **not** enough:
+prose legitimately contains `hubs_count` and `scores[i]`, so 115/120 still
+routed identifier. Length, not token content, is what separates the shapes.
+After the fix CoREB is 120/120 NL and every genuine identifier shape
+(`getUserById`, `HTTP_502`, `max_chars`, `access_token refresh_token`,
+`docker push registry.example.com`) still routes identifier.
+
 **Ranking knobs (six flags; each has an `EGR_`-prefixed env twin, and a flag
 beats the env beats the default).** `--judge` selects a MODEL; the rest are
 candidate-selection / input-shape knobs. None is ceremony: `quick` is a

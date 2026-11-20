@@ -20,6 +20,13 @@ pub(crate) const UNION_CAP: usize = 28;
 const DEPTH_IDENT: usize = 15;
 const DEPTH_NL: usize = 25;
 const QUOTA_IDENT: usize = 10;
+
+/// Word count above which a query is natural language regardless of the tokens
+/// it contains. Six covers `access_token refresh_token` (2), `rss_mb latency_ms`
+/// (2) and `docker push registry.example.com` (3) with room to spare, while a
+/// question is a sentence. See [`identifierish`] for why length, not token
+/// content, is the property that separates the two shapes.
+const MAX_IDENT_WORDS: usize = 6;
 const QUOTA_NL: usize = 0;
 
 pub(crate) struct Plan {
@@ -47,13 +54,42 @@ pub(crate) struct Overrides {
 }
 
 /// Deterministic query-shape test: identifier-ish or error-code-shaped.
+///
+/// **A query longer than [`MAX_IDENT_WORDS`] is natural language, full stop.**
+/// That gate is a bug fix, not a refinement (2026-11-20). The previous
+/// predicate judged case and separators over the WHOLE query, so
+/// `mixed_case = has_upper && has_lower` was true for any capitalised English
+/// sentence, and `'.'` counted as a path separator for any sentence ending in
+/// a period. Measured before the fix: **CoREB's 120 natural-language queries
+/// routed identifier-ish 120/120, NL 0/120** — the NL leg was unreachable for
+/// exactly the queries it exists for, and a real user typing "Where is the
+/// config file?" got the identifier leg. Confirmed against the binary:
+/// unflagged CoREB output matched `--static-depth 15 --bm25-quota 10` on 5/5
+/// queries and differed from `25/0` on 4/5.
+///
+/// Scoping the token tests to words was tried first and was **not enough**:
+/// CoREB sentences legitimately CONTAIN identifier tokens (`hubs_count`,
+/// `S_i`, `scores[i]`), so a per-word test still routed 115/120 as identifier.
+/// Length is the property that actually separates the two shapes — a search
+/// for a symbol is short, a question is a sentence.
+///
+/// After the fix: CoREB 120/120 route NL; the probe keeps its 13 genuine
+/// underscore/slash/identifier queries; and the controls (`getUserById`,
+/// `src/commands/quick.rs`, `HTTP_502`, `EGR_NO_DAEMON`, `EACCES`, `SIGKILL`,
+/// `max_chars`, `access_token refresh_token`, `docker push
+/// registry.example.com`, `HashMap total_cmp`, `rss_mb latency_ms`) all stay
+/// identifier-ish while `Where is the config file?` and
+/// `how does the chunker split words` route NL.
 pub(crate) fn identifierish(q: &str) -> bool {
     let t = q.trim();
     if t.is_empty() {
         return false;
     }
-    // error-code-ish: EACCES, ENOENT, HTTP_502, SIGKILL — word chars with a
-    // mix of case and separators, or digits inside a word.
+    let words: Vec<&str> = t.split_whitespace().collect();
+    // THE SHAPE GATE. A sentence is NL however many identifiers it mentions.
+    if words.len() > MAX_IDENT_WORDS {
+        return false;
+    }
     let has_sep = t.contains('/') || t.contains("::") || t.contains('_') || t.contains('.');
     let chars: Vec<char> = t.chars().filter(|c| c.is_alphanumeric()).collect();
     if chars.is_empty() {
@@ -61,7 +97,13 @@ pub(crate) fn identifierish(q: &str) -> bool {
     }
     let has_upper = chars.iter().any(|c| c.is_uppercase());
     let has_lower = chars.iter().any(|c| c.is_lowercase());
-    let mixed_case = has_upper && has_lower;
+    // Mixed case means "identifier" when a capital appears INSIDE a word
+    // (`getUserById`) or the whole query is one capitalised token. Plain
+    // sentence case — a leading capital only — is not identifier case.
+    let interior_cap = words
+        .iter()
+        .any(|w| w.chars().skip(1).any(|c| c.is_uppercase()));
+    let mixed_case = interior_cap || (has_upper && has_lower && words.len() == 1);
     let screaming = chars.iter().all(|c| !c.is_lowercase());
     // camelCase: an uppercase letter at a non-word-start position.
     let camel = t.char_indices().any(|(i, c)| {
@@ -72,7 +114,7 @@ pub(crate) fn identifierish(q: &str) -> bool {
                 .last()
                 .is_some_and(|p| p.is_lowercase() || p.is_numeric())
     });
-    let digit_in_word = t.chars().any(|c| c.is_numeric()) && t.split_whitespace().count() <= 2;
+    let digit_in_word = t.chars().any(|c| c.is_numeric()) && words.len() <= 2;
     has_sep || camel || mixed_case || (screaming && t.len() <= 40) || digit_in_word
 }
 
@@ -83,9 +125,9 @@ pub(crate) fn identifierish(q: &str) -> bool {
 pub(crate) fn plan_with(query: &str, fast: bool, ov: &Overrides) -> Plan {
     let ident = identifierish(query);
     Plan {
-        // 15/25 are the measured depths for the two query shapes (from the
-        // design measurements: identifier leg found its answer inside 15 in
-        // every identifier case, paraphrase queries needed 25).
+        // 15/25 are the measured depths for the two query shapes (identifier
+        // leg found its answer inside 15 in every identifier case; paraphrase
+        // queries needed 25).
         static_depth: ov
             .static_depth
             .unwrap_or(if ident { DEPTH_IDENT } else { DEPTH_NL }),
@@ -122,3 +164,6 @@ pub(crate) fn projected_seconds(chunks: f64, rerank: bool, union_cap: usize) -> 
     let walk_s = chunks * 8.0 / 700_000.0;
     static_s + rerank_s + walk_s
 }
+
+#[cfg(test)]
+mod route_depth_tests;

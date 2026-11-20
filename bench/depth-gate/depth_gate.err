@@ -1,0 +1,39 @@
+[sentinel 08:48:21] guarding pid-group of: env -u ORT_DYLIB_PATH ...
+[sentinel 08:48:21] start ram_avail 3199 MB (floor 900), vram_used 508 MB (ceiling 6500), grace 20s
+coreb: 120 queries, 780 docs to write
+120 queries
+
+=== A-replicate (shipped defaults)
+  [  0] rank=None pairs=None 2.4s
+  [ 20] rank=3 pairs=None 2.2s
+  [ 40] rank=2 pairs=None 2.5s
+  [ 60] rank=None pairs=None 2.3s
+  [ 80] rank=1 pairs=None 2.2s
+  [100] rank=10 pairs=None 3.5s
+  A-replicate: found@10 102/120 [0.775,0.903] top1 64/120 median 2.21s pairs None
+
+=== D40 (--static-depth 40 --union-cap 40)
+  [  0] rank=None pairs=None 3.6s
+  [ 20] rank=3 pairs=None 3.2s
+  [ 40] rank=3 pairs=None 3.5s
+  [ 60] rank=4 pairs=None 3.5s
+  [ 80] rank=1 pairs=None 3.6s
+  [100] rank=10 pairs=None 6.6s
+  D40: found@10 111/120 [0.864,0.960] top1 64/120 median 3.52s pairs None
+
+=== D50 (--static-depth 50 --union-cap 50)
+  [  0] rank=3 pairs=None 3.9s
+  [ 20] rank=3 pairs=None 3.9s
+  [ 40] rank=3 pairs=None 4.1s
+  [ 60] rank=4 pairs=None 3.9s
+  [ 80] rank=1 pairs=None 4.0s
+  [100] rank=10 pairs=None 7.5s
+  D50: found@10 114/120 [0.895,0.977] top1 65/120 median 3.96s pairs None
+
+D40 vs A-replicate: found +9/-0 McNemar p=0.0039
+
+D50 vs A-replicate: found +12/-0 McNemar p=0.0005
+
+total 1231s
+wrote bench/depth-gate/depth_gate_arms.json
+[sentinel 09:08:52] child exited 0 on its own; no intervention

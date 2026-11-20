@@ -1,0 +1,438 @@
+{
+ "arms": {
+  "A-replicate": {
+   "n": 120,
+   "found10": 102,
+   "top1": 64,
+   "found_ci": [
+    0.7753231505975375,
+    0.9029626596633118
+   ],
+   "top_ci": [
+    0.44442629105796966,
+    0.6201723575383018
+   ],
+   "median_seconds": 2.21,
+   "pairs_per_q": null
+  },
+  "D40": {
+   "n": 120,
+   "found10": 111,
+   "top1": 64,
+   "found_ci": [
+    0.8635894316089088,
+    0.9600433379935513
+   ],
+   "top_ci": [
+    0.44442629105796966,
+    0.6201723575383018
+   ],
+   "median_seconds": 3.52,
+   "pairs_per_q": null
+  },
+  "D50": {
+   "n": 120,
+   "found10": 114,
+   "top1": 65,
+   "found_ci": [
+    0.8951958053541377,
+    0.9768859506955258
+   ],
+   "top_ci": [
+    0.4526080815617851,
+    0.6281402291835539
+   ],
+   "median_seconds": 3.96,
+   "pairs_per_q": null
+  }
+ },
+ "vs_baseline": {
+  "D40": {
+   "found_gains": 9,
+   "found_losses": 0,
+   "mcnemar_p": 0.00390625,
+   "top1_gains": 5,
+   "top1_losses": 5,
+   "moved": [
+    {
+     "idx": 1,
+     "query": "Given an array `scores` of length n (2 \u2264 n \u2264 100, 1 \u2264 scores",
+     "before": 7,
+     "after": 1,
+     "is_named_miss": false
+    },
+    {
+     "idx": 6,
+     "query": "Given an integer array `scores` and integers `p` and `n`, fi",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 9,
+     "query": "Find the length of the longest diagonal zigzag trail in a 2D",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 10,
+     "query": "Compute the total sum of Manhattan distances between all pai",
+     "before": null,
+     "after": 9,
+     "is_named_miss": true
+    },
+    {
+     "idx": 12,
+     "query": "Given an array `scores` of length `n` (1 \u2264 n \u2264 10^5, 1 \u2264 sco",
+     "before": 3,
+     "after": 4,
+     "is_named_miss": false
+    },
+    {
+     "idx": 16,
+     "query": "Given a string of digits representing energy levels, iterati",
+     "before": 3,
+     "after": 4,
+     "is_named_miss": false
+    },
+    {
+     "idx": 37,
+     "query": "Check if a permutation of integers 1 to 5 can be sorted into",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 40,
+     "query": "Given N relics with type R_i (1=fire, 2=water, 3=earth), ene",
+     "before": 2,
+     "after": 3,
+     "is_named_miss": false
+    },
+    {
+     "idx": 43,
+     "query": "Given a binary string D of length 3\u1d3a (1 \u2264 N \u2264 13), reduce D ",
+     "before": null,
+     "after": 2,
+     "is_named_miss": true
+    },
+    {
+     "idx": 52,
+     "query": "Given a string S (length N, 2 \u2264 N \u2264 5\u00d710^5) of '0's and '1's",
+     "before": null,
+     "after": 1,
+     "is_named_miss": true
+    },
+    {
+     "idx": 60,
+     "query": "Given an undirected tree with N nodes (1 \u2264 N \u2264 2 \u00d7 10^5) and",
+     "before": null,
+     "after": 4,
+     "is_named_miss": true
+    },
+    {
+     "idx": 82,
+     "query": "Count distinct pairs of bloom species (x, y) in a sequence B",
+     "before": 4,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 86,
+     "query": "Compute the count of luminary numerals Y in the range [1, T]",
+     "before": null,
+     "after": 5,
+     "is_named_miss": true
+    },
+    {
+     "idx": 88,
+     "query": "Given a connected, undirected city network with N intersecti",
+     "before": null,
+     "after": 1,
+     "is_named_miss": true
+    },
+    {
+     "idx": 90,
+     "query": "Calculate the maximum sum of a score record R by processing ",
+     "before": null,
+     "after": 6,
+     "is_named_miss": true
+    },
+    {
+     "idx": 91,
+     "query": "Given an array A of size N representing crate labels in a wa",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 93,
+     "query": "Determine if a pattern Y = (Y\u2081, Y\u2082, \u2026, Y\u2098) can be found at l",
+     "before": 2,
+     "after": 1,
+     "is_named_miss": false
+    },
+    {
+     "idx": 96,
+     "query": "split-teams-with-even-score-gap\n\nImagine you have a list cal",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 104,
+     "query": "maximum-length-of-zigzag-diagonal-trail\n\nYou are provided wi",
+     "before": null,
+     "after": 3,
+     "is_named_miss": true
+    },
+    {
+     "idx": 107,
+     "query": "highest-occurrence-of-target-after-score-adjustment\n\nImagine",
+     "before": null,
+     "after": 3,
+     "is_named_miss": true
+    },
+    {
+     "idx": 109,
+     "query": "balance-fields-i\n\nImagine a scenario in which you have a col",
+     "before": 6,
+     "after": 7,
+     "is_named_miss": false
+    },
+    {
+     "idx": 117,
+     "query": "enumerate-charming-tokens\n\nConsider two positive integers, s",
+     "before": 3,
+     "after": 1,
+     "is_named_miss": false
+    }
+   ]
+  },
+  "D50": {
+   "found_gains": 12,
+   "found_losses": 0,
+   "mcnemar_p": 0.00048828125,
+   "top1_gains": 6,
+   "top1_losses": 5,
+   "moved": [
+    {
+     "idx": 0,
+     "query": "Given an m x n matrix 'loot' representing treasure values in",
+     "before": null,
+     "after": 3,
+     "is_named_miss": true
+    },
+    {
+     "idx": 1,
+     "query": "Given an array `scores` of length n (2 \u2264 n \u2264 100, 1 \u2264 scores",
+     "before": 7,
+     "after": 1,
+     "is_named_miss": false
+    },
+    {
+     "idx": 6,
+     "query": "Given an integer array `scores` and integers `p` and `n`, fi",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 9,
+     "query": "Find the length of the longest diagonal zigzag trail in a 2D",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 10,
+     "query": "Compute the total sum of Manhattan distances between all pai",
+     "before": null,
+     "after": 10,
+     "is_named_miss": true
+    },
+    {
+     "idx": 12,
+     "query": "Given an array `scores` of length `n` (1 \u2264 n \u2264 10^5, 1 \u2264 sco",
+     "before": 3,
+     "after": 4,
+     "is_named_miss": false
+    },
+    {
+     "idx": 16,
+     "query": "Given a string of digits representing energy levels, iterati",
+     "before": 3,
+     "after": 4,
+     "is_named_miss": false
+    },
+    {
+     "idx": 37,
+     "query": "Check if a permutation of integers 1 to 5 can be sorted into",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 40,
+     "query": "Given N relics with type R_i (1=fire, 2=water, 3=earth), ene",
+     "before": 2,
+     "after": 3,
+     "is_named_miss": false
+    },
+    {
+     "idx": 43,
+     "query": "Given a binary string D of length 3\u1d3a (1 \u2264 N \u2264 13), reduce D ",
+     "before": null,
+     "after": 2,
+     "is_named_miss": true
+    },
+    {
+     "idx": 52,
+     "query": "Given a string S (length N, 2 \u2264 N \u2264 5\u00d710^5) of '0's and '1's",
+     "before": null,
+     "after": 1,
+     "is_named_miss": true
+    },
+    {
+     "idx": 54,
+     "query": "Given n relic values R\u2081, R\u2082, ..., R\u2099 and q queries, each que",
+     "before": 2,
+     "after": 4,
+     "is_named_miss": false
+    },
+    {
+     "idx": 60,
+     "query": "Given an undirected tree with N nodes (1 \u2264 N \u2264 2 \u00d7 10^5) and",
+     "before": null,
+     "after": 4,
+     "is_named_miss": true
+    },
+    {
+     "idx": 74,
+     "query": "Design a symmetrical archway pattern of length N using '-' a",
+     "before": null,
+     "after": 2,
+     "is_named_miss": true
+    },
+    {
+     "idx": 82,
+     "query": "Count distinct pairs of bloom species (x, y) in a sequence B",
+     "before": 4,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 84,
+     "query": "Determine the number of columns C for a rectangular layout w",
+     "before": 2,
+     "after": 1,
+     "is_named_miss": false
+    },
+    {
+     "idx": 86,
+     "query": "Compute the count of luminary numerals Y in the range [1, T]",
+     "before": null,
+     "after": 5,
+     "is_named_miss": true
+    },
+    {
+     "idx": 88,
+     "query": "Given a connected, undirected city network with N intersecti",
+     "before": null,
+     "after": 1,
+     "is_named_miss": true
+    },
+    {
+     "idx": 90,
+     "query": "Calculate the maximum sum of a score record R by processing ",
+     "before": null,
+     "after": 7,
+     "is_named_miss": true
+    },
+    {
+     "idx": 91,
+     "query": "Given an array A of size N representing crate labels in a wa",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 93,
+     "query": "Determine if a pattern Y = (Y\u2081, Y\u2082, \u2026, Y\u2098) can be found at l",
+     "before": 2,
+     "after": 1,
+     "is_named_miss": false
+    },
+    {
+     "idx": 95,
+     "query": "optimal-treasure-collection-strategy\n\nYou are given an m x n",
+     "before": null,
+     "after": 2,
+     "is_named_miss": true
+    },
+    {
+     "idx": 96,
+     "query": "split-teams-with-even-score-gap\n\nImagine you have a list cal",
+     "before": 1,
+     "after": 2,
+     "is_named_miss": false
+    },
+    {
+     "idx": 104,
+     "query": "maximum-length-of-zigzag-diagonal-trail\n\nYou are provided wi",
+     "before": null,
+     "after": 4,
+     "is_named_miss": true
+    },
+    {
+     "idx": 107,
+     "query": "highest-occurrence-of-target-after-score-adjustment\n\nImagine",
+     "before": null,
+     "after": 3,
+     "is_named_miss": true
+    },
+    {
+     "idx": 109,
+     "query": "balance-fields-i\n\nImagine a scenario in which you have a col",
+     "before": 6,
+     "after": 7,
+     "is_named_miss": false
+    },
+    {
+     "idx": 117,
+     "query": "enumerate-charming-tokens\n\nConsider two positive integers, s",
+     "before": 3,
+     "after": 1,
+     "is_named_miss": false
+    }
+   ]
+  }
+ },
+ "elapsed_s": 1230.7,
+ "misses": [
+  0,
+  10,
+  32,
+  43,
+  52,
+  59,
+  60,
+  74,
+  77,
+  81,
+  86,
+  88,
+  90,
+  94,
+  95,
+  104,
+  107
+ ],
+ "vocab_misses": [
+  32,
+  77,
+  81,
+  94
+ ]
+}

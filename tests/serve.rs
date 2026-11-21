@@ -67,7 +67,7 @@ fn egr(env: &Env, args: &[&str]) -> Output {
         .args(["--embedder", "stub"])
         .args(args)
         // A stub daemon per test: never touch the developer's real socket, and
-        // a private runtime dir so `stub-256.sock` cannot collide.
+        // a private runtime dir so `daemon.sock` cannot collide.
         .env("EGR_EMBEDDER", "stub")
         .env("XDG_RUNTIME_DIR", &env.rt)
         .env_remove("EGR_SOCKET")
@@ -97,7 +97,7 @@ fn wait_for(what: &str, mut pred: impl FnMut() -> bool) {
 }
 
 /// A tiny index built with the stub backend, and the path its socket will use
-/// (<runtime>/egr/stub-256.sock).
+/// (<runtime>/egr/daemon.sock — one fixed name, no model id).
 ///
 /// The index is built with `--no-daemon` on purpose: otherwise the fixture
 /// itself spawns a daemon (correct behaviour, but it makes every test start
@@ -111,7 +111,7 @@ fn seeded_root(tag: &str) -> (Env, PathBuf) {
     .expect("write corpus");
     let out = egr(&env, &["--no-daemon", "index", ".", "--json"]);
     assert!(out.status.success(), "index failed: {}", stderr(&out));
-    let sock = env.rt.join("egr").join("stub-256.sock");
+    let sock = env.rt.join("egr").join("daemon.sock");
     (env, sock)
 }
 
@@ -355,7 +355,7 @@ fn a_daemon_built_index_is_byte_identical_to_an_in_process_one() {
     ] {
         std::fs::write(env.root.join(name), body).expect("write corpus");
     }
-    let sock = env.rt.join("egr").join("stub-256.sock");
+    let sock = env.rt.join("egr").join("daemon.sock");
     let vec_path = env.root.join("egr").join("vectors.bin");
 
     // 1. In-process build — the reference bytes.
@@ -558,7 +558,7 @@ fn a_mid_run_fallback_index_is_byte_identical_to_an_in_process_one() {
         std::fs::write(env.root.join(format!("alpha{i}.txt")), body).expect("write corpus");
     }
     let vec_path = env.root.join("egr").join("vectors.bin");
-    let socket = env.rt.join("egr").join("stub-256.sock");
+    let socket = env.rt.join("egr").join("daemon.sock");
 
     // 1. Reference build: fully in-process.
     let local = egr_with(&env, &["--no-daemon", "index", ".", "--force", "--json"], &[]);
@@ -627,7 +627,7 @@ fn a_mid_run_fallback_index_is_byte_identical_to_an_in_process_one() {
         .output()
         .expect("spawn serve");
     assert!(clean.status.success(), "serve --detach failed: {}", stderr(&clean));
-    let sock2 = rt2.join("egr").join("stub-256.sock");
+    let sock2 = rt2.join("egr").join("daemon.sock");
     wait_for("the real daemon to bind", || sock2.exists());
     let mut remote_cmd = Command::new(exe());
     let remote = remote_cmd

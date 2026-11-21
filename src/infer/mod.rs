@@ -578,23 +578,6 @@ pub(crate) fn load_scorer(
     })
 }
 
-/// The `model_id` a DAEMON SOCKET is named after.
-///
-/// Deliberately NOT the index identity. `model_id` must stay runtime-free (the
-/// swap gate, `artifacts::model_id_for`), but two runtimes produce numerically
-/// different vectors — measured 2026-11-17: burn-vs-ort min cosine 0.937 — so a
-/// burn client that attached to a live ORT daemon would silently receive ORT
-/// vectors and write them into a burn-built index. The socket is the only place
-/// that has to tell them apart, and it is the cheapest place: a `_burn` suffix
-/// for the non-default runtime, unchanged for `ort` so existing daemons keep
-/// their paths. `--socket` still overrides everything (an explicit request).
-pub(crate) fn socket_key(model_id: &str, runtime: RuntimeKind) -> String {
-    match runtime {
-        RuntimeKind::Ort => model_id.to_string(),
-        RuntimeKind::Burn => format!("{model_id}_burn"),
-    }
-}
-
 /// `(model_id, dim)` for the model this process would load, resolved WITHOUT
 /// loading anything — the daemon client needs it to name a socket and open a
 /// store (SPEC §7.0).
@@ -647,22 +630,24 @@ mod tests {
         assert!(worst < 0.0);
     }
 
-    /// A burn client and an ort client must name DIFFERENT sockets for the same
-    /// model, or a burn run could attach to a live ort daemon and quietly pull
-    /// ort vectors into a burn index (measured 0.937 apart). `ort` keeps the
-    /// legacy name so existing daemons and documented paths do not move.
+    /// ONE socket serves every model and both runtimes, so the path must not
+    /// depend on either. This test exists because the old per-model/per-runtime
+    /// key was the AGENTS.md `socket_key` defect: five call sites computed it and
+    /// three did it wrong, which let `serve --detach` bind the ORT-named socket
+    /// while serving burn vectors. Removing the parameter is the fix; the test
+    /// pins that no identity can creep back in.
     #[test]
-    fn socket_key_separates_runtimes_without_touching_identity() {
-        let id = "f2llm-80m-q8:abc:def";
-        let ort = socket_key(id, RuntimeKind::Ort);
-        let burn = socket_key(id, RuntimeKind::Burn);
-        assert_eq!(ort, id, "the ort socket name must not change");
-        assert_ne!(ort, burn);
-        assert!(burn.contains("burn"));
-        // Sanitized names differ too — the socket file is what matters.
-        let so = crate::daemon::socket::sanitize(&ort);
-        let sb = crate::daemon::socket::sanitize(&burn);
-        assert_ne!(so, sb, "distinct keys must sanitize distinctly");
+    fn one_socket_name_for_every_model_and_runtime() {
+        let a = crate::daemon::socket::default_name();
+        let b = crate::daemon::socket::default_name();
+        assert_eq!(a, b);
+        assert_eq!(a, "daemon.sock", "the name must be fixed, not derived");
+        // The runtime cannot influence resolution: there is no argument left to
+        // pass one through, so this compiles only while the defect stays dead.
+        let resolved = crate::daemon::socket::resolve(None);
+        if let Ok(p) = resolved {
+            assert_eq!(p.file_name().and_then(|s| s.to_str()), Some("daemon.sock"));
+        }
     }
 
     /// `embed_all` must hand a runtime length-homogeneous slices and restore

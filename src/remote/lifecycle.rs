@@ -59,12 +59,11 @@ pub(crate) fn disabled() -> bool {
 /// runs in-process.
 pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteEmbedder> {
     let (model_id, dim) = identity().context("resolve model identity")?;
-    // The socket is named after the runtime too, so a burn client can never
-    // attach to a live ort daemon and pull ort vectors into a burn index (see
-    // `infer::socket_key`). `model_id` itself stays runtime-free.
-    let runtime = crate::infer::RuntimeKind::resolved()?;
-    let key = crate::infer::socket_key(&model_id, runtime);
-    let socket = crate::daemon::socket::resolve(&key, explicit_socket)?;
+    // ONE socket for every model and both runtimes: the daemon is
+    // multi-model now, so the path cannot be named after one of the things it
+    // serves. `model_id` still rides in the protocol and is checked per
+    // request (see `daemon::socket::resolve` for why the parameter is gone).
+    let socket = crate::daemon::socket::resolve(explicit_socket)?;
     match RemoteEmbedder::connect(&socket, &model_id, dim) {
         Ok(c) => return Ok(c),
         Err(e) => {
@@ -159,9 +158,10 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
         String::from("{\"running\":false,\"pid\":null,\"uptime_s\":null,\"rss_mb\":null");
     // Report the path even when the daemon is down: it is where one *would* be,
     // and an agent debugging "why is this slow" needs that string.
-    let resolved = identity()
-        .context("resolve model identity")
-        .and_then(|(m, _)| crate::daemon::socket::resolve(&m, explicit_socket));
+    // No identity needed to FIND the daemon: one socket per user, so a status
+    // query works even when this client's model artifacts are missing — which
+    // is exactly when an operator most wants to ask what the daemon holds.
+    let resolved = crate::daemon::socket::resolve(explicit_socket).context("resolve socket");
     match resolved {
         Ok(socket) => {
             socket_display = crate::commands::json_str(&socket.display().to_string());
@@ -436,8 +436,9 @@ pub(crate) fn stop_all_dirs(dirs: &[PathBuf], quiet: bool) -> Vec<(PathBuf, Stop
 /// `serve --stop` (SPEC §7.0): ask the daemon to stop and wait for the socket
 /// to go away. Not running is success with a clear message.
 pub(crate) fn stop(explicit_socket: Option<&Path>) -> Result<bool> {
-    let (model_id, _dim) = identity()?;
-    let socket = crate::daemon::socket::resolve(&model_id, explicit_socket)?;
+    // Deliberately identity-free: stopping the daemon must not depend on this
+    // shell having the model artifacts that daemon happens to serve.
+    let socket = crate::daemon::socket::resolve(explicit_socket)?;
     let mut stream = match std::os::unix::net::UnixStream::connect(&socket) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),

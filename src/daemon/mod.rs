@@ -177,8 +177,12 @@ fn stop_all_daemons(quiet: bool, json: bool) -> Result<i32> {
 /// the parent waits on the socket, not on the child's exit, because a daemon
 /// that is up must outlive the parent by design.
 fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool) -> Result<i32> {
-    let (model_id, _dim) = crate::remote::identity().context("resolve model identity")?;
-    let path = socket::resolve(&model_id, socket)?;
+    // Identity-free on purpose: `detach` must not depend on this shell holding
+    // the artifacts the daemon will serve, and it must never hand its child an
+    // explicit path that differs from what clients compute. Passing a MODEL
+    // name here is what produced the old `socket_key` defect — a detach that
+    // bound the unsuffixed ORT socket while serving burn vectors.
+    let path = socket::resolve(socket)?;
     // If it already answers, say so instead of starting a second one. `bind`
     // would handle this anyway (exit 0), but doing the cheap check first means
     // `serve --detach` on a live daemon reads as "already running" rather than
@@ -208,14 +212,14 @@ fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool) -> Result
 fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32> {
     // Identity BEFORE binding: `model_id` names the socket, and it is the one
     // string the whole contract keys on (`ping`, the model gate, the sweep).
+    // The daemon serves MANY models across BOTH runtimes from one socket, so
+    // it is no longer named after any single one of them (see
+    // `socket::resolve`). Identity is resolved for the STARTUP model only —
+    // what used to be "the" model is now merely the first one this daemon
+    // loads, and only when a caller asks for it.
     let (model_id, dim) = crate::remote::identity()
         .context("resolve model identity before binding (artifact missing?)")?;
-    // One daemon per (model_id, RUNTIME): the socket key carries the runtime so
-    // a burn daemon and an ort daemon coexist without ever answering for each
-    // other (their vectors differ measurably — see `infer::socket_key`).
-    let runtime = crate::infer::RuntimeKind::resolved()?;
-    let key = crate::infer::socket_key(&model_id, runtime);
-    let path = socket::resolve(&key, socket)?;
+    let path = socket::resolve(socket)?;
 
     match server::bind(&path)? {
         server::Bound::AlreadyRunning { socket } => {
@@ -292,24 +296,28 @@ mod tests {
         assert!(!Duration::from_secs(1).is_zero());
     }
 
-    /// Sanitized socket names must remain distinct across the three registry
-    /// families the binary can produce, because they are separate daemons.
+    /// ONE socket name for every registry family, deliberately (2026-11-20).
+    /// This test used to assert the opposite — distinct names per model, because
+    /// each was its own daemon. A single daemon now holds all of them, and the
+    /// per-model name was the `socket_key` defect: `status_json`, `stop` and
+    /// `detach` disagreed with `connect_or_spawn` about the suffix. The
+    /// invariant that replaces it is that the name cannot vary with the model.
     #[test]
-    fn registry_families_get_distinct_socket_names() {
+    fn every_registry_family_shares_one_socket_name() {
         let ids = [
             "stub-256",
             "f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc",
             "gemma-2-q8:aaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbb",
+            "hs-rerank-1:cccccccccccccccc:dddddddddddddddd",
         ];
-        let names: Vec<String> = ids.iter().map(|i| socket::sanitize(i)).collect();
+        // The path no longer takes a model id, so there is exactly one answer
+        // and no model can move it. Asserting it per family keeps the intent
+        // visible if someone reintroduces a parameter.
+        let names: Vec<&str> = ids.iter().map(|_| socket::default_name()).collect();
         let mut uniq = names.clone();
         uniq.sort();
         uniq.dedup();
-        assert_eq!(
-            uniq.len(),
-            ids.len(),
-            "socket names must not collide: {names:?}"
-        );
+        assert_eq!(uniq, vec!["daemon.sock"], "one name for {ids:?}");
     }
 
     /// `serve --json` shapes, tested at the unit that produces them: the

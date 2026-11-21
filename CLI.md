@@ -26,8 +26,10 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 
 ### `egr serve [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH]`
 
-The model daemon (§2.1 of `SPEC.md`). Holds one embedding session for one
-`model_id` and schedules all work arriving on its unix socket.
+The model daemon (§2.1 of `SPEC.md`). One process holding up to N models —
+embedders and cross-encoder scorers, across `ort` and (with `--features
+burn-rt`) `burn` — behind **one socket**, scheduling all work onto one serial
+queue.
 
 ```bash
 egr serve                      # foreground; Ctrl-C to stop
@@ -37,9 +39,27 @@ egr serve --stop --all         # stop EVERY daemon the fleet scan finds
 egr serve --socket /run/me/egr.sock   # explicit path
 ```
 
+- **Models load lazily, one per `(model_id, runtime)`.** A fresh daemon holds
+  **nothing**; the first request for a model pays that model's load (the same
+  cold cost as in-process), and every later request is warm. The runtime is
+  part of the residency key, not a property of the process: `f2llm-80m-q8` on
+  ort and `gemma-2-q8` on burn are two residents in one process, and the same
+  weights could be held twice. That is deliberate — ort and burn vectors are
+  not comparable, so a burn client must never land on an ort resident. A
+  `runtime` the model does not ship is refused naming the model; `burn` on a
+  build without `burn-rt` is refused naming the feature.
+- **`egr status --json` reports what is resident**, with `model`, `kind`
+  (`embedder`/`scorer`), `model_id`, `runtime` and `idle_s` per entry. With one
+  socket this table is the only way to see that both backends are loaded. RSS
+  is **not** broken out per model: every resident shares one heap and the
+  weights are mmap'd, so a per-model RSS figure would be a fabrication. The
+  process total is reported instead.
+- **`--idle` is per model, not global.** A daemon serving an embedder and a
+  judge does not free the judge because a bulk index run stopped asking for it.
+  `--idle 0` disables eviction.
 - **`--stop --all` stops the whole fleet.** The same socket-dir scan as
   `status --fleet`: every node that ANSWERS `stats` is reported (path,
-  model, pid, RSS) and then asked to `shutdown` — one request per daemon,
+  models, pid, RSS) and then asked to `shutdown` — one request per daemon,
   reported one per line. Nodes that do not answer are skipped by name and
   left alone (a refused node may be a daemon mid-start; removal decisions
   belong to the per-socket `--stop`/bind, not to a sweep). Zero daemons is
@@ -47,7 +67,7 @@ egr serve --socket /run/me/egr.sock   # explicit path
   with `--socket` — a sweep decides its own targets; `--socket` pins the
   stop to one daemon (the `drop <path>|--all` no-guessing rule). Daemons
   on an explicit `--socket` outside the default dirs are NOT swept.
-- **One instance per `model_id`.** The socket `bind()` is the mutex; a second
+- **One instance per socket.** The socket `bind()` is the mutex; a second
   `serve` on the same socket finds it and **exits 0** with a message naming it —
   the daemon the caller asked for already exists, so that is success, not an
   error. A refused socket node is reclaimed only when it is *also* a socket
@@ -97,14 +117,20 @@ egr serve --socket /run/me/egr.sock   # explicit path
 - **Observable**: `egr status` reports the daemon's pid, uptime, socket and RSS.
   Nothing about it is hidden state.
 
-**Socket path.** `$XDG_RUNTIME_DIR/egr/<model>.sock` when that is usable, else
-`/tmp/egr-<uid>/<model>.sock`, else the explicit `--socket` (or `EGR_SOCKET`,
+**Socket path.** `$XDG_RUNTIME_DIR/egr/daemon.sock` when that is usable, else
+`/tmp/egr-<uid>/daemon.sock`, else the explicit `--socket` (or `EGR_SOCKET`,
 which clients read too). Directories are created `0700` and owned by the user;
-the socket is `0600`. `<model>` is the `model_id` with every character outside
-`[A-Za-z0-9._-]` replaced by `_` — a real id looks like
-`f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc`, so the socket is
-`f2llm-80m-q8_0353bb5e2d78444a_ce977380530921bc.sock`. Names over 60 bytes keep
-a readable head plus a 16-hex digest of the full id.
+the socket is `0600`.
+
+The name is **fixed, not per model**, and that is the point: one daemon holds
+many models, so a name derived from any one `model_id` would be a lie about
+what lives behind it — and it made `status`, `stop` and `detach` each have to
+guess which model's name to look for. They no longer guess: every site resolves
+the same path through `daemon::socket::resolve`, so `detach` cannot hand a
+child a path the parent would not find. The runtime suffix that used to keep an
+ort client off a burn daemon is gone with it — `(model_id, runtime)` is now the
+residency key inside the daemon, which is where that separation belongs once
+there is only one socket to connect to.
 
 **This is process state, not index state.** SPEC §2.7 forbids a *read* from
 creating `<root>/egr/`; a socket under `$XDG_RUNTIME_DIR`/`/tmp` names a running
@@ -444,14 +470,18 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   missing files.
 - `embedder` — the configured embedder (`f2llm`/`gemma`) embeds the query and
   each slice and ranks by cosine, in one `embed_batch` call — the pre-hs1
-  behaviour and the **rollback**. It is also the warm-daemon path: the
-  cross-encoder runs in-process (no scorer request kind on the wire yet), so
-  this is the arm that reuses a running daemon. In practice that makes it
-  **~0.2 s faster** than `hs1` (1.56 s vs 1.77 s median over 5 queries with a
-  warm daemon) while keeping a ~380-630 MB daemon resident between runs;
-  `hs1` pays one ~820 ms load per invocation and leaves nothing behind.
-  Neither is dominant — the choice is ordering quality against a resident
-  process.
+  behaviour and the **rollback**.
+
+  Both judges now run through the daemon when one is available: `hs1` as a
+  `Score` request, `embedder` as an `Embed`. Measured on `probe/corpus`, hs1
+  warm through the daemon is **805-826 ms total** against **1817-2531 ms**
+  in-process, because the daemon keeps the cross-encoder loaded instead of
+  paying its ~820-1350 ms load per invocation (`judge_load: 0`,
+  `via_daemon: true` in `--json`). With no daemon — or with
+  `--no-daemon`/`EGR_NO_DAEMON=1` — both fall back in-process and the
+  `judge_load` cost comes back; that is the documented fallback, not a
+  degradation. `timings_ms.judge` is the scoring time alone, separate from
+  the embedder leg.
 
 A cross-encoder is **not** an index embedder: it emits no vector, so it can
 never fill `vectors.bin` and its identity never enters `model_id`. `hs1` is

@@ -127,7 +127,9 @@ pub(crate) fn stage(
     // `slice_words(body, 110)`, short for space-separated text but the WHOLE
     // chunk for a script that has no spaces.
     let since = judge.truncated().count;
+    let t_score = std::time::Instant::now();
     let scores = judge.score(&pairs)?;
+    timings.judge = t_score.elapsed().as_millis() as u64;
     limits::enforce_truncated(
         judge.truncated(),
         since,
@@ -177,9 +179,12 @@ pub(crate) fn stage(
     timings.rerank = t.elapsed().as_millis() as u64;
     timings.daemon = judge.daemon_ms();
     timings.judge_load = judge.load_ms();
-    // Same value, legacy key: `quick`'s `embedder_load` has always meant "the
-    // rerank backend's load". An existing parser reading it must not suddenly
-    // see 0 while a model was in fact loaded.
+    // Legacy alias, and it is still exactly what it always was: quick has no
+    // index embedder, so this key has only ever meant "what THIS process paid
+    // to open its rerank model". A daemon-served judge reports 0 here, which
+    // is the truth — the session was opened by the daemon, not by us — and
+    // `via_daemon` beside it says where the load actually happened. Do not
+    // "fix" the 0: it is the measurement this lane exists to produce.
     timings.embedder_load = timings.judge_load;
     let load = judge.load();
     timings.session_load = load.session_load_ms;

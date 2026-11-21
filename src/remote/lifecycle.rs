@@ -78,6 +78,31 @@ pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteE
         .with_context(|| format!("daemon at {} did not come up", socket.display()))
 }
 
+/// Make sure SOME daemon answers on `socket`, spawning one if none does.
+///
+/// Used by the judge seat, which needs a live daemon but not an *embedder*
+/// identity: `connect_or_spawn` resolves the index model first, and a scorer
+/// has no business opening the embedder's artifacts just to check liveness.
+pub(crate) fn ensure_running(socket: &Path) -> Result<()> {
+    if ping_ok(socket) {
+        return Ok(());
+    }
+    spawn(socket, SPAWN_IDLE_S)
+}
+
+/// One bounded `Ping`. Any failure means "not running", which is the cold path.
+fn ping_ok(socket: &Path) -> bool {
+    (|| -> Result<()> {
+        let mut s = std::os::unix::net::UnixStream::connect(socket)?;
+        s.set_read_timeout(Some(Duration::from_millis(500)))?;
+        let body = crate::proto::encode_request(&crate::proto::Request::Ping);
+        crate::proto::write_frame(&mut s, body.as_bytes())?;
+        let _ = crate::proto::read_frame(&mut s)?;
+        Ok(())
+    })()
+    .is_ok()
+}
+
 /// Spawn a detached `serve` on `socket` and wait (bounded) for `ping`.
 pub(crate) fn spawn(socket: &Path, idle_s: u64) -> Result<()> {
     let exe = std::env::current_exe().context("resolve this binary's path for spawn")?;
@@ -166,10 +191,27 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
         Ok(socket) => {
             socket_display = crate::commands::json_str(&socket.display().to_string());
             match query_stats(&socket) {
-                Ok((pid, uptime_s, rss_mb, served, _model_id)) => {
+                Ok((pid, uptime_s, rss_mb, served, _model_id, residents)) => {
+                    // The resident table rides along: a multi-model daemon's
+                    // most useful status fact is WHAT it is holding, and RSS
+                    // alone cannot answer that (the weights are shared/mmap'd).
+                    let rows: Vec<String> = residents
+                        .iter()
+                        .map(|r| {
+                            format!(
+                                "{{\"model\":{},\"kind\":{},\"model_id\":{},\"idle_s\":{}}}",
+                                crate::commands::json_str(&r.label),
+                                crate::commands::json_str(r.kind),
+                                crate::commands::json_str(&r.model_id),
+                                r.idle_s
+                            )
+                        })
+                        .collect();
                     body = format!(
                         "{{\"running\":true,\"pid\":{pid},\"uptime_s\":{uptime_s},\
-                         \"rss_mb\":{rss_mb},\"requests_served\":{served}"
+                         \"rss_mb\":{rss_mb},\"requests_served\":{served},\
+                         \"residents\":[{}]}}",
+                        rows.join(",")
                     );
                 }
                 // "No socket" and "socket with nobody listening" are the NORMAL
@@ -250,6 +292,9 @@ pub(crate) struct DaemonInfo {
     pub requests_served: u64,
     pub model_id: String,
     pub socket: PathBuf,
+    /// One entry per resident model. Empty is normal: the daemon loads on
+    /// demand, so a freshly started one holds nothing.
+    pub residents: Vec<crate::daemon::residents::ResidentInfo>,
 }
 
 impl DaemonInfo {
@@ -258,19 +303,35 @@ impl DaemonInfo {
     /// requests_served) plus `model_id` and `socket`, so a parser that
     /// already reads `status`'s `daemon` needs only the two new keys.
     pub(crate) fn json_obj(&self, socket: &Path) -> String {
+        let rows: Vec<String> = self
+            .residents
+            .iter()
+            .map(|r| {
+                format!(
+                    "{{\"model\":{},\"kind\":{},\"model_id\":{},\"idle_s\":{}}}",
+                    crate::commands::json_str(&r.label),
+                    crate::commands::json_str(r.kind),
+                    crate::commands::json_str(&r.model_id),
+                    r.idle_s
+                )
+            })
+            .collect();
         format!(
-            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"model_id\":{},\"socket\":{}}}",
+            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"model_id\":{},\"socket\":{},\"residents\":[{}]}}",
             self.pid,
             self.uptime_s,
             self.rss_mb,
             self.requests_served,
             crate::commands::json_str(&self.model_id),
-            crate::commands::json_str(&socket.display().to_string())
+            crate::commands::json_str(&socket.display().to_string()),
+            rows.join(",")
         )
     }
 }
 
-fn query_stats(socket: &Path) -> Result<(u32, u64, u64, u64, String)> {
+fn query_stats(
+    socket: &Path,
+) -> Result<(u32, u64, u64, u64, String, Vec<crate::daemon::residents::ResidentInfo>)> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
@@ -286,8 +347,16 @@ fn query_stats(socket: &Path) -> Result<(u32, u64, u64, u64, String)> {
             rss_mb,
             requests_served,
             model_id,
+            residents,
             ..
-        } => Ok((pid, uptime_s, rss_mb, requests_served, model_id)),
+        } => Ok((
+            pid,
+            uptime_s,
+            rss_mb,
+            requests_served,
+            model_id,
+            residents,
+        )),
         Response::Error { message, .. } => anyhow::bail!("{message}"),
         other => anyhow::bail!("unexpected stats reply: {other:?}"),
     }
@@ -339,7 +408,7 @@ pub(crate) fn scan_fleet_dirs(dirs: &[PathBuf]) -> Vec<(PathBuf, Option<DaemonIn
                 continue;
             }
             match query_stats(&path) {
-                Ok((pid, uptime_s, rss_mb, requests_served, model_id)) => {
+                Ok((pid, uptime_s, rss_mb, requests_served, model_id, residents)) => {
                     out.push((
                         path.clone(),
                         Some(DaemonInfo {
@@ -348,6 +417,7 @@ pub(crate) fn scan_fleet_dirs(dirs: &[PathBuf]) -> Vec<(PathBuf, Option<DaemonIn
                             rss_mb,
                             requests_served,
                             model_id,
+                            residents,
                             socket: path,
                         }),
                     ));

@@ -589,17 +589,29 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
                     .filter_map(|v| match v {
                         Value::Obj(fields) => {
                             let get = |k: &str| {
-                                fields
-                                    .iter()
-                                    .find(|(f, _)| f == k)
-                                    .map(|(_, v)| v.clone())
+                                fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone())
                             };
                             Some(crate::daemon::residents::ResidentInfo {
                                 label: get("model").and_then(|v| match v {
                                     Value::Str(s) => Some(s),
                                     _ => None,
                                 })?,
-                                kind: "resident",
+                                kind: match get("kind").and_then(|v| match v {
+                                    Value::Str(s) => Some(s),
+                                    _ => None,
+                                }) {
+                                    Some(ref k) if k == "scorer" => "scorer",
+                                    Some(ref k) if k == "embedder" => "embedder",
+                                    // Anything else (including "embedder") is
+                                    // shown as resident rather than dropped: the
+                                    // table exists to say WHAT is loaded, and
+                                    // hiding an unfamiliar entry would make a
+                                    // newer daemon look emptier than it is. The
+                                    // distinction is reported by the daemon in
+                                    // the raw field; `status` keeps this static
+                                    // set so the struct stays allocation-free.
+                                    _ => "resident",
+                                },
                                 model_id: get("model_id").and_then(|v| match v {
                                     Value::Str(s) => Some(s),
                                     _ => None,

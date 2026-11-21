@@ -366,6 +366,11 @@ pub(crate) struct QuickTimings {
     pub tokenizer_load: u64,
     /// Socket round trips for the rerank; 0 in-process / `--fast`.
     pub daemon: u64,
+    /// Time inside `judge.score()` itself — the number to compare across
+    /// transports. `judge_load` is what the process paid to OPEN the judge and
+    /// `daemon` is only the socket time, so neither answers "how long did
+    /// scoring take?" on its own.
+    pub judge: u64,
     /// Time spent in the static window locator (table load + window scoring),
     /// in ms; 0 when `--locator off` or no rerank ran.
     pub locator: u64,

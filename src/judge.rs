@@ -395,23 +395,110 @@ pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
     open(choice)
 }
 
-/// Resolve and load the judge for this invocation.
+/// The hs1 seat served by a daemon.
 ///
-/// **In-process, not through the daemon.** A scorer is a different capability
-/// from an embedder, so serving it over the existing socket would need a new
-/// request kind, a second session in the daemon (doubling its RSS) and a
-/// version handshake — none of which is justified before the quality win is
-/// landed. The cost is one hs1 load per `quick` run: `judge_load` reports the
-/// measured milliseconds and the status line names it, so a slow run is never
-/// ambiguous about what it paid for (the numbers are in the commit that added
-/// this file, not projected here).
-/// When a daemon DOES serve the embedder, `--judge embedder` keeps the warm
-/// path; that is the fallback for a box that cannot afford the load.
+/// Identical ranking to [`CrossEncoder`] — same model, same pair ceremony, and
+/// the daemon returns raw logits — but the ~820 ms session load is paid once by
+/// the daemon instead of once per `quick` invocation. `load_ms` is therefore 0
+/// and `via_daemon` is true, which is what makes the saving visible in
+/// `timings_ms` rather than merely claimed.
+struct DaemonJudge {
+    remote: crate::remote::RemoteScorer,
+    name: &'static str,
+    truncated: Truncated,
+    daemon_ms: u64,
+}
+
+impl Scorer for DaemonJudge {
+    fn name(&self) -> &str {
+        self.name
+    }
+    fn source(&self) -> &'static str {
+        // A logit decided the order, exactly as in-process: the transport must
+        // not change what `cosine_source` means.
+        "rerank"
+    }
+    fn score(&mut self, pairs: &[Pair<'_>]) -> Result<Vec<f32>> {
+        if pairs.is_empty() {
+            return Ok(Vec::new());
+        }
+        // ONE round trip for the whole candidate set, matching the in-process
+        // batch. The cross-encoder ceremony ignores `path`, so the pairs reduce
+        // to (query + body) on the wire — see `judge::Pair`.
+        let query = pairs[0].query.to_string();
+        let documents: Vec<String> = pairs.iter().map(|p| p.body.to_string()).collect();
+        let t = std::time::Instant::now();
+        let scores = self.remote.score(&query, &documents)?;
+        self.daemon_ms = t.elapsed().as_millis() as u64;
+        Ok(scores)
+    }
+    fn truncated(&self) -> Truncated {
+        self.truncated
+    }
+    fn via_daemon(&self) -> bool {
+        true
+    }
+    fn daemon_ms(&self) -> u64 {
+        self.daemon_ms
+    }
+    fn load_ms(&self) -> u64 {
+        0
+    }
+}
+
 pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
     match choice {
         Choice::Hs1 => {
             let spec = crate::models::registry::judge_spec();
             let rt = RuntimeKind::resolved()?;
+            // `identity` fails when the artifacts are absent — that is the
+            // one case where a daemon CANNOT help, so it is reported on the
+            // weird path rather than swallowed: an in-process run after this
+            // message is expected, an unexplained slow run is not.
+            let model_id = match (spec.identity)(spec) {
+                Ok((id, _dim)) => Some(id),
+                Err(e) => {
+                    if !crate::commands::quiet() {
+                        eprintln!(
+                            "judge: {} identity unavailable ({e:#}) — scoring in-process",
+                            spec.name
+                        );
+                    }
+                    None
+                }
+            };
+            // Daemon first: it holds the session warm, so the ~820 ms load is
+            // paid once instead of per invocation. `--no-daemon` opts out, and
+            // ANY failure falls through to in-process below — the judge must
+            // never be the reason a search fails.
+            if !crate::remote::disabled() {
+                if let Some(id) = model_id.as_deref() {
+                    match crate::remote::RemoteScorer::open(id, spec.name) {
+                        Ok(remote) => {
+                            embedder::status_line(&format!(
+                                "judge: {} [{}] ({}, daemon — 0 ms load here)",
+                                spec.name,
+                                choice.as_str(),
+                                rt.as_str()
+                            ));
+                            return Ok(Box::new(DaemonJudge {
+                                remote,
+                                name: spec.name,
+                                truncated: Truncated::default(),
+                                daemon_ms: 0,
+                            }));
+                        }
+                        Err(e) => {
+                            // The weird path, named: a run that silently pays
+                            // the in-process load would look like a regression
+                            // against the daemon numbers.
+                            if !crate::commands::quiet() {
+                                eprintln!("judge: daemon unavailable ({e:#}) — scoring in-process");
+                            }
+                        }
+                    }
+                }
+            }
             let t = std::time::Instant::now();
             let open = spec
                 .open_scorer
@@ -419,7 +506,7 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
             let (s, _load) = open(spec, rt)?;
             let ms = t.elapsed().as_millis();
             embedder::status_line(&format!(
-                "judge: {} [{}] ({}, in-process — no daemon serves a cross-encoder yet; \
+                "judge: {} [{}] ({}, in-process — --no-daemon or no daemon answered; \
                  +{ms} ms load, {:.0} MB weights)",
                 s.name(),
                 choice.as_str(),

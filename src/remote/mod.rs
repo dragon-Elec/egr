@@ -17,8 +17,10 @@
 
 mod embed;
 mod lifecycle;
+mod score;
 
 pub(crate) use embed::RemoteEmbedder;
+pub(crate) use score::RemoteScorer;
 pub(crate) use lifecycle::{
     DaemonInfo, StopAllOutcome, connect_or_spawn, disabled, identity, is_busy, is_timeout,
     scan_fleet, spawn, status_json, stop, stop_all,

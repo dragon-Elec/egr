@@ -1,0 +1,96 @@
+//! The daemon's cross-encoder seat.
+//!
+//! `quick` used to open the hs1 session in-process on EVERY invocation and pay
+//! ~820 ms of load before the first pair was scored. That cost is visible in
+//! `timings_ms.judge_load` on every run, and it is paid by people running one
+//! `quick` over one tree.
+//!
+//! The alternative the embedder already uses is a daemon: load once, keep the
+//! session warm, serve whoever asks. This is the same client shape for a
+//! SCORER — deliberately a separate type from [`RemoteEmbedder`], because the
+//! two capabilities answer different questions and mixing them is how a score
+//! would end up in `vectors.bin`.
+//!
+//! ## Failure policy: fall back, never fabricate
+//!
+//! Every error here means "no daemon answered", and the caller's response is to
+//! run in-process — which is what it already did before this type existed. So a
+//! dead socket, a refusal, a daemon built without the scorer, or a version
+//! mismatch all cost the ~820 ms load and nothing else. A `Score` reply that
+//! carries the wrong number of logits is NOT degraded into something plausible:
+//! it is an error, because ranking by a short or shuffled vector would be a
+//! silently wrong order.
+
+use anyhow::{Context, Result};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::proto::{self, Request, Response};
+
+/// A scorer that lives in a daemon.
+pub(crate) struct RemoteScorer {
+    model_id: String,
+    name: &'static str,
+    socket: PathBuf,
+}
+
+impl RemoteScorer {
+    /// Connect to a daemon that can score as `model_id`, spawning one if none
+    /// answers.
+    ///
+    /// `--no-daemon`/`EGR_NO_DAEMON` is the caller's decision, not this type's:
+    /// `judge::open_with` checks it and never gets here. Keeping the check in
+    /// one place means the two seats cannot disagree about whether a daemon is
+    /// allowed.
+    pub(crate) fn open(model_id: &str, name: &'static str) -> Result<Self> {
+        let socket = crate::daemon::socket::resolve(None)?;
+        // Reuse the embedder's spawn path so the daemon is started exactly one
+        // way (idle timeout, detach, log file) rather than a second time with
+        // subtly different flags.
+        super::lifecycle::ensure_running(&socket)?;
+        Ok(Self {
+            model_id: model_id.to_string(),
+            name,
+            socket,
+        })
+    }
+
+    /// One `Score` round trip. The caller passes the already-ceremonied texts
+    /// (see `proto`: the daemon never applies a ceremony).
+    pub(crate) fn score(&mut self, query: &str, documents: &[String]) -> Result<Vec<f32>> {
+        if documents.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Generous relative to a 4 s batch but bounded: a wedged daemon must
+        // surface as an error the caller can fall back from, not a hang. The
+        // brief's own rule — a socket read with no writer is never "slow".
+        let timeout = Duration::from_secs(30 + 2 * documents.len() as u64);
+        let mut stream = std::os::unix::net::UnixStream::connect(&self.socket)
+            .with_context(|| format!("connect {}", self.socket.display()))?;
+        stream.set_read_timeout(Some(timeout))?;
+        stream.set_write_timeout(Some(timeout))?;
+        let body = proto::encode_request(&Request::Score {
+            query: query.to_string(),
+            documents: documents.to_vec(),
+            model_id: Some(self.model_id.clone()),
+        });
+        proto::write_frame(&mut stream, body.as_bytes())?;
+        let reply = proto::read_frame(&mut stream)?;
+        match proto::decode_response(&reply)? {
+            Response::Score { scores, .. } => {
+                anyhow::ensure!(
+                    scores.len() == documents.len(),
+                    "daemon scored `{}` returned {} logits for {} documents",
+                    self.name,
+                    scores.len(),
+                    documents.len()
+                );
+                Ok(scores)
+            }
+            Response::Error { message, hint } => {
+                anyhow::bail!("daemon refused the score request: {message} ({hint})")
+            }
+            other => anyhow::bail!("unexpected reply to a score request: {other:?}"),
+        }
+    }
+}

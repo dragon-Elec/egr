@@ -161,7 +161,7 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
     // an index-embedder load — machine-checkable, like every
     // other elided stage in this codebase.
     s.push_str(&format!(
-        ",\"timings_ms\":{{\"walk\":{},\"static\":{},\"fts\":{},\"rerank\":{},\"judge_load\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"daemon\":{},\"via_daemon\":{},\"locator\":{},\"judge_pairs\":{},\"total\":{}}}",
+        ",\"timings_ms\":{{\"walk\":{},\"static\":{},\"fts\":{},\"rerank\":{},\"judge_load\":{},\"embedder_load\":{},\"session_load\":{},\"tokenizer_load\":{},\"daemon\":{},\"judge\":{},\"via_daemon\":{},\"locator\":{},\"judge_pairs\":{},\"total\":{}}}",
         out.timings.walk,
         out.timings.static_ms,
         out.timings.fts,
@@ -171,6 +171,7 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
         out.timings.session_load,
         out.timings.tokenizer_load,
         out.timings.daemon,
+        out.timings.judge,
         out.timings.via_daemon,
         out.timings.locator,
         out.timings.judge_pairs,

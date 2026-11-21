@@ -22,6 +22,7 @@
 //! refused, protocol error).
 
 pub(crate) mod lifecycle;
+pub(crate) mod residents;
 pub(crate) mod server;
 pub(crate) mod socket;
 pub(crate) mod stale;
@@ -236,38 +237,26 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
             Ok(0)
         }
         server::Bound::Listening(listener) => {
-            // Model load happens AFTER the bind on purpose: a second `serve`
-            // must fail in microseconds, not after paying 578 ms of load it
-            // would then discard.
-            if !quiet {
-                eprintln!("serve: loading {model_id} (dim {dim})");
-            }
-            let t = std::time::Instant::now();
-            let (loaded, load) = crate::embedder::build_embedder()?;
-            // The hint that named the socket must be what actually loaded. If
-            // not, the artifacts changed between identity resolution and load
-            // (a concurrent download swap). Refuse loudly: a daemon whose
-            // socket name lies about its model would serve the wrong vectors
-            // to a client that trusted the ping.
-            anyhow::ensure!(
-                crate::embedder::Embedder::model_id(loaded.as_ref()) == model_id
-                    && crate::embedder::Embedder::dim(loaded.as_ref()) == dim,
-                "loaded model '{}' (dim {}) but bound socket for '{model_id}' (dim {dim}) — \
-                 artifacts changed mid-startup; stop the daemon and retry",
-                crate::embedder::Embedder::model_id(loaded.as_ref()),
-                crate::embedder::Embedder::dim(loaded.as_ref())
-            );
+            // NO eager load. The daemon used to load its one model here,
+            // before serving, and that single decision is what forced "one
+            // daemon per (model_id, runtime)" — the process could only ever
+            // hold what it loaded at startup. Now a model appears when a
+            // request names it (`daemon::residents`), so startup is cheap and a
+            // daemon that is only ever asked to score never pays for an
+            // embedder at all.
+            //
+            // The identity resolved above still names `ping`/`stats`, because
+            // those answer "what would this daemon embed by default" and a
+            // client uses that to decide whether to talk to it. It is no longer
+            // a constraint on what the daemon may hold.
+            let residents = residents::Residents::new();
             if !quiet {
                 eprintln!(
-                    "serve: model ready in {} ms (weights {} + tokenizer {}), runtime {}, \
-                     idle timeout {}s",
-                    t.elapsed().as_millis(),
-                    load.session_load_ms,
-                    load.tokenizer_load_ms,
+                    "serve: ready (lazy loading; default embedder {model_id}, dim {dim}, \
+                     runtime {}, idle timeout {}s per model)",
                     crate::infer::active_runtime_name(),
                     idle_s
                 );
-                eprintln!("serve: listening at {}", path.display());
             }
             let cfg = server::Config {
                 socket: path,
@@ -278,7 +267,7 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
                 // caller must be a deliberate request.
                 idle: Duration::from_secs(idle_s),
             };
-            server::serve(listener, cfg, loaded)?;
+            server::serve(listener, cfg, residents)?;
             Ok(0)
         }
     }

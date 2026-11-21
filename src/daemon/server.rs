@@ -15,14 +15,13 @@ use anyhow::{Context, Result};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::socket;
 use super::stale::{self, Node};
-use super::worker::{self, Job, Stop, Worker};
-use crate::embedder::Embedder;
+use super::worker::{self, Job, Stop, Task, Worker};
 use crate::proto::{self, Request, Response};
 use std::sync::mpsc::{SyncSender, channel, sync_channel};
 
@@ -134,7 +133,11 @@ pub(crate) fn bind(path: &Path) -> Result<Bound> {
 /// when it exits, so there is no polling and no busy loop. The stop reason
 /// travels back from the worker on a one-shot channel, which is also how this
 /// loop learns *why* it is stopping — the reason is logged, never inferred.
-pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>) -> Result<()> {
+pub(crate) fn serve(
+    listener: UnixListener,
+    cfg: Config,
+    residents: super::residents::Residents,
+) -> Result<()> {
     let started = Instant::now();
     let shutdown = Arc::new(AtomicBool::new(false));
     let served = Arc::new(AtomicU64::new(0));
@@ -145,6 +148,9 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
 
     super::lifecycle::install_signal_handlers();
 
+    // Grab the listener-visible snapshot handle BEFORE the worker takes
+    // ownership of the table, and publish an initial (empty) view.
+    let residents_view = residents.shared();
     let (tx, rx) = sync_channel::<Job>(QUEUE_DEPTH);
     let (stop_tx, stop_rx) = channel::<Stop>();
     let worker_done = Arc::new(AtomicBool::new(false));
@@ -161,7 +167,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
                 let stop = worker::run(
                     rx,
                     Worker {
-                        emb,
+                        residents,
                         idle,
                         shutdown,
                         served,
@@ -195,7 +201,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
         }
         match listener.accept() {
             Ok((stream, _)) => {
-                if let Err(e) = handle(stream, &cfg, started, &served, &shutdown, &tx) {
+                if let Err(e) = handle(stream, &cfg, started, &served, &shutdown, &tx, &residents_view) {
                     // A malformed or abandoned connection is the client's
                     // problem, not the daemon's: report it and keep serving.
                     eprintln!("serve: request failed: {e:#}");
@@ -252,8 +258,20 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
     Ok(())
 }
 
-/// Read one request, answer it. `ping`/`stats`/`shutdown` inline; `embed`
-/// queued.
+/// The resident list as the worker last published it.
+///
+/// A poisoned lock is not fatal here: `stats` is diagnostic, and answering with
+/// an empty list is better than dropping the connection. The worker is the only
+/// writer, so poisoning means the worker panicked, which the caller will see in
+/// the stop reason anyway.
+fn residents_snapshot(
+    shared: &Arc<Mutex<Vec<super::residents::ResidentInfo>>>,
+) -> Vec<super::residents::ResidentInfo> {
+    shared.lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+/// Read one request, answer it. `ping`/`stats`/`shutdown` inline; `embed` and
+/// `score` queued (a model forward never runs on the listener thread).
 fn handle(
     mut stream: UnixStream,
     cfg: &Config,
@@ -261,6 +279,7 @@ fn handle(
     served: &AtomicU64,
     shutdown: &AtomicBool,
     tx: &SyncSender<Job>,
+    residents: &Arc<Mutex<Vec<super::residents::ResidentInfo>>>,
 ) -> Result<()> {
     stream.set_read_timeout(Some(READ_TIMEOUT))?;
     // `None` = the peer closed before sending anything. The daemon's own
@@ -294,6 +313,10 @@ fn handle(
                     rss_mb: worker::rss_mb().unwrap_or(0),
                     requests_served: served.load(Ordering::Relaxed),
                     model_id: cfg.model_id.clone(),
+                    // A SNAPSHOT, not the live table: `stats` must answer while
+                    // a forward is in flight, so it reads the copy the worker
+                    // republished after its last job (see `Residents::publish`).
+                    residents: residents_snapshot(residents),
                 },
             )
         }
@@ -308,27 +331,17 @@ fn handle(
         Ok(Request::Embed {
             texts, model_id, ..
         }) => {
-            // Model identity is checked BEFORE queueing: two sockets can only
-            // disagree if a path was reused, and answering would mix models in
-            // one index — the one thing the swap gate exists to prevent
-            // (SPEC §2.4). `kind` was validated by the decoder and is carried
-            // for diagnostics only; the client already applied the ceremony, so
-            // the daemon must not add any (see proto.rs).
-            if let Some(m) = model_id {
-                if m != cfg.model_id {
-                    return worker::reply(
-                        stream,
-                        &Response::error(
-                            format!(
-                                "model mismatch: request is for '{m}', this daemon serves '{}'",
-                                cfg.model_id
-                            ),
-                            "stop the daemon (`egr serve --stop`) and retry; the client \
-                             will fall back in-process",
-                        ),
-                    );
-                }
-            }
+            // No model-mismatch check here any more. It existed because a
+            // daemon held exactly one model, so a request naming another could
+            // only mean a reused socket path. Now `model_id` is the DISPATCH
+            // KEY: the worker loads the named model or refuses it by name
+            // (`Residents::embedder`). Mixing models in one index is still
+            // impossible — the client's `model_id` is the artifact hash, and a
+            // resident is keyed by exactly that hash.
+            //
+            // `kind` was validated by the decoder and is carried for diagnostics
+            // only; the client already applied the ceremony, so the daemon must
+            // not add any (see proto.rs).
             if texts.is_empty() {
                 return worker::reply(
                     stream,
@@ -349,7 +362,10 @@ fn handle(
             //     Blocking here would trade the bounded-RSS guarantee (SPEC
             //     §7.0) for a queue that grows without limit — the bug the
             //     bound exists to prevent.
-            match tx.try_send(Job { stream, texts }) {
+            match tx.try_send(Job {
+                stream,
+                task: Task::Embed { texts, model_id },
+            }) {
                 Ok(()) => Ok(()),
                 Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
                     anyhow::bail!("embed worker is gone; cannot enqueue the request");
@@ -363,35 +379,45 @@ fn handle(
                 ),
             }
         }
-        Ok(Request::Score { model_id, .. }) => {
-            // P2 lands the WIRE, not the dispatch (P3). Until the daemon holds
-            // scorers, the honest answer is a refusal that says exactly that —
-            // not a silent fallback the client cannot see, and not a fake
-            // score. The client treats this like any other refusal and scores
-            // in-process, which is what it already does when no daemon runs.
-            //
-            // This is why `PROTO_VERSION` did NOT move: an old daemon answers
-            // `score` with "unknown op", and this one answers "not yet". Both
-            // are clean refusals a client can fall back from, whereas a version
-            // bump would refuse EVERY op and force a daemon restart on upgrade.
-            let _ = stream.set_read_timeout(None);
-            let who = model_id.as_deref().unwrap_or("(unspecified)");
-            eprintln!(
-                "egr serve: refused a score request for '{who}' — this daemon build \
-                 serves embeddings only"
-            );
-            worker::reply(
-                stream,
-                &Response::error(
-                    format!(
-                        "this daemon cannot score: it holds one embedder ('{}'), not a \
-                         cross-encoder",
-                        cfg.model_id
+        Ok(Request::Score {
+            query,
+            documents,
+            model_id,
+        }) => {
+            // Queue it exactly like an embed: the scorer is a MODEL, so it goes
+            // through the same serial queue (SPEC §2.1 — one forward in flight
+            // ever, across every capability). Answering inline would put a
+            // second forward beside the embedder's, which is the measured
+            // 0.76x-throughput / +131 MB regression the queue exists to prevent.
+            if documents.is_empty() {
+                return worker::reply(
+                    stream,
+                    &Response::error(
+                        "score request with no documents",
+                        "send at least one (query, document) pair",
                     ),
-                    "the client scores in-process for this run; a multi-model daemon \
-                     (which holds scorers) is not built yet",
+                );
+            }
+            match tx.try_send(Job {
+                stream,
+                task: Task::Score {
+                    query,
+                    documents,
+                    model_id,
+                },
+            }) {
+                Ok(()) => Ok(()),
+                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                    anyhow::bail!("embed worker is gone; cannot enqueue the request");
+                }
+                Err(std::sync::mpsc::TrySendError::Full(job)) => worker::reply(
+                    job.stream,
+                    &Response::error(
+                        "queue is full (32 pending pages) — this daemon is saturated, not broken",
+                        "the client falls back in-process for this page; retry later or run with --no-daemon",
+                    ),
                 ),
-            )
+            }
         }
         Err(e) => {
             let _ = stream.set_read_timeout(None);
@@ -416,6 +442,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// An empty snapshot handle: these tests exercise request handling, not the
+    /// resident table.
+    fn test_view() -> Arc<Mutex<Vec<crate::daemon::residents::ResidentInfo>>> {
+        Arc::new(Mutex::new(Vec::new()))
     }
 
     fn cfg(socket: PathBuf) -> Config {
@@ -497,14 +529,15 @@ mod tests {
         let path = dir.join("p.sock");
         let listener = UnixListener::bind(&path).unwrap();
         let c = cfg(path.clone());
-        let (tx, _rx) = sync_channel::<Job>(QUEUE_DEPTH);
+        let (tx, rx) = sync_channel::<Job>(QUEUE_DEPTH);
         let shutdown = AtomicBool::new(false);
         let served = AtomicU64::new(7);
         let started = Instant::now();
+        let view = Arc::new(Mutex::new(Vec::new()));
         let srv = std::thread::spawn(move || {
             for _ in 0..3 {
                 let (s, _) = listener.accept().unwrap();
-                handle(s, &c, started, &served, &shutdown, &tx).unwrap();
+                handle(s, &c, started, &served, &shutdown, &tx, &view).unwrap();
             }
             shutdown
         });
@@ -537,14 +570,30 @@ mod tests {
             }
             other => panic!("expected stats, got {other:?}"),
         }
-        // A model mismatch is refused, not answered.
-        match ask(Request::Embed {
-            texts: vec!["x".into()],
-            kind: proto::EmbedKind::Document,
-            model_id: Some("other-model:aa:bb".into()),
-        }) {
-            Response::Error { message, .. } => assert!(message.contains("model mismatch")),
-            other => panic!("expected refusal, got {other:?}"),
+        // An embed is QUEUED, never answered inline: the listener must not run
+        // a model forward, and since P3 `model_id` is a dispatch key rather
+        // than a rejection check — so the correct assertion is that the job
+        // reached the queue, not that the listener refused it.
+        let mut c = UnixStream::connect(&path).unwrap();
+        proto::write_frame(
+            &mut c,
+            proto::encode_request(&Request::Embed {
+                texts: vec!["x".into()],
+                kind: proto::EmbedKind::Document,
+                model_id: Some("other-model:aa:bb".into()),
+            })
+            .as_bytes(),
+        )
+        .unwrap();
+        let job = rx.recv().expect("the embed must reach the queue");
+        match job.task {
+            Task::Embed { texts, model_id } => {
+                assert_eq!(texts, vec!["x".to_string()]);
+                // The named model is carried through untouched: dispatch, not
+                // the listener, decides what to do with it.
+                assert_eq!(model_id.as_deref(), Some("other-model:aa:bb"));
+            }
+            other => panic!("expected a queued embed, got {other:?}"),
         }
         assert!(!srv.join().unwrap().load(Ordering::Relaxed));
         let _ = std::fs::remove_dir_all(&dir);
@@ -563,7 +612,7 @@ mod tests {
         let served = AtomicU64::new(0);
         let srv = std::thread::spawn(move || {
             let (s, _) = listener.accept().unwrap();
-            handle(s, &c, started, &served, &shutdown, &tx).unwrap();
+            handle(s, &c, started, &served, &shutdown, &tx, &test_view()).unwrap();
             shutdown
         });
         let mut c = UnixStream::connect(&path).unwrap();
@@ -591,7 +640,7 @@ mod tests {
         let served = AtomicU64::new(0);
         let srv = std::thread::spawn(move || {
             let (s, _) = listener.accept().unwrap();
-            handle(s, &c, started, &served, &shutdown, &tx)
+            handle(s, &c, started, &served, &shutdown, &tx, &test_view())
         });
         let mut c = UnixStream::connect(&path).unwrap();
         proto::write_frame(&mut c, b"{\"v\":1,\"op\":\"nope\"}").unwrap();
@@ -632,7 +681,7 @@ mod tests {
             // Three requests into a queue of depth 2 that nothing drains.
             for _ in 0..3 {
                 let (s, _) = listener.accept().unwrap();
-                handle(s, &c, started, &served, &shutdown, &tx).unwrap();
+                handle(s, &c, started, &served, &shutdown, &tx, &test_view()).unwrap();
             }
         });
         let ask = || {

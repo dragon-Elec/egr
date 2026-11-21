@@ -132,6 +132,10 @@ pub enum Response {
         rss_mb: u64,
         requests_served: u64,
         model_id: String,
+        /// What this daemon is actually holding, one line per resident. Empty
+        /// on a freshly started daemon: models are loaded on demand now, so
+        /// "nothing resident" is a normal state, not an error.
+        residents: Vec<crate::daemon::residents::ResidentInfo>,
     },
     Shutdown {
         ok: bool,
@@ -427,11 +431,28 @@ pub fn encode_response(resp: &Response) -> Result<String> {
             rss_mb,
             requests_served,
             model_id,
-        } => out.push_str(&format!(
-            "{{\"pid\":{pid},\"uptime_s\":{uptime_s},\"rss_mb\":{rss_mb},\
-             \"requests_served\":{requests_served},\"model_id\":{}}}",
-            crate::commands::json_str(model_id)
-        )),
+            residents,
+        } => {
+            let rows: Vec<String> = residents
+                .iter()
+                .map(|r| {
+                    format!(
+                        "{{\"model\":{},\"kind\":{},\"model_id\":{},\"idle_s\":{}}}",
+                        crate::commands::json_str(&r.label),
+                        crate::commands::json_str(r.kind),
+                        crate::commands::json_str(&r.model_id),
+                        r.idle_s
+                    )
+                })
+                .collect();
+            out.push_str(&format!(
+                "{{\"pid\":{pid},\"uptime_s\":{uptime_s},\"rss_mb\":{rss_mb},\
+                 \"requests_served\":{requests_served},\"model_id\":{},\
+                 \"residents\":[{}]}}",
+                crate::commands::json_str(model_id),
+                rows.join(",")
+            ))
+        }
         Response::Score { scores, truncated } => {
             out.push_str("{\"scores\":[");
             for (i, x) in scores.iter().enumerate() {
@@ -559,6 +580,43 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
                 .and_then(|v| v.as_str())
                 .unwrap_or_default()
                 .to_string(),
+            // An older daemon omits the array entirely; empty is the honest
+            // reading ("this daemon does not report residents"), and every
+            // consumer treats it as informational rather than load-bearing.
+            residents: match field("residents") {
+                Some(Value::Arr(items)) => items
+                    .iter()
+                    .filter_map(|v| match v {
+                        Value::Obj(fields) => {
+                            let get = |k: &str| {
+                                fields
+                                    .iter()
+                                    .find(|(f, _)| f == k)
+                                    .map(|(_, v)| v.clone())
+                            };
+                            Some(crate::daemon::residents::ResidentInfo {
+                                label: get("model").and_then(|v| match v {
+                                    Value::Str(s) => Some(s),
+                                    _ => None,
+                                })?,
+                                kind: "resident",
+                                model_id: get("model_id").and_then(|v| match v {
+                                    Value::Str(s) => Some(s),
+                                    _ => None,
+                                })?,
+                                idle_s: get("idle_s")
+                                    .and_then(|v| match v {
+                                        Value::Num(n) => Some(n as u64),
+                                        _ => None,
+                                    })
+                                    .unwrap_or(0),
+                            })
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
         });
     }
     bail!("unrecognised response object: {text:.200}")

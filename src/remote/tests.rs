@@ -46,7 +46,13 @@ fn remote_embed_matches_in_process_stub() {
         idle: Duration::from_secs(5),
     };
     let handle = std::thread::spawn(move || {
-        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+        server::serve(
+            listener,
+            cfg,
+            crate::daemon::residents::Residents::with_stub_embedder(Box::new(StubEmbedder::new(
+                STUB_DIM,
+            ))),
+        )
     });
 
     let mut client =
@@ -101,7 +107,13 @@ fn remote_batch_preserves_order() {
         idle: Duration::from_secs(5),
     };
     let handle = std::thread::spawn(move || {
-        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+        server::serve(
+            listener,
+            cfg,
+            crate::daemon::residents::Residents::with_stub_embedder(Box::new(StubEmbedder::new(
+                STUB_DIM,
+            ))),
+        )
     });
     let mut client =
         RemoteEmbedder::connect(&socket, &format!("stub-{STUB_DIM}"), STUB_DIM).unwrap();
@@ -161,7 +173,13 @@ fn status_reports_a_live_daemon() {
         idle: Duration::from_secs(5),
     };
     let handle = std::thread::spawn(move || {
-        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+        server::serve(
+            listener,
+            cfg,
+            crate::daemon::residents::Residents::with_stub_embedder(Box::new(StubEmbedder::new(
+                STUB_DIM,
+            ))),
+        )
     });
     let json = status_json(Some(&socket));
     assert!(json.starts_with("{\"running\":true"), "{json}");
@@ -391,7 +409,13 @@ fn fleet_scan_lists_a_live_daemon_and_leaves_a_young_corpse_alone() {
         idle: Duration::from_secs(30),
     };
     let handle = std::thread::spawn(move || {
-        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+        server::serve(
+            listener,
+            cfg,
+            crate::daemon::residents::Residents::with_stub_embedder(Box::new(StubEmbedder::new(
+                STUB_DIM,
+            ))),
+        )
     });
     // A young refused node (bind+drop — deliberately younger than any
     // grace) and a non-socket file: both must survive the scan untouched.
@@ -453,7 +477,13 @@ fn stop_all_reports_each_daemon_individually() {
         idle: Duration::from_secs(30),
     };
     let handle = std::thread::spawn(move || {
-        server::serve(listener, cfg, Box::new(StubEmbedder::new(STUB_DIM)))
+        server::serve(
+            listener,
+            cfg,
+            crate::daemon::residents::Residents::with_stub_embedder(Box::new(StubEmbedder::new(
+                STUB_DIM,
+            ))),
+        )
     });
     let l = std::os::unix::net::UnixListener::bind(dir.join("young.sock")).unwrap();
     drop(l);

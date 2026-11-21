@@ -69,6 +69,12 @@ fn every_op_and_response_roundtrips() {
             rss_mb: 290,
             requests_served: 3,
             model_id: "stub-256".into(),
+            residents: vec![crate::daemon::residents::ResidentInfo {
+                label: "stub".into(),
+                kind: "embedder",
+                model_id: "stub-256".into(),
+                idle_s: 1,
+            }],
         },
         Response::Shutdown { ok: true },
         Response::error("boom \"x\"", "try again"),

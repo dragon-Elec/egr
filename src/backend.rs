@@ -378,7 +378,9 @@ mod tests {
             server::serve(
                 listener,
                 cfg,
-                Box::new(crate::embedder::StubEmbedder::new(STUB_DIM)),
+                crate::daemon::residents::Residents::with_stub_embedder(Box::new(
+                    crate::embedder::StubEmbedder::new(STUB_DIM),
+                )),
             )
         })
     }

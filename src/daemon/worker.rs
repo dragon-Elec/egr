@@ -21,17 +21,40 @@ use crate::embedder::Embedder;
 use crate::limits;
 use crate::proto::{self, Response};
 
-/// One queued embed request. The response travels back on the same connection
-/// the request arrived on, so there is no client table to leak.
+/// What one queued request wants done. The response travels back on the same
+/// connection the request arrived on, so there is no client table to leak.
+#[derive(Debug)]
+pub(super) enum Task {
+    Embed {
+        texts: Vec<String>,
+        /// The client's model identity; `None` means "this daemon's default".
+        model_id: Option<String>,
+    },
+    /// A rerank: one query, many documents, ONE scalar per document.
+    Score {
+        query: String,
+        documents: Vec<String>,
+        /// Which scorer the caller wants. `None` means "the daemon's default",
+        /// which is refused for scoring — a judge is never the index embedder,
+        /// so there is no sensible default to guess (see `Residents`).
+        model_id: Option<String>,
+    },
+}
+
 pub(super) struct Job {
     pub stream: std::os::unix::net::UnixStream,
-    pub texts: Vec<String>,
+    pub task: Task,
 }
 
 /// Everything the worker needs that is shared with the listener thread.
 pub(super) struct Worker {
-    pub emb: Box<dyn Embedder>,
-    /// `Duration::ZERO` means "never expire".
+    /// What is loaded, and what can be loaded on demand. Replaces the single
+    /// eager `Box<dyn Embedder>`: one socket now serves many models across
+    /// both runtimes, and a model appears only when a request asks for it.
+    pub residents: super::residents::Residents,
+    /// `Duration::ZERO` means "never expire". Applied PER MODEL (see
+    /// `Residents::evict_idle`), not to the daemon as a whole: a bulk index run
+    /// must not evict the judge a rerank is about to need.
     pub idle: Duration,
     /// Set by `shutdown` requests; the worker is the only reader that acts.
     pub shutdown: Arc<AtomicBool>,
@@ -154,7 +177,6 @@ fn inode_of(md: &std::fs::Metadata) -> (u64, u64) {
 /// dropped, so their clients fall back in-process — which is why that fallback
 /// exists.
 pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
-    let dim = w.emb.dim();
     let orphan_every = orphan_check_every();
     let mut last_activity = Instant::now();
     let mut last_orphan_check = Instant::now();
@@ -188,7 +210,7 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
         match rx.recv_timeout(wait) {
             Ok(job) => {
                 last_activity = Instant::now();
-                embed_and_reply(&mut *w.emb, dim, job, &w.served);
+                dispatch(&mut w.residents, job, &w.served);
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
@@ -206,6 +228,15 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
         }
         if !requested && !w.idle.is_zero() && last_activity.elapsed() >= w.idle {
             break Stop::Idle;
+        }
+        // Per-model eviction, on the same 250 ms tick — no new thread, no timer.
+        // Only between jobs, so nothing in flight holds a reference into the
+        // map being pruned. A drop is logged: it turns a warm model cold, and
+        // the next caller pays ~600 ms for it, which must not be a mystery.
+        if !w.idle.is_zero() {
+            for label in w.residents.evict_idle(w.idle) {
+                eprintln!("serve: evicted idle {label}");
+            }
         }
     };
     // Order matters (see `worker_done`): flag, then connect, then return so the
@@ -239,18 +270,55 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
     stop
 }
 
-/// One embed call, one reply. Never panics a thread on a model error: the
+/// One queued task, one reply. Never panics a thread on a model error: the
 /// client gets a structured refusal and falls back in-process, which is
 /// strictly better than a dead daemon.
-fn embed_and_reply(emb: &mut dyn Embedder, dim: u32, job: Job, served: &AtomicU64) {
+fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &AtomicU64) {
+    let resp = match job.task {
+        Task::Embed { texts, model_id } => {
+            // The embedder is resolved lazily, so this is where a cold load
+            // happens. A load failure is answered, not fatal: the client
+            // falls back in-process, exactly as it does when no daemon runs.
+            match residents.embedder_of_request(model_id.as_deref()) {
+                Ok(emb) => embed_response(emb.as_mut(), &texts),
+                Err(e) => Response::error(
+                    format!("{e:#}"),
+                    "the daemon could not open an embedder; the client falls back \
+                     in-process",
+                ),
+            }
+        }
+        Task::Score {
+            query,
+            documents,
+            model_id,
+        } => match residents.scorer_request(model_id.as_deref()) {
+            Ok(scorer) => score_response(scorer.as_mut(), &query, &documents),
+            Err(e) => Response::error(
+                format!("{e:#}"),
+                "the client scores in-process for this run",
+            ),
+        },
+    };
+    if matches!(resp, Response::Embed { .. } | Response::Score { .. }) {
+        served.fetch_add(1, Ordering::Relaxed);
+    }
+    if let Err(e) = reply(job.stream, &resp) {
+        // The client may legitimately hang up (Ctrl-C). Log, never panic: one
+        // aborted caller must not take the daemon down for everyone else.
+        eprintln!("serve: could not send reply: {e:#}");
+    }
+}
+
+fn embed_response(emb: &mut dyn Embedder, texts: &[String]) -> Response {
+    let dim = emb.dim();
     // §9.8: the daemon REPORTS loss and keeps serving; the client owns the
     // policy (refuse unless --allow-truncation), because only the client knows
     // whether these texts were a query or indexed chunks. Enforcing here would
     // make one lossy request fail every other caller queued behind it.
     let since = limits::mark(&*emb);
-    let resp = match emb.embed_batch(&job.texts) {
-        Ok(vectors) if vectors.len() == job.texts.len() => {
-            served.fetch_add(1, Ordering::Relaxed);
+    match emb.embed_batch(texts) {
+        Ok(vectors) if vectors.len() == texts.len() => {
             let truncated = emb.truncated().count.saturating_sub(since);
             Response::Embed {
                 vectors,
@@ -263,7 +331,7 @@ fn embed_and_reply(emb: &mut dyn Embedder, dim: u32, job: Job, served: &AtomicU6
                 "daemon produced {} vectors for {} texts — refusing to answer with a \
                  mismatched batch",
                 vectors.len(),
-                job.texts.len()
+                texts.len()
             ),
             "retry; if this repeats, report the binary version and request size",
         ),
@@ -271,11 +339,49 @@ fn embed_and_reply(emb: &mut dyn Embedder, dim: u32, job: Job, served: &AtomicU6
             format!("{e:#}"),
             "the daemon could not embed; the client falls back in-process",
         ),
-    };
-    if let Err(e) = reply(job.stream, &resp) {
-        // The client may legitimately hang up (Ctrl-C). Log, never panic: one
-        // aborted caller must not take the daemon down for everyone else.
-        eprintln!("serve: could not send reply: {e:#}");
+    }
+}
+
+/// One scoring call, one reply.
+///
+/// The scorer is `judge::Scorer`, not the bare graph: the ceremony, the
+/// tokenizer and the truncation policy all live in that object, so the daemon
+/// applies exactly the pair template the in-process path does. The wire carries
+/// RAW query/document text and the daemon builds the pairs — one implementation
+/// of "what the judge reads", not two that can drift.
+fn score_response(
+    scorer: &mut dyn crate::judge::Scorer,
+    query: &str,
+    documents: &[String],
+) -> Response {
+    let pairs: Vec<crate::judge::Pair<'_>> = documents
+        .iter()
+        .map(|body| crate::judge::Pair {
+            query,
+            // hs1's ceremony is `Kind::Judge`, whose pair template has no
+            // document prefix, so there is nothing for a path to decorate.
+            path: "",
+            body,
+        })
+        .collect();
+    match scorer.score(&pairs) {
+        Ok(scores) if scores.len() == documents.len() => Response::Score {
+            scores,
+            truncated: scorer.truncated().count,
+        },
+        Ok(scores) => Response::error(
+            format!(
+                "daemon produced {} scores for {} documents — refusing to answer with a \
+                 mismatched batch",
+                scores.len(),
+                documents.len()
+            ),
+            "retry; if this repeats, report the binary version and request size",
+        ),
+        Err(e) => Response::error(
+            format!("{e:#}"),
+            "the daemon could not score; the client falls back in-process",
+        ),
     }
 }
 
@@ -348,7 +454,9 @@ mod tests {
         bound_id: Option<(u64, u64)>,
     ) -> Worker {
         Worker {
-            emb: Box::new(StubEmbedder::new(8)),
+            residents: crate::daemon::residents::Residents::with_stub_embedder(
+                Box::new(StubEmbedder::new(8)),
+            ),
             idle,
             shutdown: Arc::new(AtomicBool::new(false)),
             served: Arc::new(AtomicU64::new(0)),
@@ -393,7 +501,10 @@ mod tests {
             .unwrap();
             tx.send(Job {
                 stream: s,
-                texts: vec![text.to_string()],
+                task: Task::Embed {
+                    texts: vec![text.to_string()],
+                    model_id: Some("stub-8".into()),
+                },
             })
             .unwrap();
             streams.push(c);
@@ -482,7 +593,10 @@ mod tests {
         let (s, _) = listener.accept().unwrap();
         tx.send(Job {
             stream: s,
-            texts: vec!["queued".into()],
+            task: Task::Embed {
+                texts: vec!["queued".into()],
+                model_id: None,
+            },
         })
         .unwrap();
         drop(tx);

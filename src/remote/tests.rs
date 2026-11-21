@@ -523,12 +523,23 @@ fn fleet_json_shape_is_documented() {
         requests_served: 3,
         model_id: "my-model".into(),
         socket: PathBuf::from("/tmp/egr-1000/m.sock"),
+        // One row, so the test pins the resident table's shape as well as the
+        // envelope: a multi-model daemon's whole point is that this table
+        // exists, and an empty one would not catch a field rename.
+        residents: vec![crate::daemon::residents::ResidentInfo {
+            label: "f2llm-80m".into(),
+            kind: "embedder",
+            model_id: "f2llm-80m-q8:abc:def".into(),
+            idle_s: 4,
+        }],
     };
     let json = daemon.json_obj(Path::new("/tmp/egr-1000/m.sock"));
     assert_eq!(
         json,
         "{\"running\":true,\"pid\":4021,\"uptime_s\":17,\"rss_mb\":232,\
- \"requests_served\":3,\"model_id\":\"my-model\",\"socket\":\"/tmp/egr-1000/m.sock\"}"
+ \"requests_served\":3,\"model_id\":\"my-model\",\"socket\":\"/tmp/egr-1000/m.sock\",\
+ \"residents\":[{\"model\":\"f2llm-80m\",\"kind\":\"embedder\",\
+ \"model_id\":\"f2llm-80m-q8:abc:def\",\"idle_s\":4}]}"
     );
     assert_eq!(json.matches('{').count(), json.matches('}').count());
 

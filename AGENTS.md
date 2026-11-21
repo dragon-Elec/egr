@@ -88,9 +88,11 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   catch yourself about to name a `bash` tool, that is the mistake: use `shell`.
 - **Hard cap 35 KB (35,840 B) per source file; aim ~30 KB.** Split at a natural
   seam, one file per commit, public API unchanged (`pub use` re-exports). A test
-  edit during a pure split means the seam is wrong. **Current violation:
-  `src/main.rs` is 35,937 B.** Next-largest: `daemon/server.rs` 34.2 KB,
-  `proto.rs` 33.1 KB, `infer/gemma2_rt.rs` 33.0 KB.
+  edit during a pure split means the seam is wrong. **No file is currently over
+  cap.** `src/main.rs` restructured to 35,088 B (was 35,937 B). Watch-list:
+  `src/quick/tests.rs` ~32 KB — put new quick tests in a new file under
+  `src/quick/`, not appended; `daemon/server.rs`, `proto.rs`,
+  `infer/gemma2_rt.rs` all ~33 KB.
 - **Zero build warnings.** A new warning is a bug.
 - **No new dependencies without justification** in the commit message. Direct
   deps today: clap, rusqlite (bundled SQLite + FTS5), memmap2, serde, blake3,
@@ -148,19 +150,26 @@ backend and pins all six cores for minutes. It is the model gate, not a unit tes
 ## Layout
 
 ```
-src/main.rs        CLI (clap) + dispatch                [35,937 B — over cap]
+src/main.rs        CLI (clap) + dispatch                [35.1 KB — under cap]
 src/config.rs      three-tier settings (file/env/flag)
 src/chunker.rs     text -> chunks (line-aligned, char-capped, overlap knobs)
 src/ceremony.rs    the ONE definition of query/document input text
 src/embedder.rs    Embedder trait + backend selection
+src/judge.rs       hs1 cross-encoder scorer + pair ceremony (`Kind::Judge`)
+src/freshness.rs   per-hit stale verdicts (fresh/changed/deleted/unknown)
+src/snippet.rs     verbatim `quote` + `locator` (term/occurrence/preview)
 src/limits.rs      token/attention budgets and truncation refusal shapes
-src/models/        model registry (one entry per model; runtime is orthogonal)
+src/models/        model registry (one entry per model, runtime orthogonal;
+                   `Role::Embedder` vs `Role::Scorer` — judges open_scorer)
 src/infer/         runtime impls: ort_rt, burn_rt, gemma2_rt, gemma2_seam,
                    burn_device, safetensors (hand-rolled), numerics (gate)
 src/store/         SQLite + FTS5 + EGR2 vector file + embedding cache
 src/search.rs      vector scan, BM25 leg, weighted RRF fusion
 src/quick/         `quick`: census, walk, potion static leg, transient FTS5,
-                   route, union, rerank, per-file cap, render
+                   route, union, rerank, per-file cap, render; route/ = the
+                   depth-routing tests; locator.rs = per-token MaxSim loader
+                   (hand-rolled protobuf walk, u8 table, default OFF);
+                   rerank.rs = the judge stage
 src/backend.rs     search/index backend choice: daemon (remote) or in-process
 src/remote/        daemon client: identity without a load, connect/spawn, fallback
 src/proto.rs       wire format: length-prefixed JSON + small hand-rolled parser
@@ -170,7 +179,8 @@ src/bin/           opt-in bench binaries (`--features bench-tools`)
 egr-mcp/           Python MCP wrapper (FastMCP over stdio)
 probe/             model gate: corpus (42 files) + queries.tsv + run.sh
 models/            gitignored weights; SHA256SUMS is tracked
-bench/             durable benchmark/probe artifacts — the numbers cited anywhere
+bench/             durable artifacts; depth-gate/ + window-locator-hs1/ hold
+                   the 2026-11-19→20 slicing/depth evidence and pre-regs
 ```
 
 ## The data model in one paragraph
@@ -184,9 +194,11 @@ dim, vec)` caches embeddings by the blake3 of the **exact string handed to the
 embedder** (ceremony applied), so only changed chunks are re-embedded — and a
 model or ceremony change invalidates everything, by design.
 
-Note: `resolve()` currently selects only `id, path, start_line, end_line` while
-the row already stores `mtime`/`size`/`hash`, so per-citation staleness is a
-SELECT plus a `format!`, not a schema change.
+Note: `resolve()` selects `id, path, start_line, end_line, mtime, size`
+(src/store/chunks.rs:320). `src/freshness.rs` compares that stored `mtime`
+against the live file and stamps every hit with `stale`
+(fresh/changed/deleted/unknown) + `indexed_mtime`, so a citation is checkable
+without re-indexing.
 
 ## Probe and benchmark harness discipline
 
@@ -321,24 +333,49 @@ here, dated.
 
 ## Where things are going
 
-- **Over the 35 KB cap:** `src/main.rs` (35,937 B). Next: `daemon/server.rs`
-  34.2 KB, `proto.rs` 33.1 KB, `infer/gemma2_rt.rs` 33.0 KB.
+- **Over the 35 KB cap:** none. `src/main.rs` restructured to ~35.1 KB. Watch:
+  `src/quick/tests.rs` (~32 KB — new quick tests go in a NEW file under
+  `src/quick/`), `daemon/server.rs`, `proto.rs`, `infer/gemma2_rt.rs` (~33 KB).
 - **Known open defects** (verified, not suspected): `socket_key` missing at
-  `status_json` / `stop` / `detach`; `index --force` wipes before
+  `status_json` / `stop` / `detach` — **in flight in the multi-model daemon
+  lane (2026-11-20) which rewrites socket ownership; check
+  `git log --grep=socket` before re-fixing**; `index --force` wipes before
   `backend::select()`; `limits::accumulate` overwrites `first_tokens` instead of
   max-ing it; `st.count()` inside the per-file progress loop; unbuffered
   `write_all` per row in `finish_vectors_file`; `split_long_lines` is O(n²) in
   `chunker.rs`; RoPE tables are sized from `max_tokens`, so
   `EGR_MAX_TOKENS=262144` allocates ~1.6 GB at load.
-- **Quality work in flight:** the rerank slice is `slice_words(body, 110)` — the
-  **first** 110 words only, so an answer past word 110 is invisible to the judge.
-  Windowing (score N overlapping windows with the cheap static model, send the
-  best to the judge) is under measurement; do not assume it helps.
-- **Citations:** a hit should be quotable without reading the file — verbatim
-  line, an explicit `locator` state, and an as-of/staleness marker. Most of that
-  data is already in the DB.
+- **Judge input shape: CLOSED (2026-11-20).** Judge is hs1 (default); rerank
+  unit is `slice_words(body, 110)`, overridable via `--rerank-slice-words`
+  (`0` = whole chunk). Wider slices, whole-chunk, whole-file, MaxSim window
+  picking (`--locator`, default OFF: pick CoREB 102/53 vs shipped 103/64),
+  EviRerank packing and BM25 selection are all measured dead ends — evidence in
+  `bench/window-locator-hs1/`. Do not re-open without a pre-registered gate.
+- **Stage-1 union width: SHIPPED (2026-11-20)** — the one quality lever that
+  won. NL queries (predicate: >6 words; `mixed_case` needs an interior capital
+  — the old predicate misrouted every capitalised sentence to the identifier
+  leg, so the NL defaults had never been active for prose) route to
+  `static-depth 40` + `union-cap 40` when `n_chunks >= 2*union_cap`; small
+  corpora keep 25/28 and their BM25 leg. CoREB found@10 103→112 (+9/−0,
+  p=0.0039); probe unchanged 45/48. Commits `8286a4a`..`c4405ff`. Cost: ~1.6×
+  judge time on large corpora (15→40 pairs).
+- **Citations: SHIPPED (2026-11-19).** Every hit carries `quote`, `locator`,
+  `stale`, `indexed_mtime`. Still open: `egr verify` (quote-vs-live-bytes
+  subcommand) and live-file validation on the indexed `search` path.
 - Open design work: sharded vector index (rewrite one shard per changed file),
-  staleness reporting (`status --check`), `index --dry-run`.
+  staleness reporting (`status --check`), `index --dry-run`, **multi-model
+  daemon — IN FLIGHT (2026-11-20), Ray-directed: do not start a competing
+  redesign.** One socket, lazily-loaded residents across both runtimes (ort CPU
+  + burn GPU co-resident, cfg-gated), global serial queue preserved (SPEC
+  §2.1), `Request::Score` so the hs1 judge stops paying ~820 ms in-process load
+  per `quick` run, per-model idle timers.
+- **Model seats:** index embedder = f2llm-80m-q8 (ort CPU); `quick` judge = hs1
+  cross-encoder (registry `Role::Scorer`, `open_scorer`, `ceremony::pair`);
+  static leg = potion-code-16M. Gemma-2-q8 serves the burn/GPU axis. Measured
+  losers — do not re-audition without a new pre-registered gate: bekko-static
+  (CoIR nDCG 0.4306 vs potion 0.5196), bekko-a25m (CoREB FAIL at native ctx),
+  jina-reranker-tiny (6 top1 behind hs1), reason-32m (csn-python 0.693 vs
+  0.993), LateOn-Code-edge (adversarial stratum .615 vs ettin .739).
 
 ## Cloned dependency source
 

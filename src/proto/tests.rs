@@ -24,16 +24,22 @@ fn embed_request_roundtrips_with_awkward_text() {
         texts: texts.clone(),
         kind: EmbedKind::Document,
         model_id: Some("f2llm-80m-q8:aaa:bbb".to_string()),
+        runtime: Some("ort".to_string()),
     };
     match roundtrip_request(&req) {
         Request::Embed {
             texts: got,
             kind,
             model_id,
+            runtime,
         } => {
             assert_eq!(got, texts);
             assert_eq!(kind, EmbedKind::Document);
             assert_eq!(model_id.as_deref(), Some("f2llm-80m-q8:aaa:bbb"));
+            // The runtime rides the wire so one daemon can hold the same
+            // weights on both backends; a burn client must not land on an ort
+            // resident.
+            assert_eq!(runtime.as_deref(), Some("ort"));
         }
         other => panic!("wrong variant: {other:?}"),
     }
@@ -51,7 +57,8 @@ fn every_op_and_response_roundtrips() {
         roundtrip_request(&Request::Embed {
             texts: vec![],
             kind: EmbedKind::Query,
-            model_id: None
+            model_id: None,
+            runtime: None,
         }),
         Request::Embed { .. }
     ));
@@ -73,6 +80,7 @@ fn every_op_and_response_roundtrips() {
                 label: "stub".into(),
                 kind: "embedder",
                 model_id: "stub-256".into(),
+                runtime: "ort",
                 idle_s: 1,
             }],
         },
@@ -185,6 +193,7 @@ fn text_cap_is_enforced_before_allocation() {
         texts,
         kind: EmbedKind::Document,
         model_id: None,
+        runtime: None,
     });
     let err = decode_request(body.as_bytes()).unwrap_err().to_string();
     assert!(err.contains("too many entries in texts"), "{err}");
@@ -200,16 +209,19 @@ fn score_request_roundtrips_and_refuses_an_empty_pair_set() {
         query: "quoted \" query".to_string(),
         documents: vec!["doc one".to_string(), "doc\ntwo".to_string()],
         model_id: Some("hs-rerank-1:abc:def".to_string()),
+        runtime: Some("ort".to_string()),
     };
     match roundtrip_request(&req) {
         Request::Score {
             query,
             documents,
             model_id,
+            runtime,
         } => {
             assert_eq!(query, "quoted \" query");
             assert_eq!(documents, vec!["doc one", "doc\ntwo"]);
             assert_eq!(model_id.as_deref(), Some("hs-rerank-1:abc:def"));
+            assert_eq!(runtime.as_deref(), Some("ort"));
         }
         other => panic!("wrong variant: {other:?}"),
     }
@@ -218,6 +230,7 @@ fn score_request_roundtrips_and_refuses_an_empty_pair_set() {
         query: "q".into(),
         documents: vec![],
         model_id: None,
+        runtime: None,
     });
     let err = decode_request(empty.as_bytes()).unwrap_err().to_string();
     assert!(err.contains("at least one pair"), "{err}");

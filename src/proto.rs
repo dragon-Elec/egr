@@ -75,14 +75,21 @@ pub enum Request {
         /// refused instead of answered (two socket paths can only disagree if
         /// something overwrote one, and answering would mix models).
         model_id: Option<String>,
+        /// Which runtime the caller wants this model loaded on (`ort`/`burn`).
+        ///
+        /// The residency key is `(model_id, runtime)`: the same weights can be
+        /// held twice, and a burn client attaching to an ort resident would
+        /// write vectors the rest of the index cannot compare against. `None`
+        /// means this build's default, so an older client still works.
+        runtime: Option<String>,
     },
     /// Cross-encoder scoring: ONE scalar per `(query, document)` pair.
     ///
     /// A scorer is not an embedder — it produces no vector, so it cannot fill
     /// `vectors.bin` and its identity never enters the index `model_id`. That
     /// is why this is a separate op rather than an `Embed` with a `kind`: the
-    /// shapes are genuinely different (N texts → N vectors vs N pairs → N
-    /// scalars) and conflating them would let a caller ask for the wrong one.
+    /// shapes differ (N texts → N vectors vs N pairs → N scalars) and
+    /// conflating them would let a caller ask for the wrong one.
     ///
     /// `query` is carried once because a rerank scores many documents against
     /// the same query; the daemon re-applies the pair ceremony per document.
@@ -92,6 +99,9 @@ pub enum Request {
         /// The caller's judge `model_id` (a `Role::Scorer` artifact). The
         /// daemon refuses an id it cannot open, listing what it holds.
         model_id: Option<String>,
+        /// Which runtime the caller wants the scorer on. Part of the
+        /// residency key, exactly as for `Embed`.
+        runtime: Option<String>,
     },
     Ping,
     Stats,
@@ -230,9 +240,14 @@ pub fn encode_request(req: &Request) -> String {
             texts,
             kind,
             model_id,
+            runtime,
         } => {
             out.push_str(",\"op\":\"embed\",\"kind\":");
             out.push_str(&crate::commands::json_str(kind.as_str()));
+            if let Some(rt) = runtime {
+                out.push_str(",\"runtime\":");
+                out.push_str(&crate::commands::json_str(rt));
+            }
             if let Some(m) = model_id {
                 out.push_str(",\"model_id\":");
                 out.push_str(&crate::commands::json_str(m));
@@ -250,11 +265,16 @@ pub fn encode_request(req: &Request) -> String {
             query,
             documents,
             model_id,
+            runtime,
         } => {
             out.push_str(",\"op\":\"score\"");
             if let Some(m) = model_id {
                 out.push_str(",\"model_id\":");
                 out.push_str(&crate::commands::json_str(m));
+            }
+            if let Some(rt) = runtime {
+                out.push_str(",\"runtime\":");
+                out.push_str(&crate::commands::json_str(rt));
             }
             out.push_str(",\"query\":");
             out.push_str(&crate::commands::json_str(query));
@@ -305,6 +325,7 @@ pub fn decode_request(body: &[u8]) -> Result<Request> {
                 texts,
                 kind,
                 model_id: opt_string(obj, "model_id")?,
+                runtime: opt_string(obj, "runtime")?,
             })
         }
         "score" => {
@@ -324,6 +345,7 @@ pub fn decode_request(body: &[u8]) -> Result<Request> {
                 query,
                 documents,
                 model_id: opt_string(obj, "model_id")?,
+                runtime: opt_string(obj, "runtime")?,
             })
         }
         "ping" => Ok(Request::Ping),
@@ -616,6 +638,13 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
                                     Value::Str(s) => Some(s),
                                     _ => None,
                                 })?,
+                                runtime: match get("runtime").and_then(|v| match v {
+                                    Value::Str(s) => Some(s),
+                                    _ => None,
+                                }) {
+                                    Some(ref r) if r == "burn" => "burn",
+                                    _ => "ort",
+                                },
                                 idle_s: get("idle_s")
                                     .and_then(|v| match v {
                                         Value::Num(n) => Some(n as u64),

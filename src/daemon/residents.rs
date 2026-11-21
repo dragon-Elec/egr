@@ -45,10 +45,15 @@ pub(crate) struct ResidentInfo {
     pub label: String,
     pub kind: &'static str,
     pub model_id: String,
+    /// `ort` or `burn`. Part of the residency identity, not decoration: the
+    /// same weights can be held twice and only one of the two produces
+    /// vectors the index can compare.
+    pub runtime: &'static str,
     pub idle_s: u64,
 }
 
 use crate::embedder::Embedder;
+use crate::infer::RuntimeKind;
 use crate::judge::Scorer;
 use crate::models::registry;
 
@@ -61,10 +66,17 @@ struct Resident<T> {
     label: String,
 }
 
-/// Everything resident in one daemon, keyed by the request's `model_id`.
+/// Everything resident in one daemon, keyed by `(model_id, runtime)`.
+///
+/// The runtime is part of the key, not a property of the process: the same
+/// weights can be held twice, once per backend, and they produce vectors the
+/// other cannot be compared against. A burn client that landed on an
+/// ort-resident model would write burn vectors into an ort index — the exact
+/// cross-runtime contamination `infer::socket_key` used to prevent by giving
+/// each runtime its own socket. One socket cannot do that, so the key does.
 pub(crate) struct Residents {
-    embedders: HashMap<String, Resident<Box<dyn Embedder>>>,
-    scorers: HashMap<String, Resident<Box<dyn Scorer>>>,
+    embedders: HashMap<(String, RuntimeKind), Resident<Box<dyn Embedder>>>,
+    scorers: HashMap<(String, RuntimeKind), Resident<Box<dyn Scorer>>>,
     /// Loads performed, per kind. Reported by `stats` so an operator can tell
     /// "cold and slow" from "warm and slow".
     pub(super) embedder_loads: u64,
@@ -101,7 +113,7 @@ impl Residents {
         let mut r = Self::new();
         let id = model.model_id().to_string();
         r.embedders.insert(
-            id.clone(),
+            (id.clone(), RuntimeKind::Ort),
             Resident {
                 label: id,
                 model,
@@ -111,20 +123,29 @@ impl Residents {
         r
     }
 
-    /// The embedder for `model_id`, loading it if this is the first request.
+    /// The embedder for `model_id` on `kind`, loading it if this is the first
+    /// request for that pair.
     ///
     /// `model_id` is the hashed artifact identity the client sends. An id the
     /// registry does not know is a REFUSAL naming what is resident — never a
     /// silent substitution, which would hand a client vectors from a model it
     /// did not ask for and put them in an index under the wrong identity.
-    pub(super) fn embedder(&mut self, model_id: &str) -> Result<&mut Box<dyn Embedder>> {
-        if !self.embedders.contains_key(model_id) {
-            let spec = resolve_embedder(model_id)?;
-            let (model, ms) = load_embedder(spec)?;
+    ///
+    /// A runtime the model does not support is refused too, and so is a burn
+    /// request on a build without `burn-rt` — loudly, naming the feature.
+    pub(super) fn embedder(
+        &mut self,
+        model_id: &str,
+        kind: RuntimeKind,
+    ) -> Result<&mut Box<dyn Embedder>> {
+        let key = (model_id.to_string(), kind);
+        if !self.embedders.contains_key(&key) {
+            let spec = resolve_embedder(model_id, kind)?;
+            let (model, ms) = load_embedder(spec, kind)?;
             self.embedder_loads += 1;
             self.load_ms += ms;
             self.embedders.insert(
-                model_id.to_string(),
+                key.clone(),
                 Resident {
                     model,
                     last_used: Instant::now(),
@@ -132,10 +153,10 @@ impl Residents {
                 },
             );
         }
-        self.touch_embedder(model_id);
+        self.touch_embedder(&key);
         Ok(&mut self
             .embedders
-            .get_mut(model_id)
+            .get_mut(&key)
             .expect("just inserted or already present")
             .model)
     }
@@ -145,14 +166,19 @@ impl Residents {
     /// A judge's `model_id` is its own hashed identity and is deliberately
     /// never the index's: the two are different artifacts with different
     /// output shapes (see `models::registry::Role`).
-    pub(super) fn scorer(&mut self, model_id: &str) -> Result<&mut Box<dyn Scorer>> {
-        if !self.scorers.contains_key(model_id) {
-            let spec = resolve_scorer(model_id)?;
-            let (model, ms) = load_scorer(spec)?;
+    pub(super) fn scorer(
+        &mut self,
+        model_id: &str,
+        kind: RuntimeKind,
+    ) -> Result<&mut Box<dyn Scorer>> {
+        let key = (model_id.to_string(), kind);
+        if !self.scorers.contains_key(&key) {
+            let spec = resolve_scorer(model_id, kind)?;
+            let (model, ms) = load_scorer(spec, kind)?;
             self.scorer_loads += 1;
             self.load_ms += ms;
             self.scorers.insert(
-                model_id.to_string(),
+                key.clone(),
                 Resident {
                     model,
                     last_used: Instant::now(),
@@ -160,23 +186,23 @@ impl Residents {
                 },
             );
         }
-        self.touch_scorer(model_id);
+        self.touch_scorer(&key);
         Ok(&mut self
             .scorers
-            .get_mut(model_id)
+            .get_mut(&key)
             .expect("just inserted or already present")
             .model)
     }
 
-    fn touch_embedder(&mut self, id: &str) {
-        if let Some(r) = self.embedders.get_mut(id) {
+    fn touch_embedder(&mut self, key: &(String, RuntimeKind)) {
+        if let Some(r) = self.embedders.get_mut(key) {
             r.last_used = Instant::now();
         }
         self.publish();
     }
 
-    fn touch_scorer(&mut self, id: &str) {
-        if let Some(r) = self.scorers.get_mut(id) {
+    fn touch_scorer(&mut self, key: &(String, RuntimeKind)) {
+        if let Some(r) = self.scorers.get_mut(key) {
             r.last_used = Instant::now();
         }
         self.publish();
@@ -226,18 +252,29 @@ impl Residents {
     pub(super) fn embedder_of_request(
         &mut self,
         model_id: Option<&str>,
+        runtime: Option<&str>,
     ) -> Result<&mut Box<dyn Embedder>> {
+        // An unknown runtime string is a REFUSAL, not a silent default: a typo
+        // in `--infer-runtime` must not quietly put ort vectors in a burn
+        // index. `None` means "this build's default", which is what an older
+        // client that predates the field sends.
+        let kind = match runtime {
+            Some(r) => RuntimeKind::parse_public(r).with_context(|| {
+                format!("request names runtime {r:?}, which is not `ort` or `burn`")
+            })?,
+            None => RuntimeKind::resolved()?,
+        };
         match model_id {
             // The wire's `model_id` is the dispatch key. It used to be a
             // rejection check only — a daemon serving one model could afford
             // nothing better. Now it decides WHICH resident runs.
-            Some(id) => self.embedder(id),
+            Some(id) => self.embedder(id, kind),
             // No name: a client that predates multi-model, or one that wants
             // the default. Resolve it exactly the way `serve` names `ping`.
             None => {
-                let spec = registry::pick(crate::infer::RuntimeKind::resolved()?);
+                let spec = registry::pick(kind);
                 let id = (spec.identity)(spec)?;
-                self.embedder(&id.0)
+                self.embedder(&id.0, kind)
             }
         }
     }
@@ -251,12 +288,19 @@ impl Residents {
     pub(super) fn scorer_request(
         &mut self,
         model_id: Option<&str>,
+        runtime: Option<&str>,
     ) -> Result<&mut Box<dyn Scorer>> {
         let id = model_id.with_context(|| {
             "Request::Score must name its model_id: the daemon has no default judge, \
              because a scorer's identity is never the index's model_id"
         })?;
-        self.scorer(id)
+        let kind = match runtime {
+            Some(r) => RuntimeKind::parse_public(r).with_context(|| {
+                format!("score request names runtime {r:?}, which is not `ort` or `burn`")
+            })?,
+            None => RuntimeKind::resolved()?,
+        };
+        self.scorer(id, kind)
     }
 
     /// The listener-visible snapshot handle, cloned once at startup.
@@ -281,23 +325,25 @@ impl Residents {
     /// says which kind of backing each resident uses.
     fn describe(&self) -> Vec<ResidentInfo> {
         let mut out = Vec::new();
-        for (id, r) in &self.embedders {
+        for ((id, kind), r) in &self.embedders {
             out.push(ResidentInfo {
                 label: r.label.clone(),
                 kind: "embedder",
                 model_id: id.clone(),
+                runtime: kind.as_str(),
                 idle_s: r.last_used.elapsed().as_secs(),
             });
         }
-        for (id, r) in &self.scorers {
+        for ((id, kind), r) in &self.scorers {
             out.push(ResidentInfo {
                 label: r.label.clone(),
                 kind: "scorer",
                 model_id: id.clone(),
+                runtime: kind.as_str(),
                 idle_s: r.last_used.elapsed().as_secs(),
             });
         }
-        out.sort_by(|a, b| a.label.cmp(&b.label));
+        out.sort_by(|a, b| (&a.label, a.runtime).cmp(&(&b.label, b.runtime)));
         out
     }
 }
@@ -309,45 +355,104 @@ impl Residents {
 /// identity is computed from the artifacts on disk, which is why a mismatch
 /// here means "this daemon does not have those weights" rather than "wrong
 /// model" — the client's id IS the artifact hash.
-fn resolve_embedder(model_id: &str) -> Result<&'static registry::ModelSpec> {
+fn resolve_embedder(model_id: &str, kind: RuntimeKind) -> Result<&'static registry::ModelSpec> {
     let mut known = Vec::new();
     for spec in registry::MODELS
         .iter()
         .filter(|s| s.role == registry::Role::Embedder)
     {
         if matches!((spec.identity)(spec), Ok((id, _)) if id == model_id) {
+            // Found the model — but can it run on the requested backend? A
+            // model that only ships ort weights must refuse a burn request
+            // rather than silently load ort: the client asked for burn and
+            // would get vectors from a different kernel.
+            anyhow::ensure!(
+                spec.runtimes.contains(&kind),
+                "model `{}` does not support the {} runtime (supported: {}). \
+                 This is a property of the model, not the build.",
+                spec.name,
+                kind.as_str(),
+                spec.runtimes
+                    .iter()
+                    .map(|r| r.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            // And can THIS BINARY run burn at all? `open_model` says so too,
+            // but checking here names the missing feature before allocating.
+            if kind == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
+                anyhow::bail!(
+                    "`{}` on burn needs a binary built with the `burn-rt` feature, and \
+                     this one was not. Rebuild with `cargo build --release --features burn-rt`, \
+                     or ask for `runtime: ort`. This daemon holds: {}",
+                    spec.name,
+                    self_label()
+                );
+            }
             return Ok(spec);
         }
         known.push(spec.cli_name);
     }
     anyhow::bail!(
-        "no embedder in this build matches model_id '{model_id}' (known: {}). \
+        "no embedder in this build matches model_id '{model_id}' on {} (known: {}). \
          The daemon serves what its registry can open; the client should run \
          `egr status` or fall back in-process.",
+        kind.as_str(),
         known.join(", ")
     )
 }
 
-fn resolve_scorer(model_id: &str) -> Result<&'static registry::ModelSpec> {
+/// What this build can hold, for a refusal that names it.
+fn self_label() -> String {
+    if cfg!(feature = "burn-rt") {
+        "ort + burn (this build has burn-rt)".to_string()
+    } else {
+        "ort only (this build has no burn-rt feature)".to_string()
+    }
+}
+
+fn resolve_scorer(model_id: &str, kind: RuntimeKind) -> Result<&'static registry::ModelSpec> {
     let mut known = Vec::new();
     for spec in registry::MODELS
         .iter()
         .filter(|s| s.role == registry::Role::Judge)
     {
         if matches!((spec.identity)(spec), Ok((id, _)) if id == model_id) {
+            anyhow::ensure!(
+                spec.runtimes.contains(&kind),
+                "scorer `{}` does not support the {} runtime (supported: {})",
+                spec.name,
+                kind.as_str(),
+                spec.runtimes
+                    .iter()
+                    .map(|r| r.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            if kind == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
+                anyhow::bail!(
+                    "scorer `{}` on burn needs a binary built with the `burn-rt` feature, and \
+                     this one was not. This daemon holds: {}",
+                    spec.name,
+                    self_label()
+                );
+            }
             return Ok(spec);
         }
         known.push(spec.cli_name);
     }
     anyhow::bail!(
-        "no scorer in this build matches model_id '{model_id}' (known: {}). \
+        "no scorer in this build matches model_id '{model_id}' on {} (known: {}). \
          A scorer's id is its own artifact hash and is never an index model_id.",
+        kind.as_str(),
         known.join(", ")
     )
 }
 
-fn load_embedder(spec: &'static registry::ModelSpec) -> Result<(Box<dyn Embedder>, u64)> {
-    let kind = crate::infer::RuntimeKind::resolved()?;
+fn load_embedder(
+    spec: &'static registry::ModelSpec,
+    kind: RuntimeKind,
+) -> Result<(Box<dyn Embedder>, u64)> {
     let t = Instant::now();
     let (model, timings) = crate::infer::open_model(spec, kind)
         .with_context(|| format!("load embedder `{}` on {}", spec.name, kind.as_str()))?;
@@ -364,8 +469,10 @@ fn load_embedder(spec: &'static registry::ModelSpec) -> Result<(Box<dyn Embedder
     Ok((model, ms))
 }
 
-fn load_scorer(spec: &'static registry::ModelSpec) -> Result<(Box<dyn Scorer>, u64)> {
-    let kind = crate::infer::RuntimeKind::resolved()?;
+fn load_scorer(
+    spec: &'static registry::ModelSpec,
+    kind: RuntimeKind,
+) -> Result<(Box<dyn Scorer>, u64)> {
     // `open_scorer` is the registry's own constructor for this model, i.e. the
     // SAME path `judge::open` takes in-process — ceremony, tokenizer and
     // truncation policy included. Going through `infer::load_scorer` here
@@ -380,3 +487,6 @@ fn load_scorer(spec: &'static registry::ModelSpec) -> Result<(Box<dyn Scorer>, u
     eprintln!("serve: loaded scorer {} ({ms} ms)", spec.name);
     Ok((model, ms))
 }
+
+#[cfg(test)]
+mod tests;

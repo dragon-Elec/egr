@@ -530,6 +530,7 @@ fn fleet_json_shape_is_documented() {
             label: "f2llm-80m".into(),
             kind: "embedder",
             model_id: "f2llm-80m-q8:abc:def".into(),
+            runtime: "ort",
             idle_s: 4,
         }],
     };
@@ -539,7 +540,7 @@ fn fleet_json_shape_is_documented() {
         "{\"running\":true,\"pid\":4021,\"uptime_s\":17,\"rss_mb\":232,\
  \"requests_served\":3,\"model_id\":\"my-model\",\"socket\":\"/tmp/egr-1000/m.sock\",\
  \"residents\":[{\"model\":\"f2llm-80m\",\"kind\":\"embedder\",\
- \"model_id\":\"f2llm-80m-q8:abc:def\",\"idle_s\":4}]}"
+ \"model_id\":\"f2llm-80m-q8:abc:def\",\"runtime\":\"ort\",\"idle_s\":4}]}"
     );
     assert_eq!(json.matches('{').count(), json.matches('}').count());
 

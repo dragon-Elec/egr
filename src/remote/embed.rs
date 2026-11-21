@@ -244,6 +244,10 @@ impl Embedder for RemoteEmbedder {
                 texts: texts.to_vec(),
                 kind,
                 model_id: Some(self.model_id.clone()),
+                // The daemon keys residency on (model_id, runtime), so a burn
+                // client must not land on an ort resident. Resolve HERE, where
+                // the caller's `--infer-runtime` already lives.
+                runtime: Some(crate::infer::active_runtime_name().to_string()),
             },
             timeout,
         )? {

@@ -73,6 +73,9 @@ impl RemoteScorer {
             query: query.to_string(),
             documents: documents.to_vec(),
             model_id: Some(self.model_id.clone()),
+            // A scorer is a model like any other: the daemon keys residency on
+            // (model_id, runtime), so a burn judge must not land on an ort one.
+            runtime: Some(crate::infer::active_runtime_name().to_string()),
         });
         proto::write_frame(&mut stream, body.as_bytes())?;
         let reply = proto::read_frame(&mut stream)?;

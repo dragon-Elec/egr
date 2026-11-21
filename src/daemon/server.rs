@@ -329,7 +329,10 @@ fn handle(
             Ok(())
         }
         Ok(Request::Embed {
-            texts, model_id, ..
+            texts,
+            model_id,
+            runtime,
+            ..
         }) => {
             // No model-mismatch check here any more. It existed because a
             // daemon held exactly one model, so a request naming another could
@@ -364,7 +367,11 @@ fn handle(
             //     bound exists to prevent.
             match tx.try_send(Job {
                 stream,
-                task: Task::Embed { texts, model_id },
+                task: Task::Embed {
+                    texts,
+                    model_id,
+                    runtime,
+                },
             }) {
                 Ok(()) => Ok(()),
                 Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
@@ -383,6 +390,7 @@ fn handle(
             query,
             documents,
             model_id,
+            runtime,
         }) => {
             // Queue it exactly like an embed: the scorer is a MODEL, so it goes
             // through the same serial queue (SPEC §2.1 — one forward in flight
@@ -404,6 +412,7 @@ fn handle(
                     query,
                     documents,
                     model_id,
+                    runtime,
                 },
             }) {
                 Ok(()) => Ok(()),
@@ -581,13 +590,16 @@ mod tests {
                 texts: vec!["x".into()],
                 kind: proto::EmbedKind::Document,
                 model_id: Some("other-model:aa:bb".into()),
+                runtime: None,
             })
             .as_bytes(),
         )
         .unwrap();
         let job = rx.recv().expect("the embed must reach the queue");
         match job.task {
-            Task::Embed { texts, model_id } => {
+            Task::Embed {
+                texts, model_id, ..
+            } => {
                 assert_eq!(texts, vec!["x".to_string()]);
                 // The named model is carried through untouched: dispatch, not
                 // the listener, decides what to do with it.
@@ -692,6 +704,7 @@ mod tests {
                     texts: vec!["x".into()],
                     kind: proto::EmbedKind::Document,
                     model_id: None,
+                    runtime: None,
                 })
                 .as_bytes(),
             )

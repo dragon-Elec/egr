@@ -199,10 +199,11 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
                         .iter()
                         .map(|r| {
                             format!(
-                                "{{\"model\":{},\"kind\":{},\"model_id\":{},\"idle_s\":{}}}",
+                                "{{\"model\":{},\"kind\":{},\"model_id\":{},\"runtime\":{},\"idle_s\":{}}}",
                                 crate::commands::json_str(&r.label),
                                 crate::commands::json_str(r.kind),
                                 crate::commands::json_str(&r.model_id),
+                                crate::commands::json_str(r.runtime),
                                 r.idle_s
                             )
                         })
@@ -308,10 +309,11 @@ impl DaemonInfo {
             .iter()
             .map(|r| {
                 format!(
-                    "{{\"model\":{},\"kind\":{},\"model_id\":{},\"idle_s\":{}}}",
+                    "{{\"model\":{},\"kind\":{},\"model_id\":{},\"runtime\":{},\"idle_s\":{}}}",
                     crate::commands::json_str(&r.label),
                     crate::commands::json_str(r.kind),
                     crate::commands::json_str(&r.model_id),
+                    crate::commands::json_str(r.runtime),
                     r.idle_s
                 )
             })
@@ -331,7 +333,14 @@ impl DaemonInfo {
 
 fn query_stats(
     socket: &Path,
-) -> Result<(u32, u64, u64, u64, String, Vec<crate::daemon::residents::ResidentInfo>)> {
+) -> Result<(
+    u32,
+    u64,
+    u64,
+    u64,
+    String,
+    Vec<crate::daemon::residents::ResidentInfo>,
+)> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
@@ -349,14 +358,7 @@ fn query_stats(
             model_id,
             residents,
             ..
-        } => Ok((
-            pid,
-            uptime_s,
-            rss_mb,
-            requests_served,
-            model_id,
-            residents,
-        )),
+        } => Ok((pid, uptime_s, rss_mb, requests_served, model_id, residents)),
         Response::Error { message, .. } => anyhow::bail!("{message}"),
         other => anyhow::bail!("unexpected stats reply: {other:?}"),
     }

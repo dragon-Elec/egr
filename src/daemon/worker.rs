@@ -29,6 +29,11 @@ pub(super) enum Task {
         texts: Vec<String>,
         /// The client's model identity; `None` means "this daemon's default".
         model_id: Option<String>,
+        /// Which backend the client wants. Part of the residency key, so the
+        /// same weights can be resident on ort and burn at once. `None` means
+        /// "this build's default", which is what a client that predates the
+        /// field sends.
+        runtime: Option<String>,
     },
     /// A rerank: one query, many documents, ONE scalar per document.
     Score {
@@ -38,6 +43,7 @@ pub(super) enum Task {
         /// which is refused for scoring — a judge is never the index embedder,
         /// so there is no sensible default to guess (see `Residents`).
         model_id: Option<String>,
+        runtime: Option<String>,
     },
 }
 
@@ -275,11 +281,11 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
 /// strictly better than a dead daemon.
 fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &AtomicU64) {
     let resp = match job.task {
-        Task::Embed { texts, model_id } => {
+        Task::Embed { texts, model_id, runtime } => {
             // The embedder is resolved lazily, so this is where a cold load
             // happens. A load failure is answered, not fatal: the client
             // falls back in-process, exactly as it does when no daemon runs.
-            match residents.embedder_of_request(model_id.as_deref()) {
+            match residents.embedder_of_request(model_id.as_deref(), runtime.as_deref()) {
                 Ok(emb) => embed_response(emb.as_mut(), &texts),
                 Err(e) => Response::error(
                     format!("{e:#}"),
@@ -292,7 +298,8 @@ fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &Atom
             query,
             documents,
             model_id,
-        } => match residents.scorer_request(model_id.as_deref()) {
+            runtime,
+        } => match residents.scorer_request(model_id.as_deref(), runtime.as_deref()) {
             Ok(scorer) => score_response(scorer.as_mut(), &query, &documents),
             Err(e) => Response::error(
                 format!("{e:#}"),
@@ -495,6 +502,7 @@ mod tests {
                     texts: vec![text.to_string()],
                     kind: proto::EmbedKind::Document,
                     model_id: None,
+                    runtime: None,
                 })
                 .as_bytes(),
             )
@@ -504,6 +512,7 @@ mod tests {
                 task: Task::Embed {
                     texts: vec![text.to_string()],
                     model_id: Some("stub-8".into()),
+                    runtime: None,
                 },
             })
             .unwrap();
@@ -596,6 +605,7 @@ mod tests {
             task: Task::Embed {
                 texts: vec!["queued".into()],
                 model_id: None,
+                runtime: None,
             },
         })
         .unwrap();

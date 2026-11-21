@@ -54,7 +54,12 @@ pub mod safetensors;
 /// `Debug` is required by `config::Config`'s derive; there is deliberately no
 /// `Ord` — nothing sorts runtimes, and an ordering would invite code that
 /// reads a preference into a list of two.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// `Hash` IS derived: the daemon keys residency on `(model_id, RuntimeKind)`,
+/// because one socket can hold the same weights on both backends and the two
+/// produce vectors the other cannot be compared against. That is an identity
+/// use, not an ordering one — `Ord` stays absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuntimeKind {
     /// onnxruntime (pyke's static 1.31). The regression baseline and the
     /// default: every index built so far was built through it.

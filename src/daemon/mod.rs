@@ -21,6 +21,7 @@
 //! the `EADDRINUSE` case — and 1 for a real failure (artifact missing, bind
 //! refused, protocol error).
 
+pub(crate) mod lifecycle;
 pub(crate) mod server;
 pub(crate) mod socket;
 pub(crate) mod stale;
@@ -187,7 +188,7 @@ fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool) -> Result
     // would handle this anyway (exit 0), but doing the cheap check first means
     // `serve --detach` on a live daemon reads as "already running" rather than
     // spawning a process that immediately exits.
-    if crate::daemon::server::wait_ready_once(&path) {
+    if crate::daemon::lifecycle::wait_ready_once(&path) {
         if !quiet {
             eprintln!("serve: already running at {}", path.display());
         }

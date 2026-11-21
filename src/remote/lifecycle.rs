@@ -106,7 +106,7 @@ pub(crate) fn spawn(socket: &Path, idle_s: u64) -> Result<()> {
         .stderr(std::process::Stdio::from(err_file))
         .spawn()
         .with_context(|| format!("spawn {} serve", exe.display()))?;
-    match crate::daemon::server::wait_ready(socket, READY_TIMEOUT) {
+    match crate::daemon::lifecycle::wait_ready(socket, READY_TIMEOUT) {
         Ok(()) => Ok(()),
         Err(e) => {
             // A spawned daemon that never answered is a stray process holding a

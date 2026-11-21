@@ -181,7 +181,66 @@ fn text_cap_is_enforced_before_allocation() {
         model_id: None,
     });
     let err = decode_request(body.as_bytes()).unwrap_err().to_string();
-    assert!(err.contains("too many texts"), "{err}");
+    assert!(err.contains("too many entries in texts"), "{err}");
+}
+
+/// `Request::Score` is a different shape from `Embed` (N pairs → N scalars, not
+/// N texts → N vectors), so it gets its own codec tests rather than riding on
+/// the embed ones. The empty-documents refusal matters: a scorer asked for zero
+/// pairs would otherwise return zero scores and look like a successful rerank.
+#[test]
+fn score_request_roundtrips_and_refuses_an_empty_pair_set() {
+    let req = Request::Score {
+        query: "quoted \" query".to_string(),
+        documents: vec!["doc one".to_string(), "doc\ntwo".to_string()],
+        model_id: Some("hs-rerank-1:abc:def".to_string()),
+    };
+    match roundtrip_request(&req) {
+        Request::Score {
+            query,
+            documents,
+            model_id,
+        } => {
+            assert_eq!(query, "quoted \" query");
+            assert_eq!(documents, vec!["doc one", "doc\ntwo"]);
+            assert_eq!(model_id.as_deref(), Some("hs-rerank-1:abc:def"));
+        }
+        other => panic!("wrong variant: {other:?}"),
+    }
+
+    let empty = encode_request(&Request::Score {
+        query: "q".into(),
+        documents: vec![],
+        model_id: None,
+    });
+    let err = decode_request(empty.as_bytes()).unwrap_err().to_string();
+    assert!(err.contains("at least one pair"), "{err}");
+}
+
+/// Scores are raw logits and must survive the wire exactly — squashing them
+/// would compress the gaps that do the ranking. `-8.7250` is a real hs1 value
+/// from the pair-template probe.
+#[test]
+fn score_response_roundtrips_raw_logits() {
+    let resp = Response::Score {
+        scores: vec![-8.725, -8.8564, -12.2315],
+        truncated: 0,
+    };
+    let body = encode_response(&resp).expect("encode");
+    match decode_response(body.as_bytes()).expect("decode own encoding") {
+        Response::Score { scores, truncated } => {
+            assert_eq!(scores, vec![-8.725f32, -8.8564, -12.2315]);
+            assert_eq!(truncated, 0);
+        }
+        other => panic!("wrong variant: {other:?}"),
+    }
+    // A non-finite score is refused, exactly as a non-finite vector component
+    // is: writing 0 or null would produce a score that looks real.
+    let bad = Response::Score {
+        scores: vec![f32::NAN],
+        truncated: 0,
+    };
+    assert!(encode_response(&bad).is_err(), "NaN must not encode");
 }
 
 #[test]

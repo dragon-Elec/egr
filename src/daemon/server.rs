@@ -12,7 +12,6 @@
 //! the single serial queue (SPEC §2.1).
 
 use anyhow::{Context, Result};
-use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -144,7 +143,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
         .map(|m| (m.dev(), m.ino()))
         .ok();
 
-    install_signal_handlers();
+    super::lifecycle::install_signal_handlers();
 
     let (tx, rx) = sync_channel::<Job>(QUEUE_DEPTH);
     let (stop_tx, stop_rx) = channel::<Stop>();
@@ -184,7 +183,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
         .context("spawn embed worker")?;
 
     loop {
-        if shutdown.load(Ordering::Relaxed) || signalled() {
+        if shutdown.load(Ordering::Relaxed) || super::lifecycle::signalled() {
             break;
         }
         // The worker set this BEFORE it queued its wake connection, so this
@@ -232,7 +231,7 @@ pub(crate) fn serve(listener: UnixListener, cfg: Config, emb: Box<dyn Embedder>)
         served.load(Ordering::Relaxed),
         started.elapsed().as_secs()
     );
-    flush_stderr();
+    super::lifecycle::flush_stderr();
 
     // Remove the socket only if it is still the one we bound: if another
     // process replaced it (crash-restart), deleting it would break a live
@@ -364,6 +363,36 @@ fn handle(
                 ),
             }
         }
+        Ok(Request::Score { model_id, .. }) => {
+            // P2 lands the WIRE, not the dispatch (P3). Until the daemon holds
+            // scorers, the honest answer is a refusal that says exactly that —
+            // not a silent fallback the client cannot see, and not a fake
+            // score. The client treats this like any other refusal and scores
+            // in-process, which is what it already does when no daemon runs.
+            //
+            // This is why `PROTO_VERSION` did NOT move: an old daemon answers
+            // `score` with "unknown op", and this one answers "not yet". Both
+            // are clean refusals a client can fall back from, whereas a version
+            // bump would refuse EVERY op and force a daemon restart on upgrade.
+            let _ = stream.set_read_timeout(None);
+            let who = model_id.as_deref().unwrap_or("(unspecified)");
+            eprintln!(
+                "egr serve: refused a score request for '{who}' — this daemon build \
+                 serves embeddings only"
+            );
+            worker::reply(
+                stream,
+                &Response::error(
+                    format!(
+                        "this daemon cannot score: it holds one embedder ('{}'), not a \
+                         cross-encoder",
+                        cfg.model_id
+                    ),
+                    "the client scores in-process for this run; a multi-model daemon \
+                     (which holds scorers) is not built yet",
+                ),
+            )
+        }
         Err(e) => {
             let _ = stream.set_read_timeout(None);
             worker::reply(
@@ -377,108 +406,10 @@ fn handle(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Signals
-// ---------------------------------------------------------------------------
-
-/// Why one process-global flag rather than one per daemon: a signal handler can
-/// only touch a `'static` atomic, and there is exactly one signal disposition
-/// per process. A daemon process has one listener anyway; the test binary runs
-/// several in one process, and a shared flag is the honest model there too.
-static SIGNAL: AtomicBool = AtomicBool::new(false);
-
-/// The flag SIGINT/SIGTERM sets. Installed once per process, on the first
-/// `serve`; later calls reuse it (a second install would be a no-op on the same
-/// handler anyway, and `signal()` reports that as success).
-/// `true` when a termination signal has arrived.
-pub(crate) fn signalled() -> bool {
-    SIGNAL.load(Ordering::Relaxed)
-}
-
-/// Install SIGINT/SIGTERM handlers once. Idempotent: the second daemon in a
-/// process (tests) needs the flag, not a second handler.
-fn install_signal_handlers() {
-    static INSTALLED: AtomicBool = AtomicBool::new(false);
-    if INSTALLED.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    extern "C" fn on_signal(_sig: i32) {
-        // The only operation: one atomic store. POSIX-legal in a handler.
-        SIGNAL.store(true, Ordering::Relaxed);
-    }
-    unsafe extern "C" {
-        // The handler parameter is a real `extern "C" fn` pointer, so rustc
-        // type-checks it and the `function_casts_as_integer` lint stays quiet.
-        // The RETURN is declared `usize` on purpose: `signal()` reports failure
-        // as `SIG_ERR` (`(sighandler_t)-1`), which is not a valid function
-        // pointer — modelling it as one would be UB the moment the value is
-        // formed. We never inspect the result (see below).
-        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
-    }
-    // SAFETY: `on_signal` is `extern "C"`, takes one int and performs a single
-    // atomic store — POSIX-legal in a handler. SIGINT=2, SIGTERM=15 are stable
-    // on Linux/macOS. `signal()` rather than `sigaction` because std has no
-    // portable wrapper and the daemon only needs "set a flag"; the handler does
-    // not need to interrupt `accept`, because the worker polls the flag within
-    // 250 ms and wakes the listener itself. The return value (previous handler
-    // or SIG_ERR) is deliberately unused: there is no recovery a daemon could
-    // meaningfully take, and a failed install only costs an un-handled SIGTERM.
-    unsafe {
-        signal(2, on_signal);
-        signal(15, on_signal);
-    }
-}
-
-/// Convenience for `--detach`: poll `ping` until the socket answers.
-pub(crate) fn wait_ready(path: &Path, timeout: Duration) -> Result<()> {
-    let deadline = Instant::now() + timeout;
-    let mut last = String::from("not attempted");
-    while Instant::now() < deadline {
-        match ping_once(path) {
-            Ok(()) => return Ok(()),
-            Err(e) => last = e,
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    anyhow::bail!(
-        "daemon did not answer ping within {}s ({last})",
-        timeout.as_secs()
-    )
-}
-
-/// One non-waiting reachability check: a full ping round trip, so "ready" means
-/// "the listener answered", not merely "the file exists".
-pub(crate) fn wait_ready_once(path: &Path) -> bool {
-    ping_once(path).is_ok()
-}
-
-fn ping_once(path: &Path) -> std::result::Result<(), String> {
-    let mut s = UnixStream::connect(path).map_err(|e| format!("connect: {e}"))?;
-    let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
-    let _ = s.set_write_timeout(Some(Duration::from_millis(500)));
-    let body = proto::encode_request(&Request::Ping);
-    proto::write_frame(&mut s, body.as_bytes()).map_err(|e| format!("write ping: {e}"))?;
-    match proto::read_frame(&mut s) {
-        Ok(resp) => match proto::decode_response(&resp) {
-            Ok(Response::Ping { .. }) => Ok(()),
-            Ok(Response::Error { message, .. }) => Err(format!("refused: {message}")),
-            Ok(other) => Err(format!("unexpected reply: {other:?}")),
-            Err(e) => Err(format!("bad reply: {e:#}")),
-        },
-        Err(e) => Err(format!("no reply: {e:#}")),
-    }
-}
-
-/// Flush the log explicitly on shutdown so a detached daemon's last lines are
-/// not lost when the process exits.
-pub(super) fn flush_stderr() {
-    let _ = std::io::stderr().flush();
-    let _ = std::io::stdout().flush();
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::daemon::lifecycle::wait_ready_once;
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("egr-test-srv-{tag}-{}", std::process::id()));

@@ -160,7 +160,7 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
     let mut last_orphan_check = Instant::now();
     let mut requested = false;
     let stop = loop {
-        if super::server::signalled() {
+        if super::lifecycle::signalled() {
             break Stop::Signal;
         }
         // Orphan self-check: often enough that a squatting daemon dies within
@@ -223,7 +223,7 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
             "serve: socket path {} was replaced — this daemon's node was unlinked; exiting",
             w.socket.display()
         );
-        super::server::flush_stderr();
+        super::lifecycle::flush_stderr();
         std::process::exit(0);
     }
     w.worker_done.store(true, Ordering::SeqCst);
@@ -233,7 +233,7 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
         // without destructors is the only alternative to hanging forever on a
         // blind accept(); say so before going.
         eprintln!("serve: cannot interrupt accept ({}); exiting", short(&e));
-        super::server::flush_stderr();
+        super::lifecycle::flush_stderr();
         std::process::exit(0);
     }
     stop

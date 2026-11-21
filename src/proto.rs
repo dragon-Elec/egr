@@ -76,6 +76,23 @@ pub enum Request {
         /// something overwrote one, and answering would mix models).
         model_id: Option<String>,
     },
+    /// Cross-encoder scoring: ONE scalar per `(query, document)` pair.
+    ///
+    /// A scorer is not an embedder — it produces no vector, so it cannot fill
+    /// `vectors.bin` and its identity never enters the index `model_id`. That
+    /// is why this is a separate op rather than an `Embed` with a `kind`: the
+    /// shapes are genuinely different (N texts → N vectors vs N pairs → N
+    /// scalars) and conflating them would let a caller ask for the wrong one.
+    ///
+    /// `query` is carried once because a rerank scores many documents against
+    /// the same query; the daemon re-applies the pair ceremony per document.
+    Score {
+        query: String,
+        documents: Vec<String>,
+        /// The caller's judge `model_id` (a `Role::Scorer` artifact). The
+        /// daemon refuses an id it cannot open, listing what it holds.
+        model_id: Option<String>,
+    },
     Ping,
     Stats,
     Shutdown,
@@ -91,6 +108,15 @@ pub enum Response {
         /// serving; the client owns the decision (refuse unless
         /// `--allow-truncation`), because only the client knows whether the
         /// text was a query or an indexed chunk.
+        truncated: u64,
+    },
+    Score {
+        /// One raw logit per input document, in request order. NOT
+        /// probabilities: squashing them would compress the gaps that do the
+        /// ranking, so the wire carries exactly what the model emitted.
+        scores: Vec<f32>,
+        /// Pairs the daemon's token cap cut. Same policy split as `Embed`:
+        /// the daemon reports, the client decides.
         truncated: u64,
     },
     Ping {
@@ -216,6 +242,27 @@ pub fn encode_request(req: &Request) -> String {
             }
             out.push_str("]}");
         }
+        Request::Score {
+            query,
+            documents,
+            model_id,
+        } => {
+            out.push_str(",\"op\":\"score\"");
+            if let Some(m) = model_id {
+                out.push_str(",\"model_id\":");
+                out.push_str(&crate::commands::json_str(m));
+            }
+            out.push_str(",\"query\":");
+            out.push_str(&crate::commands::json_str(query));
+            out.push_str(",\"documents\":[");
+            for (i, t) in documents.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&crate::commands::json_str(t));
+            }
+            out.push_str("]}");
+        }
         Request::Ping => out.push_str(",\"op\":\"ping\"}"),
         Request::Stats => out.push_str(",\"op\":\"stats\"}"),
         Request::Shutdown => out.push_str(",\"op\":\"shutdown\"}"),
@@ -243,51 +290,84 @@ pub fn decode_request(body: &[u8]) -> Result<Request> {
     }
     match op {
         "embed" => {
-            let texts_v = obj
-                .iter()
-                .find(|(k, _)| k == "texts")
-                .map(|(_, v)| v)
-                .context("embed request has no \"texts\" array")?;
-            let arr = texts_v.as_arr().context("\"texts\" must be an array")?;
-            anyhow::ensure!(
-                arr.len() <= MAX_TEXTS,
-                "too many texts: {} (limit {MAX_TEXTS})",
-                arr.len()
-            );
-            let mut texts = Vec::with_capacity(arr.len());
-            for (i, t) in arr.iter().enumerate() {
-                texts.push(
-                    t.as_str()
-                        .with_context(|| format!("texts[{i}] must be a string"))?
-                        .to_string(),
-                );
-            }
+            let texts = string_array(obj, "texts", "embed request has no \"texts\" array")?;
             let kind = obj
                 .iter()
                 .find(|(k, _)| k == "kind")
                 .and_then(|(_, v)| v.as_str())
                 .context("embed request has no string \"kind\"")
                 .and_then(EmbedKind::parse)?;
-            let model_id = obj
-                .iter()
-                .find(|(k, _)| k == "model_id")
-                .map(|(_, v)| {
-                    v.as_str()
-                        .context("\"model_id\" must be a string")
-                        .map(str::to_string)
-                })
-                .transpose()?;
             Ok(Request::Embed {
                 texts,
                 kind,
-                model_id,
+                model_id: opt_string(obj, "model_id")?,
+            })
+        }
+        "score" => {
+            let query = obj
+                .iter()
+                .find(|(k, _)| k == "query")
+                .and_then(|(_, v)| v.as_str())
+                .context("score request has no string \"query\"")?
+                .to_string();
+            let documents =
+                string_array(obj, "documents", "score request has no \"documents\" array")?;
+            anyhow::ensure!(
+                !documents.is_empty(),
+                "score request carries no documents — a scorer needs at least one pair"
+            );
+            Ok(Request::Score {
+                query,
+                documents,
+                model_id: opt_string(obj, "model_id")?,
             })
         }
         "ping" => Ok(Request::Ping),
         "stats" => Ok(Request::Stats),
         "shutdown" => Ok(Request::Shutdown),
-        other => bail!("unknown op {other:?} (expected embed, ping, stats or shutdown)"),
+        other => bail!("unknown op {other:?} (expected embed, score, ping, stats or shutdown)"),
     }
+}
+
+/// Read a `Vec<String>` field, enforcing [`MAX_TEXTS`] BEFORE allocating — a
+/// length prefix is attacker-controlled, and a 4 GB `with_capacity` is a
+/// denial of service, not a parse error.
+fn string_array(obj: &[(String, Value)], key: &str, missing: &str) -> Result<Vec<String>> {
+    let v = obj
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v)
+        .context(missing.to_string())?;
+    let arr = v
+        .as_arr()
+        .with_context(|| format!("\"{key}\" must be an array"))?;
+    anyhow::ensure!(
+        arr.len() <= MAX_TEXTS,
+        "too many entries in {key}: {} (limit {MAX_TEXTS})",
+        arr.len()
+    );
+    let mut out = Vec::with_capacity(arr.len());
+    for (i, t) in arr.iter().enumerate() {
+        out.push(
+            t.as_str()
+                .with_context(|| format!("{key}[{i}] must be a string"))?
+                .to_string(),
+        );
+    }
+    Ok(out)
+}
+
+/// An optional string field. Absent and `null` both mean `None`; a non-string
+/// present value is an error rather than a silent `None`.
+fn opt_string(obj: &[(String, Value)], key: &str) -> Result<Option<String>> {
+    obj.iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| {
+            v.as_str()
+                .with_context(|| format!("\"{key}\" must be a string"))
+                .map(str::to_string)
+        })
+        .transpose()
 }
 
 // ---------------------------------------------------------------------------
@@ -352,6 +432,22 @@ pub fn encode_response(resp: &Response) -> Result<String> {
              \"requests_served\":{requests_served},\"model_id\":{}}}",
             crate::commands::json_str(model_id)
         )),
+        Response::Score { scores, truncated } => {
+            out.push_str("{\"scores\":[");
+            for (i, x) in scores.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                // Same refusal as a vector component: a non-finite logit cannot
+                // be JSON, and emitting 0 or null would look like a real score.
+                anyhow::ensure!(
+                    x.is_finite(),
+                    "refusing to send a non-finite score ({x}) at row {i}"
+                );
+                out.push_str(&x.to_string());
+            }
+            out.push_str(&format!("],\"truncated\":{truncated}}}"));
+        }
         Response::Shutdown { ok } => out.push_str(&format!("{{\"ok\":{ok}}}")),
         Response::Error { message, hint } => out.push_str(&format!(
             "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
@@ -411,6 +507,25 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
         return Ok(Response::Embed {
             vectors,
             dim,
+            truncated,
+        });
+    }
+    if let Some((_, scores)) = obj.iter().find(|(k, _)| k == "scores") {
+        let arr = scores.as_arr().context("\"scores\" must be an array")?;
+        let mut out = Vec::with_capacity(arr.len());
+        for (i, x) in arr.iter().enumerate() {
+            out.push(
+                x.as_f64()
+                    .with_context(|| format!("scores[{i}] must be a number"))?
+                    as f32,
+            );
+        }
+        // Absent means 0 for the same reason `truncated` does on Embed: the
+        // field is additive, and "no field" cannot be confused with "nothing
+        // was cut" in a way that changes a decision.
+        let truncated = field("truncated").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
+        return Ok(Response::Score {
+            scores: out,
             truncated,
         });
     }

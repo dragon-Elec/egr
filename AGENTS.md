@@ -150,7 +150,7 @@ backend and pins all six cores for minutes. It is the model gate, not a unit tes
 ## Layout
 
 ```
-src/main.rs        CLI (clap) + dispatch                [35.1 KB — under cap]
+src/main.rs        CLI (clap) + dispatch                [34.3 KB — under cap]
 src/config.rs      three-tier settings (file/env/flag)
 src/chunker.rs     text -> chunks (line-aligned, char-capped, overlap knobs)
 src/ceremony.rs    the ONE definition of query/document input text
@@ -169,7 +169,9 @@ src/quick/         `quick`: census, walk, potion static leg, transient FTS5,
                    route, union, rerank, per-file cap, render; route/ = the
                    depth-routing tests; locator.rs = per-token MaxSim loader
                    (hand-rolled protobuf walk, u8 table, default OFF);
-                   rerank.rs = the judge stage
+                   rerank.rs = the judge stage; slice.rs = the rerank unit
+                   (`slice_words`) and the vector helpers; lex_state_tests.rs
+                   = the lexical-leg reporting states
 src/backend.rs     search/index backend choice: daemon (remote) or in-process
 src/remote/        daemon client: identity without a load, connect/spawn, fallback
 src/proto.rs       wire format: length-prefixed JSON + small hand-rolled parser
@@ -351,9 +353,12 @@ here, dated.
 
 ## Where things are going
 
-- **Over the 35 KB cap:** none. `src/main.rs` restructured to ~35.1 KB. Watch:
-  `src/quick/tests.rs` (~32 KB — new quick tests go in a NEW file under
-  `src/quick/`), `daemon/server.rs`, `proto.rs`, `infer/gemma2_rt.rs` (~33 KB).
+- **Over the 35 KB cap:** none. `src/main.rs` at 35,088 B (34.3 KB).
+  `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split
+  to 34,165 B by moving `slice_words`/`dot`/`normalize` into `src/quick/slice.rs`
+  (`e7d17b4`). Watch: `src/quick/tests.rs` (~32 KB — new quick tests go in a NEW
+  file under `src/quick/`), `daemon/server.rs`, `proto.rs`,
+  `infer/gemma2_rt.rs` (~33 KB).
 - **Known open defects** (verified, not suspected): `socket_key` missing at
   `status_json` / `stop` / `detach` — **in flight in the multi-model daemon
   lane (2026-11-20) which rewrites socket ownership; check
@@ -363,12 +368,34 @@ here, dated.
   `write_all` per row in `finish_vectors_file`; `split_long_lines` is O(n²) in
   `chunker.rs`; RoPE tables are sized from `max_tokens`, so
   `EGR_MAX_TOKENS=262144` allocates ~1.6 GB at load.
-- **Judge input shape: CLOSED (2026-11-20).** Judge is hs1 (default); rerank
-  unit is `slice_words(body, 110)`, overridable via `--rerank-slice-words`
-  (`0` = whole chunk). Wider slices, whole-chunk, whole-file, MaxSim window
-  picking (`--locator`, default OFF: pick CoREB 102/53 vs shipped 103/64),
-  EviRerank packing and BM25 selection are all measured dead ends — evidence in
-  `bench/window-locator-hs1/`. Do not re-open without a pre-registered gate.
+  **Six of those are IN FLIGHT (2026-11-22, one lane, one commit each):** the
+  `--force` ordering, `first_tokens`, `st.count()`, the unbuffered
+  `finish_vectors_file` writes, `split_long_lines`, and the daemon score path
+  bypassing `infer::score_all`'s attention budget (`daemon/worker.rs:395` calls
+  `scorer.score(&pairs)` directly, so the path every agent uses has no
+  `rows × max_len²` cap — measured ~240 MB grid at 40 pairs). Check
+  `git log --oneline -10` before re-fixing any of them. Still open after that
+  lane: the RoPE `max_tokens` sizing.
+- **Judge input shape: CLOSED (2026-11-20, extended 2026-11-22).** Judge is hs1
+  (default); rerank unit is `slice_words(body, 110)` (now in
+  `src/quick/slice.rs`), overridable via `--rerank-slice-words` (`0` = whole
+  chunk). Wider slices, whole-chunk, whole-file, MaxSim window picking
+  (`--locator`, default OFF: pick CoREB 102/53 vs shipped 103/64), EviRerank
+  packing, BM25 selection and **query-agnostic content-aware slicing** are all
+  measured dead ends — evidence in `bench/window-locator-hs1/`. Do not re-open
+  without a pre-registered gate.
+  The content-aware slice (`PREREG_SLICE.md` `d3a8911`, `REPORT_SLICE.md`
+  `cf195a1`) is the most instructive null: head60 + densest-50 scored 43/35
+  against the shipped 45/36, yet it **worked** where it could engage — it moved
+  `idx40` (the `USB disconnect` line at word 162) 15→12, exactly the failure it
+  was built for. It lost because the effect is opposed: `idx45` 1→10 and
+  `idx49` 1→13 are a dmesg record and a stack trace cut mid-frame, and the
+  perfect lexical stratum broke 24/24→23/23. In a log-shaped chunk the repeated
+  record structure at the top is what tells a cross-encoder what it is reading;
+  spending the budget on "denser" lines spends the identity budget instead.
+  The probe can barely answer the question: only 92 of 1,071 candidates (8.6%)
+  exceed 110 words and only 7 of 50 queries have a relevant candidate long
+  enough to slice at all.
 - **Stage-1 union width: SHIPPED (2026-11-20)** — the one quality lever that
   won. NL queries (predicate: >6 words; `mixed_case` needs an interior capital
   — the old predicate misrouted every capitalised sentence to the identifier

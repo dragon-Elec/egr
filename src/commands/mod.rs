@@ -193,6 +193,19 @@ pub(crate) fn default_hint(message: &str) -> String {
 /// daemon refusal. Kept as one predicate so `default_hint` and any future
 /// caller classify the class identically.
 fn is_daemon_loss(m: &str) -> bool {
+    // A PERMANENT refusal is not a daemon loss, even though it arrives in a
+    // "daemon refused ..." envelope. The daemon answered correctly and the
+    // same command in-process fails identically, so the transient hint
+    // ("retry", "--no-daemon") sends the caller in the wrong direction. The
+    // refusal text already names the real fix (rebuild with the feature, ask
+    // for a supported runtime), so the generic classifier must stand aside.
+    if m.contains("this refusal will not change by retrying")
+        || m.contains("rebuild with `cargo build --release --features")
+        || m.contains("does not support the")
+        || m.contains("no embedder in this build matches model_id")
+    {
+        return false;
+    }
     const MARKERS: &[&str] = &[
         "daemon",
         "connection closed before any request",

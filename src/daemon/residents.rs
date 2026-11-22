@@ -35,6 +35,59 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// A refusal that asking again cannot fix: a missing Cargo feature, an unknown
+/// `model_id`, or a model that does not ship the requested runtime.
+///
+/// Why a marker type rather than a boolean at the call site: the classification
+/// is made where the reason is KNOWN (inside `resolve_embedder`, at the `bail!`
+/// that names the feature) and consumed several frames away in the dispatcher.
+/// Threading a bool through would either duplicate the classification or lose
+/// it; wrapping keeps one authority.
+///
+/// The distinction is not cosmetic. The daemon's fallback exists so it can
+/// never be LESS reliable than in-process (SPEC §2.1) — and for a permanent
+/// refusal, in-process fails identically. Reporting "the client falls back
+/// in-process" there was a real lie in a shipped error envelope, and the hint
+/// that came with it (`retry`, `--no-daemon`) made the run worse.
+#[derive(Debug)]
+struct PermanentRefusal {
+    message: String,
+    /// The actionable half, sent as the `hint` field. Carried separately
+    /// because the hint must tell the caller what to DO — restating "this is
+    /// permanent" is not a hint, and mining the message for it at the client
+    /// would be guessing at wording this code already knows.
+    hint: String,
+}
+
+impl std::fmt::Display for PermanentRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for PermanentRefusal {}
+
+/// Build the error a permanent refusal carries. Formats exactly like a plain
+/// `anyhow::bail!` message, so nothing downstream needs to know it is tagged.
+fn permanent(message: String, hint: &str) -> anyhow::Error {
+    anyhow::Error::new(PermanentRefusal {
+        message,
+        hint: hint.to_string(),
+    })
+}
+
+/// The actionable hint a permanent refusal carries, if this is one.
+pub(crate) fn permanent_hint(e: &anyhow::Error) -> Option<&str> {
+    e.downcast_ref::<PermanentRefusal>().map(|p| p.hint.as_str())
+}
+
+/// True when retrying or falling back in-process could succeed. A permanent
+/// refusal answers `false`, and the dispatcher then sends the actionable hint
+/// instead of the transient one.
+pub(crate) fn is_transient(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<PermanentRefusal>().is_none()
+}
+
 /// One resident, as `stats` reports it.
 ///
 /// RSS is deliberately absent: every resident shares one process heap and the
@@ -366,40 +419,67 @@ fn resolve_embedder(model_id: &str, kind: RuntimeKind) -> Result<&'static regist
             // model that only ships ort weights must refuse a burn request
             // rather than silently load ort: the client asked for burn and
             // would get vectors from a different kernel.
-            anyhow::ensure!(
-                spec.runtimes.contains(&kind),
-                "model `{}` does not support the {} runtime (supported: {}). \
-                 This is a property of the model, not the build.",
-                spec.name,
-                kind.as_str(),
-                spec.runtimes
+            if !spec.runtimes.contains(&kind) {
+                // Permanent: the weights this model ships do not include that
+                // backend, so no retry and no in-process run can change it.
+                let supported = spec
+                    .runtimes
                     .iter()
                     .map(|r| r.as_str())
                     .collect::<Vec<_>>()
-                    .join(", ")
-            );
+                    .join(", ");
+                return Err(permanent(
+                    format!(
+                        "model `{}` does not support the {} runtime (supported: {}). \
+                         This is a property of the model, not the build.",
+                        spec.name,
+                        kind.as_str(),
+                        supported
+                    ),
+                    &format!(
+                        "ask for `{}` on a runtime it ships: {}",
+                        spec.name, supported
+                    ),
+                ));
+            }
             // And can THIS BINARY run burn at all? `open_model` says so too,
             // but checking here names the missing feature before allocating.
             if kind == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
-                anyhow::bail!(
-                    "`{}` on burn needs a binary built with the `burn-rt` feature, and \
-                     this one was not. Rebuild with `cargo build --release --features burn-rt`, \
-                     or ask for `runtime: ort`. This daemon holds: {}",
-                    spec.name,
-                    self_label()
-                );
+                // Permanent: a missing Cargo feature is a build property. The
+                // message already names the fix, so the dispatcher must NOT add
+                // "falls back in-process" or a `retry` hint.
+                return Err(permanent(
+                    format!(
+                        "`{}` on burn needs a binary built with the `burn-rt` feature, and \
+                         this one was not. This daemon holds: {}",
+                        spec.name,
+                        self_label()
+                    ),
+                    "rebuild with `cargo build --release --features burn-rt`, \
+                     or ask for `runtime: ort`",
+                ));
             }
             return Ok(spec);
         }
         known.push(spec.cli_name);
     }
-    anyhow::bail!(
-        "no embedder in this build matches model_id '{model_id}' on {} (known: {}). \
-         The daemon serves what its registry can open; the client should run \
-         `egr status` or fall back in-process.",
-        kind.as_str(),
-        known.join(", ")
-    )
+    // Permanent: an id no registry entry can produce will never start
+    // matching. (A STAGED model missing its artifacts is a different case —
+    // it fails in `load_embedder`, which stays transient, because the user can
+    // fix it by running `egr pull`.)
+    Err(permanent(
+        format!(
+            "no embedder in this build matches model_id '{model_id}' on {} (known: {}). \
+             The daemon serves what its registry can open.",
+            kind.as_str(),
+            known.join(", ")
+        ),
+        &format!(
+            "ask for a model this build can hold ({}), or run `egr status` to \
+             see what is resident",
+            known.join(", ")
+        ),
+    ))
 }
 
 /// What this build can hold, for a refusal that names it.

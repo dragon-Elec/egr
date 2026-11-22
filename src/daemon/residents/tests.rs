@@ -174,3 +174,61 @@ impl Scorer for StubScorer {
         Ok(vec![0.0; pairs.len()])
     }
 }
+
+/// A permanent refusal must not promise a fallback and must name the fix.
+///
+/// The shipped envelope said "the client falls back in-process" for a MISSING
+/// CARGO FEATURE — where in-process fails identically — and paired it with
+/// "retry; if it keeps failing, pass --no-daemon". Both were false, and both
+/// violate constraint 10 (a hint must be actionable). This pins the corrected
+/// shape.
+#[test]
+fn a_permanent_refusal_is_not_advertised_as_recoverable() {
+    if cfg!(feature = "burn-rt") {
+        eprintln!("skipping: this build has burn-rt");
+        return;
+    }
+    let spec = registry::MODELS
+        .iter()
+        .find(|s| s.role == registry::Role::Embedder && s.runtimes.contains(&RuntimeKind::Burn))
+        .expect("some embedder ships burn weights");
+    let id = (spec.identity)(spec).expect("identity");
+    let err = match resolve_embedder(&id.0, RuntimeKind::Burn) {
+        Err(e) => e,
+        Ok(_) => panic!("a burn request must be refused on a non-burn build"),
+    };
+
+    // It is classified permanent, so the dispatcher takes the no-fallback arm.
+    assert!(!is_transient(&err), "a missing feature is permanent");
+
+    // The message does not claim a fallback that cannot happen.
+    let msg = format!("{err:#}");
+    assert!(
+        !msg.to_ascii_lowercase().contains("falls back"),
+        "a permanent refusal must not promise a fallback: {msg}"
+    );
+
+    // And the hint tells the caller what to DO.
+    let hint = permanent_hint(&err).expect("a permanent refusal carries its own hint");
+    assert!(
+        hint.contains("burn-rt"),
+        "the hint must name the rebuild: {hint}"
+    );
+}
+
+/// A model that does not ship a runtime points at the runtimes it does ship.
+#[test]
+fn an_unsupported_runtime_hint_names_the_supported_ones() {
+    let spec = registry::MODELS
+        .iter()
+        .find(|s| s.role == registry::Role::Embedder && !s.runtimes.contains(&RuntimeKind::Burn))
+        .expect("some embedder is ort-only");
+    let id = (spec.identity)(spec).expect("identity");
+    let err = match resolve_embedder(&id.0, RuntimeKind::Burn) {
+        Err(e) => e,
+        Ok(_) => panic!("ort-only model must refuse burn"),
+    };
+    assert!(!is_transient(&err));
+    let hint = permanent_hint(&err).expect("hint");
+    assert!(hint.contains("ort"), "hint must name a runtime that works: {hint}");
+}

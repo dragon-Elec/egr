@@ -287,10 +287,25 @@ fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &Atom
             // falls back in-process, exactly as it does when no daemon runs.
             match residents.embedder_of_request(model_id.as_deref(), runtime.as_deref()) {
                 Ok(emb) => embed_response(emb.as_mut(), &texts),
-                Err(e) => Response::error(
+                // Two shapes, because the truth differs. A TRANSIENT failure
+                // (busy, timed out, artifacts just staged) really does fall
+                // back in-process, and saying so is useful. A PERMANENT one
+                // (no burn-rt, unknown id, unsupported runtime) fails the same
+                // way in-process, so promising a fallback would be false and
+                // "retry" would waste the user's time.
+                Err(e) if super::residents::is_transient(&e) => Response::error(
                     format!("{e:#}"),
                     "the daemon could not open an embedder; the client falls back \
                      in-process",
+                ),
+                // The message already names the fix (rebuild with the feature,
+                // ask for a supported runtime). No hint: `Response::error`
+                // substitutes the generic transient hint when this is empty, so
+                // we pass the actionable text as the hint instead.
+                Err(e) => Response::error(
+                    format!("{e:#}"),
+                    super::residents::permanent_hint(&e)
+                        .unwrap_or("this refusal will not change by retrying"),
                 ),
             }
         }
@@ -301,9 +316,14 @@ fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &Atom
             runtime,
         } => match residents.scorer_request(model_id.as_deref(), runtime.as_deref()) {
             Ok(scorer) => score_response(scorer.as_mut(), &query, &documents),
-            Err(e) => Response::error(
+            Err(e) if super::residents::is_transient(&e) => Response::error(
                 format!("{e:#}"),
                 "the client scores in-process for this run",
+            ),
+            Err(e) => Response::error(
+                format!("{e:#}"),
+                super::residents::permanent_hint(&e)
+                    .unwrap_or("this refusal will not change by retrying"),
             ),
         },
     };

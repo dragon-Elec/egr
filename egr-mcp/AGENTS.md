@@ -6,9 +6,13 @@ binary applies here, since this package is a thin, honest shell around it.
 ## What this is
 
 A [FastMCP](https://pypi.org/project/fastmcp/) server (stdio transport) exposing
-exactly four tools — `search`, `index`, `status`, `drop` — to any MCP client. It
-shells out to the `egr` binary and shapes the JSON. It contains **no search
-logic, no model, no storage**.
+exactly five tools — `quick`, `search`, `index`, `status`, `drop` — to any MCP
+client. It shells out to the `egr` binary and shapes the JSON. It contains **no
+search logic, no model, no storage**.
+
+`quick` is the no-index path and the first call for a foreign tree; `search` is
+the incremental path over an index `index` built. Do not add a sixth tool
+without deleting one: the surface is the product.
 
 ## Hard rules
 
@@ -21,6 +25,21 @@ logic, no model, no storage**.
   channel. On failure, prefer the structured `{"error":{message,hint}}` the
   binary prints on stdout (egr ≥ 0.4.0) and fall back to the stderr tail for
   older binaries.
+- **The shim never computes.** No ranking, thresholding, merging legs,
+  re-scoring, or "fixing" order. It may select keys, truncate for display, and
+  annotate cost. All of that lives in `egr_mcp/shaping.py`, which is pure and
+  binary-free.
+- **No file I/O in Python.** Path resolution, CRLF semantics and byte offsets
+  belong to the binary. The shim passes paths through.
+- **Citations pass through intact:** `stale`, `indexed_mtime`, `line`,
+  `line_end`, `quote`, `locator`, `legs`, `cosine`, `cosine_source`, `bm25`. An
+  agent that cannot verify a hit cannot use it.
+- **`rrf` stays absent** at the boundary, asserted by test. It is a regression
+  guard against someone later forwarding the whole envelope.
+- **Probe capabilities, do not trust the version string.** `egr --version`
+  reports `0.7.0` across many milestones, so the version floor is coarse only;
+  `check_capabilities()` runs `quick --help` (for `--judge`) and
+  `status --fleet --json` (for a parseable fleet envelope).
 - **Never invent destructive intent.** `drop` requires exactly one of `path` or
   `all=true`; both or neither is rejected **here**, independently of the binary.
   Two independent guards is the point.
@@ -35,24 +54,26 @@ logic, no model, no storage**.
 ## Structure
 
 ```
-egr_mcp/client.py   EgrClient — subprocess wrapper, MCP-free by design
-egr_mcp/server.py   FastMCP tools, thin wrappers over the client
-tests/              pytest, driving the REAL binary over temp roots
+egr_mcp/client.py    EgrClient — subprocess wrapper, MCP-free by design
+egr_mcp/shaping.py   raw JSON -> tool return value, pure, no binary needed
+egr_mcp/server.py    FastMCP tools, thin wrappers over the client
+tests/               pytest: shaping (no binary), live round trips (real binary)
 ```
 
-`client.py` must stay importable and usable without FastMCP. That separation is
-why the 29 tests run in ~11 s with no MCP plumbing.
+`client.py` and `shaping.py` must stay importable and usable without FastMCP.
+That separation is why the suite runs in ~80 s with no MCP plumbing.
 
 ## Build & test
 
 ```bash
-cd /media/ray/data/maintainance/basic-RE/egr-mcp
+cd egr-mcp
 python -m venv .venv && .venv/bin/pip install -e . pytest
-.venv/bin/pytest -q
+EGR_BIN=../target/release/egr .venv/bin/pytest -q
 ```
 
-Requires **fastmcp >= 4.1, < 5**. The 2.x API differs (no `get_tools()`, different
-`run()` signature) — check `fastmcp.__version__` before trusting any docs.
+Requires **fastmcp == 4.2.4**, pinned exactly in `pyproject.toml`. The 2.x API
+differs (no `get_tools()`, different `run()` signature) and 4.x minors have moved
+the tool/schema API — check `fastmcp.__version__` before trusting any docs.
 
 ## Working agreements
 
@@ -60,8 +81,10 @@ Requires **fastmcp >= 4.1, < 5**. The 2.x API differs (no `get_tools()`, differe
   not have, change the CLI (or report it) — never reimplement it here.
 - **Report quirks, don't paper over them.** If `egr` returns something
   surprising, normalise it *and* document it in `README.md`, with the version it
-  was observed on. `client.py` has a `no results` special-case for exactly this
-  reason, and it should be deleted the moment the binary stops emitting it.
+  was observed on. The `status --json` trailing-brace repair in `run_egr` is the
+  current example: it is narrow, it logs a WARNING, and it must be deleted when
+  the binary is fixed. A shim that silently compensates hides the bug from the
+  person who can fix it.
 - **Docstrings are the tool schema.** FastMCP derives the schema from type hints
   and docstrings; a vague docstring is a vague tool. Keep them precise about
   cost (`show=true` is expensive) and defaults.

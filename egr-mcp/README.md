@@ -2,25 +2,25 @@
 
 A [FastMCP](https://pypi.org/project/fastmcp/) (stdio) server that wraps the
 **`egr`** hybrid BM25 + embedding semantic-search CLI over local files. It
-exposes exactly four tools — `search`, `index`, `status`, `drop` — to any MCP
-client (Claude Desktop, Claude Code, opencode, …) with zero Python knowledge
-required of the model.
+exposes five tools to any MCP client (Claude Desktop, Claude Code, opencode, …)
+with zero Python knowledge required of the model.
 
 The Rust binary itself is *not* modified or bundled; this package shells out
 to it with `--quiet --json` and shapes the output for agent consumption.
 
 ## Install
 
-Requires Python >= 3.11.
+Requires Python >= 3.11 and a built `egr` binary.
 
 ```bash
-git clone <this repo> && cd egr-mcp
+cd egr-mcp
 python -m venv .venv
 .venv/bin/pip install -e .
 ```
 
 The console script `egr-mcp` is installed; it starts the MCP server over
-stdio.
+stdio. `fastmcp` is **pinned** to an exact version: its tool/schema API moved
+between 4.x minors and this package depends on that API.
 
 ### Binary resolution
 
@@ -28,125 +28,141 @@ The server locates the `egr` binary in this order:
 
 1. `$EGR_BIN` (absolute path to the executable)
 2. `shutil.which("egr")` — i.e. an `egr` on `PATH`
-3. Built-in fallback: `/media/ray/data/maintainance/basic-RE/egr/target/release/egr`
+3. The checkout's own build: `<repo>/target/release/egr`, derived from this
+   file's location — so a fresh clone works with no configuration
 
-If none exists, the server logs a warning naming `EGR_BIN` at startup and
-every tool call returns a clear error.
+If none exists, every tool call returns a clear error naming `EGR_BIN`.
 
-### Version floor (skew handling)
+## The five tools
 
-`egr_mcp/client.py` declares `MIN_EGR_VERSION = "0.5.0"`. The wrapper probes
-`egr --version` **once** per resolved binary and freezes the verdict:
+| tool | needs an index? | use it for |
+|---|---|---|
+| **`quick`** | **no** | first contact with any tree; one shot, nothing written |
+| `search` | yes | repeat queries against an indexed tree |
+| `index` | — | build/maintain the index `search` needs |
+| `status` | no | is this root indexed? `fleet=True` for daemons |
+| `drop` | yes | remove a path or wipe the index |
 
-- **Below the floor:** a one-line `ERROR` on stderr names both versions and
-  the fix at startup (a startup message never reaches an agent's
-  transcript), and **every tool call** then fails with a per-call error
-  naming the floor — that per-call error is what actually informs the agent.
-  The server does **not** hard-exit.
-- **At or above the floor:** search responses are shaped by **explicit key
-  selection** (known keys taken, unknown keys dropped), so additive binary
-  changes never leak surprise fields into an agent's context.
-
-The rule this falls out of: **a rename or removal in the binary bumps the
-floor; an addition does not.** Additions are absorbed silently; anything a
-release depends on by name must exist.
-
-## Register with an MCP client (stdio)
-
-```jsonc
-// e.g. claude_desktop_config.json, or an opencode/Claude Code MCP block
-{
-  "mcpServers": {
-    "egr": {
-      "command": "/media/ray/data/maintainance/basic-RE/egr-mcp/.venv/bin/egr-mcp",
-      "env": {
-        "EGR_BIN": "/media/ray/data/maintainance/basic-RE/egr/target/release/egr"
-      }
-    }
-  }
-}
-```
-
-The server's **default root** is its startup working directory (resolved once
-at startup, logged to stderr, and reported by the `status` tool). Point the
-MCP client at your project directory to make that the default, or pass `root`
-per call.
+`quick` is the one to reach for first: it walks, chunks, ranks and returns
+without creating an index, a daemon, or any file. `search` is the cheaper
+repeat path once a tree is indexed.
 
 ## Tool reference
 
+### `quick(query, path, k=10, detail="snippet", judge=None)`
+
+Index-free semantic search over a file or folder. **No index, no persistent
+state, nothing written to disk** — verified by test (`quick` leaves the
+directory listing unchanged).
+
+- `judge`: `"hs1"` (cross-encoder, the binary's default and better ranking) or
+  `"embedder"` (cosine rollback). Omit to use the default.
+- **`cosine` is not bounded 0..1 here.** `cosine_source` says what produced
+  it: `"rerank"` is the hs1 cross-encoder's logit (unbounded, often negative,
+  comparable only within one query's hits); `"rerank_cosine"` is
+  `--judge embedder`'s cosine (0..1). Always read the pair together.
+- Hits carry **no** `stale`/`indexed_mtime`: the bytes were read during this
+  call, so they are current by construction.
+- `mode`, `judge`, `est_seconds` are echoed so the ranking is attributable;
+  `skipped` counts files the walk could not read, so coverage gaps are visible.
+
 ### `search(query, root=None, path=None, k=10, detail="snippet", per_file=3)`
 
-Hybrid (BM25 + vector, fused) semantic search over an indexed root.
-`k` is clamped client-side to 1..=100.
+Hybrid (BM25 + vector, fused) search over an indexed root. `k` is clamped
+client-side to 1..=100. `per_file` (default 3, `0` disables) caps hits per
+file; capped rows are backfilled at the tail in rank order, so recall never
+drops — only ordering changes.
 
-`detail` — the ladder (measured at k=10):
+### `detail` — the ladder (measured at k=10)
 
 | detail | cost | what a hit carries | use it for |
 |---|---|---|---|
-| `"paths"` | ~1 KB | rank, path, `line..line_end`, `legs`, `cosine`, `bm25` — no `match`, no `body` | mapping a topic across files cheaply |
-| `"snippet"` (default) | ~2 KB | everything above plus `match` (`line`, `text`, `synthetic`) | the one call to judge a hit before reading more |
-| `"full"` | ~19 KB | everything above plus `body` (capped at 2000 chars) with a `truncated` flag | only when a hit is already judged worth reading in full |
+| `"paths"` | ~1 KB | rank, path, `line..line_end`, `legs`, `cosine`, `bm25` | mapping a topic across files cheaply |
+| `"snippet"` (default) | ~2 KB | above plus `match` | the one call to judge a hit before reading more |
+| `"full"` | ~19 KB | above plus `body` (capped at 2000 chars) + `truncated` | only when a hit is already judged worth reading |
 
-`per_file` (default 3, `0` disables) caps hits per file; capped rows are
-backfilled at the tail in rank order, so recall never drops — only ordering
-changes. Top-level `files` counts distinct paths in the output;
-`suppressed_same_file` counts what the cap removed before backfill.
-
-Reading a hit:
+### Reading a hit
 
 - `line..line_end` is the **chunk's** span in the file (a chunk is up to
-  ~2000 chars / ~120 lines; `line` alone is the chunk START and can sit
-  ~119 lines from the text that matched).
-- `match.line` is the line the **snippet** itself is centred on — use it as
-  the locator.
-- `match.synthetic: true` means the match text is a generated preview from a
-  **vector-only hit — not a literal term occurrence** in the file. Do not
-  treat `match.line` as a locator when it is true.
-- `cosine` is bounded 0..1 and comparable across hits — the one number worth
-  judging on when non-null. `bm25` is corpus-relative and not comparable
-  across queries. `legs` shows which retrieval leg (vector / lexical) found
-  the hit and at what rank within that leg (`null` = that leg missed it).
+  ~2000 chars / ~120 lines; `line` alone is the chunk START and can sit far
+  from the text that matched).
+- `match.line` is the line the **snippet** is centred on — use it as the
+  locator.
+- `match.quote` is the **complete source line**, copied verbatim (capped at
+  200 chars; `match.quote_truncated` says when). This is the field to quote
+  back at a user without reading the file — `match.text` is a *rendering*
+  (re-centred window, newlines flattened, ellipses added), not the file's
+  characters. `quote` is `null` when no honest line exists.
+- `match.locator` is how strong that line's claim is: `"term"` (the lexical
+  leg found this chunk — the token is part of why it ranked), `"occurrence"`
+  (a token really occurs there but did **not** drive the ranking — a hint, not
+  an answer), `"preview"` (no token occurs; `match.line` is just the chunk
+  start). Require `"term"` if a line must be the answer. `match.synthetic` is
+  derived from this by the binary, so they always agree.
+- `legs` shows which retrieval leg (vector / lexical) found the hit and at what
+  rank within that leg (`null` = that leg missed it). `cosine` on the `search`
+  path is bounded 0..1; `bm25` is corpus-relative and comparable only within
+  one query.
 - **There is deliberately no fused confidence score; judge a hit on `legs`
   plus `cosine`/`bm25`.** See "Why `rrf` was removed" below.
 
-Top-level keys: `query`, `k`, `files`, `suppressed_same_file`, `results`
-(and a `note` instead of results for the `no results` quirk). The wrapper
-shapes results by explicit key selection; fields the binary adds later do
-not leak through.
+### `status(root=None, fleet=False)`
+
+- `fleet=False`: index state for `root` — `indexed`, `model`, `dim`,
+  `chunks`, `paths`, `vectors` consistency, `binary_version`. Cheap: no model
+  load, ~2 ms.
+- `fleet=True`: every daemon in the default socket dirs, each with `pid`,
+  `uptime_s`, `rss_mb`, `requests_served`, `socket` and the `residents` table
+  (`model`, `kind`, `model_id`, `runtime`, `idle_s`). Use it to see whether a
+  daemon is warm before blaming latency. `count` is how many answered;
+  `not_answering` counts socket nodes that exist but did not reply — a wedged
+  daemon is shown, not hidden. An empty fleet is a normal answer.
 
 ### `index(path, root=None, force=False, no_ignore=False)`
 
-Index a file or folder (incremental by size+mtime+content-hash; prunes
-vanished files). **Cost: ~8 minutes per 4 MB of source** — budget
-accordingly. The timeout defaults to 1800 s, configurable via the
-`EGR_MCP_INDEX_TIMEOUT` env var (seconds). `index` is **never retried** by
-the wrapper — a timed-out run is killed and leaves **partial state**; the
-same command resumes incrementally, so re-run it to complete.
-
-Since `egr` 0.2.0, omitting `root` writes the index under `<path>/egr/`;
-pass `root` only when you want it elsewhere. `force=true` rebuilds from
-scratch (required after a model swap); `no_ignore=true` bypasses
-`.gitignore`/`.ignore`. Returns the summary dict: `files_seen`,
-`files_updated`, `files_unchanged`, `chunks`, `seconds`, `model`, `pruned`.
-
-### `status(root=None)`
-
-Index status: `indexed`, `model`, `dim`, `chunks`, `paths`, `vectors`
-consistency, plus `binary_version` (from `egr --version`) and the `root`.
-**Cheap: no model load, ~2 ms** — use it to check whether a root is indexed
-at all before running `search` or `index`.
+Incremental by size+mtime+content-hash; safe to re-run, resumes where it
+stopped. **Cost: ~8 minutes per 4 MB of source.** Timeout defaults to 1800 s
+(`EGR_MCP_INDEX_TIMEOUT` overrides). `index` is **never retried** — a timed-out
+run is killed and leaves partial state; the same command resumes, so re-run it.
+Omitting `root` writes the index under `<path>/egr/`. `force=True` rebuilds
+from scratch (required after a model swap).
 
 ### `drop(path=None, all=False, root=None)`
 
 Remove one indexed path (`{"dropped", "paths"}`) or the entire index
 (`all=true` → `{"dropped", "scope": "all"}`). Destructive: `all=true` must be
-explicit; passing neither or both is rejected **in the wrapper**, independently
-of the binary — two independent guards is the point. `dropped` counts chunks
-removed, not files.
+explicit; passing neither or both is rejected **in the wrapper**,
+independently of the binary — two independent guards is the point. `dropped`
+counts chunks removed, not files.
+
+## Version floor vs. capability probe
+
+`MIN_EGR_VERSION = "0.5.0"` is a **coarse** gate, and deliberately not the real
+one. `egr --version` reports `0.7.0` across many milestones, so a genuinely old
+installed 0.7.0 passes a 0.7.0 floor while lacking `quick` and `--judge`. A
+version comparison cannot answer "does this binary have the flag".
+
+So the wrapper **probes capabilities** once per binary, and raises an
+`EgrCapabilityError` naming the rebuild/install when a probe fails:
+
+1. `egr quick --help` must mention `--judge` — one probe, two facts: the verb
+   exists *and* it accepts the flag this wrapper forwards. A binary with
+   `quick` but no `--judge` would accept the tool call and silently rank with a
+   different stage-2 than the docstring promises.
+2. `egr status --fleet --json` must parse as an object with a `fleet` array —
+   a control op on the daemon's listener thread, so no model load and no queue
+   wait. Parsing (rather than grepping help) also catches a malformed fleet
+   envelope, which is what the agent's daemon view depends on.
+
+Both are `--help`/control-op probes: no model load, no index read, safe to run
+once per binary path.
+
+The rule this falls out of: **a rename or removal in the binary bumps the
+floor; an addition does not.** Anything a release depends on by name is probed.
 
 ## Why `rrf` was removed (and `score` with it)
 
-`egr` 0.5.0 emits an `rrf` field per hit (weighted-reciprocal-rank fusion
+`egr` emits an `rrf` field per hit (weighted-reciprocal-rank fusion
 bookkeeping). The wrapper **removes it entirely** — it is not renamed, and
 there is **no migration path to any `score` field**, because a migration
 preserves the trap.
@@ -158,18 +174,22 @@ The arithmetic that justifies the removal (measured, egr 0.5.0):
 
 The fused number alone ranks the worse hit higher. Its magnitude is
 meaningless, an LLM will invent a threshold for it, and the only real
-information it carries — the ordering — is already carried by `rank` and
-the array order. Judgement belongs on `legs` + `cosine`/`bm25`, which the
-wrapper keeps.
+information it carries — the ordering — is already carried by `rank` and the
+array order. `tests/test_envelope.py` asserts its absence, so a later
+"helpfully forward the envelope" change fails loudly.
 
-## Deliberately non-exposed binary flags
+## Deliberately non-exposed flags
 
 | flag | why not exposed |
 |---|---|
-| `--vector-weight`, `--lexical-weight` | fusion weights are tuning knobs, and the results now **self-diagnose**: `legs` shows which leg found a hit, `cosine`/`bm25` show how strongly. An agent tweaking fusion weights is superstition with a round-trip cost. |
-| `--query-task`, `--embedder` | deployment/model concerns belonging to the operator's config, not per-call agent knobs. |
-| `--threads`, `--attention-units` | resource tuning for the operator's machine, not the agent's. |
-| `--chunk-max-chars`, `--doc-title`, `--chunk-overlap-lines` | **chunking flags are dangerous here**: an agent re-indexing with different chunking would build indexes a later search cannot read coherently. Chunking is a whole-corpus decision, made once by the operator. |
+| `--vector-weight`, `--lexical-weight` | fusion weights are tuning knobs, and results self-diagnose: `legs` shows which leg found a hit, `cosine`/`bm25` how strongly. An agent tweaking weights is superstition with a round-trip cost. |
+| `--query-task`, `--embedder`, `--infer-runtime` | deployment/model concerns belonging to the operator's config, not per-call agent knobs. |
+| `--threads`, `--attention-units`, `--max-tokens`, `--allow-truncation` | resource tuning for the operator's machine. `--allow-truncation` is a lossy escape hatch that must not be one tool-call away. |
+| `--chunk-max-chars`, `--doc-title`, `--chunk-overlap-lines` | **chunking flags are dangerous here**: re-indexing with different chunking builds indexes a later search cannot read coherently. Chunking is a whole-corpus decision, made once by the operator. |
+| `--static-depth`, `--union-cap`, `--bm25-quota`, `--budget`, `--max-bytes` | candidate-selection and resource guards already defaulted correctly by the binary; exposing them invites an agent to "tune" a stage it cannot measure. |
+| `--locator`, `--rerank-slice-words` | measured dead ends (see the main repo's `bench/window-locator-hs1/`); default OFF ships for a reason. |
+| `--fast` | trades quality for speed with no way for an agent to know whether that trade was acceptable. |
+| `serve` | daemon lifecycle belongs to the operator; agents get `status(fleet=True)` to *observe* it, never to start or stop one. |
 
 The boundary rule all of the above falls out of: **the wrapper may select
 keys, truncate, and annotate cost; it may not compute, rank, threshold, or
@@ -177,55 +197,49 @@ invent flags the binary lacks.**
 
 ## Behavioural guarantees
 
-* **No shell.** `egr` is invoked via argv lists (`shell=False`), never
-  `shell=True`.
+* **No shell.** `egr` is invoked via argv lists (`shell=False`).
 * **Timeouts everywhere, no retries.** On timeout the child is killed and a
-  clear error naming the command and elapsed limit is returned; for `index`
-  the error says the state may be partial and that the same command resumes
-  incrementally. `index` is never retried automatically (a retry would
-  double the work).
-* **stderr is diagnostic.** Only a nonzero exit is a failure; on failure the
-  structured `{"error":{message,hint}}` envelope (egr >= 0.4.0) is preferred
-  and the last ~2000 chars of stderr ride along as supporting detail.
-  Human telemetry (`--quiet`/`EGR_QUIET=1`) is suppressed anyway.
-* **JSON failures are loud.** If `egr` exits 0 but prints non-JSON, the
-  error includes the first 500 chars of stdout and the stderr tail.
-* **No hidden state.** The module's sanctioned state is the frozen startup
-  config (resolved binary, default root) plus the one-per-binary version
-  probe verdict; the client object is injected into the tools.
-* **Truncate what you return.** `body` is capped at 2000 chars per hit with
-  a `truncated` flag; one tool result must never be able to blow up the
-  caller's context.
+  clear error names the command and limit; for `index` it says the state may be
+  partial and that the same command resumes. `index` is never retried (a retry
+  would double the work).
+* **stderr is diagnostic.** Only a nonzero exit is a failure; the structured
+  `{"error":{message,hint}}` envelope is preferred over the stderr tail, and
+  the `hint` is carried into the raised error intact.
+* **JSON failures are loud.** If `egr` exits 0 but prints non-JSON, the error
+  includes the first 500 chars of stdout and the stderr tail.
+* **Truncate what you return.** `body` is capped at 2000 chars per hit with a
+  `truncated` flag; one tool result must never blow up the caller's context.
+* **No file I/O in Python.** Path resolution, CRLF semantics and byte offsets
+  belong to the binary; the shim passes paths through.
 
-## Known `egr` quirks handled here
+## Known `egr` quirks and defects
 
-These are `egr` behaviours that differ from what a naive JSON wrapper would
-expect; `egr-mcp` normalises them and reports rather than hides them:
-
-1. A `search` whose `--path` filter matches nothing accessible prints the
-   literal text `no results` (not JSON) with exit 0 (verified on 0.2.0 and
-   still present in 0.5.0). The server normalises it to an empty result
-   list with an explanatory `note`.
-2. ~~A failed `search` against a root with no index creates an empty
-   `<root>/egr/` directory~~ — **fixed in `egr` 0.2.1** (`3f3aed8`):
-   `search` now checks for `index.db` before opening the store, so a
-   mistyped or unindexed root fails in ~2 ms and leaves no filesystem
-   state behind. `status` on a fresh root correctly reports
-   `{"indexed": false}`.
+1. **`status --json` emits one extra `}` when a daemon is running** (Nov 22
+   build). With no daemon the same command parses. The wrapper repairs this
+   narrow shape and logs a WARNING to stderr — it is a workaround, not a
+   feature, and should be deleted when the binary is fixed.
+   `tests/test_envelope.py` pins both the repair and its narrowness.
+2. A `search` whose `--path` filter matches nothing printed the literal text
+   `no results` (not JSON) with exit 0 up to egr 0.5.x. Current builds emit
+   real JSON with an empty `results` array; the normalisation remains only as
+   compatibility for an old binary.
 3. `egr search` with an empty query errors (exit 1) with a structured
-   `{"error":{"message","hint"}}`; the server propagates both verbatim.
+   `{"error":{"message","hint"}}`; the wrapper propagates both verbatim.
 4. `--detail full` emits `match` **or** `body` per hit (contract:
-   `match?|body?`); `--show` is a deprecated alias for `--detail full` that
-   warns on stderr (verified on 0.5.0). The wrapper always passes
-   `--detail` explicitly and never `--show`.
+   `match?|body?`); `--show` is a deprecated alias for `--detail full`. The
+   wrapper always passes `--detail` explicitly and never `--show`.
 
 ## Development
 
 ```bash
+cd egr-mcp
+python -m venv .venv
 .venv/bin/pip install -e . pytest
-.venv/bin/pytest -q          # client tests run the real binary over temp dirs
-.venv/bin/python -m egr_mcp.server   # run the server directly
+EGR_BIN=../target/release/egr .venv/bin/pytest -q
+.venv/bin/python -m egr_mcp.server     # run the server directly
 ```
 
-`egr_mcp/client.py` is deliberately MCP-free: you can drive `EgrClient` from
-a REPL or pytest without any MCP client library.
+The suite is 76 tests and needs only the binary — no MCP client, no network.
+`egr_mcp/client.py` and `egr_mcp/shaping.py` are deliberately MCP-free: you can
+drive `EgrClient` from a REPL or pytest without any MCP machinery, and the
+shaping functions need no binary at all.

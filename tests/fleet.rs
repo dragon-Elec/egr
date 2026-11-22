@@ -124,9 +124,25 @@ fn fleet_lists_and_stops_two_daemons_then_reports_none() {
         body.matches('}').count(),
         "stdout must be one balanced JSON object: {body}"
     );
-    for field in ["\"running\":true", "\"model_id\":\"stub-256\""] {
-        assert_eq!(body.matches(field).count(), 2, "both daemons: {body}");
-    }
+    // One `running` per daemon, and NO daemon-level `model_id`: a daemon
+    // holds a set of models, so a single id could only name one of them.
+    // `residents` is the answer to "what is in there" and is empty here
+    // because these stub daemons load lazily and nobody has asked them for a
+    // vector yet.
+    assert_eq!(
+        body.matches("\"running\":true").count(),
+        2,
+        "both daemons: {body}"
+    );
+    assert!(
+        !body.contains("\"model_id\":\"stub-256\""),
+        "no daemon-level model_id: {body}"
+    );
+    assert_eq!(
+        body.matches("\"residents\":[]").count(),
+        2,
+        "both daemons report an (empty) resident table: {body}"
+    );
     assert!(body.contains(&sock_a.display().to_string()), "{body}");
     assert!(body.contains(&sock_b.display().to_string()), "{body}");
     assert!(body.contains("\"pid\":"), "{body}");
@@ -135,7 +151,8 @@ fn fleet_lists_and_stops_two_daemons_then_reports_none() {
     assert!(human.status.success());
     let h = stdout(&human);
     assert_eq!(h.lines().count(), 2, "one line per daemon: {h}");
-    assert!(h.contains("model stub-256"), "{h}");
+    // The line names the resident count, not a single model id.
+    assert!(h.contains("0 resident"), "{h}");
 
     // 2. `serve --stop --all`: both stopped, each outcome reported. The report
     //    is the command's OUTPUT: human mode names every daemon on stdout,

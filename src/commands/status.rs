@@ -172,13 +172,13 @@ pub(crate) fn cmd_status_fleet(json: bool) -> Result<()> {
     }
     for (socket, info) in running.iter() {
         println!(
-            "daemon: {} (model {}, pid {}, uptime {}s, rss {} MB, {} requests)",
+            "daemon: {} (pid {}, uptime {}s, rss {} MB, {} requests, {} resident)",
             socket.display(),
-            info.model_id,
             info.pid,
             info.uptime_s,
             info.rss_mb,
-            info.requests_served
+            info.requests_served,
+            info.residents.len()
         );
     }
     for (socket, _) in fleet.iter().filter(|(_, i)| i.is_none()) {

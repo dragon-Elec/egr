@@ -433,7 +433,7 @@ fn fleet_scan_lists_a_live_daemon_and_leaves_a_young_corpse_alone() {
         .as_ref()
         .expect("a live daemon must answer stats");
     assert_eq!(info.pid, std::process::id());
-    assert_eq!(info.model_id, format!("stub-{STUB_DIM}"));
+    assert_eq!(info.default_model_id, format!("stub-{STUB_DIM}"));
     assert_eq!(info.socket, live);
     assert!(
         dir.join("corpse.sock").exists(),
@@ -521,7 +521,7 @@ fn fleet_json_shape_is_documented() {
         uptime_s: 17,
         rss_mb: 232,
         requests_served: 3,
-        model_id: "my-model".into(),
+        default_model_id: "my-model".into(),
         socket: PathBuf::from("/tmp/egr-1000/m.sock"),
         // One row, so the test pins the resident table's shape as well as the
         // envelope: a multi-model daemon's whole point is that this table
@@ -535,12 +535,19 @@ fn fleet_json_shape_is_documented() {
         }],
     };
     let json = daemon.json_obj(Path::new("/tmp/egr-1000/m.sock"));
+    // No daemon-level `model_id`: the daemon holds a SET of models, so that
+    // field could only ever name one of them and mislead a client about the
+    // rest. `residents` is the answer, and `default_model_id` is not printed.
     assert_eq!(
         json,
         "{\"running\":true,\"pid\":4021,\"uptime_s\":17,\"rss_mb\":232,\
- \"requests_served\":3,\"model_id\":\"my-model\",\"socket\":\"/tmp/egr-1000/m.sock\",\
+ \"requests_served\":3,\"socket\":\"/tmp/egr-1000/m.sock\",\
  \"residents\":[{\"model\":\"f2llm-80m\",\"kind\":\"embedder\",\
  \"model_id\":\"f2llm-80m-q8:abc:def\",\"runtime\":\"ort\",\"idle_s\":4}]}"
+    );
+    assert!(
+        !json.contains("my-model"),
+        "the ping identity must not leak into the fleet object: {json}"
     );
     assert_eq!(json.matches('{').count(), json.matches('}').count());
 

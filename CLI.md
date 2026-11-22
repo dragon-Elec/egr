@@ -682,8 +682,8 @@ row count **and the dim**: a `vectors.bin` written at a different width is
 `daemon` is always present and is never an error:
 
 ```json
-{"running":true,"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"socket":"/run/user/1000/egr/f2llm-80m-q8_…_….sock"}
-{"running":false,"pid":null,"uptime_s":null,"rss_mb":null,"socket":"/run/user/1000/egr/f2llm-80m-q8_…_….sock"}
+{"running":true,"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"socket":"/run/user/1000/egr/daemon.sock","residents":[…]}
+{"running":false,"pid":null,"uptime_s":null,"rss_mb":null,"socket":"/run/user/1000/egr/daemon.sock"}
 ```
 
 The socket path is reported even when nothing is listening — it is where a
@@ -702,11 +702,15 @@ model load: it is the same `stats` control op the per-root status uses.
 
 ```bash
 $ egr status --fleet
-daemon: /run/user/1000/egr/f2llm-80m-q8_….sock (model f2llm-80m-q8:…:…, pid 4021, uptime 432s, rss 232 MB, 117 requests)
-daemon: /tmp/egr-1000/gemma-2-q8_….sock (model gemma-2-q8:…:…, pid 4188, uptime 112s, rss 587 MB, 12 requests)
+daemon: /run/user/1000/egr/daemon.sock (pid 4021, uptime 432s, rss 232 MB, 117 requests, 2 resident)
 ```
 
-JSON: `{"fleet":[{"running":true,"pid":4021,"uptime_s":432,"rss_mb":232,"requests_served":117,"model_id":"f2llm-80m-q8:…:…","socket":"…"}, …]}`
+JSON: `{"fleet":[{"running":true,"pid":4021,"uptime_s":432,"rss_mb":232,"requests_served":117,"socket":"…","residents":[{"model":"f2llm-80m","kind":"embedder","model_id":"…","runtime":"ort","idle_s":0}, …]}, …]}`
+
+There is **no daemon-level `model_id`** in this object, and that is deliberate:
+one daemon holds a *set* of models, so a single id could only name one of them
+and would be wrong for the rest. `residents` is the answer to "what is in
+there", and it is the same field `status` reports.
 
 Zero daemons: exit 0 — human `no daemons running`, JSON `{"fleet":[]}`.
 Absence is an answer, not an error.

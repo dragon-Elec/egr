@@ -191,7 +191,7 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
         Ok(socket) => {
             socket_display = crate::commands::json_str(&socket.display().to_string());
             match query_stats(&socket) {
-                Ok((pid, uptime_s, rss_mb, served, _model_id, residents)) => {
+                Ok((pid, uptime_s, rss_mb, served, _default_model_id, residents)) => {
                     // The resident table rides along: a multi-model daemon's
                     // most useful status fact is WHAT it is holding, and RSS
                     // alone cannot answer that (the weights are shared/mmap'd).
@@ -283,15 +283,22 @@ fn is_absent(e: &anyhow::Error) -> bool {
 
 /// Full stats answer of one daemon, as `status --fleet` and `serve --stop
 /// --all` need it: the `stats` control op's fields plus the socket path.
-/// `model_id` comes from the daemon itself (the `stats` reply), not from a
-/// filename guess.
+///
+/// `model_id` is the id the daemon's `ping` reports — which is a leftover of
+/// the single-model era and means nothing once a daemon holds several. It is
+/// kept ONLY as `default_model_id`, and only for the `--stop --all` line that
+/// names a daemon before stopping it. The fleet JSON drops it: `status`'s own
+/// `daemon` object has no such field, and two commands disagreeing about what
+/// a daemon holds is exactly the bug this replaces.
 #[derive(Debug)]
 pub(crate) struct DaemonInfo {
     pub pid: u32,
     pub uptime_s: u64,
     pub rss_mb: u64,
     pub requests_served: u64,
-    pub model_id: String,
+    /// The `ping` identity, kept for the human `--stop --all` line only.
+    /// Never printed as JSON — see `json_obj`.
+    pub default_model_id: String,
     pub socket: PathBuf,
     /// One entry per resident model. Empty is normal: the daemon loads on
     /// demand, so a freshly started one holds nothing.
@@ -318,13 +325,15 @@ impl DaemonInfo {
                 )
             })
             .collect();
+        // No daemon-level `model_id`: the daemon holds a SET of models, and
+        // `residents` is the only honest answer to "what is in there". This
+        // matches `status`'s `daemon` object field-for-field.
         format!(
-            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"model_id\":{},\"socket\":{},\"residents\":[{}]}}",
+            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"socket\":{},\"residents\":[{}]}}",
             self.pid,
             self.uptime_s,
             self.rss_mb,
             self.requests_served,
-            crate::commands::json_str(&self.model_id),
             crate::commands::json_str(&socket.display().to_string()),
             rows.join(",")
         )
@@ -418,7 +427,7 @@ pub(crate) fn scan_fleet_dirs(dirs: &[PathBuf]) -> Vec<(PathBuf, Option<DaemonIn
                             uptime_s,
                             rss_mb,
                             requests_served,
-                            model_id,
+                            default_model_id: model_id,
                             residents,
                             socket: path,
                         }),
@@ -485,7 +494,7 @@ pub(crate) fn stop_all_dirs(dirs: &[PathBuf], quiet: bool) -> Vec<(PathBuf, Stop
             eprintln!(
                 "serve: stopping {} (model {}, pid {}, rss {} MB, {} requests)",
                 info.socket.display(),
-                info.model_id,
+                info.default_model_id,
                 info.pid,
                 info.rss_mb,
                 info.requests_served

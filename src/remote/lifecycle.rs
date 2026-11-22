@@ -208,10 +208,16 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
                             )
                         })
                         .collect();
+                    // NO closing brace here: `socket` is appended below and closes
+                    // the object. Emitting one here put `socket` OUTSIDE `daemon` and
+                    // left a stray `}`, so `status --json` was unparseable exactly when
+                    // a daemon was running (found 2026-11-22 by the MCP lane; the
+                    // absent-daemon test asserted brace balance and the live one did
+                    // not, which is how it survived).
                     body = format!(
                         "{{\"running\":true,\"pid\":{pid},\"uptime_s\":{uptime_s},\
                          \"rss_mb\":{rss_mb},\"requests_served\":{served},\
-                         \"residents\":[{}]}}",
+                         \"residents\":[{}]",
                         rows.join(",")
                     );
                 }

@@ -183,6 +183,18 @@ fn status_reports_a_live_daemon() {
     });
     let json = status_json(Some(&socket));
     assert!(json.starts_with("{\"running\":true"), "{json}");
+    // Brace balance with a LIVE daemon: the absent case asserted this and the live
+    // one did not, which is exactly how a stray `}` (and `socket` escaping to the
+    // top level) shipped unparseable JSON on the one path that matters.
+    assert_eq!(
+        json.matches('{').count(),
+        json.matches('}').count(),
+        "unbalanced JSON with a live daemon: {json}"
+    );
+    assert!(
+        !json.contains("},\"socket\""),
+        "`socket` must stay INSIDE the daemon object: {json}"
+    );
     assert!(
         json.contains(&format!("\"pid\":{}", std::process::id())),
         "{json}"

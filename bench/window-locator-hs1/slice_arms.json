@@ -1,0 +1,1504 @@
+{
+ "pools": "bench/window-locator-hs1/pools.json",
+ "artifact": "hs-rerank-1:fa59a8798e868226:609d8f4c067cd395",
+ "arms": [
+  "S1",
+  "S2",
+  "S3"
+ ],
+ "records": [
+  {
+   "idx": 0,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "swapping a temporary ticket for permanent keys",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rank_S1": 8,
+   "rel_logit_S1": -6.554098606109619,
+   "rel_words_S1": [
+    69
+   ],
+   "rank_S2": 6,
+   "rel_logit_S2": -6.737310886383057,
+   "rel_words_S2": [
+    69
+   ],
+   "rank_S3": 6,
+   "rel_logit_S3": -6.737310886383057,
+   "rel_words_S3": [
+    69
+   ]
+  },
+  {
+   "idx": 1,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "keeping a session alive without asking the person to sign in again",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    0
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -3.575514316558838,
+   "rel_words_S1": [
+    69
+   ],
+   "rank_S2": 2,
+   "rel_logit_S2": -3.765655994415283,
+   "rel_words_S2": [
+    69
+   ],
+   "rank_S3": 2,
+   "rel_logit_S3": -3.765655994415283,
+   "rel_words_S3": [
+    69
+   ]
+  },
+  {
+   "idx": 2,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "the control users press to hand off authentication to another service",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -2.737419605255127,
+   "rel_words_S1": [
+    29
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -2.668034553527832,
+   "rel_words_S2": [
+    29
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -2.668034553527832,
+   "rel_words_S3": [
+    29
+   ]
+  },
+  {
+   "idx": 3,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -3.2405846118927,
+   "rel_words_S1": [
+    77
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -3.0763776302337646,
+   "rel_words_S2": [
+    77
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -3.0763776302337646,
+   "rel_words_S3": [
+    77
+   ]
+  },
+  {
+   "idx": 4,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    8
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -5.301651477813721,
+   "rel_words_S1": [
+    77
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -4.375762939453125,
+   "rel_words_S2": [
+    77
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -4.375762939453125,
+   "rel_words_S3": [
+    77
+   ]
+  },
+  {
+   "idx": 5,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "linking stored coordinates to their originating records",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    15
+   ],
+   "rank_S1": 3,
+   "rel_logit_S1": -3.715179443359375,
+   "rel_words_S1": [
+    70
+   ],
+   "rank_S2": 2,
+   "rel_logit_S2": -3.1793739795684814,
+   "rel_words_S2": [
+    70
+   ],
+   "rank_S3": 2,
+   "rel_logit_S3": -3.1793739795684814,
+   "rel_words_S3": [
+    70
+   ]
+  },
+  {
+   "idx": 6,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "how do complementary orderings of answers cooperate",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -7.178738117218018,
+   "rel_words_S1": [
+    98
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -6.073583126068115,
+   "rel_words_S2": [
+    98
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -6.073583126068115,
+   "rel_words_S3": [
+    98
+   ]
+  },
+  {
+   "idx": 7,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    9
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -5.0462446212768555,
+   "rel_words_S1": [
+    105
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -4.5591020584106445,
+   "rel_words_S2": [
+    105
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -4.5591020584106445,
+   "rel_words_S3": [
+    105
+   ]
+  },
+  {
+   "idx": 8,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "where to start when the site is failing",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rank_S1": 2,
+   "rel_logit_S1": -4.134171485900879,
+   "rel_words_S1": [
+    57
+   ],
+   "rank_S2": 2,
+   "rel_logit_S2": -2.5615272521972656,
+   "rel_words_S2": [
+    57
+   ],
+   "rank_S3": 2,
+   "rel_logit_S3": -2.5615272521972656,
+   "rel_words_S3": [
+    57
+   ]
+  },
+  {
+   "idx": 9,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "after uploading, how do we know the change took effect",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rank_S1": 19,
+   "rel_logit_S1": -9.32861328125,
+   "rel_words_S1": [
+    25
+   ],
+   "rank_S2": 20,
+   "rel_logit_S2": -9.231928825378418,
+   "rel_words_S2": [
+    25
+   ],
+   "rank_S3": 20,
+   "rel_logit_S3": -9.231928825378418,
+   "rel_words_S3": [
+    25
+   ]
+  },
+  {
+   "idx": 10,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    43
+   ],
+   "rank_S1": 3,
+   "rel_logit_S1": -6.490311145782471,
+   "rel_words_S1": [
+    40
+   ],
+   "rank_S2": 7,
+   "rel_logit_S2": -6.688826560974121,
+   "rel_words_S2": [
+    40
+   ],
+   "rank_S3": 7,
+   "rel_logit_S3": -6.688826560974121,
+   "rel_words_S3": [
+    40
+   ]
+  },
+  {
+   "idx": 11,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "things i need to restock in the pantry",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -2.276357650756836,
+   "rel_words_S1": [
+    33
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -2.149592638015747,
+   "rel_words_S2": [
+    33
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -2.149592638015747,
+   "rel_words_S3": [
+    33
+   ]
+  },
+  {
+   "idx": 12,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "baking instructions for a sweet dessert",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    12
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -2.268007278442383,
+   "rel_words_S1": [
+    60
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -0.8541920185089111,
+   "rel_words_S2": [
+    60
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -0.8541920185089111,
+   "rel_words_S3": [
+    60
+   ]
+  },
+  {
+   "idx": 13,
+   "stratum": "semantic",
+   "category": "prose",
+   "query": "numbers showing processor load over time",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    17
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -3.784883499145508,
+   "rel_words_S1": [
+    5
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -4.351952075958252,
+   "rel_words_S2": [
+    5
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -4.351952075958252,
+   "rel_words_S3": [
+    5
+   ]
+  },
+  {
+   "idx": 14,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "record of a meltdown with clocks on every line",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -7.160272121429443,
+   "rel_words_S1": [
+    71,
+    21
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -6.831783294677734,
+   "rel_words_S2": [
+    71,
+    21
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -6.831783294677734,
+   "rel_words_S3": [
+    71,
+    21
+   ]
+  },
+  {
+   "idx": 15,
+   "stratum": "semantic",
+   "category": "code",
+   "query": "pulling headlines and anchors from a remote site",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    13
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -0.45556116104125977,
+   "rel_words_S1": [
+    35
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -0.7048110365867615,
+   "rel_words_S2": [
+    35
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -0.7048110365867615,
+   "rel_words_S3": [
+    35
+   ]
+  },
+  {
+   "idx": 16,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "where selected items persist between visits",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    2,
+    6,
+    4,
+    1
+   ],
+   "rank_S1": 4,
+   "rel_logit_S1": -7.2264251708984375,
+   "rel_words_S1": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_S2": 4,
+   "rel_logit_S2": -7.2264251708984375,
+   "rel_words_S2": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_S3": 4,
+   "rel_logit_S3": -7.2264251708984375,
+   "rel_words_S3": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ]
+  },
+  {
+   "idx": 17,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    3,
+    5,
+    6,
+    4,
+    2
+   ],
+   "rank_S1": 12,
+   "rel_logit_S1": -8.435426712036133,
+   "rel_words_S1": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_S2": 15,
+   "rel_logit_S2": -8.435426712036133,
+   "rel_words_S2": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ],
+   "rank_S3": 15,
+   "rel_logit_S3": -8.435426712036133,
+   "rel_words_S3": [
+    68,
+    67,
+    57,
+    68,
+    67
+   ]
+  },
+  {
+   "idx": 18,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "repeating a failed network call with increasing pause",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rank_S1": 0,
+   "rel_logit_S1": null,
+   "rel_words_S1": [],
+   "rank_S2": 0,
+   "rel_logit_S2": null,
+   "rel_words_S2": [],
+   "rank_S3": 0,
+   "rel_logit_S3": null,
+   "rel_words_S3": []
+  },
+  {
+   "idx": 19,
+   "stratum": "semantic",
+   "category": "minified",
+   "query": "how is the amount of everything added up",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 25,
+   "rel_in_union": [],
+   "rank_S1": 0,
+   "rel_logit_S1": null,
+   "rel_words_S1": [],
+   "rank_S2": 0,
+   "rel_logit_S2": null,
+   "rel_words_S2": [],
+   "rank_S3": 0,
+   "rel_logit_S3": null,
+   "rel_words_S3": []
+  },
+  {
+   "idx": 20,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "access_token refresh_token",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 1.677088975906372,
+   "rel_words_S1": [
+    69
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.1246321201324463,
+   "rel_words_S2": [
+    69
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.1246321201324463,
+   "rel_words_S3": [
+    69
+   ]
+  },
+  {
+   "idx": 21,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "token_endpoint grant_type",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    0
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 4.639298439025879,
+   "rel_words_S1": [
+    69
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 5.140223026275635,
+   "rel_words_S2": [
+    69
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 5.140223026275635,
+   "rel_words_S3": [
+    69
+   ]
+  },
+  {
+   "idx": 22,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "maxUnavailable maxSurge",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 2.852631092071533,
+   "rel_words_S1": [
+    40
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.3254647254943848,
+   "rel_words_S2": [
+    40
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.3254647254943848,
+   "rel_words_S3": [
+    40
+   ]
+  },
+  {
+   "idx": 23,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "livenessProbe healthz",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    43
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 2.9928722381591797,
+   "rel_words_S1": [
+    40
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.5248515605926514,
+   "rel_words_S2": [
+    40
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.5248515605926514,
+   "rel_words_S3": [
+    40
+   ]
+  },
+  {
+   "idx": 24,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "kubectl rollout status",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    42
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 2.6641693115234375,
+   "rel_words_S1": [
+    25
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.3639907836914062,
+   "rel_words_S2": [
+    25
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.3639907836914062,
+   "rel_words_S3": [
+    25
+   ]
+  },
+  {
+   "idx": 25,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "docker push registry.example.com",
+   "targets": [
+    "deploy.sh"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    42
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 2.616447925567627,
+   "rel_words_S1": [
+    25
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.4177122116088867,
+   "rel_words_S2": [
+    25
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.4177122116088867,
+   "rel_words_S3": [
+    25
+   ]
+  },
+  {
+   "idx": 26,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "reciprocal rank fusion",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    10
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 5.24432897567749,
+   "rel_words_S1": [
+    98
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 4.788725852966309,
+   "rel_words_S2": [
+    98
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 4.788725852966309,
+   "rel_words_S3": [
+    98
+   ]
+  },
+  {
+   "idx": 27,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "HashMap total_cmp",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    10
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 1.9926557540893555,
+   "rel_words_S1": [
+    98
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.256092071533203,
+   "rel_words_S2": [
+    98
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.256092071533203,
+   "rel_words_S3": [
+    98
+   ]
+  },
+  {
+   "idx": 28,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "is_char_boundary",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 1.556567907333374,
+   "rel_words_S1": [
+    77
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 1.518705129623413,
+   "rel_words_S2": [
+    77
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 1.518705129623413,
+   "rel_words_S3": [
+    77
+   ]
+  },
+  {
+   "idx": 29,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "max_chars",
+   "targets": [
+    "chunker.rs"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    8
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 1.7728397846221924,
+   "rel_words_S1": [
+    77
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.0376572608947754,
+   "rel_words_S2": [
+    77
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.0376572608947754,
+   "rel_words_S3": [
+    77
+   ]
+  },
+  {
+   "idx": 30,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "EGR2 calibration scales",
+   "targets": [
+    "store.rs"
+   ],
+   "n_union": 16,
+   "rel_in_union": [
+    15
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.4822628498077393,
+   "rel_words_S1": [
+    70
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.6856276988983154,
+   "rel_words_S2": [
+    70
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.6856276988983154,
+   "rel_words_S3": [
+    70
+   ]
+  },
+  {
+   "idx": 31,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "Matryoshka leading coordinates",
+   "targets": [
+    "embeddings.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    9
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 5.092412948608398,
+   "rel_words_S1": [
+    105
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 5.348857402801514,
+   "rel_words_S2": [
+    105
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 5.348857402801514,
+   "rel_words_S3": [
+    105
+   ]
+  },
+  {
+   "idx": 32,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "BeautifulSoup html.parser",
+   "targets": [
+    "scraper.py"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    13
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.2977027893066406,
+   "rel_words_S1": [
+    35
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.851189613342285,
+   "rel_words_S2": [
+    35
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.851189613342285,
+   "rel_words_S3": [
+    35
+   ]
+  },
+  {
+   "idx": 33,
+   "stratum": "lexical",
+   "category": "minified",
+   "query": "localStorage basket",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    6,
+    4,
+    2,
+    5,
+    3,
+    1
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 2.683025360107422,
+   "rel_words_S1": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.683025360107422,
+   "rel_words_S2": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.683025360107422,
+   "rel_words_S3": [
+    57,
+    68,
+    67,
+    67,
+    68,
+    67
+   ]
+  },
+  {
+   "idx": 34,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "dark chocolate bar",
+   "targets": [
+    "shopping.txt"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    14
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -1.1426860094070435,
+   "rel_words_S1": [
+    33
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -0.4245389699935913,
+   "rel_words_S2": [
+    33
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -0.4245389699935913,
+   "rel_words_S3": [
+    33
+   ]
+  },
+  {
+   "idx": 35,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "180 C 35 minutes",
+   "targets": [
+    "recipe.md"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    12
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 2.7624521255493164,
+   "rel_words_S1": [
+    60
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 2.683879852294922,
+   "rel_words_S2": [
+    60
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 2.683879852294922,
+   "rel_words_S3": [
+    60
+   ]
+  },
+  {
+   "idx": 36,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "rss_mb latency_ms",
+   "targets": [
+    "metrics.csv"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    17
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.3814735412597656,
+   "rel_words_S1": [
+    5
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.1733083724975586,
+   "rel_words_S2": [
+    5
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.1733083724975586,
+   "rel_words_S3": [
+    5
+   ]
+  },
+  {
+   "idx": 37,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "queue depth saturated",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    16,
+    35
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.713804244995117,
+   "rel_words_S1": [
+    21,
+    71
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.560728073120117,
+   "rel_words_S2": [
+    21,
+    71
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.560728073120117,
+   "rel_words_S3": [
+    21,
+    71
+   ]
+  },
+  {
+   "idx": 38,
+   "stratum": "lexical",
+   "category": "prose",
+   "query": "on-call incident severity",
+   "targets": [
+    "runbook.md"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    45
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.1239171028137207,
+   "rel_words_S1": [
+    57
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.1864099502563477,
+   "rel_words_S2": [
+    57
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 3.1864099502563477,
+   "rel_words_S3": [
+    57
+   ]
+  },
+  {
+   "idx": 39,
+   "stratum": "lexical",
+   "category": "code",
+   "query": "signin onclick",
+   "targets": [
+    "login_page.ts"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    11
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 4.256997585296631,
+   "rel_words_S1": [
+    29
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 4.044084548950195,
+   "rel_words_S2": [
+    29
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 4.044084548950195,
+   "rel_words_S3": [
+    29
+   ]
+  },
+  {
+   "idx": 40,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "which peripheral kept dropping and coming back",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rank_S1": 12,
+   "rel_logit_S1": -9.287849426269531,
+   "rel_words_S1": [
+    110,
+    110
+   ],
+   "rank_S2": 16,
+   "rel_logit_S2": -9.078261375427246,
+   "rel_words_S2": [
+    110,
+    110
+   ],
+   "rank_S3": 13,
+   "rel_logit_S3": -8.468515396118164,
+   "rel_words_S3": [
+    110,
+    110
+   ]
+  },
+  {
+   "idx": 41,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "the machine punished a heavy compilation by terminating it",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rank_S1": 11,
+   "rel_logit_S1": -9.416454315185547,
+   "rel_words_S1": [
+    110,
+    110
+   ],
+   "rank_S2": 12,
+   "rel_logit_S2": -9.32170295715332,
+   "rel_words_S2": [
+    110,
+    110
+   ],
+   "rank_S3": 12,
+   "rel_logit_S3": -9.265700340270996,
+   "rel_words_S3": [
+    110,
+    110
+   ]
+  },
+  {
+   "idx": 42,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "the disk turned unwritable following metadata damage",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    36,
+    37
+   ],
+   "rank_S1": 6,
+   "rel_logit_S1": -7.619064807891846,
+   "rel_words_S1": [
+    110,
+    110
+   ],
+   "rank_S2": 4,
+   "rel_logit_S2": -7.45644998550415,
+   "rel_words_S2": [
+    110,
+    110
+   ],
+   "rank_S3": 4,
+   "rel_logit_S3": -7.480502128601074,
+   "rel_words_S3": [
+    110,
+    110
+   ]
+  },
+  {
+   "idx": 43,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": -4.769327163696289,
+   "rel_words_S1": [
+    14,
+    109
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -4.7758564949035645,
+   "rel_words_S2": [
+    14,
+    110
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -4.7758564949035645,
+   "rel_words_S3": [
+    14,
+    110
+   ]
+  },
+  {
+   "idx": 44,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "background dump finished and how big was it",
+   "targets": [
+    "app.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    35,
+    16
+   ],
+   "rank_S1": 2,
+   "rel_logit_S1": -7.239081382751465,
+   "rel_words_S1": [
+    71,
+    21
+   ],
+   "rank_S2": 2,
+   "rel_logit_S2": -7.107676029205322,
+   "rel_words_S2": [
+    71,
+    21
+   ],
+   "rank_S3": 2,
+   "rel_logit_S3": -7.107676029205322,
+   "rel_words_S3": [
+    71,
+    21
+   ]
+  },
+  {
+   "idx": 45,
+   "stratum": "semantic",
+   "category": "logs",
+   "query": "excessive heat triggered an emergency halt",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 25,
+   "rel_in_union": [
+    37
+   ],
+   "rank_S1": 10,
+   "rel_logit_S1": -10.491911888122559,
+   "rel_words_S1": [
+    110
+   ],
+   "rank_S2": 18,
+   "rel_logit_S2": -10.900041580200195,
+   "rel_words_S2": [
+    110
+   ],
+   "rank_S3": 5,
+   "rel_logit_S3": -8.017626762390137,
+   "rel_words_S3": [
+    110
+   ]
+  },
+  {
+   "idx": 46,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Out of memory: Killed process",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    38,
+    36
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 4.141050815582275,
+   "rel_words_S1": [
+    110,
+    109,
+    110
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 4.069623947143555,
+   "rel_words_S2": [
+    110,
+    110,
+    110
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 4.350039482116699,
+   "rel_words_S3": [
+    110,
+    110,
+    110
+   ]
+  },
+  {
+   "idx": 47,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Failed password for invalid user",
+   "targets": [
+    "syslog.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    39,
+    38
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.649470806121826,
+   "rel_words_S1": [
+    14,
+    109
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": -2.899860382080078,
+   "rel_words_S2": [
+    14,
+    110
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": 1.342940330505371,
+   "rel_words_S3": [
+    14,
+    110
+   ]
+  },
+  {
+   "idx": 48,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "device descriptor read/64",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rank_S1": 1,
+   "rel_logit_S1": 3.701242685317993,
+   "rel_words_S1": [
+    110,
+    110
+   ],
+   "rank_S2": 1,
+   "rel_logit_S2": 3.9642996788024902,
+   "rel_words_S2": [
+    110,
+    110
+   ],
+   "rank_S3": 1,
+   "rel_logit_S3": -0.5563373565673828,
+   "rel_words_S3": [
+    110,
+    110
+   ]
+  },
+  {
+   "idx": 49,
+   "stratum": "lexical",
+   "category": "logs",
+   "query": "Call Trace",
+   "targets": [
+    "dmesg.log"
+   ],
+   "n_union": 15,
+   "rel_in_union": [
+    37,
+    36
+   ],
+   "rank_S1": 13,
+   "rel_logit_S1": -10.81518840789795,
+   "rel_words_S1": [
+    110,
+    110
+   ],
+   "rank_S2": 13,
+   "rel_logit_S2": -10.875345230102539,
+   "rel_words_S2": [
+    110,
+    110
+   ],
+   "rank_S3": 2,
+   "rel_logit_S3": -7.371710300445557,
+   "rel_words_S3": [
+    110,
+    110
+   ]
+  }
+ ],
+ "timings_s": {
+  "S1": 38.56116032600403,
+  "S2": 33.83563995361328,
+  "S3": 33.60799789428711
+ },
+ "max_pair_tokens": 806,
+ "n_pairs": 3213
+}

@@ -390,10 +390,18 @@ class TestEndToEnd:
         assert out["results"], "filtered search should still find vectors.txt"
         assert all(r["path"].endswith("vectors.txt") for r in out["results"])
 
-    def test_search_no_results_quirk_normalised(self, client: EgrClient) -> None:
+    def test_search_no_results_returns_empty_list(self, client: EgrClient) -> None:
+        """Current binaries emit real JSON with an empty ``results`` array for
+        a ``--path`` filter that matches nothing (the literal ``no results``
+        text is a <= 0.5.x quirk, kept only as compatibility in ``run_egr``).
+        The shaper's legacy branch is covered separately by
+        ``TestHelpers.test_shape_no_results_quirk``."""
         out = client.search(query="anything", path="no/such/subpath", k=5)
         assert out["results"] == []
-        assert "note" in out and "index" in out["note"]
+        assert "note" not in out, (
+            "current binary returns real JSON; the legacy 'no results' note "
+            "must not be invented for it"
+        )
 
     def test_search_rejects_bad_detail(self, client: EgrClient) -> None:
         with pytest.raises(EgrUsageError, match="detail"):

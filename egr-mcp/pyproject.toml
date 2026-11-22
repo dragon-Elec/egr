@@ -8,7 +8,13 @@ version = "0.1.0"
 description = "FastMCP (stdio) server wrapping the `egr` hybrid BM25+embedding search CLI"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["fastmcp>=4.1,<5"]
+dependencies = [
+    # Pinned exactly: FastMCP's tool/schema API moved between 4.x minors, and
+    # this package relies on `app.list_tools()` returning parameter schemas and
+    # on `Literal[...]` rendering as a JSON enum. A floating range would let a
+    # clean checkout resolve a version whose API differs.
+    "fastmcp==4.2.4",
+]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

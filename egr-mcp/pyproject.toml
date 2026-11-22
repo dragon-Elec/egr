@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "egr-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "FastMCP (stdio) server wrapping the `egr` hybrid BM25+embedding search CLI"
 readme = "README.md"
 requires-python = ">=3.11"

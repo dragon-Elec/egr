@@ -18,7 +18,6 @@ from egr_mcp.client import (
     EgrClient,
     EgrCommandError,
     EgrJsonError,
-    _repair_trailing_brace,
     resolve_binary,
     shape_quick_results,
     shape_search_results,
@@ -31,43 +30,86 @@ except EgrBinaryMissingError:  # pragma: no cover - environment guard
 
 
 # ----------------------------------------------------------------------
-# The trailing-brace repair (known binary defect)
+# status --json parses as-is, with and without a resident daemon
 # ----------------------------------------------------------------------
 
 
-class TestTrailingBraceRepair:
-    def test_repairs_exactly_one_surplus_brace(self) -> None:
-        good = '{"root":"/x","indexed":true,"daemon":{"running":true}}'
-        repaired = _repair_trailing_brace(good + "}")
-        assert repaired == json.loads(good)
+class TestStatusEnvelopeParses:
+    """`egr status --json` once emitted one surplus '}' whenever a daemon was
+    resident (3 open / 4 close braces), so the envelope was invalid JSON
+    exactly when the daemon answer mattered. Fixed in the binary at 60932cb.
 
-    def test_leaves_valid_json_alone_by_refusing(self) -> None:
-        """Valid JSON never reaches the repair; if it did, removing a brace
-        would corrupt it, so the helper must decline."""
-        assert _repair_trailing_brace('{"a":1}') is None
+    These tests assert the boundary parses the bytes *as printed*, in both
+    states, so a re-break fails here loudly instead of being healed by a shim.
+    There is deliberately no repair path in client.py to fall back on.
+    """
 
-    def test_declines_other_corruption(self) -> None:
-        for text in (
-            '{"a":1',
-            '{"a":1} trailing',
-            'not json }}',
-            '{"a":1}}}',  # two surplus braces: ambiguous, do not guess
-            "",
-        ):
-            assert _repair_trailing_brace(text) is None, text
+    @staticmethod
+    def _raw_status(root: Path) -> str:
+        """The exact stdout of `status --json`, bypassing the client."""
+        import subprocess
 
-    def test_declines_non_object(self) -> None:
-        assert _repair_trailing_brace("[1,2]}") is None
+        if BIN is None:  # pragma: no cover - module-level skip already covers
+            pytest.skip("egr binary not found")
+        proc = subprocess.run(
+            [BIN, "--quiet", "--json", "--root", str(root), "status"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=True,
+        )
+        return proc.stdout
 
-    def test_live_status_parses_despite_defect(self) -> None:
-        """End-to-end: `status` on a real root must not raise even though the
-        binary appends a brace when a daemon is running."""
+    def test_braces_are_balanced_idle(self) -> None:
+        """Idle: no daemon answer, and the envelope must still be balanced."""
         if BIN is None:
             pytest.skip("egr binary not found")
-        client = EgrClient(root=Path("/tmp/opencode"))
+        raw = self._raw_status(Path("/tmp/opencode"))
+        assert raw.count("{") == raw.count("}"), (
+            f"unbalanced JSON from `status --json`: {raw.count('{')} open / "
+            f"{raw.count('}')} close\n{raw[:400]}"
+        )
+        json.loads(raw)  # raises if the wire format regressed
+
+    def test_parses_with_a_resident_daemon(self) -> None:
+        """The regression that mattered: a live daemon must not corrupt the
+        envelope, and `socket` must stay inside the daemon object."""
+        if BIN is None:
+            pytest.skip("egr binary not found")
+        client = EgrClient(root="/tmp/opencode")
+        # A quick call guarantees a daemon with a resident, so the branch that
+        # used to emit the extra brace is the branch under test.
+        client.quick(query="token", path="../probe/corpus", k=1)
+        raw = self._raw_status(Path("/tmp/opencode"))
+        assert raw.count("{") == raw.count("}"), (
+            f"unbalanced JSON with a live daemon: {raw.count('{')} open / "
+            f"{raw.count('}')} close\n{raw[:400]}"
+        )
+        parsed = json.loads(raw)
+        assert parsed["daemon"]["running"] is True
+        assert "socket" in parsed["daemon"], "socket must be nested in daemon"
+        assert "socket" not in parsed, "socket must not escape to the top level"
+
+    def test_client_status_does_not_need_a_repair(self) -> None:
+        """End-to-end through the shim: the parsed dict comes back intact."""
+        if BIN is None:
+            pytest.skip("egr binary not found")
+        client = EgrClient(root="/tmp/opencode")
         out = client.status()
         assert "indexed" in out
         assert "daemon" in out
+        assert "binary_version" in out
+
+    def test_malformed_envelope_still_raises(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The other half of the rule: with no repair path, a genuinely broken
+        envelope must raise rather than be silently accepted."""
+        stub = tmp_path / "egr-badjson"
+        stub.write_text('#!/bin/sh\necho \'{"a":1}}\'\nexit 0\n')
+        stub.chmod(0o755)
+        monkeypatch.setenv("EGR_BIN", str(stub))
+        client = EgrClient(root=tmp_path)
+        with pytest.raises(EgrJsonError):
+            client.run_egr(args=["status"])
 
 
 # ----------------------------------------------------------------------

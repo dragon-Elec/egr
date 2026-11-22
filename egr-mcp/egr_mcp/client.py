@@ -498,33 +498,6 @@ def validate_detail(detail: str) -> str:
     return detail
 
 
-def _repair_trailing_brace(text: str) -> dict[str, Any] | None:
-    """Recover a JSON object that is followed by one surplus closing brace.
-
-    Known binary defect, observed on the Nov 22 build: ``egr status --json``
-    emits ``{..."socket":"..."}}`` — one extra ``}`` — **whenever a daemon is
-    running**, so the envelope is invalid JSON exactly when the daemon answer
-    is most interesting. With no daemon the same command parses fine.
-
-    This repairs the narrow shape only: the longest prefix that is a complete
-    JSON object, with nothing after it but one or more ``}``. Anything else
-    returns ``None`` and the caller raises :class:`EgrJsonError` unchanged.
-    The repair is deliberately loud (caller logs a WARNING) — a shim that
-    silently papers over a broken wire format hides the bug from the person
-    who can fix it.
-    """
-    if not text.endswith("}"):
-        return None
-    candidate = text[:-1].rstrip()
-    if not candidate.endswith("}"):
-        return None
-    try:
-        parsed = json.loads(candidate)
-    except json.JSONDecodeError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
 def tail(text: str, limit: int = 2000) -> str:
     """Return the last ``limit`` characters of ``text`` (diagnostic tail)."""
     if len(text) <= limit:
@@ -651,21 +624,16 @@ class EgrClient:
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError as exc:
-            repaired = _repair_trailing_brace(text)
-            if repaired is None:
-                raise EgrJsonError(
-                    command=command,
-                    stdout_head=stdout[:500],
-                    stderr_tail=tail(stderr),
-                ) from exc
-            print(
-                "egr-mcp WARNING: egr emitted one extra '}' after a complete "
-                "JSON object (known binary defect in `status --json` when a "
-                "daemon is running); repaired the envelope. Fix the binary — "
-                "this shim must not keep compensating.",
-                file=sys.stderr,
-            )
-            parsed = repaired
+            # No repair here, deliberately. `egr status --json` once emitted one
+            # surplus '}' whenever a daemon was resident (fixed in the binary at
+            # 60932cb); a shim that heals a malformed envelope would also mask a
+            # future regression of the same shape, which is the worse failure.
+            # A broken wire format must fail loudly at the boundary.
+            raise EgrJsonError(
+                command=command,
+                stdout_head=stdout[:500],
+                stderr_tail=tail(stderr),
+            ) from exc
         if not isinstance(parsed, dict):
             raise EgrJsonError(
                 command=command,

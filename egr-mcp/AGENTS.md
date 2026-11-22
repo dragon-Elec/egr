@@ -81,10 +81,12 @@ the tool/schema API — check `fastmcp.__version__` before trusting any docs.
   not have, change the CLI (or report it) — never reimplement it here.
 - **Report quirks, don't paper over them.** If `egr` returns something
   surprising, normalise it *and* document it in `README.md`, with the version it
-  was observed on. The `status --json` trailing-brace repair in `run_egr` is the
-  current example: it is narrow, it logs a WARNING, and it must be deleted when
-  the binary is fixed. A shim that silently compensates hides the bug from the
-  person who can fix it.
+  was observed on. But **never repair a malformed wire format**: a shim that
+  heals a broken envelope also masks the next regression of the same shape,
+  which is the worse failure. A `status --json` brace defect was fixed in the
+  binary (`60932cb`) rather than compensated for here, and `tests/test_envelope.py`
+  now asserts the envelope parses as printed — both idle and with a resident
+  daemon — so a re-break fails at the boundary.
 - **Docstrings are the tool schema.** FastMCP derives the schema from type hints
   and docstrings; a vague docstring is a vague tool. Keep them precise about
   cost (`show=true` is expensive) and defaults.

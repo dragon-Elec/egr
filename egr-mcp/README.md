@@ -214,18 +214,27 @@ invent flags the binary lacks.**
 
 ## Known `egr` quirks and defects
 
-1. **`status --json` emits one extra `}` when a daemon is running** (Nov 22
-   build). With no daemon the same command parses. The wrapper repairs this
-   narrow shape and logs a WARNING to stderr — it is a workaround, not a
-   feature, and should be deleted when the binary is fixed.
-   `tests/test_envelope.py` pins both the repair and its narrowness.
-2. A `search` whose `--path` filter matches nothing printed the literal text
+1. **`status --json` emitted one surplus `}` with a resident daemon** (Nov 22
+   build, up to `60932cb`). It was invalid JSON exactly when the daemon answer
+   mattered, because `status_json` closed the daemon object and then appended
+   `socket` with another brace. **Fixed in the binary**; the wrapper has no
+   repair path and must not grow one — a shim that heals a malformed envelope
+   would also mask a future regression of the same shape. `tests/test_envelope.py`
+   asserts the envelope parses as printed, both idle and with a resident daemon,
+   so a re-break fails at the boundary.
+2. **`quick`'s `cosine` is a rerank logit, not a cosine** — unbounded, often
+   negative. `cosine_source` is the only thing that distinguishes it:
+   `"rerank"` (hs1 cross-encoder logit) vs `"rerank_cosine"` (`--judge
+   embedder`, genuinely 0..1). The wrapper passes `cosine_source` through
+   unconditionally and documents the pair, because without it a negative
+   "cosine" reads as a broken number. Open on the Rust side: rename the field.
+3. A `search` whose `--path` filter matches nothing printed the literal text
    `no results` (not JSON) with exit 0 up to egr 0.5.x. Current builds emit
    real JSON with an empty `results` array; the normalisation remains only as
    compatibility for an old binary.
-3. `egr search` with an empty query errors (exit 1) with a structured
+4. `egr search` with an empty query errors (exit 1) with a structured
    `{"error":{"message","hint"}}`; the wrapper propagates both verbatim.
-4. `--detail full` emits `match` **or** `body` per hit (contract:
+5. `--detail full` emits `match` **or** `body` per hit (contract:
    `match?|body?`); `--show` is a deprecated alias for `--detail full`. The
    wrapper always passes `--detail` explicitly and never `--show`.
 

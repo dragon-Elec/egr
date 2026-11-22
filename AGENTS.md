@@ -290,8 +290,9 @@ flex-only default build never compiles the SPIR-V stack.
 child, or a session dying without a result is STOP-AND-REPORT.
 
 **`cargo test --release` runs under `bench/tools/sentinel.py`.** The test binary
-peaks ~1.9 GB RSS on its own (measured 2026-11-21: `--bin egr` 1,913 MB, full
-suite 1,855 MB) before anything else is considered, and the box's desktop floor
+peaks ~2.0 GB RSS on its own (measured 2026-11-22 by rusage: `--bin egr`
+**2,032 MB** peak, 50 s wall; an earlier 2026-11-21 run read 1,913 MB, so treat
+1.9-2.0 GB as the band) before anything else is considered, and the box's desktop floor
 is ~2.2 GB. An unwrapped run therefore has no headroom to be wrong in, and a
 previous suite was OOM-killed at 5.0 GB *total-vm* while reporting 976 MB RSS —
 `ps` RSS under-reports a Rust test binary, so "it looked small" is not evidence:

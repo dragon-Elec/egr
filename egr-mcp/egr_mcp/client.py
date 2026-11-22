@@ -1,36 +1,23 @@
 """Thin, testable subprocess wrapper around the ``egr`` hybrid-search CLI.
 
 All process plumbing for the MCP server lives in this module so it can be
-exercised directly (pytest, REPL) without any MCP machinery.
+exercised directly (pytest, REPL) without any MCP machinery. Response shaping
+lives in :mod:`egr_mcp.shaping` so it can be tested with no binary at all.
 
-Key design points (matching how ``egr`` actually behaves, verified against
-egr 0.5.0):
+Key design points (matching how ``egr`` actually behaves):
 
 * ``egr`` is invoked with ``--quiet --json`` on every data call: stdout is
   pure JSON, and stderr stays quiet save for warnings. ``EGR_QUIET=1`` is
   additionally exported in the child environment as belt-and-braces.
 * stderr is diagnostic, never the success signal. Only a nonzero exit is a
-  failure, and then the tail of stderr (last ~2000 chars) is included in the
-  error so callers can act on it.
+  failure, and then the structured ``{"error":{"message","hint"}}`` envelope
+  is preferred over the stderr tail, because the hint is what an agent can act
+  on.
 * Every invocation has a timeout. On timeout the child is killed and
   :class:`EgrTimeoutError` (naming the command and the elapsed limit) is
   raised. Nothing is ever retried; a retried ``index`` would double work.
-  For ``index`` specifically, a killed run leaves *committed* work behind —
-  the run is incremental, so the same command resumes; the error says so.
-* ``egr search`` with a missing/empty index exits 1 with a structured
-  ``{"error":{"message","hint"}}`` whose hint says ``run 'egr index <path>'
-  first``; that arrives here as :class:`EgrCommandError` with the hint
-  attached.
-* One quirk is normalised rather than passed through: a ``search`` that
-  applies an unknown/inapplicable ``--path`` filter (and no other match)
-  prints the literal text ``no results`` on stdout (not JSON) and exits 0.
-  :meth:`EgrClient.run_egr` turns that into ``{"no_results": true}`` so
-  downstream code never sees non-JSON. Any other non-JSON stdout on exit 0
-  raises :class:`EgrJsonError` with the first 500 chars of stdout and stderr.
-* Search responses are shaped by **explicit key selection**: known keys are
-  taken, unknown keys are dropped, so additive changes in the binary never
-  leak surprise fields into an agent's context. Renames and removals in the
-  binary are breaking and bump :data:`MIN_EGR_VERSION`; additions are not.
+* The shim never computes. It selects keys, truncates for display, and passes
+  citations through verbatim — see :mod:`egr_mcp.shaping`.
 """
 
 from __future__ import annotations
@@ -43,28 +30,74 @@ import sys
 from pathlib import Path
 from typing import Any
 
-#: Absolute fallback path to the pre-built binary (used when EGR_BIN is unset
-#: and no ``egr`` is on PATH). Points into the repository the binary ships
-#: from; read-only for this package.
-_DEFAULT_BIN = Path(
-    "/media/ray/data/maintainance/basic-RE/egr/target/release/egr"
+from .shaping import (
+    BODY_CHAR_LIMIT,
+    shape_drop,
+    shape_index_summary,
+    shape_quick_results,
+    shape_search_results,
+    shape_status,
+    shape_status_fleet,
 )
 
-#: Lowest ``egr`` version this wrapper's search-result shaping is correct
-#: for. A binary **rename or removal** of a key this wrapper selects bumps
-#: the floor; a purely additive key does not (explicit key selection simply
-#: ignores it). Checked once at startup; enforced per call.
+__all__ = [
+    "BODY_CHAR_LIMIT",
+    "EgrBinaryMissingError",
+    "EgrCapabilityError",
+    "EgrClient",
+    "EgrCommandError",
+    "EgrError",
+    "EgrJsonError",
+    "EgrTimeoutError",
+    "EgrUsageError",
+    "EgrVersionError",
+    "MIN_EGR_VERSION",
+    "check_capabilities",
+    "check_version",
+    "clamp_k",
+    "clamp_per_file",
+    "ensure_version_ok",
+    "index_timeout_from_env",
+    "quick_timeout_from_env",
+    "resolve_binary",
+    "shape_quick_results",
+    "shape_search_results",
+    "shape_status_fleet",
+    "tail",
+    "validate_detail",
+]
+
+#: Fallback path to the pre-built binary, derived from THIS file so a checkout
+#: works without configuration and no machine-specific absolute path is baked
+#: in. Order of precedence is EGR_BIN, then PATH, then this — see
+#: :func:`resolve_binary`. In an editable install (``pip install -e .``) the
+#: package lives at ``<repo>/egr-mcp/egr_mcp/``, so this resolves to
+#: ``<repo>/target/release/egr``.
+_DEFAULT_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "egr"
+
+#: Coarse version floor. A binary **rename or removal** of a key this wrapper
+#: selects bumps the floor; a purely additive key does not (explicit key
+#: selection simply ignores it).
+#:
+#: This floor is deliberately *not* raised to the version that introduced
+#: ``quick``: ``egr --version`` still reports ``0.7.0`` for a codebase many
+#: milestones newer, so a version number cannot distinguish a binary that has
+#: ``quick`` from one that does not. :func:`check_capabilities` answers that
+#: question by probing, which is the only honest test.
 MIN_EGR_VERSION = "0.5.0"
 
-#: Hard cap on ``body`` text length (characters) for ``detail="full"``.
-BODY_CHAR_LIMIT = 2000
-
-#: Default timeout (seconds) for interactive-scale commands (search/status/drop).
+#: Default timeout (seconds) for interactive-scale commands.
 DEFAULT_TIMEOUT_SECONDS = 120.0
 
 #: Default timeout (seconds) for ``index``; indexing a large tree can take
 #: minutes (~8 min per 4 MB measured). Overridable via ``EGR_MCP_INDEX_TIMEOUT``.
 DEFAULT_INDEX_TIMEOUT_SECONDS = 1800.0
+
+#: Default timeout (seconds) for ``quick``. ``quick`` refuses on its own
+#: ``--budget`` (default 10 s) *before* embedding, so this is only the outer
+#: guard: a cold judge load plus a large tree can exceed the budget without
+#: the binary noticing. Overridable via ``EGR_MCP_QUICK_TIMEOUT``.
+DEFAULT_QUICK_TIMEOUT_SECONDS = 300.0
 
 
 class EgrError(Exception):
@@ -78,17 +111,12 @@ class EgrError(Exception):
 class EgrBinaryMissingError(EgrError):
     """No usable ``egr`` binary could be resolved."""
 
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.message = message
-
 
 class EgrVersionError(EgrError):
     """The resolved ``egr`` binary is older than :data:`MIN_EGR_VERSION`.
 
     Raised per call (never hard-exit: a startup message never reaches an
-    agent's transcript, but an error on the first tool call does). The
-    message names the found version, the required floor, and the fix.
+    agent's transcript, but an error on the first tool call does).
     """
 
     def __init__(self, found: str, floor: str = MIN_EGR_VERSION) -> None:
@@ -99,7 +127,31 @@ class EgrVersionError(EgrError):
             f"requires >= {floor}. Fix: install egr >= {floor} (e.g. rebuild "
             "the egr binary and point EGR_BIN at it), then retry."
         )
-        self.message = str(self)
+
+
+class EgrCapabilityError(EgrError):
+    """The binary passes the version floor but lacks a capability we expose.
+
+    This is the honest replacement for a version lie: ``egr --version`` says
+    ``0.7.0`` for builds many milestones apart, so a 0.7.0 floor is satisfied
+    by an installed binary that has no ``quick`` and no ``--judge``. The probe
+    is what distinguishes them.
+    """
+
+    def __init__(self, missing: list[str], version: str) -> None:
+        self.missing = missing
+        self.version = version
+        rendered = "; ".join(missing)
+        super().__init__(
+            f"egr binary {version!r} passes the version floor but is missing "
+            f"required capability: {rendered}. The version string cannot tell "
+            "these builds apart (it reads 0.7.0 across many milestones), so "
+            "egr-mcp probes the binary instead. Fix: rebuild egr from the "
+            "current tree (`cargo build --release`) and point EGR_BIN at that "
+            "binary, or reinstall the packaged egr."
+        )
+
+
 class EgrTimeoutError(EgrError):
     """``egr`` did not finish within the allotted time and was killed."""
 
@@ -112,16 +164,13 @@ class EgrTimeoutError(EgrError):
             f"killed (no retry attempted); for `index` the state may be "
             f"partial — the same command resumes incrementally: {rendered!r}"
         )
-        self.message = str(self)
 
 
 class EgrCommandError(EgrError):
-    """``egr`` exited nonzero; ``stderr_tail`` carries its diagnostics.
+    """``egr`` exited nonzero; the structured envelope carries the hint.
 
-    Since egr 0.4.0 the binary also emits a structured
-    ``{"error": {"message", "hint"}}`` envelope on stdout when invoked with
-    ``--json``. When present it is preferred (it carries the actionable
-    ``hint``), and ``stderr_tail`` is kept as supporting detail.
+    ``hint`` is kept as its own attribute so the MCP layer can surface it
+    intact rather than burying it in a rendered string.
     """
 
     def __init__(
@@ -139,7 +188,6 @@ class EgrCommandError(EgrError):
         self.hint = hint
         rendered = " ".join(command) if command else "<empty argv>"
         if message:
-            # Structured error: lead with what went wrong and what to do.
             msg = f"egr error (exit {returncode}): {message}"
             if hint:
                 msg = f"{msg}\nfix: {hint}"
@@ -150,7 +198,6 @@ class EgrCommandError(EgrError):
             if stderr_tail:
                 msg = f"{msg}\negr stderr (tail):\n{stderr_tail}"
         super().__init__(msg)
-        self.message = str(self)
 
 
 class EgrJsonError(EgrError):
@@ -170,7 +217,6 @@ class EgrJsonError(EgrError):
         if stderr_tail:
             msg += f"\negr stderr (tail):\n{stderr_tail}"
         super().__init__(msg)
-        self.message = str(self)
 
 
 class EgrUsageError(EgrError):
@@ -197,7 +243,6 @@ def resolve_binary(explicit: str | None = None) -> Path:
     ``shutil.which("egr")``, else the built-in absolute fallback path.
 
     :raises EgrBinaryMissingError: if nothing resolves to an existing file.
-    :returns: absolute :class:`~pathlib.Path` to the binary.
     """
     if explicit:
         candidate = Path(explicit).expanduser()
@@ -226,14 +271,8 @@ def resolve_binary(explicit: str | None = None) -> Path:
 
 
 def parse_egr_version(text: str) -> tuple[int, ...] | None:
-    """Parse ``egr 0.5.0`` (or a bare ``0.5.0``) into a comparable tuple.
-
-    Returns ``None`` when no version number can be extracted — an unparseable
-    version is treated as a skew signal by :func:`check_version` only when it
-    is a genuine failure; here it is simply reported.
-    """
+    """Parse ``egr 0.5.0`` (or a bare ``0.5.0``) into a comparable tuple."""
     text = text.strip()
-    # Tolerate "egr 0.5.0", "0.5.0", "egr 0.5.0-abc123", "egr 0.5.0 (rev)".
     for token in text.replace("(", " ").replace(")", " ").split():
         parts = token.lstrip("v").split(".")
         if not parts or not parts[0].isdigit():
@@ -279,27 +318,124 @@ def probe_version(binary: Path, timeout: float = 30.0) -> str:
     return proc.stdout.strip()
 
 
-#: Version verdicts, frozen once per resolved binary path:
-#: ``{binary_path: (version_text, problem_or_None)}``. Keyed by path so a
-#: different ``EGR_BIN`` (tests, an upgraded install) re-probes instead of
-#: inheriting another binary's verdict. This is the module's one sanctioned
-#: piece of startup state, alongside the resolved default root.
+def check_version(version_text: str, floor: str = MIN_EGR_VERSION) -> str | None:
+    """Return an error string when ``version_text`` is below ``floor``.
+
+    ``None`` means at/above the floor, or unparseable — an unparseable version
+    stays quiet rather than blocking a possibly-fine binary, since
+    :func:`check_capabilities` is the real gate.
+    """
+    parsed = parse_egr_version(version_text)
+    if parsed is None:
+        return None
+    floor_parts = tuple(int(p) for p in floor.split("."))
+    if parsed < floor_parts:
+        return (
+            f"egr binary too old: found '{version_text}', required floor "
+            f"is {floor}. Fix: install egr >= {floor}, then retry."
+        )
+    return None
+
+
+# ----------------------------------------------------------------------
+# Capability probing: the honest gate
+# ----------------------------------------------------------------------
+
+#: Probes run per binary path: ``{binary: [missing, ...]}``. A different
+#: ``EGR_BIN`` re-probes instead of inheriting another binary's verdict.
+_CAPABILITY_VERDICTS: dict[str, list[str]] = {}
 _VERSION_VERDICTS: dict[str, tuple[str, str | None]] = {}
 
 
+def _run_probe(binary: Path, args: list[str], timeout: float = 30.0) -> str:
+    """Run a cheap probe (help text / control op) and return combined output."""
+    command = [str(binary), *args]
+    try:
+        proc = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=False,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise EgrTimeoutError(command=command, timeout=timeout) from None
+    return f"{proc.stdout}\n{proc.stderr}"
+
+
+def _probe_quick_judge(binary: Path) -> str | None:
+    """``quick`` exists AND carries ``--judge``: one probe, two facts.
+
+    Chosen because ``quick`` is the verb this wrapper newly exposes and
+    ``--judge`` is the flag it newly forwards; a binary with ``quick`` but no
+    ``--judge`` would accept the tool call and silently rank with a different
+    stage-2 than the docstring promises. ``--help`` costs no model load and no
+    index read, so it is safe to run once per binary.
+    """
+    text = _run_probe(binary, ["quick", "--help"])
+    if "--judge" not in text:
+        if "quick" in text and "Usage:" in text:
+            return "`quick` exists but has no `--judge` flag"
+        return "no `quick` subcommand (this build predates index-free search)"
+    return None
+
+
+def _probe_fleet(binary: Path) -> str | None:
+    """``status --fleet --json`` must exist and emit a parseable fleet object.
+
+    A control op on the daemon's listener thread: no model load, no queue wait.
+    Parsing the envelope (rather than grepping help text) also catches a build
+    whose fleet JSON is malformed, which is what an agent's daemon view depends
+    on.
+    """
+    text = _run_probe(binary, ["--quiet", "--json", "status", "--fleet"])
+    if "--fleet" in text and "unexpected argument" in text:
+        return "no `status --fleet` flag (cannot list daemons)"
+    try:
+        parsed = json.loads(text.strip())
+    except json.JSONDecodeError:
+        return "`status --fleet --json` did not emit parseable JSON"
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("fleet"), list):
+        return "`status --fleet --json` did not emit a `fleet` array"
+    return None
+
+
+def check_capabilities(version: str | None = None) -> list[str]:
+    """Probe the resolved binary for the capabilities this wrapper exposes.
+
+    Returns the list of human-readable gaps (empty means all present), and
+    caches the verdict per binary path. Probes: ``quick --help`` (verb +
+    ``--judge``) and ``status --fleet --json`` (fleet envelope).
+
+    Why probe rather than compare versions: ``egr --version`` reports ``0.7.0``
+    for a codebase ten milestones newer, and a genuinely old installed 0.7.0
+    passes a 0.7.0 floor while lacking both ``quick`` and ``--judge``. A
+    version comparison cannot answer "does this binary have the flag"; running
+    the binary can.
+    """
+    binary = resolve_binary()
+    key = str(binary)
+    cached = _CAPABILITY_VERDICTS.get(key)
+    if cached is not None:
+        return cached
+    missing: list[str] = []
+    for probe in (_probe_quick_judge, _probe_fleet):
+        gap = probe(binary)
+        if gap:
+            missing.append(gap)
+    _CAPABILITY_VERDICTS[key] = missing
+    return missing
+
+
 def ensure_version_ok() -> str:
-    """Probe ``egr --version`` once per binary; enforce :data:`MIN_EGR_VERSION`.
+    """Probe ``egr --version`` once per binary; enforce the coarse floor.
 
-    Returns the version text (e.g. ``egr 0.5.0``). Below the floor: prints a
-    one-line ERROR to stderr naming both versions and the fix (a startup
-    message never reaches an agent's transcript — the per-call
-    :class:`EgrVersionError` raised here is what actually informs it), then
-    raises that error on this and every subsequent call through the same
-    binary. Above the floor, additive binary keys are absorbed by the
-    explicit-key shaping, so no wrapper release is needed for additions.
+    Returns the version text (e.g. ``egr 0.7.0``). Below the floor: prints a
+    one-line ERROR to stderr and raises :class:`EgrVersionError` on this and
+    every subsequent call through the same binary.
 
-    A probe failure (missing/timeout/nonzero-exit binary) is NOT cached:
-    the underlying error propagates untouched.
+    A probe failure (missing/timeout/nonzero-exit binary) is NOT cached.
     """
     binary = resolve_binary()
     key = str(binary)
@@ -316,32 +452,17 @@ def ensure_version_ok() -> str:
     return version
 
 
-def check_version(version_text: str, floor: str = MIN_EGR_VERSION) -> str | None:
-    """Return a per-call error string when ``version_text`` is below ``floor``.
-
-    ``None`` means the version is at/above the floor (or could not be
-    parsed, in which case we stay quiet rather than block a possibly-fine
-    binary — the shaping is additive-tolerant anyway).
-    """
-    parsed = parse_egr_version(version_text)
-    if parsed is None:
-        return None
-    floor_parts = tuple(int(p) for p in floor.split("."))
-    if parsed < floor_parts:
-        return (
-            f"egr binary too old: found '{version_text}', required floor "
-            f"is {floor}. Fix: install egr >= {floor}, then retry."
-        )
-    return None
+def ensure_capabilities_ok() -> str:
+    """Version floor first, then the capability probe. Returns the version."""
+    version = ensure_version_ok()
+    missing = check_capabilities(version)
+    if missing:
+        raise EgrCapabilityError(missing=missing, version=version)
+    return version
 
 
 def clamp_k(k: int) -> int:
-    """Clamp ``k`` into egr's accepted 1..=100 range, client-side.
-
-    egr clamps ``--k`` itself, but we never want to send garbage: values
-    outside 1..=100 are clamped here so callers can pass ``k=250`` without
-    feeding the binary noise. Returns the clamped value.
-    """
+    """Clamp ``k`` into egr's accepted 1..=100 range, client-side."""
     try:
         value = int(k)
     except (TypeError, ValueError):
@@ -353,18 +474,96 @@ def clamp_k(k: int) -> int:
     return value
 
 
+def clamp_per_file(per_file: int) -> int:
+    """Clamp ``per_file`` into 0..=100 (0 disables the cap)."""
+    try:
+        value = int(per_file)
+    except (TypeError, ValueError):
+        return 3
+    if value < 0:
+        return 0
+    if value > 100:
+        return 100
+    return value
+
+
+def validate_detail(detail: str) -> str:
+    """Validate the ``detail`` level; returns it unchanged when valid."""
+    if detail not in ("paths", "snippet", "full"):
+        raise EgrUsageError(
+            f"invalid detail={detail!r}: must be one of "
+            "'paths' | 'snippet' | 'full' "
+            "(~1 KB / ~2 KB / ~19 KB per k=10 search respectively)"
+        )
+    return detail
+
+
+def _repair_trailing_brace(text: str) -> dict[str, Any] | None:
+    """Recover a JSON object that is followed by one surplus closing brace.
+
+    Known binary defect, observed on the Nov 22 build: ``egr status --json``
+    emits ``{..."socket":"..."}}`` — one extra ``}`` — **whenever a daemon is
+    running**, so the envelope is invalid JSON exactly when the daemon answer
+    is most interesting. With no daemon the same command parses fine.
+
+    This repairs the narrow shape only: the longest prefix that is a complete
+    JSON object, with nothing after it but one or more ``}``. Anything else
+    returns ``None`` and the caller raises :class:`EgrJsonError` unchanged.
+    The repair is deliberately loud (caller logs a WARNING) — a shim that
+    silently papers over a broken wire format hides the bug from the person
+    who can fix it.
+    """
+    if not text.endswith("}"):
+        return None
+    candidate = text[:-1].rstrip()
+    if not candidate.endswith("}"):
+        return None
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def tail(text: str, limit: int = 2000) -> str:
+    """Return the last ``limit`` characters of ``text`` (diagnostic tail)."""
+    if len(text) <= limit:
+        return text
+    return text[-limit:]
+
+
+def _timeout_from_env(name: str, default: float) -> float:
+    """Read a positive-float timeout from ``name``; fall back to ``default``."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    if value <= 0:
+        return default
+    return value
+
+
+def index_timeout_from_env(default: float = DEFAULT_INDEX_TIMEOUT_SECONDS) -> float:
+    """Read ``EGR_MCP_INDEX_TIMEOUT`` (seconds); fall back to ``default``."""
+    return _timeout_from_env("EGR_MCP_INDEX_TIMEOUT", default)
+
+
+def quick_timeout_from_env(default: float = DEFAULT_QUICK_TIMEOUT_SECONDS) -> float:
+    """Read ``EGR_MCP_QUICK_TIMEOUT`` (seconds); fall back to ``default``."""
+    return _timeout_from_env("EGR_MCP_QUICK_TIMEOUT", default)
+
+
 class EgrClient:
     """Subprocess wrapper around one ``egr`` binary at a fixed root.
 
-    Instances are immutable (no mutable attributes are ever written after
-    ``__init__``); the MCP layer constructs one at startup and injects it
-    into every tool call, and tests construct their own against a temp dir.
+    Instances are immutable after ``__init__``; the MCP layer constructs one at
+    startup and injects it into every tool call, and tests construct their own.
     """
 
-    def __init__(
-        self,
-        root: str | Path | None = None,
-    ) -> None:
+    def __init__(self, root: str | Path | None = None) -> None:
         self.root = (
             str(Path(root).expanduser().resolve())
             if root is not None
@@ -383,18 +582,19 @@ class EgrClient:
         args: list[str],
         root: str | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        pass_root: bool = True,
     ) -> dict[str, Any]:
         """Run ``egr --quiet --json <args>`` and return parsed JSON.
 
-        :param args: subcommand and its flags (never includes ``--root``;
-            that is appended here only when a root is supplied).
-        :param root: index root; ``None`` means "the server default" (this
-            client's configured root, the server's process cwd).
+        :param args: subcommand and its flags (never includes ``--root``).
+        :param root: index root; ``None`` means this client's default root.
         :param timeout: wall-clock seconds; raise on expiry, never retry.
+        :param pass_root: ``False`` for commands whose target is explicit and
+            which never read an index (``quick``); sending ``--root`` there
+            would add a failure mode with no meaning.
         :raises EgrTimeoutError: on timeout (child killed).
-        :raises EgrCommandError: on nonzero exit (stderr tail attached).
+        :raises EgrCommandError: on nonzero exit (hint attached).
         :raises EgrJsonError: on exit 0 with unparseable stdout.
-        :returns: the parsed JSON object dict.
         """
         if not isinstance(args, list) or not all(
             isinstance(a, str) for a in args
@@ -403,14 +603,13 @@ class EgrClient:
                 "run_egr expects a list of str arguments, got "
                 f"{args!r}"
             )
-        # Version floor: probed once per binary, enforced on every data call
-        # (a startup message never reaches an agent; this error does).
         ensure_version_ok()
         binary = resolve_binary()
         command = [str(binary), "--quiet", "--json"]
-        effective_root = self.root if root is None else root
-        if effective_root:
-            command += ["--root", effective_root]
+        if pass_root:
+            effective_root = self.root if root is None else root
+            if effective_root:
+                command += ["--root", effective_root]
         command += args
         env = os.environ.copy()
         env["EGR_QUIET"] = "1"  # belt-and-braces alongside --quiet
@@ -434,11 +633,6 @@ class EgrClient:
             ) from exc
         stdout, stderr, rc = proc.stdout, proc.stderr, proc.returncode
         if rc != 0:
-            # Since egr 0.4.0 a failing `--json` call also prints
-            # {"error":{"message":…,"hint":…}} on STDOUT. Prefer that over
-            # the stderr tail: it carries the actionable `hint`, and stderr
-            # may be empty under --quiet. Falling back to stderr keeps older
-            # binaries working.
             structured = self._structured_error(stdout)
             raise EgrCommandError(
                 command=command,
@@ -449,18 +643,29 @@ class EgrClient:
             )
         text = stdout.strip()
         if text == "no results":
-            # Verified quirk (egr 0.2.0, still present in 0.5.0): a
-            # --path-filtered search with no hits prints this literal
-            # string instead of JSON, exit 0.
+            # Legacy quirk (egr <= 0.5.x): a --path-filtered search with no
+            # hits printed this literal string instead of JSON, exit 0.
+            # Current builds emit real JSON with an empty `results` array, so
+            # this is compatibility for an old binary, not the main path.
             return {"no_results": True}
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise EgrJsonError(
-                command=command,
-                stdout_head=stdout[:500],
-                stderr_tail=tail(stderr),
-            ) from exc
+            repaired = _repair_trailing_brace(text)
+            if repaired is None:
+                raise EgrJsonError(
+                    command=command,
+                    stdout_head=stdout[:500],
+                    stderr_tail=tail(stderr),
+                ) from exc
+            print(
+                "egr-mcp WARNING: egr emitted one extra '}' after a complete "
+                "JSON object (known binary defect in `status --json` when a "
+                "daemon is running); repaired the envelope. Fix the binary — "
+                "this shim must not keep compensating.",
+                file=sys.stderr,
+            )
+            parsed = repaired
         if not isinstance(parsed, dict):
             raise EgrJsonError(
                 command=command,
@@ -468,10 +673,6 @@ class EgrClient:
                 stderr_tail=tail(stderr),
             )
         return parsed
-
-    # ------------------------------------------------------------------
-    # Typed, nameable-arg facades over the four subcommands
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _structured_error(stdout: str) -> tuple[str, str] | None:
@@ -492,6 +693,10 @@ class EgrClient:
             return None
         return message, hint
 
+    # ------------------------------------------------------------------
+    # Typed facades over the subcommands
+    # ------------------------------------------------------------------
+
     def search(
         self,
         query: str,
@@ -502,13 +707,7 @@ class EgrClient:
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         root: str | None = None,
     ) -> dict[str, Any]:
-        """Run ``egr search``; ``k`` clamped to 1..=100, ``detail`` validated.
-
-        ``detail`` is one of ``paths`` | ``snippet`` | ``full`` (default
-        ``snippet``); ``per_file`` is clamped to 0..=100 (0 disables the
-        per-file cap). Results are shaped by explicit key selection; see
-        :func:`shape_search_results`.
-        """
+        """Run ``egr search``; ``k`` clamped to 1..=100, ``detail`` validated."""
         detail = validate_detail(detail)
         clamped_k = clamp_k(k)
         clamped_pf = clamp_per_file(per_file)
@@ -520,6 +719,45 @@ class EgrClient:
             args += ["--per-file", str(clamped_pf)]
         raw = self.run_egr(args=args, root=root, timeout=timeout)
         return shape_search_results(raw, clamped_k, detail)
+
+    def quick(
+        self,
+        query: str,
+        path: str,
+        k: int = 10,
+        detail: str = "snippet",
+        judge: str | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Run ``egr quick``: index-free search over ``path``.
+
+        No index is created or read — the tree is walked and ranked in-process
+        and nothing persists. ``--root`` is deliberately not passed: the target
+        is explicit and there is no index to resolve one against.
+
+        ``judge`` is ``hs1`` (cross-encoder, the default the binary uses) or
+        ``embedder`` (cosine rollback); ``None`` omits the flag so the binary's
+        own default applies.
+        """
+        detail = validate_detail(detail)
+        clamped_k = clamp_k(k)
+        if not str(path).strip():
+            raise EgrUsageError(
+                "quick requires a path: pass the file or folder to search "
+                "(quick never reads an index, so the path is the corpus)"
+            )
+        if judge is not None and judge not in ("hs1", "embedder"):
+            raise EgrUsageError(
+                f"invalid judge={judge!r}: must be 'hs1' (cross-encoder, "
+                "default) or 'embedder' (cosine rollback)"
+            )
+        if timeout is None:
+            timeout = quick_timeout_from_env()
+        args = ["quick", query, str(path), "--k", str(clamped_k), "--detail", detail]
+        if judge is not None:
+            args += ["--judge", judge]
+        raw = self.run_egr(args=args, timeout=timeout, pass_root=False)
+        return shape_quick_results(raw, clamped_k, detail)
 
     def index(
         self,
@@ -534,7 +772,6 @@ class EgrClient:
         ``--root`` is passed only when the caller supplied one: since egr
         0.2.0 ``egr index /proj`` defaults its root to ``/proj`` itself, and
         inventing a root here would silently relocate the index.
-        Timeout defaults to ``EGR_MCP_INDEX_TIMEOUT`` env or 1800 s.
         """
         if timeout is None:
             timeout = index_timeout_from_env()
@@ -549,16 +786,26 @@ class EgrClient:
     def status(
         self,
         root: str | None = None,
+        fleet: bool = False,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ) -> dict[str, Any]:
-        """Run ``egr status`` plus ``egr --version`` (``binary_version``).
+        """Run ``egr status`` (or ``--fleet``) plus the binary version.
 
-        The version is served from the one-per-binary startup probe cache
-        (see :func:`ensure_version_ok`) rather than spawning a second
-        process per status call.
+        ``fleet=True`` lists every daemon in the default socket dirs: pid,
+        uptime, RSS, requests served and the resident model table. Use it to
+        see whether a daemon is warm before blaming latency. ``fleet=False``
+        answers the per-root question (indexed? model? chunks?).
+
+        The version is served from the one-per-binary probe cache rather than
+        spawning a second process per call.
         """
         version = ensure_version_ok()
-        raw = self.run_egr(args=["status"], root=root, timeout=timeout)
+        args = ["status"]
+        if fleet:
+            args.append("--fleet")
+        raw = self.run_egr(args=args, root=root, timeout=timeout)
+        if fleet:
+            return shape_status_fleet(raw, version)
         return shape_status(raw, version)
 
     def drop(
@@ -588,11 +835,7 @@ class EgrClient:
         return shape_drop(raw)
 
     def binary_version(self, timeout: float = 30.0) -> str:
-        """Return ``egr --version`` output, stripped (e.g. ``egr 0.5.0``).
-
-        Fresh probe each call (tests use this against swapped binaries);
-        the data-call path uses the cached :func:`ensure_version_ok`.
-        """
+        """Return ``egr --version`` output, stripped (e.g. ``egr 0.7.0``)."""
         return probe_version(resolve_binary(), timeout=timeout)
 
     # ------------------------------------------------------------------
@@ -603,178 +846,6 @@ class EgrClient:
         """One-line startup summary for the server's stderr log."""
         return (
             f"egr-mcp: binary={resolve_binary()} default_root={self.root} "
-            f"index_timeout={rendered_seconds(index_timeout_from_env())}s"
+            f"index_timeout={rendered_seconds(index_timeout_from_env())}s "
+            f"quick_timeout={rendered_seconds(quick_timeout_from_env())}s"
         )
-
-
-def tail(text: str, limit: int = 2000) -> str:
-    """Return the last ``limit`` characters of ``text`` (diagnostic tail)."""
-    if len(text) <= limit:
-        return text
-    return text[-limit:]
-
-
-def index_timeout_from_env(default: float = DEFAULT_INDEX_TIMEOUT_SECONDS) -> float:
-    """Read ``EGR_MCP_INDEX_TIMEOUT`` (seconds); fall back to ``default``.
-
-    Invalid values fall back to the default rather than exploding at startup;
-    zero/negative values are treated as invalid.
-    """
-    raw = os.environ.get("EGR_MCP_INDEX_TIMEOUT")
-    if raw is None:
-        return default
-    try:
-        value = float(raw)
-    except ValueError:
-        return default
-    if value <= 0:
-        return default
-    return value
-
-
-# ----------------------------------------------------------------------
-# Argument validation helpers (pure; unit-testable)
-# ----------------------------------------------------------------------
-
-
-def validate_detail(detail: str) -> str:
-    """Validate the ``detail`` level; returns it unchanged when valid.
-
-    :raises EgrUsageError: for anything other than paths/snippet/full.
-    """
-    if detail not in ("paths", "snippet", "full"):
-        raise EgrUsageError(
-            f"invalid detail={detail!r}: must be one of "
-            "'paths' | 'snippet' | 'full' "
-            "(~1 KB / ~2 KB / ~19 KB per k=10 search respectively)"
-        )
-    return detail
-
-
-def clamp_per_file(per_file: int) -> int:
-    """Clamp ``per_file`` into 0..=100 (0 disables the cap)."""
-    try:
-        value = int(per_file)
-    except (TypeError, ValueError):
-        return 3
-    if value < 0:
-        return 0
-    if value > 100:
-        return 100
-    return value
-
-
-# ----------------------------------------------------------------------
-# Response shaping (pure functions; unit-testable without the real binary)
-# ----------------------------------------------------------------------
-
-
-def shape_search_results(
-    raw: dict[str, Any], k: int, detail: str = "snippet"
-) -> dict[str, Any]:
-    """Normalise a raw ``egr search`` payload for the MCP tool.
-
-    Explicit key selection: take known keys, ignore unknown ones, so
-    additive binary changes never leak surprise fields. ``rrf`` is dropped
-    entirely (see README): its magnitude is meaningless and anti-correlated
-    with relevance — only its ordering carries information, and that is
-    already carried by ``rank`` and the array order.
-
-    Kept per hit: ``rank``, ``path``, ``line``, ``line_end``, ``stale``,
-    ``indexed_mtime``, ``legs``, ``cosine``, ``bm25``; ``match`` when detail is
-    snippet/full; ``body`` + ``truncated`` when detail is full.
-    Kept top level: ``query``, ``k``, ``files``, ``suppressed_same_file``, ``results``.
-
-    ``stale``/``indexed_mtime`` are additive (egr 0.9.0) and are passed through
-    unchanged rather than defaulted: a missing value on an older binary must
-    read as *unknown to this wrapper*, not as ``"fresh"`` — inventing freshness
-    is exactly the lie the field exists to prevent.
-    """
-    if raw.get("no_results"):
-        return {
-            "query": raw.get("query"),
-            "k": k,
-            "results": [],
-            "note": (
-                "egr reported 'no results'. Likely cause: the --path filter "
-                "matched no accessible files under this root; drop the "
-                "filter or check the path. If the index itself is empty, "
-                "run the index tool first."
-            ),
-        }
-    results: list[dict[str, Any]] = []
-    for hit in raw.get("results", []):
-        item: dict[str, Any] = {
-            "rank": hit.get("rank"),
-            "path": hit.get("path"),
-            "line": hit.get("line"),
-            "line_end": hit.get("line_end"),
-            # Citation freshness, verbatim from the binary. Both keys are
-            # additive and always present in egr >= 0.9.0; ``hit.get`` keeps
-            # them ``None`` on an older binary rather than fabricating a
-            # verdict. See CLI.md ``egr search`` for the four ``stale`` values.
-            "stale": hit.get("stale"),
-            "indexed_mtime": hit.get("indexed_mtime"),
-            "legs": hit.get("legs"),
-            "cosine": hit.get("cosine"),
-            "bm25": hit.get("bm25"),
-        }
-        if detail in ("snippet", "full"):
-            # egr emits `match` OR `body` per hit (CLI.md: match?|body?);
-            # both are detail-gated keys, so select either when present.
-            match = hit.get("match")
-            if isinstance(match, dict):
-                item["match"] = {
-                    "line": match.get("line"),
-                    "text": match.get("text"),
-                    "synthetic": match.get("synthetic"),
-                    # Verbatim source line, additive in egr 0.9.0: this is the
-                    # field an agent can quote without reading the file.
-                    # ``text`` above is a rendering (re-centred window,
-                    # newlines flattened, ellipses added). ``quote`` is null
-                    # for a preview, where no honest line exists.
-                    "quote": match.get("quote"),
-                    "quote_truncated": match.get("quote_truncated"),
-                    # Three-state locator, additive in egr 0.9.0. "term" means
-                    # the lexical leg backed this line; "occurrence" means a
-                    # query token is really there but is not why the hit
-                    # ranked; "preview" means no token occurs at all.
-                    # ``synthetic`` is derived from this by the binary, so the
-                    # two can never disagree — pass both through.
-                    "locator": match.get("locator"),
-                }
-        if detail == "full":
-            body = hit.get("body")
-            if isinstance(body, str):
-                if len(body) > BODY_CHAR_LIMIT:
-                    item["body"] = body[:BODY_CHAR_LIMIT]
-                    item["truncated"] = True
-                else:
-                    item["body"] = body
-                    item["truncated"] = False
-        results.append(item)
-    return {
-        "query": raw.get("query"),
-        "k": raw.get("k", k),
-        "files": raw.get("files"),
-        "suppressed_same_file": raw.get("suppressed_same_file"),
-        "results": results,
-    }
-
-
-def shape_index_summary(raw: dict[str, Any]) -> dict[str, Any]:
-    """Pass through the ``egr index`` summary (already the documented
-    shape). Exists so the MCP layer and tests share one canonical mapping."""
-    return dict(raw)
-
-
-def shape_status(raw: dict[str, Any], binary_version: str) -> dict[str, Any]:
-    """Augment ``egr status`` output with the queried binary version."""
-    shaped = dict(raw)
-    shaped["binary_version"] = binary_version
-    return shaped
-
-
-def shape_drop(raw: dict[str, Any]) -> dict[str, Any]:
-    """Pass through ``egr drop`` output (already the documented shape)."""
-    return dict(raw)

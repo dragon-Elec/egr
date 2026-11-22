@@ -1,62 +1,149 @@
-"""FastMCP stdio server exposing the ``egr`` hybrid-search CLI as four tools.
+"""FastMCP stdio server exposing the ``egr`` CLI as five tools.
 
 Run directly (``python -m egr_mcp.server``) or via the ``egr-mcp`` console
 script; both speak MCP over stdio.
 
-Structure: a frozen :class:`EgrClient` is created once at startup (resolved
-binary + server-cwd default root) and closed over by the tools — no other
-global mutable state. Every tool returns a dict (FastMCP serialises it) and
-raises ``ValueError``/``RuntimeError`` for user-facing failures, which
-FastMCP converts into ``isError`` tool results. Errors deliberately include
-the command line and the stderr tail so an agent can act on them.
+Five tools, and no more:
+
+``quick``   index-free search over any tree — the first call for a foreign
+            directory, because it needs no preparation at all
+``search``  hybrid search over a tree that has been indexed
+``index``   build/maintain the index ``search`` needs
+``status``  per-root index state, or the daemon fleet with ``fleet=True``
+``drop``    remove a path or the whole index
+
+Structure: a frozen :class:`EgrClient` is created once at startup and closed
+over by the tools — no other global mutable state. Every tool returns a dict
+(FastMCP serialises it) and raises for user-facing failures, which FastMCP
+turns into ``isError`` results. One error path (:func:`_fail`) renders the
+binary's ``{"error":{message,hint}}`` so the hint always reaches the agent.
 """
 
 from __future__ import annotations
 
 import sys
-from typing import Any, Literal
+from typing import Literal
 
 from fastmcp import FastMCP
 
 from .client import (
     EgrBinaryMissingError,
+    EgrCapabilityError,
     EgrClient,
-    EgrCommandError,
     EgrError,
-    EgrJsonError,
     EgrTimeoutError,
     EgrUsageError,
     EgrVersionError,
-    ensure_version_ok,
-    index_timeout_from_env,
+    ensure_capabilities_ok,
 )
 
+#: The one place the citation contract is written down. Both search tools
+#: interpolate it into their docstring, because the docstring *is* the schema
+#: an agent reads — a second copy would drift from this one.
+_READING_HITS = """
+    Reading a hit (the fields that make a citation checkable):
+    - line..line_end is the CHUNK's span; a chunk can be ~120 lines, so `line`
+      alone is the chunk start and can sit far from the matching text.
+    - match.line is the line the SNIPPET is centred on — use it as the locator.
+    - match.quote is the COMPLETE source line, copied verbatim (capped at 200
+      chars, match.quote_truncated says when). This is the field to quote back
+      at a user without reading the file; match.text is a rendering (re-centred,
+      newlines flattened, ellipses added), not the file's characters.
+    - match.locator is how strong that line's claim is: "term" = the lexical
+      leg found this chunk, so the token is part of why it ranked;
+      "occurrence" = a query token really occurs there but did NOT drive the
+      ranking (treat it as a hint); "preview" = no token occurs at all and
+      match.line is just the chunk start. Require "term" if a line must be
+      the answer. match.synthetic is derived from this and always agrees.
+    - legs shows which retrieval leg (vector / lexical) found the hit and its
+      rank within that leg (null = that leg missed it). bm25 is
+      corpus-relative: compare hits within one query, never across queries.
+    - There is deliberately no fused confidence score.
+"""
 
-def _to_error(prefix: str, exc: EgrError) -> ValueError:
-    """Adapt a client exception into a user-facing ValueError."""
-    return ValueError(f"{prefix}: {exc.message}")
+_DETAIL_DOC = """
+    detail levels (measured cost at k=10):
+    - "paths" (~1 KB): rank/line-range/leg evidence only — the cheap list for
+      mapping a topic across files.
+    - "snippet" (default, ~2 KB): adds match, the one call to judge a hit
+      before reading more.
+    - "full" (~19 KB): adds the whole chunk body, capped at 2000 chars with a
+      "truncated" flag — only when a hit is already judged worth reading.
+"""
 
 
-def _version_gate() -> None:
-    """Raise :class:`EgrVersionError` if the resolved binary is too old.
+def _fail(label: str, exc: EgrError) -> Exception:
+    """Render any client failure as one exception carrying message AND hint.
 
-    Uses the module's one-per-binary probe (:func:`ensure_version_ok`);
-    raising here per call is what actually informs the agent — a startup
-    message never reaches its transcript.
+    The binary's ``{"error":{"message","hint"}}`` arrives as
+    :class:`EgrCommandError` with both fields preserved; ``str(exc)`` already
+    carries the ``fix:`` line and the stderr tail, so nothing actionable is
+    dropped on the way to ``isError``. Usage errors are the caller's mistake
+    and stay ``ValueError`` so they read as a bad tool call, not a binary
+    fault.
     """
-    ensure_version_ok()
+    if isinstance(exc, EgrUsageError):
+        return ValueError(f"{label}: {exc.message}")
+    if isinstance(exc, (EgrVersionError, EgrCapabilityError)):
+        return RuntimeError(f"{label}: {exc.message}")
+    if isinstance(exc, EgrBinaryMissingError):
+        return RuntimeError(f"{label}: egr binary unavailable: {exc.message}")
+    if isinstance(exc, EgrTimeoutError):
+        return RuntimeError(f"{label}: {exc.message}")
+    return RuntimeError(f"{label}: {exc.message}")
 
 
 def create(client: EgrClient | None = None) -> FastMCP:
-    """Build the FastMCP app with the four egr tools bound to ``client``.
+    """Build the FastMCP app with the five egr tools bound to ``client``.
 
     ``client`` is injectable so tests can point the tools at a temp dir or a
     fake; production startup constructs one :class:`EgrClient` and passes it
-    in, keeping the module free of other global mutable state.
+    in.
     """
     egr: EgrClient = client if client is not None else EgrClient()
 
     mcp = FastMCP("egr")
+
+    @mcp.tool
+    def quick(
+        query: str,
+        path: str,
+        k: int = 10,
+        detail: Literal["paths", "snippet", "full"] = "snippet",
+        judge: Literal["hs1", "embedder"] | None = None,
+    ) -> dict:
+        f"""Semantic search over a tree that has NEVER been indexed.
+
+        This is the no-preparation path: no index, no daemon state, nothing
+        written to disk. Call it first on any directory you have not indexed —
+        it walks, chunks, ranks and returns in one shot. Use `search` instead
+        when the tree is already indexed and you want the cheap incremental
+        path; use `index` first only if you expect to query the same tree
+        repeatedly.
+
+        Requires `path` (a file or folder). Cost is bounded by the binary's
+        own --budget (default 10 s) before it embeds anything, so a run that
+        would be slow refuses rather than crawling.
+
+        Unlike `search`, hits carry NO stale/indexed_mtime: the bytes were read
+        during this call, so they are current by construction. `cosine` here is
+        NOT bounded 0..1 — `cosine_source` says what produced it: "rerank" is
+        the hs1 cross-encoder's logit (unbounded, often negative, comparable
+        only within this query's hits), "rerank_cosine" is --judge embedder's
+        cosine (0..1). Always read cosine together with cosine_source.
+
+        judge: "hs1" (cross-encoder; the binary's default and the better
+        ranking) or "embedder" (cosine rollback). Omit to use the default.
+        mode/judge/est_seconds are echoed so you can see which stage-2 ran.
+        skipped counts files the walk could not read, so coverage gaps are
+        visible rather than silent.
+        {_DETAIL_DOC}{_READING_HITS}"""
+        try:
+            return egr.quick(
+                query=query, path=path, k=k, detail=detail, judge=judge
+            )
+        except EgrError as exc:
+            raise _fail("quick failed", exc) from exc
 
     @mcp.tool
     def search(
@@ -67,87 +154,32 @@ def create(client: EgrClient | None = None) -> FastMCP:
         detail: Literal["paths", "snippet", "full"] = "snippet",
         per_file: int = 3,
     ) -> dict:
-        """Hybrid (BM25 + embedding) semantic search over indexed local files.
+        f"""Hybrid (BM25 + vector) search over files that have been INDEXED.
 
-        Use when you need to find code or docs by meaning rather than exact
-        string match. Requires the target root to be indexed first — run the
-        `index` tool if search reports an empty/missing index. k is clamped
-        to 1..=100.
+        Use when the tree is already indexed and you want the fast incremental
+        path. If the root is not indexed this fails with a hint naming
+        `index`; if you have not indexed anything yet, prefer `quick`, which
+        needs no preparation. k is clamped to 1..=100.
 
-        detail levels (measured cost at k=10):
-        - "snippet" (default, ~2 KB): each hit plus a ~160-char match line —
-          the one call to judge a hit before reading more.
-        - "paths" (~1 KB): rank/line-range/leg evidence only, no match text
-          and no body — the cheap list for mapping a topic across files.
-        - "full" (~19 KB): the whole chunk body per hit (capped at 2000
-          chars with a "truncated" flag) — only when a hit is already judged
-          worth reading in full.
+        per_file (default 3, 0 disables) caps hits per file; capped rows are
+        backfilled at the tail in rank order, so recall never drops — only
+        ordering changes.
 
-        Returned per hit: rank, path, line, line_end, stale, indexed_mtime,
-        legs, cosine, bm25; plus "match" (snippet/full) and
-        "body"+"truncated" (full).
-        Top level: query, k, files, suppressed_same_file, results.
-
-        stale says whether the cited file still looks the way it looked when
-        it was indexed: "fresh" (mtime and size match), "changed" (the file
-        moved since — the line numbers may have shifted), "deleted" (nothing
-        at that path), or "unknown" (could not stat it). indexed_mtime is
-        when the index saw the file, in unix seconds, and is present even when
-        the file is gone. Read freshness before quoting a hit as current fact;
-        only "fresh" makes a quote a statement about the file today. A stat
-        cannot see content, so an in-place rewrite that kept size and mtime
-        still reads "fresh".
-
-        line..line_end is the CHUNK's span in the file (a chunk can be up to
-        ~120 lines; line alone is the chunk start and can sit far from the
-        matching text). match.line is the line the SNIPPET itself is centred
-        on — use it as the locator. When match.synthetic is true the match
-        text is a generated preview for a vector-only hit, NOT a literal
-        term occurrence in the file: do not treat match.line as a locator
-        then.
-
-        match.locator is the strength of that line's claim, in three states
-        (additive in 0.9.0; match.synthetic is derived from it, so they always
-        agree). "term": the lexical leg itself found this chunk, so the token
-        is part of why it ranked. "occurrence": a rerank/static-scored hit
-        where a query token genuinely occurs in the chunk body at a nameable
-        line — the token is NOT why it ranked (the judge scored meaning), so
-        treat it as a hint, not an answer; inside a long chunk the token can
-        sit in an unrelated corner. "preview": no query token occurs at all
-        (a paraphrase) and match.line is just the chunk start. If a line must
-        be the answer, require locator == "term".
-
-        match.quote is the COMPLETE source line match.line refers to, copied
-        verbatim (capped at 200 chars; match.quote_truncated says when). This
-        is the field to quote back at a user without reading the file —
-        match.text is a rendering (re-centred window, newlines flattened to
-        spaces, ellipses added) and is not the file's characters. quote is
-        null when there is no honest line to point at, which is the
-        synthetic-preview case: there match.line is the chunk start while
-        text came from the first non-blank line further down.
-
-        Judging a hit: legs shows which retrieval leg (vector / lexical)
-        found it and at what rank within that leg (null = leg missed it).
-        cosine is bounded 0..1 and comparable across hits — the one number
-        worth judging on when non-null. bm25 is corpus-relative: compare
-        hits within one query, never across queries. There is deliberately
-        no fused confidence score; judge a hit on legs plus cosine/bm25.
-        """
+        Every hit carries `stale` and `indexed_mtime`, so a citation is
+        checkable without re-indexing: "fresh" (mtime and size match),
+        "changed" (the file moved since — line numbers may have shifted),
+        "deleted" (nothing at that path), "unknown" (could not stat it). Read
+        freshness before quoting a hit as current fact; only "fresh" makes a
+        quote a statement about the file today. A stat cannot see content, so
+        an in-place rewrite that kept size and mtime still reads "fresh".
+        {_DETAIL_DOC}{_READING_HITS}"""
         try:
             return egr.search(
                 query=query, root=root, path=path, k=k, detail=detail,
                 per_file=per_file,
             )
-        except EgrVersionError as exc:
-            raise RuntimeError(f"egr version unsupported: {exc.message}") from exc
-        except EgrUsageError as exc:
-            raise _to_error("invalid search arguments", exc) from exc
-        except EgrTimeoutError as exc:
-            raise _to_error("search timed out", exc) from exc
-        except EgrBinaryMissingError as exc:
-            raise RuntimeError(f"egr binary unavailable: {exc.message}") from exc
-        except (EgrCommandError, EgrJsonError) as exc:
-            raise _to_error("egr search failed", exc) from exc
+        except EgrError as exc:
+            raise _fail("search failed", exc) from exc
 
     @mcp.tool
     def index(
@@ -156,94 +188,66 @@ def create(client: EgrClient | None = None) -> FastMCP:
         force: bool = False,
         no_ignore: bool = False,
     ) -> dict:
-        """Index a file or folder for hybrid semantic search (incremental by
-        size+mtime+content-hash; safe to re-run — it resumes). Use before
-        searching a directory for the first time, or after bulk edits.
+        """Index a file or folder so `search` can query it.
 
-        Cost: ~8 minutes per 4 MB of source, so budget accordingly. The
-        timeout defaults to 1800 s and is configurable via the
-        EGR_MCP_INDEX_TIMEOUT env var (seconds). index is NEVER retried
-        automatically — a timed-out run is killed and leaves partial state;
-        the same command resumes incrementally, so re-run it to complete.
+        Incremental by size+mtime+content-hash and safe to re-run: it resumes,
+        so a re-run after a bulk edit only embeds what changed. Use it when you
+        will query the same tree repeatedly; for a one-off question use
+        `quick`, which needs no index at all.
 
-        If root is omitted, the index is written under <path>/egr (egr >=
-        0.2.0 behaviour), so pass the same root to search afterwards.
-        force=True rebuilds from scratch (needed after a model swap);
-        no_ignore=True bypasses .gitignore/.ignore rules. Returns the
-        summary dict: files_seen, files_updated, files_unchanged, chunks,
-        seconds, model, pruned.
+        Cost: ~8 minutes per 4 MB of source, so budget accordingly. The timeout
+        defaults to 1800 s (EGR_MCP_INDEX_TIMEOUT overrides). index is NEVER
+        retried automatically — a timed-out run is killed and leaves partial
+        state, and the same command resumes incrementally, so re-run it.
+
+        If root is omitted the index is written under <path>/egr, so pass the
+        same root to `search` afterwards. force=True rebuilds from scratch
+        (needed after a model swap); no_ignore=True bypasses .gitignore/.ignore.
+        Returns: files_seen, files_updated, files_unchanged, chunks, seconds,
+        model, pruned.
         """
         try:
             return egr.index(path=path, root=root, force=force, no_ignore=no_ignore)
-        except EgrVersionError as exc:
-            raise RuntimeError(f"egr version unsupported: {exc.message}") from exc
-        except EgrUsageError as exc:
-            raise _to_error("invalid index arguments", exc) from exc
-        except EgrTimeoutError as exc:
-            raise _to_error(
-                "index timed out — the index may be in a partial state; "
-                "the same command resumes incrementally, re-run it to "
-                "complete",
-                exc,
-            ) from exc
-        except EgrBinaryMissingError as exc:
-            raise RuntimeError(f"egr binary unavailable: {exc.message}") from exc
-        except (EgrCommandError, EgrJsonError) as exc:
-            raise _to_error("egr index failed", exc) from exc
+        except EgrError as exc:
+            raise _fail("index failed", exc) from exc
 
     @mcp.tool
-    def status(root: str | None = None) -> dict:
-        """Report index status for a root: indexed flag, model, dimension,
-        chunk and path counts, vector consistency, plus the egr binary
-        version (as "binary_version").
+    def status(root: str | None = None, fleet: bool = False) -> dict:
+        """Check what exists before blaming latency: index state, or daemons.
 
-        Cheap: no model load, ~2 ms — safe to call first to check whether a
-        root is indexed at all before running search or index. The default
-        root is this server's startup working directory and is reported in
-        the "root" field.
+        fleet=False (default) reports the index for `root`: indexed, model,
+        dim, chunks, paths, vectors consistency, and binary_version. Cheap: no
+        model load, ~2 ms. Call it to see whether a root is indexed at all
+        before `search` or `index`.
+
+        fleet=True lists EVERY daemon in the default socket dirs, each with
+        pid, uptime_s, rss_mb, requests_served, socket and the residents table
+        (model, kind, model_id, runtime, idle_s). Use it to answer "is a daemon
+        warm, and what is holding my RAM" before concluding that a slow call is
+        the tool's fault. `count` is how many answered; `not_answering` counts
+        socket nodes that exist but did not reply — a wedged daemon is shown,
+        not hidden. An empty fleet is a normal answer, not an error.
         """
         try:
-            return egr.status(root=root)
-        except EgrVersionError as exc:
-            raise RuntimeError(f"egr version unsupported: {exc.message}") from exc
-        except EgrTimeoutError as exc:
-            raise _to_error("status timed out", exc) from exc
-        except EgrBinaryMissingError as exc:
-            raise RuntimeError(f"egr binary unavailable: {exc.message}") from exc
-        except (EgrCommandError, EgrJsonError) as exc:
-            raise _to_error("egr status failed", exc) from exc
+            return egr.status(root=root, fleet=fleet)
+        except EgrError as exc:
+            raise _fail("status failed", exc) from exc
 
     @mcp.tool
     def drop(path: str | None = None, all: bool = False, root: str | None = None) -> dict:
-        """Remove a path (or, with all=true, the ENTIRE index) from an index.
-        Destructive and irreversible: all=true must be passed explicitly and
-        is never inferred; exactly one of path or all=true is required. Use
-        to prune vanished files or wipe before a full re-index. Returns
-        {"dropped": <chunks removed>, "paths": <paths removed>} or
-        {"dropped", "scope": "all"}.
+        """Remove a path, or with all=true the ENTIRE index, from an index.
+
+        Destructive and irreversible. Exactly one of `path` or `all=true` is
+        required — passing neither or both is rejected here, independently of
+        the binary. Use it to prune vanished files or wipe before a full
+        re-index. Returns {"dropped": <chunks removed>, "paths": <paths
+        removed>} or {"dropped", "scope": "all"}. `dropped` counts chunks, not
+        files.
         """
-        if not path and not all:
-            raise ValueError(
-                "drop requires exactly one of 'path' or 'all=true'; pass "
-                "'all=true' explicitly to wipe the entire index"
-            )
-        if path and all:
-            raise ValueError(
-                "drop received both 'path' and 'all=true'; pass exactly one "
-                "(all=true is destructive and must be explicit and unambiguous)"
-            )
         try:
             return egr.drop(path=path, all=all, root=root)
-        except EgrVersionError as exc:
-            raise RuntimeError(f"egr version unsupported: {exc.message}") from exc
-        except EgrUsageError as exc:
-            raise _to_error("invalid drop arguments", exc) from exc
-        except EgrTimeoutError as exc:
-            raise _to_error("drop timed out", exc) from exc
-        except EgrBinaryMissingError as exc:
-            raise RuntimeError(f"egr binary unavailable: {exc.message}") from exc
-        except (EgrCommandError, EgrJsonError) as exc:
-            raise _to_error("egr drop failed", exc) from exc
+        except EgrError as exc:
+            raise _fail("drop failed", exc) from exc
 
     return mcp
 
@@ -253,21 +257,21 @@ def main() -> None:
     client = EgrClient()
     mcp = create(client)
     # Startup log to stderr (stdout belongs to the MCP stdio protocol).
-    # Probe egr --version ONCE here and freeze the verdict (ensure_version_ok
-    # caches it per binary path); below the floor it prints a one-line ERROR
-    # naming both versions and the fix — but does NOT hard-exit: a startup
-    # message never reaches an agent's transcript, so the per-call
-    # EgrVersionError raised on the first tool call is what informs it.
+    # Probe once here and freeze the verdict; below the floor or missing a
+    # capability we print a one-line ERROR naming the fix but do NOT hard-exit
+    # — a startup message never reaches an agent's transcript, so the per-call
+    # error raised on the first tool call is what informs it.
     try:
-        version_probed = ensure_version_ok()
+        version = ensure_capabilities_ok()
         print(
-            f"egr-mcp: {client.describe_startup()} "
-            f"binary={version_probed} (floor OK)",
+            f"{client.describe_startup()} version={version} "
+            "(floor OK, capabilities OK)",
             file=sys.stderr,
         )
-    except EgrVersionError:
-        # ensure_version_ok already printed the one-line ERROR to stderr.
-        pass
+    except (EgrVersionError, EgrCapabilityError) as exc:
+        print(f"egr-mcp ERROR: {exc.message}", file=sys.stderr)
+    except EgrError as exc:
+        print(f"egr-mcp ERROR: {exc.message}", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001 - startup log is best-effort
         print(f"egr-mcp WARNING: startup probe failed: {exc}", file=sys.stderr)
     mcp.run()

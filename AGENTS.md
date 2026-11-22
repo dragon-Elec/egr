@@ -289,6 +289,23 @@ flex-only default build never compiles the SPIR-V stack.
 **A second OOM at jobs=1 is a wall to report, never a retry.** Exit 137, a killed
 child, or a session dying without a result is STOP-AND-REPORT.
 
+**`cargo test --release` runs under `bench/tools/sentinel.py`.** The test binary
+peaks ~1.9 GB RSS on its own (measured 2026-11-21: `--bin egr` 1,913 MB, full
+suite 1,855 MB) before anything else is considered, and the box's desktop floor
+is ~2.2 GB. An unwrapped run therefore has no headroom to be wrong in, and a
+previous suite was OOM-killed at 5.0 GB *total-vm* while reporting 976 MB RSS —
+`ps` RSS under-reports a Rust test binary, so "it looked small" is not evidence:
+
+    python3 bench/tools/sentinel.py --ceiling-ram 1200 --ceiling-vram 7000 \
+        -- timeout 900 env -u ORT_DYLIB_PATH cargo test --release
+
+`tmp/sentinel.py` does not exist — `bench/tools/sentinel.py` is the only path.
+Exit 137 means the sentinel had to kill the child: stop and report, never retry.
+
+The integration tests themselves are cheap (`--embedder stub` everywhere; a stub
+daemon measures ~10 MB RSS), so the hazard is the test binary, not a fleet of
+model-loading daemons. Do not "fix" it by adding a lock — measure first.
+
 **During the run:** re-check `free -m` between sequential heavy steps, not once at
 the start — a reading from two minutes ago says nothing about a compile that is
 mid-flight. **Kill and diagnose anything whose log stops advancing for 2

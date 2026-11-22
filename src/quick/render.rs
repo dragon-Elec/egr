@@ -3,8 +3,10 @@
 //! `rank`/`path`/`line`/`line_end`/`legs`/`cosine`/`bm25`/`rrf`, plus
 //! `match` at `--detail snippet` / `body` at `--detail full`), so existing
 //! consumers parse both. Additions: top-level `mode`, `judge` and
-//! `est_seconds`, and per-hit `cosine_source` naming the model behind
-//! `cosine`.
+//! `est_seconds`, per-hit `cosine_source` naming the model behind `cosine`, and
+//! per-hit `legs.lexical_state` / `bm25_state` (`"ran"` | `"skipped"` |
+//! `"empty_query"`) saying whether the lexical leg actually looked — the
+//! `legs.lexical` / `bm25` `null`s are ambiguous without them.
 //!
 //! `line`/`line_end` are REAL source line numbers from the chunker (the
 //! chunks carry them); `match` is only a term locator (`synthetic:false`)
@@ -98,17 +100,28 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
             hit.line,
             hit.line_end
         ));
+        // `legs.lexical` is `null` in three different situations (the leg was
+        // never built, the query had no FTS tokens, or it ran and missed).
+        // `lexical_state` is the discriminator and is always present, so a
+        // reader never has to infer "the leg did not look" from a `null` that
+        // also means "it looked and found nothing".
+        let ls = out.lexical_state.as_str();
         match (hit.leg_vec, hit.leg_lex) {
-            (Some(v), Some(l)) => {
-                s.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":{}}}", v, l))
-            }
-            (Some(v), None) => {
-                s.push_str(&format!(",\"legs\":{{\"vector\":{},\"lexical\":null}}", v))
-            }
-            (None, Some(l)) => {
-                s.push_str(&format!(",\"legs\":{{\"vector\":null,\"lexical\":{}}}", l))
-            }
-            (None, None) => s.push_str(",\"legs\":{\"vector\":null,\"lexical\":null}"),
+            (Some(v), Some(l)) => s.push_str(&format!(
+                ",\"legs\":{{\"vector\":{},\"lexical\":{},\"lexical_state\":\"{ls}\"}}",
+                v, l
+            )),
+            (Some(v), None) => s.push_str(&format!(
+                ",\"legs\":{{\"vector\":{},\"lexical\":null,\"lexical_state\":\"{ls}\"}}",
+                v
+            )),
+            (None, Some(l)) => s.push_str(&format!(
+                ",\"legs\":{{\"vector\":null,\"lexical\":{},\"lexical_state\":\"{ls}\"}}",
+                l
+            )),
+            (None, None) => s.push_str(&format!(
+                ",\"legs\":{{\"vector\":null,\"lexical\":null,\"lexical_state\":\"{ls}\"}}"
+            )),
         }
         match hit.cosine {
             Some(c) => s.push_str(&format!(",\"cosine\":{:.4}", c)),
@@ -122,6 +135,13 @@ pub(crate) fn render_json(out: &Outcome, query: &str, k: usize, detail: Detail) 
             Some(b) => s.push_str(&format!(",\"bm25\":{:.4}", b)),
             None => s.push_str(",\"bm25\":null"),
         }
+        // Same three-way discriminator as `legs.lexical_state`: a `bm25: null`
+        // alone cannot distinguish "the leg never ran" from "it ran and
+        // missed". Emitted on every hit so the pair is always readable.
+        s.push_str(&format!(
+            ",\"bm25_state\":\"{}\"",
+            out.lexical_state.as_str()
+        ));
         s.push_str(&format!(",\"rrf\":{:.6}", hit.rrf));
         match detail {
             Detail::Snippet => {

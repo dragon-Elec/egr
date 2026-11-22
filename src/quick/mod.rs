@@ -55,13 +55,15 @@ mod fts;
 mod locator;
 mod rerank;
 
-mod potion;
-pub(crate) mod render;
-pub(crate) mod route;
 #[cfg(test)]
 mod judge_tests;
 #[cfg(test)]
+mod lex_state_tests;
+#[cfg(test)]
 mod locator_wiring_tests;
+mod potion;
+pub(crate) mod render;
+pub(crate) mod route;
 #[cfg(test)]
 mod tests;
 
@@ -383,13 +385,60 @@ pub(crate) struct QuickTimings {
     pub total: u64,
 }
 
+/// Which of the three possible fates the transient lexical (BM25) leg had on
+/// this run. `QuickHit::leg_lex` and `QuickHit::bm25` are `None` in all three,
+/// so a caller reading `null` alone cannot tell "the leg never looked" from
+/// "it looked and missed" — this is that discriminator, always present.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LexState {
+    /// The leg was built, produced a non-empty FTS MATCH, and ran. It may
+    /// still have found nothing (then `legs.lexical`/`bm25` are `null` and the
+    /// `null` is a real miss, not an absence of the leg).
+    Ran,
+    /// `plan.bm25_quota == 0`: the router gave the leg no quota, so nothing it
+    /// returned could have entered the union. The `null`s say nothing about
+    /// whether a lexical match exists.
+    Skipped,
+    /// The leg was built and consulted, but `store::fts_query` produced an
+    /// empty MATCH because the query has no word characters (e.g. `"::"`).
+    /// The leg looked and could not look for anything.
+    EmptyQuery,
+}
+
+impl LexState {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            LexState::Ran => "ran",
+            LexState::Skipped => "skipped",
+            LexState::EmptyQuery => "empty_query",
+        }
+    }
+}
+
+/// The one place the three-way verdict is decided, so the emitted field cannot
+/// drift from the leg that produced it. Order matters: a quota of 0 means the
+/// leg was never consulted, whatever the query would have tokenized to.
+pub(crate) fn lexical_state(plan: &route::Plan, fts_q: &str) -> LexState {
+    if plan.bm25_quota == 0 {
+        LexState::Skipped
+    } else if fts_q.is_empty() {
+        LexState::EmptyQuery
+    } else {
+        LexState::Ran
+    }
+}
+
 pub(crate) struct QuickHit {
     pub path: String,
     pub line: u32,
     pub line_end: u32,
     /// 1-based rank of the chunk in the static leg, None when static missed it.
     pub leg_vec: Option<usize>,
-    /// 1-based rank in the transient BM25 leg, None when no lexical match.
+    /// 1-based rank in the transient BM25 leg, or `None`. `None` is NOT "no
+    /// lexical match": it also covers the leg never running (`Outcome::
+    /// lexical_state == Skipped`, router quota 0) and a query with no FTS
+    /// tokens (`EmptyQuery`). Only under `lexical_state == Ran` does `None`
+    /// mean the leg ran and genuinely missed.
     pub leg_lex: Option<usize>,
     /// The DECIDING leg's cosine (rerank cosine in `static+rerank` mode,
     /// static cosine in `static-only`), None when no vector leg saw it.
@@ -398,7 +447,9 @@ pub(crate) struct QuickHit {
     /// (potion). Same key, two provenances — this field disambiguates so a
     /// model swap between modes cannot read as a relevance delta.
     pub cosine_source: &'static str,
-    /// Transient-FTS5 bm25 (negated, higher = better), None when BM25 missed.
+    /// Transient-FTS5 bm25 (negated, higher = better). `None` under the same
+    /// three conditions as `leg_lex` — read it with `Outcome::lexical_state`
+    /// before concluding the leg missed.
     pub bm25: Option<f32>,
     /// RRF bookkeeping over the two candidate legs — DO NOT THRESHOLD (same
     /// caveat as `search`: a rank-1 single-leg hit scores below a mediocre
@@ -427,6 +478,9 @@ pub(crate) struct Outcome {
     pub results: Vec<QuickHit>,
     pub stats: FileStats,
     pub timings: QuickTimings,
+    /// The run-level verdict on the lexical leg, emitted beside every hit's
+    /// `legs.lexical` / `bm25` so those `null`s are interpretable.
+    pub lexical_state: LexState,
 }
 
 impl std::fmt::Debug for Outcome {
@@ -636,6 +690,11 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
     let t = std::time::Instant::now();
     let index = fts::TransientFts::build(&chunks, &arena)?;
     let fts_q = store::fts_query(opts.query);
+    // The three-way verdict is decided HERE, from the same two values that
+    // decide whether the leg could contribute anything: the router's quota and
+    // the sanitized MATCH. Computed before the query so the report describes
+    // the leg that actually ran (see `lexical_state` for the ordering rule).
+    let lexical_state = lexical_state(&plan, &fts_q);
     let bm25_hits: Vec<(i64, f32)> = index
         .hits(&fts_q, plan.bm25_quota)?
         .into_iter()
@@ -765,5 +824,6 @@ pub(crate) fn run(opts: &QuickOptions<'_>) -> Result<Outcome> {
         results,
         stats,
         timings,
+        lexical_state,
     })
 }

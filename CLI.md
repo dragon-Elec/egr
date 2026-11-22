@@ -658,7 +658,25 @@ all (a judge change must never force a re-index).
   command that loads it (sha256-verified like every backend, SPEC §5).
 
 JSON:
-`{"query","k","mode","judge","locator","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs","cosine","cosine_source","bm25","rrf","match"?|"body"?}],"timings_ms":{…}}`
+`{"query","k","mode","judge","locator","est_seconds","files","suppressed_same_file","skipped":{"binary","too_big","non_utf8","failed"},"results":[{"rank","path","line","line_end","legs":{"vector","lexical","lexical_state"},"cosine","cosine_source","bm25","bm25_state","rrf","match"?|"body"?}],"timings_ms":{…}}`
+
+**`legs.lexical_state` / `bm25_state`** (`"ran"` | `"skipped"` |
+`"empty_query"`, always present, one value per hit) say whether the transient
+BM25 leg actually looked, because `legs.lexical: null` and `bm25: null` alone
+cannot: `null` means any of three different things.
+
+| state | `legs.lexical` / `bm25` | means |
+|---|---|---|
+| `"ran"` | a rank/score, or `null` | the leg was built and the MATCH was non-empty. `null` here is a **genuine miss**. |
+| `"skipped"` | `null` | `plan.bm25_quota == 0` (the NL route, `QUOTA_NL`): the leg never looked, so `null` says nothing about whether a lexical match exists. |
+| `"empty_query"` | `null` | the leg was built but `store::fts_query` produced an empty MATCH — the query has no word characters (e.g. `::`). Consulted, nothing to look for. |
+
+So `"ran"` is about the leg **running**, not about it finding anything: a
+`null` beside `"ran"` is a real miss and the only state where that inference
+is sound. A query with no word characters *and* no separator (`+++`) routes NL
+and therefore reports `"skipped"`, not `"empty_query"`. These two fields are
+purely additive reporting: order, `cosine` and every score are unchanged by
+their presence.
 
 Measured on `probe/corpus` (6 cores, 42 files; median of 50 queries, hs1
 judge, in-process): walk 10 ms, static 88 ms, fts 1 ms, **judge load 845 ms**,

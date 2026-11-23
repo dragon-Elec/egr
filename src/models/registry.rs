@@ -230,7 +230,13 @@ pub static MODELS: &[ModelSpec] = &[
         // was already split (`initializer_cutoff_factor: 2.0`), ORT resolves
         // `model.onnx.data` relative to `model.onnx`, and both must be listed
         // so `ready()`/`identity()` see the same pair. Do not re-split it.
-        weights: &[(RuntimeKind::Ort, "model.onnx")],
+        // The ONNX graph + its external-data blob (the shipped baseline) AND
+        // the F16 safetensors (the GPU/burn arm, `cf650b6`). Both paths are the
+        // SAME weights, which is why `identities` below hashes only the graph.
+        weights: &[
+            (RuntimeKind::Ort, "model.onnx"),
+            (RuntimeKind::Burn, "model.safetensors"),
+        ],
         always_required: &["model.onnx", "model.onnx.data"],
         // No output width: a cross-encoder emits one scalar per pair. `0` is
         // the honest value and every consumer that wants a vector refuses a
@@ -246,9 +252,11 @@ pub static MODELS: &[ModelSpec] = &[
             position_ids: false,
             zero_multimodal: false,
         },
-        // ort only. There is no burn port of a cross-encoder head, and
-        // claiming one would be a load that cannot work.
-        runtimes: &[RuntimeKind::Ort],
+        // TWO runtimes now. ort is the baseline (ADR-001), burn is the GPU
+        // path the whole exercise exists for: on ORT the judge costs the daemon
+        // ~500-600 MB of system RAM it never returns, and burn-Vulkan moves the
+        // weights and the arena to VRAM instead (see `modernbert_scorer`).
+        runtimes: &[RuntimeKind::Ort, RuntimeKind::Burn],
         auto_detect: false,
         role: Role::Judge,
         open: open_hs1_must_not_embed,

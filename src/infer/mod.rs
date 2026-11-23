@@ -42,6 +42,9 @@ pub mod gemma2_rope;
 pub mod gemma2_rt;
 #[cfg(feature = "burn-rt")]
 pub mod gemma2_seam;
+/// The hs1 cross-encoder on burn. `burn-rt`-gated like every other burn port.
+#[cfg(feature = "burn-rt")]
+pub mod modernbert_scorer;
 #[cfg(any(feature = "burn-rt", test))]
 pub mod numerics;
 pub mod ort_rt;

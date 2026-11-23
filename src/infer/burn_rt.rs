@@ -67,7 +67,9 @@ use tokenizers::Encoding;
 
 use super::burn_device::BurnDevice;
 use crate::infer::safetensors::SafetensorsFile;
-use crate::infer::{BatchOutput, InferenceRuntime, LoadRequest, LoadedModel, Pooling, RuntimeKind};
+use crate::infer::{
+    BatchOutput, InferenceRuntime, LoadRequest, LoadedModel, LoadedScorer, Pooling, RuntimeKind,
+};
 
 // --- architecture constants, from the header + config.json -------------------
 const HIDDEN: usize = 320;
@@ -131,6 +133,13 @@ impl InferenceRuntime for BurnRuntime {
             req.pooling
         );
         Ok(model)
+    }
+
+    /// The cross-encoder arm. Delegated to `modernbert_scorer` rather than
+    /// dispatched on `pooling` in [`Self::load`]: a scorer is a different
+    /// return type, so the seam already separates them (see `LoadedScorer`).
+    fn load_scorer(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
+        super::modernbert_scorer::open(req)
     }
 }
 

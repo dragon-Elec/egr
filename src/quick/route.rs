@@ -109,6 +109,10 @@ pub(crate) struct Overrides {
 /// registry.example.com`, `HashMap total_cmp`, `rss_mb latency_ms`) all stay
 /// identifier-ish while `Where is the config file?` and
 /// `how does the chunker split words` route NL.
+///
+/// A `.` counts as a separator only when it is INTERIOR to a token — see
+/// `interior_dot` for the rule and for why "alphanumeric on both sides"
+/// alone was not enough.
 pub(crate) fn identifierish(q: &str) -> bool {
     let t = q.trim();
     if t.is_empty() {
@@ -119,7 +123,7 @@ pub(crate) fn identifierish(q: &str) -> bool {
     if words.len() > MAX_IDENT_WORDS {
         return false;
     }
-    let has_sep = t.contains('/') || t.contains("::") || t.contains('_') || t.contains('.');
+    let has_sep = t.contains('/') || t.contains("::") || t.contains('_') || interior_dot(t);
     let chars: Vec<char> = t.chars().filter(|c| c.is_alphanumeric()).collect();
     if chars.is_empty() {
         return has_sep; // e.g. "a::b" — separators alone still smell like a path
@@ -145,6 +149,62 @@ pub(crate) fn identifierish(q: &str) -> bool {
     });
     let digit_in_word = t.chars().any(|c| c.is_numeric()) && words.len() <= 2;
     has_sep || camel || mixed_case || (screaming && t.len() <= 40) || digit_in_word
+}
+
+/// Does a `.` separate names here, or end a sentence?
+///
+/// A `.` is a path/namespace separator only when it is INTERIOR to a token: a
+/// name-like segment before it (two or more alphanumerics) and at least one
+/// alphanumeric after it. That keeps `main.c`, `html.parser`,
+/// `registry.example.com` and `192.168.1.1` identifier-ish, and sends the
+/// sentence period to NL: `file.` and `step 2. run` have nothing after the
+/// dot, and `e.g. this` is the case that forced the length clause — its dot
+/// IS alphanumeric-on-both-sides, but an abbreviation is single letters around
+/// its dots, so the left segment is one char and it does not count.
+///
+/// A dot RUN of two or more (`0..10`, a Rust range; `src/..` already carries a
+/// `/`) is one separator as a unit. A bare `..` is not: there is no name on
+/// either side of it to separate.
+///
+/// Named cost, measured on the predicate: a LEADING dot does not separate, so
+/// `.gitignore` alone now routes NL (it was identifier-ish when any `.`
+/// counted). That is the price of "alphanumeric on both sides" and it is the
+/// side the module docs choose: an NL misroute keeps both legs' candidates, an
+/// identifier misroute of a real sentence costs 4x.
+fn interior_dot(t: &str) -> bool {
+    t.split_whitespace().any(|tok| {
+        let cs: Vec<char> = tok.chars().collect();
+        let mut i = 0usize;
+        while i < cs.len() {
+            if cs[i] != '.' {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < cs.len() && cs[i] == '.' {
+                i += 1;
+            }
+            let run = i - start;
+            let has_after = cs.get(i).is_some_and(|c| c.is_alphanumeric());
+            let left = cs[..start]
+                .iter()
+                .rev()
+                .take_while(|c| c.is_alphanumeric())
+                .count();
+            // A single dot needs a NAME on its left (>=2) so `e.g.` does not
+            // count; a run needs one char, because `0..10` has a digit on each
+            // side and that is enough to call it a range.
+            let sep = if run == 1 {
+                has_after && left >= 2
+            } else {
+                has_after && left >= 1
+            };
+            if sep {
+                return true;
+            }
+        }
+        false
+    })
 }
 
 /// The router, plus explicit `--static-depth` / `--bm25-quota` / `--union-cap`

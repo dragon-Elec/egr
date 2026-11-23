@@ -59,9 +59,36 @@ fn identifier_shapes_survive_the_predicate_fix() {
         "HashMap total_cmp",
         "rss_mb latency_ms",
         "device descriptor read/64",
+        // A dot between NAMES is still a separator after the interior-dot fix.
+        "main.c",
+        "BeautifulSoup html.parser",
+        "192.168.1.1",
+        "0..10",
     ] {
         assert!(identifierish(q), "must stay identifier-ish: {q:?}");
     }
+}
+
+/// The other side of the same line: a sentence PERIOD is not a separator, and
+/// neither is a dot with no name in front of it. This is the 2026-11-23 half of
+/// the 2026-11-20 predicate fix (`t.contains('.')` made
+/// `Where is the config file.` identifier-ish while the identical sentence
+/// ending in `?` routed NL).
+#[test]
+fn a_sentence_period_is_not_a_path_separator() {
+    for q in [
+        "Where is the config file.",
+        "Where is the config file?",
+        "step 2. run",
+        "e.g. this",
+        "file.",
+    ] {
+        assert!(!identifierish(q), "a period is not a path separator: {q:?}");
+    }
+    // `part 2` is the NAMED false positive of the short-with-digit clause: a
+    // two-word phrase with a count in it routes identifier-ish on purpose
+    // (see the comment on that clause).
+    assert!(identifierish("part 2"));
 }
 
 // ---- the depth conditional (bench/depth-gate/) --------------------------

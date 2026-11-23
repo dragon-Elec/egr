@@ -354,7 +354,27 @@ here, dated.
 
 ## Where things are going
 
-- **Over the 35 KB cap:** none. `src/main.rs` at 35,088 B (34.3 KB).
+- **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom) and
+  `src/quick/mod.rs` is at 34,235 B. Any new flag with a call site in `main.rs`
+  must go somewhere else or pay for a split.
+- **Never `rustfmt` the whole tree.** `rustfmt $(git ls-files '*.rs')` would
+  reformat `probe/corpus/**` (17 files) — the measurement fixture — and
+  silently move every banked probe number (45/48, the depth-gate table, the
+  slice nulls), because chunk boundaries follow bytes. `bench/**` is archived
+  measurement output for the same reason. Format `src/` and `tests/` only, and
+  after the 2026-11-23 `chore(fmt)` commits they are clean, so an editor's
+  auto-format is a no-op instead of a 13-file spread. `tests/serve.rs` is
+  45,890 B — already over the 35,840 B cap before that work and left alone.
+- **Tests that read or write `EGR_EMBEDDER` / `EGR_NO_DAEMON` / `EGR_SOCKET`
+  must hold `testlock::env()`.** `src/testlock.rs` exists because a flaky test
+  is worse than none: it teaches people to rerun instead of read. 15 files use
+  it; several tests in `src/quick/tests.rs` and
+  `src/quick/locator_wiring_tests.rs` still call `set_var` bare, so they race a
+  process-global. Two lanes have seen them fail in parallel runs on tests they
+  never touched. NOT reproduced in 5 consecutive full parallel runs on this box
+  (159 passed each), so it is latent rather than chronic — but the missing
+  guards are real and the fix is one guard per test.
+- **Over the 35 KB cap:** none in `src/`. `src/main.rs` at 35,626 B (34.8 KB).
   `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split
   to 34,165 B by moving `slice_words`/`dot`/`normalize` into `src/quick/slice.rs`
   (`e7d17b4`). `src/infer/gemma2_rt.rs` is at 32,840 B after the RoPE tables

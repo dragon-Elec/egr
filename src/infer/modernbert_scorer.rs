@@ -44,7 +44,7 @@
 //! f32 throughout. The artifact is F16 and F16->f32 is exact, so this is the
 //! fp32 path (`safetensors::half_to_f32`). The gate against ORT is on LOGITS,
 //! not vectors: `numerics::GATE_MIN_COSINE` compares embeddings and does not
-//! apply here. See `tests::burn_vulkan_matches_ort_logits`.
+//! apply here. See `tests::burn_logits_match_ort`.
 
 use anyhow::{Context, Result};
 use burn::tensor::activation::{gelu_approximate, softmax};
@@ -79,6 +79,22 @@ const MAX_SEQ: usize = 8192;
 
 /// One decoder block. Weights are plain `Tensor<2>`/`Tensor<1>` (no `Param`):
 /// a scorer never trains, so an autodiff wrapper would only cost indirection.
+/// The value masked scores are replaced with. NOT `-inf`.
+///
+/// `-inf` is the obvious choice and it is wrong for a BATCHED forward: a query
+/// row whose keys are ALL masked — a padding position in the trailing rows of a
+/// padded batch — softmaxes to `NaN` (every logit is `-inf`, so `-inf - max` is
+/// `NaN`). The `v` row it then produces is `NaN`, and a real row that attends
+/// to it with weight 0 gets `0.0 * NaN == NaN`, which poisons the whole CLS
+/// token through the residual stream.
+///
+/// Measured 2026-11-23 on the banked pairs: with `-inf`, 7 of 24 queries
+/// returned NaN logits from an otherwise correct forward (the 17 finite ones
+/// matched ORT to 1.5e-2, which is the F16-storage residual). A large finite
+/// floor keeps every row finite, and a masked key still contributes exactly 0
+/// to a real row because `exp(MASK_NEG - max)` underflows to 0 in f32.
+const MASK_NEG: f32 = -1.0e30;
+
 struct Layer {
     /// `None` on layer 0 — `embeddings.norm` already normalised it.
     attn_norm: Option<Tensor<1>>,
@@ -117,7 +133,8 @@ impl ModernBertScorer {
         let mut st = SafetensorsFile::open(std::path::Path::new(path))
             .with_context(|| format!("open hs1 safetensors {path}"))?;
 
-        let embed_tokens: Tensor<2> = read_tensor(&mut st, "model.embeddings.tok_embeddings.weight", device)?;
+        let embed_tokens: Tensor<2> =
+            read_tensor(&mut st, "model.embeddings.tok_embeddings.weight", device)?;
         expect2("tok_embeddings", &embed_tokens, [VOCAB, HIDDEN])?;
         let embeddings_norm = read_vec(&mut st, "model.embeddings.norm.weight", device)?;
         expect1("embeddings.norm", &embeddings_norm, HIDDEN)?;
@@ -145,7 +162,8 @@ impl ModernBertScorer {
             );
 
             // [out, in] in the checkpoint -> [in, out] once, here, visibly.
-            let wqkv = read_tensor(&mut st, &format!("{l}.attn.Wqkv.weight"), device)?.swap_dims(0, 1);
+            let wqkv =
+                read_tensor(&mut st, &format!("{l}.attn.Wqkv.weight"), device)?.swap_dims(0, 1);
             expect2("attn.Wqkv", &wqkv, [HIDDEN, 3 * HIDDEN])?;
             let wo = read_tensor(&mut st, &format!("{l}.attn.Wo.weight"), device)?.swap_dims(0, 1);
             expect2("attn.Wo", &wo, [HIDDEN, HIDDEN])?;
@@ -153,7 +171,8 @@ impl ModernBertScorer {
             expect1("mlp_norm", &mlp_norm, HIDDEN)?;
             let wi = read_tensor(&mut st, &format!("{l}.mlp.Wi.weight"), device)?.swap_dims(0, 1);
             expect2("mlp.Wi", &wi, [HIDDEN, 2 * INTERMEDIATE])?;
-            let mlp_wo = read_tensor(&mut st, &format!("{l}.mlp.Wo.weight"), device)?.swap_dims(0, 1);
+            let mlp_wo =
+                read_tensor(&mut st, &format!("{l}.mlp.Wo.weight"), device)?.swap_dims(0, 1);
             expect2("mlp.Wo", &mlp_wo, [INTERMEDIATE, HIDDEN])?;
 
             layers.push(Layer {
@@ -258,7 +277,9 @@ impl ModernBertScorer {
 
         // `real` is true = PADDING (burn's attention contract). Expand to
         // [b,1,1,s] once; the two attention geometries add their own band.
-        let pad = real.reshape([batch, 1, 1, seq]).expand([batch, 1, seq, seq]);
+        let pad = real
+            .reshape([batch, 1, 1, seq])
+            .expand([batch, 1, seq, seq]);
         let full = pad.clone();
         let windowed = pad | window_mask(seq, &self.device);
 
@@ -292,7 +313,7 @@ impl ModernBertScorer {
             } else {
                 windowed.clone()
             };
-            let scores = scores.mask_fill(mask, f32::NEG_INFINITY);
+            let scores = scores.mask_fill(mask, MASK_NEG);
             let probs = softmax(scores, 3);
             let ctx = probs.matmul(v);
 
@@ -319,8 +340,8 @@ impl ModernBertScorer {
 
         let d = matmul2(cls, self.head_dense.clone());
         let d = layer_norm2(gelu_approximate(d), self.head_norm.clone());
-        let logits = matmul2(d, self.classifier.clone())
-            .add(self.classifier_bias.clone().reshape([1, 1]));
+        let logits =
+            matmul2(d, self.classifier.clone()).add(self.classifier_bias.clone().reshape([1, 1]));
         Ok(logits.reshape([batch]))
     }
 }
@@ -412,8 +433,11 @@ pub(crate) fn open(req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
         "[burn] hs1 scorer on {} — {:.0} MB of f32 weights resident on that device",
         device_kind.as_str(),
         (VOCAB * HIDDEN
-            + NUM_LAYERS * (3 * HIDDEN * HIDDEN + HIDDEN * HIDDEN + 2 * INTERMEDIATE * HIDDEN
-                + INTERMEDIATE * HIDDEN)
+            + NUM_LAYERS
+                * (3 * HIDDEN * HIDDEN
+                    + HIDDEN * HIDDEN
+                    + 2 * INTERMEDIATE * HIDDEN
+                    + INTERMEDIATE * HIDDEN)
             + 2 * HIDDEN * HIDDEN
             + HIDDEN) as f64
             * 4.0

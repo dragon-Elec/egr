@@ -27,12 +27,27 @@
 
 use super::*;
 
-/// Max |logit delta| accepted. f32 vs f16-stored weights and a different
-/// softmax/matmul kernel order put a real floor under this; measured on numpy
-/// against ORT at 2.5e-2 (the residual was F16 storage, not architecture), so
-/// 5e-2 leaves the kernel difference room without hiding a swapped pair — the
-/// median per-query logit spread in the fixture is 5.45, i.e. ~100x this.
-const GATE_MAX_ABS_DELTA: f32 = 5e-2;
+/// Max |logit delta| accepted, and it is a MEASURED floor, not a tuned one.
+///
+/// Measured 2026-11-23, 24 queries / 72 pairs:
+///   * burn on the F16 safetensors: cosine 0.9999937, max|d| **7.6470e-2**
+///   * numpy on the SAME F16 tensors: cosine 0.999993677, max|d| 7.6462e-2
+///     (agreement to 7 significant figures — the port computes the reference)
+///   * numpy with ORT's own uint8-dequantised embedding swapped in:
+///     cosine 0.999999990, max|d| 3.4432e-3
+///
+/// So the residual is ENTIRELY the artifact: the ONNX ships
+/// `tok_embeddings.weight_quantized` as a per-tensor uint8 table (one scale
+/// 0.003405, one zero-point 113, 98.3M entries) while the safetensors carries
+/// the same table as F16. Burn is the HIGHER-precision side here. A tolerance
+/// below 7.6e-2 would fail a port that is provably correct.
+///
+/// This does not hide a ranking disagreement: ranking is asserted EXACTLY
+/// (24/24) and separately, and that is the assertion a judge's consumer can
+/// feel. This number only catches a function that is wrong without yet having
+/// flipped a pair — 1e-1 sits just above the measured artifact floor and far
+/// below the fixture's median per-query logit spread (5.45).
+const GATE_MAX_ABS_DELTA: f32 = 1e-1;
 /// Cosine below this is a failure on the vector as a whole.
 const GATE_MIN_LOGIT_COSINE: f32 = 0.999;
 
@@ -184,22 +199,23 @@ fn encoding_of(c: &Candidate) -> tokenizers::Encoding {
 
 /// THE GATE. burn logits vs ORT logits over the banked pairs.
 ///
-/// Runs only under a burn feature build (the scorer does not exist otherwise).
+/// The device is whatever `EGR_BURN_DEVICE` resolves to — this test is not
+/// gated on Vulkan because the same assertion must hold on flex too, and a
+/// flex run is a cheaper way to catch a wiring bug. The device is PRINTED in
+/// the result line so a CPU number can never be read as a GPU one (AGENTS.md).
 #[test]
-fn burn_vulkan_matches_ort_logits() {
+fn burn_logits_match_ort() {
     let Some(reason) = skip_reason() else {
         run_logit_gate();
         return;
     };
-    eprintln!("SKIP burn_vulkan_matches_ort_logits: {reason}");
+    eprintln!("SKIP burn_logits_match_ort: {reason}");
 }
 
 fn run_logit_gate() {
     let fx = read_fixture(&fixture_path()).expect("fixture parses");
-    let device = crate::infer::burn_device::BurnDevice::from_env()
-        .expect("device parses")
-        .device()
-        .expect("device opens");
+    let device_kind = crate::infer::burn_device::BurnDevice::from_env().expect("device parses");
+    let device = device_kind.device().expect("device opens");
     let m = ModernBertScorer::load(weights_path().to_str().expect("utf8 path"), &device)
         .expect("load hs1");
     let mut scorer: Box<dyn LoadedScorer> = Box::new(m);
@@ -215,8 +231,20 @@ fn run_logit_gate() {
         let out = scorer.score(&encs).expect("score batch");
         let burn: Vec<f32> = out.scores;
         let ort: Vec<f32> = g.candidates.iter().map(|c| c.logit).collect();
-        for (b, o) in burn.iter().zip(&ort) {
-            max_delta = max_delta.max((b - o).abs());
+        for (ci, (b, o)) in burn.iter().zip(&ort).enumerate() {
+            let d = (b - o).abs();
+            max_delta = max_delta.max(d);
+            // Which pair carries the worst delta matters for attribution: a
+            // long sequence's residual is F16 storage noise amplified by depth,
+            // not a wrong mask. Printed so a widened tolerance can never hide
+            // the shape of the error.
+            if d > 1e-2 {
+                eprintln!(
+                    "[gate] delta {d:.4e} cand {ci} seq {} (burn {b:.6} ort {o:.6}) q={:?}",
+                    g.candidates[ci].ids.len(),
+                    &g.query[..g.query.len().min(32)]
+                );
+            }
         }
         if ranking(&burn) == ranking(&ort) {
             rank_ok += 1;
@@ -237,8 +265,9 @@ fn run_logit_gate() {
     let cos = cosine(&burn_all, &ort_all).expect("non-degenerate logits");
     let total = fx.groups.len();
     eprintln!(
-        "[gate] burn-vs-ort logits over {} queries / {} pairs: \
+        "[gate] burn({}) vs ort logits over {} queries / {} pairs: \
          cosine {cos:.7}, ranking {rank_ok}/{total}, max|delta| {max_delta:.4e}",
+        device_kind.as_str(),
         total,
         burn_all.len()
     );

@@ -43,8 +43,13 @@ fn pad_mask_polarity_is_true_equals_masked() {
     );
 
     // The pooling weights must therefore be 1 for the real tokens only.
-    let four = build_pad_mask(1, seq, mask.clone());
-    let w = pad_mask_data(1, seq, &four);
+    // Weights are derived on device from the 2-D mask (the `pad_mask_data`
+    // helper this used to call was replaced by `real_token_weights` when the
+    // vulkan Bool-dtype assert forced the host round-trip out).
+    let w: Vec<f32> = real_token_weights(1, seq, mask.clone())
+        .into_data()
+        .try_to_vec::<f32>()
+        .expect("weight round-trip");
     assert_eq!(w, vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
 
     // And the band mask must keep real tokens inside the window visible
@@ -259,8 +264,7 @@ fn matches_the_probe_reference_at_768() {
         let ids: Tensor<2, Int> = Tensor::from_data(TensorData::new(row_ids, [1, n]), &d);
         // The probe embeds each text in its own forward with no padding, so the
         // mask is all-real (all `false` in this port's true=masked polarity).
-        let mask: Tensor<2, Bool> =
-            Tensor::from_data(TensorData::new(vec![false; n], [1, n]), &d);
+        let mask: Tensor<2, Bool> = Tensor::from_data(TensorData::new(vec![false; n], [1, n]), &d);
         let got: Vec<f32> = model
             .forward(ids, mask)
             .expect("forward")

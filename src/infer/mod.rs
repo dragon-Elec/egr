@@ -37,6 +37,8 @@ pub mod burn_device;
 #[cfg(feature = "burn-rt")]
 pub mod burn_rt;
 #[cfg(feature = "burn-rt")]
+pub mod gemma2_rope;
+#[cfg(feature = "burn-rt")]
 pub mod gemma2_rt;
 #[cfg(feature = "burn-rt")]
 pub mod gemma2_seam;

@@ -87,6 +87,7 @@ use burn::tensor::module::attention;
 use burn::tensor::ops::AttentionModuleOptions;
 use burn::tensor::{Bool, Device, Int, Tensor, TensorData};
 
+use crate::infer::gemma2_rope::{Rope, RopeCache, apply_rope};
 use crate::infer::safetensors::SafetensorsFile;
 
 pub const HIDDEN: usize = 512;
@@ -138,9 +139,11 @@ impl GqaMode {
     }
 }
 
-/// RoPE table length, from egr's shipped token-limit policy (see delta 2).
+/// RoPE table cap, from egr's shipped token-limit policy (see delta 2).
 ///
-/// Resolved once at load. The error from `limits::resolve` (a junk
+/// Resolved once at load and used as a REFUSAL bound, not as an allocation
+/// size: the tables themselves grow to the sequence actually forwarded (see
+/// [`crate::infer::gemma2_rope`]). The error from `limits::resolve` (a junk
 /// `EGR_MAX_TOKENS`, or one above gemma's 262144 ceiling) propagates: a model
 /// that quietly picked a length different from the one the tokenizer enforces
 /// would be the exact "two sources of truth" bug `limits.rs` exists to kill.
@@ -254,11 +257,11 @@ pub struct Model {
     pub ple_proj: Linear,
     pub ple_norm: Tensor<1>,
     pub embedding_projection: Linear,
-    /// `[max_seq, head_dim]` cos/sin tables, one pair per layer type.
-    pub cos_local: Tensor<2>,
-    pub sin_local: Tensor<2>,
-    pub cos_global: Tensor<2>,
-    pub sin_global: Tensor<2>,
+    /// RoPE tables, grown to the longest sequence forwarded (see
+    /// `gemma2_rope`). Held behind a lock because `forward` takes `&self`.
+    pub rope: RopeCache,
+    /// Policy ceiling: sequences above this are REFUSED here, not allocated
+    /// for. Sizing the tables from it was the 1.6 GB defect.
     pub max_seq: usize,
     pub gqa: GqaMode,
 }
@@ -294,37 +297,6 @@ fn read_tensor<const D: usize>(
     );
     let (data, _) = st.read_f32(name)?;
     Ok(Tensor::from_data(TensorData::new(data, shape), device))
-}
-
-/// `inv_freq[i] = 1 / theta^(2i/dim)`; the source then does
-/// `emb = cat((freqs, freqs), dim=-1)`, so the table is stored at full
-/// `head_dim` width (the two halves are identical) and `rotate_half` rotates the
-/// first half against the second. Storing it duplicated rather than half-width
-/// keeps `apply_rope` a literal transcription of the reference.
-fn rope_tables(theta: f64, dim: usize, max_seq: usize, device: &Device) -> (Tensor<2>, Tensor<2>) {
-    let half = dim / 2;
-    let inv: Vec<f32> = (0..half)
-        .map(|i| (1.0 / theta.powf((2.0 * i as f64) / dim as f64)) as f32)
-        .collect();
-    let inv_freq: Tensor<1> = Tensor::from_data(TensorData::new(inv, [half]), device);
-    let pos: Vec<f32> = (0..max_seq).map(|p| p as f32).collect();
-    let pos: Tensor<1> = Tensor::from_data(TensorData::new(pos, [max_seq]), device);
-    let freqs = pos.reshape([max_seq, 1]) * inv_freq.reshape([1, half]);
-    let emb = Tensor::cat(vec![freqs.clone(), freqs], 1);
-    (emb.clone().cos(), emb.sin())
-}
-
-/// `x * cos + rotate_half(x) * sin`, cos/sin shaped `[seq, head_dim]`.
-fn apply_rope(x: Tensor<4>, cos: Tensor<2>, sin: Tensor<2>) -> Tensor<4> {
-    let [_, _, seq, dim] = x.dims();
-    let half = dim / 2;
-    let cos = cos.slice([0..seq]).reshape([1, 1, seq, dim]);
-    let sin = sin.slice([0..seq]).reshape([1, 1, seq, dim]);
-    let x1 = x.clone().narrow(3, 0, half);
-    let x2 = x.clone().narrow(3, half, half);
-    // rotate_half(x) = cat(-x2, x1)
-    let rotated = Tensor::cat(vec![x2.neg(), x1], 3);
-    x * cos + rotated * sin
 }
 
 impl Model {
@@ -456,10 +428,10 @@ impl Model {
             embedding_projection.weight.dims()
         );
 
+        // Only the REFUSAL bound comes from policy; the tables themselves are
+        // built on first forward, to the sequence actually used.
         let max_seq = max_seq()?;
-        let (cos_local, sin_local) = rope_tables(rope_theta_of(0), HEAD_DIM_LOCAL, max_seq, device);
-        let (cos_global, sin_global) =
-            rope_tables(rope_theta_of(5), HEAD_DIM_GLOBAL, max_seq, device);
+        let rope = RopeCache::new(rope_theta_of(0), rope_theta_of(5), max_seq, device);
 
         Ok(Self {
             embed_tokens,
@@ -468,10 +440,7 @@ impl Model {
             ple_proj,
             ple_norm,
             embedding_projection,
-            cos_local,
-            sin_local,
-            cos_global,
-            sin_global,
+            rope,
             max_seq,
             gqa: GqaMode::from_env()?,
         })
@@ -510,6 +479,10 @@ impl Model {
              shorter. This is a refusal, never a silent truncation.",
             self.max_seq
         );
+        // Built once per forward, to the sequence in this batch. A longer
+        // batch grows the tables; a shorter one slices the existing tables
+        // (which `apply_rope` already does). See `gemma2_rope`.
+        let rope = self.rope.for_seq(seq);
         let device = self.embed_tokens.device();
 
         // Token embedding scaled by sqrt(hidden) —
@@ -542,7 +515,8 @@ impl Model {
         let mut out: Vec<(usize, Vec<f32>, Vec<usize>)> = Vec::with_capacity(taps.len());
 
         for (i, layer) in self.layers.iter().enumerate() {
-            hidden = self.forward_layer(layer, i, hidden, &ple, batch, seq, &band_mask, &pad_mask);
+            hidden =
+                self.forward_layer(layer, i, hidden, &ple, batch, seq, &band_mask, &pad_mask, &rope);
             if taps.contains(&i) {
                 let dims = hidden.dims().to_vec();
                 out.push((i, tap_data(hidden.clone(), i)?, dims));
@@ -588,6 +562,7 @@ impl Model {
         seq: usize,
         band_mask: &Tensor<4, Bool>,
         pad_mask: &Tensor<4, Bool>,
+        rope: &Rope,
     ) -> Tensor<3> {
         let head_dim = head_dim_of(idx);
         let kv_heads = kv_heads_of(idx);
@@ -619,9 +594,9 @@ impl Model {
         let v = v.swap_dims(1, 2);
 
         let (cos, sin) = if is_global_layer(idx) {
-            (self.cos_global.clone(), self.sin_global.clone())
+            (rope.cos_global.clone(), rope.sin_global.clone())
         } else {
-            (self.cos_local.clone(), self.sin_local.clone())
+            (rope.cos_local.clone(), rope.sin_local.clone())
         };
         let q = apply_rope(q, cos.clone(), sin.clone());
         let k = apply_rope(k, cos, sin);

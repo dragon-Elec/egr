@@ -58,6 +58,8 @@ mod rerank;
 mod slice;
 
 #[cfg(test)]
+mod census_tests;
+#[cfg(test)]
 mod embedder_scope_tests;
 #[cfg(test)]
 mod judge_tests;
@@ -209,7 +211,16 @@ fn census(
     union_cap: usize,
 ) -> Result<Census> {
     let mut stats = FileStats::default();
-    let chunk_cap = chunker::CHUNK_MAX_CHARS as f64;
+    // The EFFECTIVE cap, not the constant: pass 2 chunks through
+    // `chunker::chunk()`, which reads `chunker::chunk_max_chars()` (500..=20000,
+    // env-overridable). Projecting with `CHUNK_MAX_CHARS` under-reported the
+    // chunk count by the ratio of the caps (measured: `EGR_CHUNK_MAX_CHARS=500`
+    // on a 200 KB tree projected 0.11 s where the effective cap projects
+    // 0.46 s), so the budget gate under-fired and `est_seconds` under-reported
+    // by the same factor. A second parse of `EGR_CHUNK_MAX_CHARS` here would be
+    // a second definition free to drift -- same reason `commands/index.rs`
+    // calls this function for its preflight.
+    let chunk_cap = chunker::chunk_max_chars() as f64;
     let files = collect_files(target, target, &mut stats, no_ignore)?;
     let mut bytes: u64 = 0;
     let mut text_files = 0usize;

@@ -512,21 +512,30 @@ bug of the `line` vs `match.line` class, and the remedy is to name the flag
 that does what the caller meant.
 
 Query-shape routing is deterministic: identifier-ish queries (`/`, `::`,
-snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural
-language gets depth 25 and the semantic side leads (equal-weight fusion
-measured 4× worse on paraphrases — BM25 scores zero there and dilutes).
+snake_case, camelCase, SCREAMING, error codes, and a `.` **between names** —
+`registry.example.com`, `html.parser`) get depth 15 + BM25; natural language
+gets depth 25 and the semantic side leads (equal-weight fusion measured 4× worse
+on paraphrases — BM25 scores zero there and dilutes). A sentence period is not a
+separator: `Where is the config file.` and `Where is the config file?` route the
+same way.
 
 **NL queries on large corpora route to depth 40 + union-cap 40.** The
-threshold is `n_chunks >= 2 * union_cap` (56 at the shipped cap), the point at
-which the static leg still leaves the BM25 leg room instead of displacing it.
+threshold is `n_chunks >= 2 * union_cap`, where `union_cap` is the cap the deep
+route will actually use — 40, so **80 chunks at the shipped settings** (not 56).
+An explicit `--union-cap N` moves the threshold to `2N` along with the cap.
+Deciding the threshold against the shallow cap (28) would deepen a 56–79 chunk
+corpus into a 40-slot union that the static leg alone fills, which is the
+configuration measured as harmful; that band now runs depth 25 / cap 28.
 Measured (`bench/depth-gate/`): explicit `--static-depth 40 --union-cap 40` on
 CoREB gave found@10 **112/120 vs 103**, McNemar +9/−0, p = 0.0039, all nine
 recoveries from the known misses, zero churn; the same flags on the probe
-(~50 chunks) gave **44/48 vs 45**, because the widened static union displaced
-the BM25 leg that wins short lexical queries. The conditional keeps both
-results. **The cap rises with the depth** (40, not 28) because the measured arm
-used cap 40 and a cap-28 truncation would cut candidates at static ranks 29–33
-of the widened band. An explicit `--static-depth` / `--union-cap` still
+(~50 chunks) gave **44/48 vs 45**. What that probe loss is **not**: BM25
+displacement — the NL route sets `bm25_quota = 0`, so that leg is not running,
+and the banked A2 arm agrees (`--bm25-quota 10` on the shipped route: CoREB 112
+vs 112). The real justification is the probe's 44 vs 45. The conditional keeps
+both results. **The cap rises with the depth** (40, not 28) because the measured
+arm used cap 40 and a cap-28 truncation would cut candidates at static ranks
+29–33 of the widened band. An explicit `--static-depth` / `--union-cap` still
 overrides everything, for both query shapes.
 
 **A query longer than 6 words is natural language, whatever tokens it
@@ -543,7 +552,17 @@ prose legitimately contains `hubs_count` and `scores[i]`, so 115/120 still
 routed identifier. Length, not token content, is what separates the shapes.
 After the fix CoREB is 120/120 NL and every genuine identifier shape
 (`getUserById`, `HTTP_502`, `max_chars`, `access_token refresh_token`,
-`docker push registry.example.com`) still routes identifier.
+`docker push registry.example.com`) still routes identifier. The probe routes
+**13** of its 50 queries identifier-ish — down from **18** before the word gate
+(`Matryoshka leading coordinates`, `180 C 35 minutes`, `Out of memory: Killed
+process`, `Failed password for invalid user`, `Call Trace` left with it), so the
+number is the same as before only if you do not check the membership.
+`EGR2 calibration scales` is one of the 13 and is held only by the all-caps
+branch: an acronym is a lexical token and the identifier route is the one
+carrying the BM25 quota. Measured on `probe/corpus` at k=25, `EGR2 calibration
+scales` answers `store.rs` at rank 1 (depth 15/quota 10, and 25/10) and is
+ABSENT without the BM25 leg (25/0, 40/0) — so routing acronyms to NL would cost
+that answer.
 
 **Ranking knobs (six flags; each has an `EGR_`-prefixed env twin, and a flag
 beats the env beats the default).** `--judge` selects a MODEL; the rest are
@@ -586,10 +605,13 @@ all (a judge change must never force a re-index).
   negative value is a usage error (exit 2).
 - `--union-cap N` (default 28; env `EGR_UNION_CAP`): cap on the deduped
   static ∪ BM25 candidate union. Must be `1..=200`; out of range is exit 2 with
-  the reason.
+  the reason. The NL-on-large-corpora route raises it to 40 (see above), and the
+  deep-routing threshold is `2 ×` whichever cap applies — an explicit N moves
+  the threshold to `2N`.
 - `--static-depth N|auto` (default `auto`; env `EGR_STATIC_DEPTH`): static
   (potion) candidate depth. `auto` routes by query shape (15 identifier /
-  25 natural language); an explicit N (>= 1) overrides both shapes.
+  25 natural language / 40 on a large-corpus NL query); an explicit N (>= 1)
+  overrides both shapes.
 - `--bm25-quota N|auto` (default `auto`; env `EGR_BM25_QUOTA`): BM25 candidate
   quota. `auto` routes by shape (10 identifier / 0 natural language); an
   explicit N (0 disables the transient FTS build) overrides both.
@@ -642,7 +664,12 @@ all (a judge change must never force a re-index).
   retained) projects the run and aborts the walk the moment the projection
   exceeds `--budget` (default 10 s) → exit 1, JSON error with three hints:
   narrow the path / `egr index` once then `search` / raise `--budget`.
-  **Never subsamples** — a recall lie.
+  **Never subsamples** — a recall lie. The projection counts chunks at the
+  chunk cap the run will actually use — `chunker::chunk_max_chars()`, i.e. the
+  `--chunk-max-chars` / `EGR_CHUNK_MAX_CHARS` value, not the 2000-char default —
+  so a lowered cap raises both the projected chunk count and `est_seconds` by
+  the ratio of the caps (4× at a 500-char cap). Projecting with the constant
+  made the gate under-fire and `est_seconds` under-report by that factor.
 - **Memory guard (`--max-bytes`, default 64 MB)**: independent of the time
   budget — time and RAM are different failure modes. The same pass-1 census
   refuses before a single body is read. The memory model, measured and

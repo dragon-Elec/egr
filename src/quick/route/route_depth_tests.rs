@@ -216,6 +216,39 @@ fn explicit_overrides_beat_the_router_on_both_sides_of_the_threshold() {
     }
 }
 
+/// The predicate table as the docs describe it, printed so a reader can check
+/// the claims against the real code path (`cargo test -- --nocapture`). Pins
+/// the two doc claims that are easy to get wrong: an acronym routes identifier
+/// (via the all-caps branch, which is load-bearing), and a two-word phrase with
+/// a count in it does too (the named false positive).
+#[test]
+fn the_documented_predicate_table() {
+    let ov = Overrides::default();
+    let n = 50;
+    for (q, expect_ident) in [
+        ("Where is the config file.", false),
+        ("Where is the config file?", false),
+        ("docker push registry.example.com", true),
+        ("BeautifulSoup html.parser", true),
+        ("how does TLS work", true),
+        ("EGR2 calibration scales", true),
+        ("part 2", true),
+    ] {
+        let ident = identifierish(q);
+        let p = plan_with(q, false, &ov, n);
+        eprintln!(
+            "{:<36} predicate={:<11} depth={:<2} quota={:<2} cap={:<2} {}",
+            format!("{q:?}"),
+            if ident { "identifier" } else { "nl" },
+            p.static_depth,
+            p.bm25_quota,
+            p.union_cap,
+            if ident { "<- identifier" } else { "<- NL" }
+        );
+        assert_eq!(ident, expect_ident, "predicate verdict for {q:?}");
+    }
+}
+
 /// The probe corpus's scale is protected: depth 40 measured 44 vs 45 there.
 #[test]
 fn the_probe_scale_stays_on_the_shipped_configuration() {

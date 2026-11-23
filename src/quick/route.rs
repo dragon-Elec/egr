@@ -21,8 +21,9 @@ const DEPTH_IDENT: usize = 15;
 const DEPTH_NL: usize = 25;
 const QUOTA_IDENT: usize = 10;
 
-/// NL depth on a corpus LARGE ENOUGH that widening cannot displace the BM25
-/// leg, and the union cap that goes WITH it.
+/// NL depth on a corpus LARGE ENOUGH that the widened static draw is not
+/// drawing from a corpus barely larger than the union it fills (see
+/// [`nl_deep_enough`]), and the union cap that goes WITH it.
 const DEPTH_NL_LARGE: usize = 40;
 /// The widened route raises the cap too, because the measured D40 arm ran
 /// `--static-depth 40 --union-cap 40`. At the shipped cap of 28 the union
@@ -46,6 +47,14 @@ const UNION_CAP_NL_LARGE: usize = 40;
 /// The SAME flags on the probe (~50 chunks) gave **44/48 vs 45**: `deploy.sh`
 /// and `bundle.min.js` fell out. Depth right, unconditional application wrong --
 /// this threshold is the conditional that keeps both.
+///
+/// What that probe loss is NOT: BM25 displacement. The NL route sets
+/// `bm25_quota = 0` ([`QUOTA_NL`]), so the leg a "leaves the other leg room"
+/// story protects is not running at all, and the banked A2 arm agrees --
+/// `--bm25-quota 10` on the shipped route measured CoREB **112 vs 112**. The
+/// real justification is the probe's **44 vs 45**: at ~50 chunks the widened
+/// static draw is ranking the corpus worse than the narrow one, and the
+/// conditional keeps the widener on corpora where it was measured to help.
 pub(crate) fn nl_deep_enough(n_chunks: usize, union_cap: usize) -> bool {
     n_chunks >= 2 * union_cap
 }
@@ -102,12 +111,26 @@ pub(crate) struct Overrides {
 /// Length is the property that actually separates the two shapes — a search
 /// for a symbol is short, a question is a sentence.
 ///
-/// After the fix: CoREB 120/120 route NL; the probe keeps its 13 genuine
-/// underscore/slash/identifier queries; and the controls (`getUserById`,
-/// `src/commands/quick.rs`, `HTTP_502`, `EGR_NO_DAEMON`, `EACCES`, `SIGKILL`,
-/// `max_chars`, `access_token refresh_token`, `docker push
-/// registry.example.com`, `HashMap total_cmp`, `rss_mb latency_ms`) all stay
-/// identifier-ish while `Where is the config file?` and
+/// After the fix: CoREB 120/120 route NL, and the probe routes 13 of its 50
+/// queries identifier-ish. Read that 13 carefully — it is NOT the set a reader
+/// would assume. Before the word gate the same predicate accepted **18**
+/// (`Matryoshka leading coordinates`, `180 C 35 minutes`, `Out of memory:
+/// Killed process`, `Failed password for invalid user`, `Call Trace` all left
+/// with it), so the count fell 18 -> 13, and the 13 that remain include
+/// `EGR2 calibration scales`, which is held ONLY by the all-caps branch of
+/// `interior_cap` (documented there; it is load-bearing).
+///
+/// The interior-dot rule above (2026-11-23) is **probe-NEUTRAL**: re-running
+/// `identifierish` over all 50 queries gives the same 13 with the same
+/// membership as `t.contains('.')` did, because every dot in the probe is
+/// already between names (`registry.example.com`, `html.parser`). Its work is
+/// on the sentences the probe does not contain — `Where is the config file.`.
+///
+/// The controls
+/// (`getUserById`, `src/commands/quick.rs`, `HTTP_502`, `EGR_NO_DAEMON`,
+/// `EACCES`, `SIGKILL`, `max_chars`, `access_token refresh_token`, `docker
+/// push registry.example.com`, `HashMap total_cmp`, `rss_mb latency_ms`) all
+/// stay identifier-ish while `Where is the config file?` and
 /// `how does the chunker split words` route NL.
 ///
 /// A `.` counts as a separator only when it is INTERIOR to a token — see
@@ -130,9 +153,31 @@ pub(crate) fn identifierish(q: &str) -> bool {
     }
     let has_upper = chars.iter().any(|c| c.is_uppercase());
     let has_lower = chars.iter().any(|c| c.is_lowercase());
-    // Mixed case means "identifier" when a capital appears INSIDE a word
-    // (`getUserById`) or the whole query is one capitalised token. Plain
-    // sentence case — a leading capital only — is not identifier case.
+    // `interior_cap` is true for a capital INSIDE a word (`getUserById`,
+    // `maxUnavailable`) and for an ALL-CAPS token (`EGR2`, `HTTP`, `TLS`) —
+    // an acronym's capitals are interior to the word too, so the acronym case
+    // is this branch, not "mixed case" (the old comment filed it there, and
+    // claimed "a leading capital only" was never identifier case, which its
+    // own one-word clause contradicts: `Configuration` alone does route
+    // identifier, because a SINGLE capitalised word is a symbol while a
+    // capitalised SENTENCE is not — the word-count gate separates them).
+    //
+    // The acronym branch is LOAD-BEARING, measured 2026-11-23. An acronym is a
+    // lexical token, and only the identifier route carries the BM25 quota
+    // (`QUOTA_IDENT` vs `QUOTA_NL = 0`). `EGR2 calibration scales` (probe idx
+    // 30 -> `store.rs`) is the one probe query this clause decides, at k=25 on
+    // `probe/corpus`:
+    //
+    //   static-depth | bm25-quota | store.rs
+    //   15           | 10         | rank 1
+    //   25           | 0          | ABSENT
+    //   25           | 10         | rank 1
+    //   40           | 0          | ABSENT
+    //   40           | 10         | ABSENT
+    //
+    // Routing it NL picks the 25/0 row and turns a rank-1 answer into a miss.
+    // So: correct the DOC, never the predicate. Do not delete this clause, do
+    // not narrow it, do not make acronyms route NL without a new gate.
     let interior_cap = words
         .iter()
         .any(|w| w.chars().skip(1).any(|c| c.is_uppercase()));
@@ -297,7 +342,14 @@ pub(crate) fn projected_seconds(chunks: f64, rerank: bool, union_cap: usize) -> 
     } else {
         0.0
     };
-    // walk+chunk measured 0.01 s at 2 MB; ~10 MB/s is the honest floor.
+    // walk+chunk measured 0.01 s for 1,000 chunks (2 MB of 2000-char chunks).
+    // The term is per CHUNK, not per byte: `chunks * 8 / 700_000` is ~11 ms at
+    // 1,000 chunks, which is that measurement. (The comment here used to read
+    // "~10 MB/s", a byte model that works out to `chunks/5000` — 17.5x this
+    // term. The code matched its measurement; the prose did not.) Neither
+    // constant is pinned by a test: 880.0 is the measured static-leg
+    // throughput (module docs), while 700_000.0 has no recorded derivation and
+    // is only calibrated by the 11 ms/1k measurement above.
     let walk_s = chunks * 8.0 / 700_000.0;
     static_s + rerank_s + walk_s
 }

@@ -354,6 +354,37 @@ here, dated.
 
 ## Where things are going
 
+- **GPU judge: the prize is SYSTEM RAM, not just speed (2026-11-23).** Every OOM
+  on this box has been system RAM; VRAM has never once been the binding
+  constraint (8 GB card, typically 2-3 GB used). Measured on gemma: burn-Vulkan
+  holds **415 MB RSS** against burn-flex's **1,222 MB** — the weights and the
+  arena move to VRAM and stop competing with the desktop. `hs1` today costs the
+  daemon **~500-600 MB of system RAM** at peak (`VmHWM == VmRSS`, because ORT
+  never returns its arena). Put the judge on the card and that becomes ~455 MB
+  of VRAM (f32, since Polaris has no fp16 compute) plus scratch, with system RSS
+  back near the daemon baseline. That is the strongest argument for the GPU
+  judge on this machine — anything else it buys is secondary.
+  Prerequisites, all verified 2026-11-23:
+  - **No `model.safetensors` for hs1 and no recorded upstream repo id.** Our
+    artifact is the ONNX pair (`model.onnx` 320,806 B + `model.onnx.data`
+    ~160 MB, hash-pinned in `SHA256SUMS`). The staged scratch copy from
+    2026-11-17 is **gone**. The ONNX external-data table IS walkable: 53
+    `model.onnx.data` references and readable initializer names (`model.classifier.weight`,
+    `model.head.norm.weight`, `model.model.embeddings.tok_embeddings.weight`, …)
+    — the same hand-rolled protobuf walk as `quick/locator.rs`, not a new dep.
+    Extract the tensors to a safetensors, and treat the extraction as verified
+    only when a numpy reference built from it reproduces ORT's logits.
+  - **`safetensors.rs` cannot read F16.** It measures F16 at 2 bytes but
+    `read_f32` only converts `BF16` and `F32`; `F16` falls to the
+    `unsupported dtype` arm. Either widen it (a real half decode, not a bit
+    shift) or have the extractor write f32. f32 is the simpler and the honest
+    size for a card with no fp16 compute: 113.8M params -> ~455 MB.
+  - hs1 shape, from `models/hs-rerank-1/config.json`: `ModernBertForSequenceClassification`,
+    8 layers, hidden 384, vocab 256,000, 8192 positions, `classifier_dropout: 0.0`,
+    `Pooling::GraphScalar`, `ceremony::Kind::Judge`.
+  - `burn` on the judge is a **scorer**, so the numerics gate is LOGITS, not
+    vectors: rank agreement plus logit cosine against ORT on the banked pair
+    fixtures. `numerics::GATE_MIN_COSINE` compares embeddings and does not fit.
 - **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom), and
   `src/quick/mod.rs` is down to **908 B of headroom** (34,932 B) after the census
   fix. Any new flag or helper in either file must go somewhere else or pay for a

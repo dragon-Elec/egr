@@ -226,31 +226,45 @@ pub fn chunk(text: &str) -> Vec<TextChunk> {
 /// A line longer than MAX_PIECE_CHARS (in chars — N4) is split into
 /// ≤MAX_PIECE_CHAR pseudo-lines on char boundaries so line math stays
 /// consistent and chunk size stays bounded even for CJK.
+///
+/// O(n), not O(n²): the old loop ran `rest.chars().count()` at the top of every
+/// iteration to decide whether to stop, which rescans the whole remainder —
+/// on the 500k-char single-line bundle that is ~250 iterations of up to 500k
+/// chars. `remaining` is the char count of the un-cut suffix, decremented by
+/// exactly what each cut consumed, so the same decision is made without the
+/// scan. The cut POSITIONS are byte-for-byte what they were: the stop condition
+/// (`remaining <= MAX_PIECE_CHARS`) is the same predicate on the same number,
+/// and the cut is still "the byte index of the MAX_PIECE_CHARS-th char". They
+/// must not move — `document_digest` and every stored chunk depend on them.
 fn split_long_lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     for line in text.split('\n') {
-        if line.chars().count() <= MAX_PIECE_CHARS {
+        // `char_indices().nth(k)` yields at most k+1 items, so this count is
+        // bounded by the line length and happens ONCE per line.
+        let mut remaining = line.chars().count();
+        if remaining <= MAX_PIECE_CHARS {
             out.push(line);
-        } else {
-            let mut rest = line;
-            loop {
-                let total = rest.chars().count();
-                if total <= MAX_PIECE_CHARS {
-                    out.push(rest);
-                    break;
-                }
-                let cut: usize = {
-                    // char-boundary cut at exactly MAX_PIECE_CHARS
-                    let idx = rest
-                        .char_indices()
-                        .nth(MAX_PIECE_CHARS)
-                        .map(|(i, _)| i)
-                        .unwrap_or(rest.len());
-                    idx
-                };
-                out.push(&rest[..cut]);
-                rest = &rest[cut..];
+            continue;
+        }
+        let mut rest = line;
+        loop {
+            if remaining <= MAX_PIECE_CHARS {
+                out.push(rest);
+                break;
             }
+            // char-boundary cut at exactly MAX_PIECE_CHARS. `nth` on a slice
+            // known to hold more than MAX_PIECE_CHARS chars always yields.
+            let idx = rest
+                .char_indices()
+                .nth(MAX_PIECE_CHARS)
+                .map(|(i, _)| i)
+                .unwrap_or(rest.len());
+            out.push(&rest[..idx]);
+            // Count the PREFIX, not a assumed MAX_PIECE_CHARS: the prefix is at
+            // most MAX_PIECE_CHARS chars, so this scan is bounded per cut, and
+            // summing over the cuts of one line is O(line) rather than O(line²).
+            remaining -= rest[..idx].chars().count();
+            rest = &rest[idx..];
         }
     }
     out

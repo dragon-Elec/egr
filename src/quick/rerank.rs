@@ -93,13 +93,19 @@ pub(crate) fn stage(
             },
         )
         .collect();
-    // (slot, index in `slices`) for each located window judged as a SECOND
+    // (chunk id, index in `slices`) for each located window judged as a SECOND
     // text. The 1.36x cost of `maxsim-rrf` lives exactly here.
+    //
+    // The first element is the CHUNK ID (`order[slot]`), captured HERE — before
+    // the judge sort at the end of this function permutes `order`. It used to be
+    // the slot, which `locator::fuse_judged` then read back by post-sort
+    // position: two different coordinate systems, so after any reorder every
+    // candidate was credited with a different candidate's window score.
     let mut second: Vec<(usize, usize)> = Vec::new();
     if opts.locator == LocatorMode::MaxSimRrf {
         for (slot, pick) in located.pick_text.iter().enumerate() {
             if let Some(t) = pick {
-                second.push((slot, slices.len()));
+                second.push((order[slot], slices.len()));
                 slices.push(t.clone());
             }
         }
@@ -112,9 +118,9 @@ pub(crate) fn stage(
             path: &chunks[i].path,
             body: &slices[slot],
         })
-        .chain(second.iter().map(|&(slot, idx)| crate::judge::Pair {
+        .chain(second.iter().map(|&(chunk_id, idx)| crate::judge::Pair {
             query: opts.query,
-            path: &chunks[order[slot]].path,
+            path: &chunks[chunk_id].path,
             body: &slices[idx],
         }))
         .collect();
@@ -169,10 +175,18 @@ pub(crate) fn stage(
     // 27 / found 44 and is NOT what this flag ships (see the correction in
     // bench/window-locator-hs1/REPORT_EQUALN.md).
     if opts.locator == LocatorMode::MaxSimRrf && !second.is_empty() {
+        // Keyed by CHUNK ID, which `second` captured before the sort above.
+        // `fuse_judged` looks it up the same way; keying by position here is
+        // only correct when the judge is the identity permutation, i.e. never.
         let mut window_score: HashMap<usize, f32> = HashMap::new();
-        for (k, &(slot, _)) in second.iter().enumerate() {
-            window_score.insert(slot, scores[order.len() + k]);
+        for (k, &(chunk_id, _)) in second.iter().enumerate() {
+            window_score.insert(chunk_id, scores[order.len() + k]);
         }
+        crate::embedder::status_line(&format!(
+            "locator: fusing {} judge order with {} located-window scores",
+            order.len(),
+            window_score.len()
+        ));
         order = locator::fuse_judged(order, &window_score);
     }
 

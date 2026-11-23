@@ -25,16 +25,55 @@ fn rrf_fusion_matches_hand_computation() {
     //   slot3: 1/64 + 1/63 = .015625+.015873 = .031498
     // -> fused order: 1, 0, 2, 3
     let order = vec![10, 11, 12, 13]; // chunk ids, position = judge rank
+    // Keyed by CHUNK ID (10..13), not by position: that is the identity stable
+    // across the judge sort. Scores chosen so each chunk's rank is hand-checkable
+    // against `order` above.
     let mut ws = std::collections::HashMap::new();
-    ws.insert(0usize, 0.1f32);
-    ws.insert(1usize, 0.9);
-    ws.insert(2usize, 0.5);
-    ws.insert(3usize, 0.2);
+    ws.insert(10usize, 0.1f32);
+    ws.insert(11usize, 0.9);
+    ws.insert(12usize, 0.5);
+    ws.insert(13usize, 0.2);
     let fused = locator::fuse_judged(order, &ws);
     assert_eq!(
         fused,
         vec![11, 10, 12, 13],
-        "RRF must promote slot 1 (best window) past slot 0, and leave 2,3 in place"
+        "RRF must promote chunk 11 (best window) past chunk 10, and leave 12,13 in place"
+    );
+}
+
+/// The regression test for the coordinate bug: `fuse_judged` used to key the
+/// window-score map by POSITION and read it back by post-sort position, which
+/// is only the same coordinate system when the judge is the identity
+/// permutation — and the judge exists to permute. Here the incoming `order` has
+/// been REVERSED by the judge while the window scores are keyed by chunk id, so
+/// a position-keyed lookup credits each candidate with a different candidate's
+/// score and produces `[13,12,11,10]` instead of the hand-computed answer.
+#[test]
+fn rrf_fusion_keeps_each_chunk_its_own_window_score_after_a_judge_sort() {
+    // Pre-sort candidate order from the static legs: chunk 10, 11, 12, 13.
+    // Window scores captured in THAT order, keyed by chunk id:
+    //   10=0.90 (best), 11=0.10 (worst), 12=0.50, 13=0.20
+    // The judge then reverses: order = [13, 12, 11, 10].
+    // Judge ranks: 13=1, 12=2, 11=3, 10=4.
+    // Window leg ranks: 10=1, 12=2, 13=3, 11=4.
+    // RRF(k=60):
+    //   13: 1/61 + 1/63 = .0163934 + .0158730 = .0322664
+    //   12: 1/62 + 1/62 = .0161290 + .0161290 = .0322581
+    //   11: 1/63 + 1/64 = .0158730 + .0156250 = .0314980
+    //   10: 1/64 + 1/61 = .0156250 + .0163934 = .0320184
+    // -> fused order: 13, 12, 10, 11  (the window leg lifts 10 over 11)
+    let order_after_judge_sort = vec![13, 12, 11, 10];
+    let mut ws = std::collections::HashMap::new();
+    ws.insert(10usize, 0.90f32);
+    ws.insert(11usize, 0.10);
+    ws.insert(12usize, 0.50);
+    ws.insert(13usize, 0.20);
+    let fused = locator::fuse_judged(order_after_judge_sort, &ws);
+    assert_eq!(
+        fused,
+        vec![13, 12, 10, 11],
+        "chunk 10 has the BEST located window and the WORST judge rank; the fuse \
+         must lift it to rank 3. A position-keyed map yields [13,12,11,10]"
     );
 }
 
@@ -44,7 +83,7 @@ fn rrf_fusion_matches_hand_computation() {
 fn rrf_fusion_never_drops_a_judged_candidate() {
     let order = vec![0, 1, 2];
     let mut ws = std::collections::HashMap::new();
-    ws.insert(2usize, 0.9f32); // only slot 2 has a window score
+    ws.insert(2usize, 0.9f32); // only chunk 2 has a window score
     let fused = locator::fuse_judged(order, &ws);
     assert_eq!(fused.len(), 3, "no candidate may vanish");
     let mut sorted = fused.clone();

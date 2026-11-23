@@ -432,13 +432,13 @@ use super::{LocatorMode, QuickChunk, QuickOptions};
 /// `order` arrives sorted by judge score. Candidates the locator could not
 /// score fall to the worst rank rather than being dropped: a candidate the
 /// judge saw must never vanish from the output because a static leg missed it.
-/// `Off`/`Pick` return `order` untouched — `Pick` has already changed WHICH
-/// text was judged, so reordering on top of it would be a different arm.
-/// Fuse the head-slice judge order with the LOCATED-WINDOW judge order.
 ///
-/// Both legs are judge outputs, which is what the measured arm did. Scores are
-/// per SLOT (not per chunk) because the caller's `order` is a permutation of
-/// slots into chunks and the window scores were produced in that same order.
+/// `window_score` is keyed by CHUNK ID (`order[i]`), NOT by position. The
+/// window scores are produced from the PRE-sort candidate order while this
+/// function receives the POST-sort (judge) order, so a position key silently
+/// reads another candidate's score as soon as the judge reorders anything —
+/// which is the judge's whole job. Chunk ids are the one identity stable across
+/// the sort; `fuse` below has always used them (`rank_of` keyed on `i`).
 pub(crate) fn fuse_judged(
     order: Vec<usize>,
     window_score: &std::collections::HashMap<usize, f32>,
@@ -446,31 +446,41 @@ pub(crate) fn fuse_judged(
     if window_score.is_empty() {
         return order;
     }
-    // Rank the located-window leg: descending score, stable on slot for ties.
+    // Rank the located-window leg: descending score, stable on judge rank for
+    // ties (the judge order is the deterministic one available here).
+    let judge_rank_of: std::collections::HashMap<usize, usize> =
+        order.iter().enumerate().map(|(r, &i)| (i, r)).collect();
     let mut leg: Vec<(usize, f32)> = order
         .iter()
-        .enumerate()
-        .map(|(slot, _)| (slot, window_score.get(&slot).copied().unwrap_or(f32::NEG_INFINITY)))
+        .map(|&chunk_id| {
+            (
+                chunk_id,
+                window_score
+                    .get(&chunk_id)
+                    .copied()
+                    .unwrap_or(f32::NEG_INFINITY),
+            )
+        })
         .collect();
     leg.sort_by(|a, b| {
         b.1.partial_cmp(&a.1)
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.0.cmp(&b.0))
+            .then(judge_rank_of[&a.0].cmp(&judge_rank_of[&b.0]))
     });
     let worst = order.len() + 1;
     let mut leg_rank: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
-    for (r, (slot, _)) in leg.iter().enumerate() {
-        leg_rank.insert(*slot, r + 1);
+    for (r, (chunk_id, _)) in leg.iter().enumerate() {
+        leg_rank.insert(*chunk_id, r + 1);
     }
     // A candidate with no located window keeps the worst leg rank rather than
     // being dropped: the judge saw it, so it must stay in the output.
     let mut fused: Vec<(usize, f32)> = order
         .iter()
         .enumerate()
-        .map(|(slot, &i)| {
-            let jr = (slot + 1) as f32;
-            let lr = leg_rank.get(&slot).copied().unwrap_or(worst) as f32;
-            (i, 1.0 / (60.0 + jr) + 1.0 / (60.0 + lr))
+        .map(|(judge_rank, &chunk_id)| {
+            let jr = (judge_rank + 1) as f32;
+            let lr = leg_rank.get(&chunk_id).copied().unwrap_or(worst) as f32;
+            (chunk_id, 1.0 / (60.0 + jr) + 1.0 / (60.0 + lr))
         })
         .collect();
     fused.sort_by(|a, b| {

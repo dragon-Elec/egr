@@ -385,6 +385,23 @@ here, dated.
   - `burn` on the judge is a **scorer**, so the numerics gate is LOGITS, not
     vectors: rank agreement plus logit cosine against ORT on the banked pair
     fixtures. `numerics::GATE_MIN_COSINE` compares embeddings and does not fit.
+- **GPU is the TARGET for the judge, not a later phase (Ray, repeatedly — stop
+  treating flex as the development backend).** `burn_device.rs` defaults to
+  `Flex`, and that default has repeatedly been read as "develop on CPU, add GPU
+  later". Wrong. The judge work is GPU work: build against
+  `--features burn-vulkan-full` with `EGR_BURN_DEVICE=vulkan` from the first
+  gate, and treat flex only as the arm for a box with no Vulkan device. A
+  measurement taken on flex is a CPU measurement and must be labelled one.
+  The one real cost is the SPIR-V compile (`pliron_spirv`, measured **1,852 MB**
+  rustc peak) and it is a SEQUENCING problem, not a reason to pick the wrong
+  backend: `free -m` ≥ 3,000 MB, `pgrep -c rustc` = 0, no model loaded anywhere,
+  jobs=1, debug=0, incremental=0, 1,800 s timeout, sentinel. Exit 137 is
+  stop-and-report; report "build blocked, needs N MB" rather than squeezing.
+- **One gate per backend claim, and two implementations are enough.** A third
+  (a numpy reference) only adds a way to be confused about which side is wrong;
+  burn-vs-ORT on the same pairs settles it. For a scorer the numbers are logit
+  cosine, exact ranking agreement, and max absolute logit delta — never a
+  vector cosine, because `numerics::GATE_MIN_COSINE` compares embeddings.
 - **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom), and
   `src/quick/mod.rs` is down to **908 B of headroom** (34,932 B) after the census
   fix. Any new flag or helper in either file must go somewhere else or pay for a

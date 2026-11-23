@@ -5,8 +5,8 @@
 //! which is a different claim from everything in `tests.rs` (shape, guards,
 //! rendering). A judge change should show up here and nowhere else.
 
-use super::*;
 use super::tests::{opts_for, tmp};
+use super::*;
 
 // ---- 11b. the judge is named, and the default is hs1 ----------------------
 
@@ -64,10 +64,7 @@ fn quick_names_the_cross_encoder_judge_in_its_output() {
     // ... and it must reach the JSON, not only the struct.
     let json = render::render_json(&out, opts.query, 5, crate::commands::Detail::Paths);
     assert!(json.contains("\"judge\":\"hs-rerank-1:"), "{json}");
-    assert!(
-        json.contains("\"cosine_source\":\"rerank\""),
-        "{json}"
-    );
+    assert!(json.contains("\"cosine_source\":\"rerank\""), "{json}");
     unsafe { std::env::remove_var("EGR_NO_DAEMON") };
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -104,7 +101,9 @@ fn the_rollback_judge_labels_a_cosine() {
     let out = run(&opts).unwrap();
     assert_eq!(out.mode, "static+rerank");
     assert!(
-        out.judge.as_deref().is_some_and(|j| j.starts_with("f2llm-80m-q8:")),
+        out.judge
+            .as_deref()
+            .is_some_and(|j| j.starts_with("f2llm-80m-q8:")),
         "the rollback judge must name the embedder: {:?}",
         out.judge
     );

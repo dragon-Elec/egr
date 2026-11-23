@@ -20,7 +20,9 @@ use std::path::Path;
 // (`crate::search::lexical_snippet`, `search::MatchSnippet`, …) still resolves
 // and no caller changed.
 #[allow(unused_imports)] // Locator is referenced by tests and by name from quick
-pub use crate::snippet::{Locator, MatchSnippet, lexical_snippet, occurrence_snippet, preview_snippet};
+pub use crate::snippet::{
+    Locator, MatchSnippet, lexical_snippet, occurrence_snippet, preview_snippet,
+};
 
 pub struct VectorIndex {
     mmap: Mmap,

@@ -15,9 +15,9 @@
 //!     quantization error. Reported, exit 0; a regression is still visible as a
 //!     number. (`bench/f2llm-burn/README.md` has the full ledger.)
 
-use anyhow::Result;
 #[cfg(feature = "burn-rt")]
 use anyhow::Context;
+use anyhow::Result;
 
 #[cfg(feature = "burn-rt")]
 fn format_vec(v: &[f32]) -> String {
@@ -384,7 +384,6 @@ pub(crate) fn check_burn(mode: &str, json: bool) -> Result<()> {
         // cluster's dispatch follows it), so its value would be discarded.
         return Ok(());
     }
-
 }
 
 /// The gemma numerics gates.

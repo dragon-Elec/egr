@@ -587,7 +587,13 @@ fn paraphrase_hit_with_no_shared_token_stays_preview() {
     }
     text.push_str("// nothing here shares a token with the query below\n");
     std::fs::write(dir.join("para.rs"), text).unwrap();
-    let out = run(&opts_for("alphabeta gammadelta epsilonzeta", &dir, 100.0, false)).unwrap();
+    let out = run(&opts_for(
+        "alphabeta gammadelta epsilonzeta",
+        &dir,
+        100.0,
+        false,
+    ))
+    .unwrap();
     for h in &out.results {
         assert!(h.leg_lex.is_none(), "precondition: rerank-scored");
         let m = render::snippet_for(h, "alphabeta gammadelta epsilonzeta");

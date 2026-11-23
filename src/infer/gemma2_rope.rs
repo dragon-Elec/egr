@@ -187,9 +187,11 @@ mod tests {
         // 262144 × (256 + 512) f32 × 2 = 1.6 GB, and `EGR_MAX_TOKENS=262144`
         // is a documented, accepted flag — so that allocation was reachable.
         let elems = |t: &Tensor<2>| t.dims().iter().product::<usize>();
-        let bytes =
-            (elems(&r.cos_local) + elems(&r.sin_local) + elems(&r.cos_global) + elems(&r.sin_global))
-                * 4;
+        let bytes = (elems(&r.cos_local)
+            + elems(&r.sin_local)
+            + elems(&r.cos_global)
+            + elems(&r.sin_global))
+            * 4;
         let ceiling_bytes = 262_144 * (HEAD_DIM_LOCAL + HEAD_DIM_GLOBAL) * 4 * 2;
         eprintln!(
             "rope tables for a 700-token forward: {} B (ceiling would be {} B, {:.0}x)",

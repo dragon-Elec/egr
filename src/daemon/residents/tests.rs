@@ -230,5 +230,8 @@ fn an_unsupported_runtime_hint_names_the_supported_ones() {
     };
     assert!(!is_transient(&err));
     let hint = permanent_hint(&err).expect("hint");
-    assert!(hint.contains("ort"), "hint must name a runtime that works: {hint}");
+    assert!(
+        hint.contains("ort"),
+        "hint must name a runtime that works: {hint}"
+    );
 }

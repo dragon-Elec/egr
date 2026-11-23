@@ -161,11 +161,9 @@ pub(crate) fn plan_with(query: &str, fast: bool, ov: &Overrides, n_chunks: usize
     let deep = !ident && nl_deep_enough(n_chunks, ov.union_cap.unwrap_or(UNION_CAP));
     // The widened route carries its OWN cap (see UNION_CAP_NL_LARGE). An
     // explicit --union-cap still wins, because it is the user's decision.
-    let union_cap = ov.union_cap.unwrap_or(if deep {
-        UNION_CAP_NL_LARGE
-    } else {
-        UNION_CAP
-    });
+    let union_cap = ov
+        .union_cap
+        .unwrap_or(if deep { UNION_CAP_NL_LARGE } else { UNION_CAP });
     Plan {
         // 15/25 are the measured depths for the two query shapes (identifier
         // leg found its answer inside 15 in every identifier case; paraphrase

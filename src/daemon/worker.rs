@@ -281,7 +281,11 @@ pub(super) fn run(rx: Receiver<Job>, mut w: Worker) -> Stop {
 /// strictly better than a dead daemon.
 fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &AtomicU64) {
     let resp = match job.task {
-        Task::Embed { texts, model_id, runtime } => {
+        Task::Embed {
+            texts,
+            model_id,
+            runtime,
+        } => {
             // The embedder is resolved lazily, so this is where a cold load
             // happens. A load failure is answered, not fatal: the client
             // falls back in-process, exactly as it does when no daemon runs.
@@ -487,9 +491,9 @@ mod tests {
         bound_id: Option<(u64, u64)>,
     ) -> Worker {
         Worker {
-            residents: crate::daemon::residents::Residents::with_stub_embedder(
-                Box::new(StubEmbedder::new(8)),
-            ),
+            residents: crate::daemon::residents::Residents::with_stub_embedder(Box::new(
+                StubEmbedder::new(8),
+            )),
             idle,
             shutdown: Arc::new(AtomicBool::new(false)),
             served: Arc::new(AtomicU64::new(0)),

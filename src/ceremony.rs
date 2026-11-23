@@ -175,7 +175,11 @@ pub fn pair(kind: Kind, q: &str, path: &str, body: &str) -> (String, String) {
             // f2llm` (the rollback) means. Documented, not silently shared —
             // the caller names the judge in its JSON.
             (
-                query(kind, &std::env::var("EGR_QUERY_TASK").unwrap_or_default(), q),
+                query(
+                    kind,
+                    &std::env::var("EGR_QUERY_TASK").unwrap_or_default(),
+                    q,
+                ),
                 document(
                     kind,
                     &std::env::var("EGR_DOC_TITLE").unwrap_or_default(),

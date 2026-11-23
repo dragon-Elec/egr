@@ -43,7 +43,8 @@ use crate::judge::Scorer;
 /// Builds the model's embedder for one runtime.
 pub type OpenFn = fn(&'static ModelSpec, RuntimeKind) -> Result<(Box<dyn Embedder>, LoadTimings)>;
 /// Builds the model's PAIR SCORER for one runtime (judges only).
-pub type OpenScorerFn = fn(&'static ModelSpec, RuntimeKind) -> Result<(Box<dyn Scorer>, LoadTimings)>;
+pub type OpenScorerFn =
+    fn(&'static ModelSpec, RuntimeKind) -> Result<(Box<dyn Scorer>, LoadTimings)>;
 
 /// What a model is FOR. The distinction is load-bearing, not documentation:
 /// an embedder fills `vectors.bin` and its identity is the swap gate, while a
@@ -552,7 +553,8 @@ mod tests {
             "gemma's burn arm pools in Rust; the registry must state the operation"
         );
         assert!(
-            gemma.weights_for(std::path::Path::new("/x"), RuntimeKind::Burn)
+            gemma
+                .weights_for(std::path::Path::new("/x"), RuntimeKind::Burn)
                 .is_some_and(|p| p.ends_with("model.safetensors")),
             "gemma must name its burn weight file"
         );
@@ -626,7 +628,11 @@ mod tests {
                     );
                 }
                 Role::Judge => {
-                    assert!(!spec.auto_detect, "{}: a judge is never detected", spec.name);
+                    assert!(
+                        !spec.auto_detect,
+                        "{}: a judge is never detected",
+                        spec.name
+                    );
                     assert!(spec.dim == 0, "{}: a judge has no width", spec.name);
                     assert!(
                         spec.open_scorer.is_some(),

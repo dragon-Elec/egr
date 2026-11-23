@@ -5,7 +5,7 @@
 //! the identifier leg. Measured: CoREB 120/120 identifier, NL 0/120, and a real
 //! user typing "Where is the config file?" got the identifier leg.
 
-use super::{identifierish, nl_deep_enough, plan_with, Overrides, UNION_CAP};
+use super::{Overrides, UNION_CAP, identifierish, nl_deep_enough, plan_with};
 
 // ---- the predicate fix (2026-11-20) -------------------------------------
 
@@ -78,12 +78,25 @@ fn threshold_is_twice_the_union_cap() {
 #[test]
 fn nl_query_deepens_only_above_the_threshold() {
     let ov = Overrides::default();
-    let small = plan_with("how does the chunker split words", false, &ov, 2 * UNION_CAP - 1);
+    let small = plan_with(
+        "how does the chunker split words",
+        false,
+        &ov,
+        2 * UNION_CAP - 1,
+    );
     assert_eq!(small.static_depth, 25);
-    assert_eq!(small.union_cap, UNION_CAP, "small corpora keep the shipped cap");
+    assert_eq!(
+        small.union_cap, UNION_CAP,
+        "small corpora keep the shipped cap"
+    );
     // The widened route reproduces the MEASURED configuration: depth 40 AND
     // cap 40. At cap 28 the truncation would cut ranks 29-33 of the band.
-    let deep = plan_with("how does the chunker split words", false, &ov, 2 * UNION_CAP);
+    let deep = plan_with(
+        "how does the chunker split words",
+        false,
+        &ov,
+        2 * UNION_CAP,
+    );
     assert_eq!(deep.static_depth, 40);
     assert_eq!(deep.union_cap, 40);
 }
@@ -118,8 +131,12 @@ fn explicit_overrides_beat_the_router_on_both_sides_of_the_threshold() {
 /// The probe corpus's scale is protected: depth 40 measured 44 vs 45 there.
 #[test]
 fn the_probe_scale_stays_on_the_shipped_configuration() {
-    let p = plan_with("which peripheral kept dropping and coming back", false,
-                      &Overrides::default(), 50);
+    let p = plan_with(
+        "which peripheral kept dropping and coming back",
+        false,
+        &Overrides::default(),
+        50,
+    );
     assert_eq!(p.static_depth, 25, "small-corpus NL must NOT deepen");
     assert_eq!(p.union_cap, UNION_CAP);
 }

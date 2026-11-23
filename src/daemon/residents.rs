@@ -78,7 +78,8 @@ fn permanent(message: String, hint: &str) -> anyhow::Error {
 
 /// The actionable hint a permanent refusal carries, if this is one.
 pub(crate) fn permanent_hint(e: &anyhow::Error) -> Option<&str> {
-    e.downcast_ref::<PermanentRefusal>().map(|p| p.hint.as_str())
+    e.downcast_ref::<PermanentRefusal>()
+        .map(|p| p.hint.as_str())
 }
 
 /// True when retrying or falling back in-process could succeed. A permanent

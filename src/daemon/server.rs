@@ -15,8 +15,8 @@ use anyhow::{Context, Result};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::socket;
@@ -201,7 +201,15 @@ pub(crate) fn serve(
         }
         match listener.accept() {
             Ok((stream, _)) => {
-                if let Err(e) = handle(stream, &cfg, started, &served, &shutdown, &tx, &residents_view) {
+                if let Err(e) = handle(
+                    stream,
+                    &cfg,
+                    started,
+                    &served,
+                    &shutdown,
+                    &tx,
+                    &residents_view,
+                ) {
                     // A malformed or abandoned connection is the client's
                     // problem, not the daemon's: report it and keep serving.
                     eprintln!("serve: request failed: {e:#}");

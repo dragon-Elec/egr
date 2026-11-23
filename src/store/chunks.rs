@@ -84,6 +84,12 @@ impl super::Store {
     /// `ceremony` is the same document digest `file_unchanged` compares
     /// against — stamped here so the skip key can never drift from what
     /// the rows were actually built with.
+    ///
+    /// Returns `(removed, inserted)`. The counts come free from the statements
+    /// already executed here, and `index`'s progress line needs the running
+    /// total they feed: the alternative was `st.count()` inside the per-file
+    /// loop, i.e. a full `COUNT(*)` over `chunks` once per file (D3). A caller
+    /// that does not want them ignores the tuple.
     pub fn replace_file(
         &mut self,
         path: &str,
@@ -92,8 +98,9 @@ impl super::Store {
         file_hash: &str,
         ceremony: &str,
         rows: &[ChunkRow],
-    ) -> Result<()> {
+    ) -> Result<(usize, usize)> {
         let tx = self.db.transaction()?;
+        let removed;
         {
             let mut ids = tx.prepare("SELECT id FROM chunks WHERE path=?1")?;
             let mut del_f = tx.prepare("DELETE FROM chunks_fts WHERE rowid=?1")?;
@@ -105,7 +112,7 @@ impl super::Store {
             drop(it);
             drop(ids);
             let mut del_c = tx.prepare("DELETE FROM chunks WHERE path=?1")?;
-            del_c.execute(rusqlite::params![path])?;
+            removed = del_c.execute(rusqlite::params![path])?;
             drop(del_c);
             for id in dead {
                 del_f.execute(rusqlite::params![id])?;
@@ -139,7 +146,7 @@ impl super::Store {
             rusqlite::params![path, size, mtime, file_hash, ceremony],
         )?;
         tx.commit()?;
-        Ok(())
+        Ok((removed, rows.len()))
     }
 
     /// Prune indexed files that no longer exist under `dir` (S2: exact

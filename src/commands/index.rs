@@ -99,6 +99,19 @@ pub(crate) fn cmd_index(
         && std::io::IsTerminal::is_terminal(&std::io::stderr());
     let total_files = files.len();
     let mut done_files = 0usize;
+    // D3: the progress line needs a chunk count, and asking the DB for it per
+    // file is a full `COUNT(*)` over `chunks` once per file — O(files × chunks)
+    // on an index that is minutes long anyway. `replace_file` already knows
+    // what it deleted and inserted, so the total is bookkeeping here. It is
+    // seeded from one count so an incremental run (files unchanged, rows
+    // already present) starts at the real number instead of 0, and it is only
+    // read when progress is on — the `?` keeps a DB error from being reported
+    // as "0 chunks", which is what the old `unwrap_or(0)` did.
+    let mut chunk_total = if show_progress {
+        st.count()? as usize
+    } else {
+        0
+    };
 
     for f in &files {
         let Ok(meta) = std::fs::metadata(f) else {
@@ -153,7 +166,7 @@ pub(crate) fn cmd_index(
                 body: c.text.clone(),
             })
             .collect();
-        st.replace_file(
+        let (removed, inserted) = st.replace_file(
             &rpath,
             meta.len() as i64,
             fmtime,
@@ -161,13 +174,14 @@ pub(crate) fn cmd_index(
             &ceremony_digest,
             &rows,
         )?;
+        // The running total tracks what the DB actually holds: the file's old
+        // rows are gone and its new ones are in, in one transaction. Seeded
+        // from a single count above, this stays equal to `st.count()`.
+        chunk_total = chunk_total.saturating_sub(removed) + inserted;
         stats.updated += 1;
         done_files += 1;
         if show_progress {
-            eprint!(
-                "\r  scanning {done_files}/{total_files} files ({} chunks)      ",
-                st.count().unwrap_or(0)
-            );
+            eprint!("\r  scanning {done_files}/{total_files} files ({chunk_total} chunks)      ");
             let _ = std::io::Write::flush(&mut std::io::stderr());
         }
     }

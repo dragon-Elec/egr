@@ -5,7 +5,7 @@
 //! the identifier leg. Measured: CoREB 120/120 identifier, NL 0/120, and a real
 //! user typing "Where is the config file?" got the identifier leg.
 
-use super::{Overrides, UNION_CAP, identifierish, nl_deep_enough, plan_with};
+use super::{Overrides, UNION_CAP, UNION_CAP_NL_LARGE, identifierish, nl_deep_enough, plan_with};
 
 // ---- the predicate fix (2026-11-20) -------------------------------------
 
@@ -73,17 +73,15 @@ fn threshold_is_twice_the_union_cap() {
     // A user who raises the cap raises the threshold with it.
     assert!(!nl_deep_enough(100, 60));
     assert!(nl_deep_enough(120, 60));
+    // The cap the DEEP route selects is 40, so the shipped threshold is 80.
+    assert!(!nl_deep_enough(79, UNION_CAP_NL_LARGE));
+    assert!(nl_deep_enough(80, UNION_CAP_NL_LARGE));
 }
 
 #[test]
 fn nl_query_deepens_only_above_the_threshold() {
     let ov = Overrides::default();
-    let small = plan_with(
-        "how does the chunker split words",
-        false,
-        &ov,
-        2 * UNION_CAP - 1,
-    );
+    let small = plan_with("how does the chunker split words", false, &ov, 79);
     assert_eq!(small.static_depth, 25);
     assert_eq!(
         small.union_cap, UNION_CAP,
@@ -91,14 +89,45 @@ fn nl_query_deepens_only_above_the_threshold() {
     );
     // The widened route reproduces the MEASURED configuration: depth 40 AND
     // cap 40. At cap 28 the truncation would cut ranks 29-33 of the band.
-    let deep = plan_with(
-        "how does the chunker split words",
-        false,
-        &ov,
-        2 * UNION_CAP,
-    );
+    let deep = plan_with("how does the chunker split words", false, &ov, 80);
     assert_eq!(deep.static_depth, 40);
     assert_eq!(deep.union_cap, 40);
+}
+
+/// DEFECT 1, pinned at the boundary: `deep` is decided against the cap the deep
+/// route SELECTS (40), so the threshold is 80 — not `2 * UNION_CAP` (56).
+/// 79 chunks must therefore still run depth 25 / cap 28, which is the
+/// configuration the probe's 50-chunk measurement supports (44/48).
+#[test]
+fn the_deep_threshold_is_twice_the_cap_the_deep_route_selects() {
+    let ov = Overrides::default();
+    let below = plan_with("how does the chunker split words", false, &ov, 79);
+    assert_eq!(below.static_depth, 25, "79 chunks must NOT deep-route");
+    assert_eq!(below.union_cap, UNION_CAP);
+    assert_eq!(below.bm25_quota, 0, "still the NL route, just shallow");
+    let at = plan_with("how does the chunker split words", false, &ov, 80);
+    assert_eq!(at.static_depth, 40, "80 chunks deep-routes");
+    assert_eq!(at.union_cap, 40);
+}
+
+/// An explicit cap defines the cap, so it defines the threshold with it — and
+/// it wins for the cap itself in both bands. `--union-cap 40` must NOT deepen a
+/// 56-chunk corpus (it did before: the threshold read 56 from `UNION_CAP` while
+/// the route still selected depth 40).
+#[test]
+fn an_explicit_union_cap_moves_the_threshold_with_it() {
+    let ov = Overrides {
+        union_cap: Some(40),
+        ..Default::default()
+    };
+    for n in [56usize, 79] {
+        let p = plan_with("how does the chunker split words", false, &ov, n);
+        assert_eq!(p.static_depth, 25, "under the threshold at n={n}");
+        assert_eq!(p.union_cap, 40, "the stated cap wins at n={n}");
+    }
+    let p = plan_with("how does the chunker split words", false, &ov, 80);
+    assert_eq!(p.static_depth, 40, "2 * 40 = 80 deep-routes");
+    assert_eq!(p.union_cap, 40);
 }
 
 #[test]

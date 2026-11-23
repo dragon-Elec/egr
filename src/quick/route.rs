@@ -33,18 +33,19 @@ const UNION_CAP_NL_LARGE: usize = 40;
 
 /// Chunk count at and above which an NL query routes to the deep configuration.
 ///
-/// Derived from the MECHANISM: the depth-40 regression on the probe corpus
-/// happened because the static leg alone could fill the union cap, leaving no
-/// room for the BM25 leg's wins. `2 * cap` is where the static leg still leaves
-/// the other leg room instead of displacing it.
+/// `2 * cap`, where `cap` is the union cap the deep route will ACTUALLY use —
+/// [`UNION_CAP_NL_LARGE`] (40) unless `--union-cap` says otherwise, so the
+/// shipped threshold is 80. The invariant belongs to the measured arm, not to
+/// the shallow cap: at depth 40 the static leg can fill the whole union by
+/// itself, and a corpus barely larger than that union is where the widened
+/// draw was measured to rank WORSE.
 ///
 /// **Measured (`bench/depth-gate/`):** explicit `--static-depth 40
 /// --union-cap 40` on CoREB gave found@10 **112/120 vs 103**, McNemar
 /// **+9/-0, p = 0.0039**, every recovery from the E0-named misses, zero churn.
 /// The SAME flags on the probe (~50 chunks) gave **44/48 vs 45**: `deploy.sh`
-/// and `bundle.min.js` fell out because the wider static union displaced the
-/// BM25 leg that wins those short lexical queries. Depth right, unconditional
-/// application wrong -- this threshold is the conditional that keeps both.
+/// and `bundle.min.js` fell out. Depth right, unconditional application wrong --
+/// this threshold is the conditional that keeps both.
 pub(crate) fn nl_deep_enough(n_chunks: usize, union_cap: usize) -> bool {
     n_chunks >= 2 * union_cap
 }
@@ -158,7 +159,20 @@ pub(crate) fn identifierish(q: &str) -> bool {
 /// knobs) do not call this function.
 pub(crate) fn plan_with(query: &str, fast: bool, ov: &Overrides, n_chunks: usize) -> Plan {
     let ident = identifierish(query);
-    let deep = !ident && nl_deep_enough(n_chunks, ov.union_cap.unwrap_or(UNION_CAP));
+    // Decide `deep` against the cap the deep route WILL use, never the shallow
+    // one. `nl_deep_enough`'s invariant is `2 * cap` and the cap a deep route
+    // selects is UNION_CAP_NL_LARGE (40), so the shipped threshold is 80.
+    // Deciding against UNION_CAP (28) set the threshold at 56 while the route
+    // went on to select depth 40 + cap 40, so a 56-79 chunk corpus drew depth
+    // 40 into a 40-slot union -- the configuration the probe measured as
+    // harmful (44/48 at ~50 chunks) -- and `--union-cap 40` moved the threshold
+    // to 80 while keeping depth 40, i.e. the same corpus routed differently
+    // depending on whether the user stated the cap. Applying the invariant
+    // moves the 56-79 band to depth 25 / cap 28, which is what the probe's
+    // 50-chunk measurement supports. An explicit `--union-cap` IS the user's
+    // definition of the cap, so it moves the threshold with it.
+    let cap_for_threshold = ov.union_cap.unwrap_or(UNION_CAP_NL_LARGE);
+    let deep = !ident && nl_deep_enough(n_chunks, cap_for_threshold);
     // The widened route carries its OWN cap (see UNION_CAP_NL_LARGE). An
     // explicit --union-cap still wins, because it is the user's decision.
     let union_cap = ov

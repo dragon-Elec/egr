@@ -11,9 +11,8 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 use commands::{
-    resolve_locator,
-    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet,
-    default_hint, json_str, parse_detail, resolve_judge, resolve_knobs,
+    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, default_hint,
+    json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
 };
 
 #[derive(Parser)]

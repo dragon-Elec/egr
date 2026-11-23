@@ -90,10 +90,19 @@ fn json_no_results_is_an_empty_object_not_bare_text() {
     ]);
     assert!(out.status.success(), "exit must be 0, got {}", out.status);
     let body = stdout(&out);
-    assert_ne!(body, "no results", "bare text must not appear in --json mode");
-    assert!(bare_json_object(&body), "stdout must be one JSON object: {body}");
+    assert_ne!(
+        body, "no results",
+        "bare text must not appear in --json mode"
+    );
+    assert!(
+        bare_json_object(&body),
+        "stdout must be one JSON object: {body}"
+    );
     assert!(body.contains("\"results\":[]"), "{body}");
-    assert!(body.contains("\"query\":\"zzz-never-matches-anything\""), "{body}");
+    assert!(
+        body.contains("\"query\":\"zzz-never-matches-anything\""),
+        "{body}"
+    );
     assert!(body.contains("\"k\":10"), "{body}");
     assert!(body.contains("\"files\":0"), "{body}");
     assert!(body.contains("\"suppressed_same_file\":0"), "{body}");
@@ -121,8 +130,14 @@ fn json_vanished_path_is_an_empty_object_not_bare_text() {
     ]);
     assert!(out.status.success(), "exit must be 0, got {}", out.status);
     let body = stdout(&out);
-    assert_ne!(body, "no results", "bare text must not appear in --json mode");
-    assert!(bare_json_object(&body), "stdout must be one JSON object: {body}");
+    assert_ne!(
+        body, "no results",
+        "bare text must not appear in --json mode"
+    );
+    assert!(
+        bare_json_object(&body),
+        "stdout must be one JSON object: {body}"
+    );
     assert!(body.contains("\"results\":[]"), "{body}");
     assert!(body.contains("\"query\":\"execution\""), "{body}");
     let _ = std::fs::remove_dir_all(&env.dir);
@@ -179,9 +194,16 @@ fn fresh_hit_reports_fresh_and_indexed_mtime() {
         "snippet",
         "--json",
     ]);
-    assert!(out.status.success(), "search failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "search failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let body = stdout(&out);
-    assert!(!body.contains("\"results\":[]"), "corpus must match: {body}");
+    assert!(
+        !body.contains("\"results\":[]"),
+        "corpus must match: {body}"
+    );
     assert_eq!(
         first_hit_field(&body, "stale").as_deref(),
         Some("fresh"),
@@ -191,7 +213,10 @@ fn fresh_hit_reports_fresh_and_indexed_mtime() {
         .expect("indexed_mtime must be present")
         .parse()
         .expect("indexed_mtime must be an integer");
-    assert!(mtime > 1_600_000_000, "must be a real unix second, got {mtime}");
+    assert!(
+        mtime > 1_600_000_000,
+        "must be a real unix second, got {mtime}"
+    );
     let _ = std::fs::remove_dir_all(&env.dir);
 }
 
@@ -214,7 +239,11 @@ fn edited_file_reports_changed() {
         "paths",
         "--json",
     ]);
-    assert!(out.status.success(), "search failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "search failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let body = stdout(&out);
     assert_eq!(
         first_hit_field(&body, "stale").as_deref(),
@@ -258,7 +287,10 @@ fn deleted_file_reports_deleted() {
         .expect("indexed_mtime must be present for a deleted file")
         .parse()
         .expect("indexed_mtime must be an integer");
-    assert!(mtime > 1_600_000_000, "\"when we looked\" must survive deletion: {mtime}");
+    assert!(
+        mtime > 1_600_000_000,
+        "\"when we looked\" must survive deletion: {mtime}"
+    );
     let _ = std::fs::remove_dir_all(&env.dir);
 }
 
@@ -342,7 +374,11 @@ fn snippet_quote_is_the_verbatim_source_line() {
         "snippet",
         "--json",
     ]);
-    assert!(out.status.success(), "search failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "search failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let body = stdout(&out);
     let line2 = "and the serial queue owns the model";
     assert!(
@@ -390,7 +426,13 @@ fn preview_quote_is_null_never_the_chunk_start_line() {
     assert!(index.status.success());
     let out = Command::new(exe())
         .args(["--embedder", "stub", "--no-daemon"])
-        .args(["search", "zzz-no-such-token-xyz", "--detail", "snippet", "--json"])
+        .args([
+            "search",
+            "zzz-no-such-token-xyz",
+            "--detail",
+            "snippet",
+            "--json",
+        ])
         .env("EGR_EMBEDDER", "stub")
         .env_remove("EGR_SOCKET")
         .env_remove("ORT_DYLIB_PATH")

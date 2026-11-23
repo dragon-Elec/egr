@@ -80,8 +80,8 @@ use crate::commands::FileStats;
 use crate::commands::fs::{MAX_FILE_BYTES, canonical, collect_files};
 use crate::limits;
 use crate::search;
-use slice::{dot, normalize, slice_words};
 use crate::store;
+use slice::{dot, normalize, slice_words};
 
 /// Rerank slice length in words (~110 words ≈ 150 tokens) — the DEFAULT; the
 /// live value comes from `--rerank-slice-words` / `EGR_RERANK_SLICE_WORDS`.

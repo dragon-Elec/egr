@@ -147,8 +147,27 @@ pub(crate) fn identifierish(q: &str) -> bool {
                 .last()
                 .is_some_and(|p| p.is_lowercase() || p.is_numeric())
     });
-    let digit_in_word = t.chars().any(|c| c.is_numeric()) && words.len() <= 2;
-    has_sep || camel || mixed_case || (screaming && t.len() <= 40) || digit_in_word
+    // "Any digit anywhere, in a query of one or two words" — NOT "a digit
+    // inside a word" (the old name implied a test this never performed). The
+    // shapes it is for: `v1`, `sha 3f2a`, `usb 2-3`, `HTTP 502`. The reachable
+    // false positives are `part 2`, `step 5`, `version 3` — a two-word phrase
+    // with a count in it routes identifier-ish. That direction is the
+    // deliberate one (module docs: an identifier misroute is nearly harmless,
+    // the reverse costs 4x), so this is a named cost, not a bug.
+    let short_with_digit = t.chars().any(|c| c.is_numeric()) && words.len() <= 2;
+    // SCREAMING_CASE, bounded so a long all-caps phrase is still a phrase. The
+    // bound is 40 CHARS: `t.len()` measured UTF-8 bytes on a `&str`, so the
+    // same query got a different verdict depending on its alphabet. 40 itself
+    // is UNMEASURED — it bounds the 6-word gate's overreach rather than
+    // encoding a measurement, and `all_caps_is_bounded_in_chars_not_bytes`
+    // exists to make any change to it deliberate.
+    //
+    // Reach: this clause only decides when nothing else fires. `interior_cap`
+    // holds any token with a second uppercase letter, and `short_with_digit`
+    // holds any 1-2 word digit query, so the diverging shape is 3+ words of one
+    // multibyte capital followed by digits.
+    let screaming_code = screaming && t.chars().count() <= 40;
+    has_sep || camel || mixed_case || screaming_code || short_with_digit
 }
 
 /// Does a `.` separate names here, or end a sentence?

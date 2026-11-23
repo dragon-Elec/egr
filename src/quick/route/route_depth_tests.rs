@@ -91,6 +91,38 @@ fn a_sentence_period_is_not_a_path_separator() {
     assert!(identifierish("part 2"));
 }
 
+/// `t.len()` is BYTES; the SCREAMING bound is 40 CHARS. This pins the reach:
+/// the bound only decides when no other clause fires. `interior_cap` holds any
+/// token with a second uppercase letter, and the short-with-digit clause holds
+/// any 1-2-word digit query, so the diverging shape is 3+ words of one
+/// multibyte capital followed by digits. 38 chars / 41 bytes is identifier-ish;
+/// 41 chars is over the bound.
+#[test]
+fn all_caps_is_bounded_in_chars_not_bytes() {
+    let w11 = format!("Ä{}", "1".repeat(11)); // 12 chars, 13 bytes
+    let under = format!("{w11} {w11} {w11}");
+    assert_eq!(under.chars().count(), 38);
+    assert_eq!(under.len(), 41, "38 chars, 41 bytes");
+    assert!(
+        identifierish(&under),
+        "the bound must count CHARS: 38 chars is under it, 41 bytes is not over"
+    );
+    let w12 = format!("Ä{}", "1".repeat(12));
+    let over = format!("{w12} {w12} {w12}");
+    assert_eq!(over.chars().count(), 41);
+    assert!(!identifierish(&over), "41 chars is over the bound");
+    // The bound does NOT bound the 6-word gate in general: an all-caps PHRASE
+    // of 5 words is held by `interior_cap` (letter 1 of each word is
+    // uppercase), so a 54-char one is still identifier-ish even above 40.
+    let long_phrase = "MAKEAAAAAA BUILDAAAAA INSTALLAAA TESTAAAAAA PACKAGESAA";
+    assert!(long_phrase.len() > 40);
+    assert_eq!(long_phrase.split_whitespace().count(), 5);
+    assert!(
+        identifierish(&long_phrase),
+        "all-caps words are held by interior_cap, not by the length bound"
+    );
+}
+
 // ---- the depth conditional (bench/depth-gate/) --------------------------
 
 #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "egr"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 description = "embedding grep: hybrid BM25+vector semantic search over any text on disk"
 

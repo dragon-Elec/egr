@@ -34,6 +34,7 @@ models/ettin-32m/*
 !models/hs-rerank-1/
 models/hs-rerank-1/*
 !models/hs-rerank-1/SHA256SUMS
+!models/hs-rerank-1/PROVENANCE.md
 
 # Vendored upstream source and compiled burn artifacts were stripped from
 # history on 2026-11-18 (git filter-repo): 94 MB / 14,457 files of burn,

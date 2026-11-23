@@ -3,6 +3,7 @@
 //!
 //! Module map:
 //!   - `fs`     — path canonicalization, walk exclusion, `collect_files`
+//!   - `force`  — `index --force`'s park/restore of the previous index
 //!   - `index`  — `egr index`
 //!   - `quick`  — `egr quick` (one-shot, no index)
 //!   - `search` — `egr search`
@@ -22,6 +23,7 @@ mod drop;
 // ignore rules, so the two commands cannot drift (§2.7). `pub(crate) mod`
 // instead of `mod`: the module is referenced as `crate::commands::fs` from
 // outside this directory.
+mod force;
 pub(crate) mod fs;
 mod index;
 mod quick;

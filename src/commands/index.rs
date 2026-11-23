@@ -46,18 +46,11 @@ pub(crate) fn cmd_index(
     files.retain(|f| {
         !is_noise_dir(f) && !under_index_dir(root, f) && !f.starts_with(&target.join("target"))
     });
-    // The scan phase ends here. `--force`'s wipe lives outside every stage on
+    // The scan phase ends here. `--force`'s park lives outside every stage on
     // purpose: it is rebuild prep, it is rare, and folding it into `walk`
     // would make a forced run look like a slower walk than an unforced one.
     // It shows up in the `total` residual, named in the comment above.
     collect_ns += t.elapsed().as_nanos();
-
-    if force {
-        let dir = root.join("egr");
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir).context("force wipe")?;
-        }
-    }
 
     // SPEC §7.0: daemon if one will serve us, in-process otherwise. Same
     // `Embedder` trait either way, so cache keys (blake3 of the exact text) and
@@ -87,8 +80,37 @@ pub(crate) fn cmd_index(
     if let Some(l) = limits::resolve(ceremony::Kind::from_model_id(emb.model_id()))? {
         limits::preflight(&l, chunker::chunk_max_chars(), via_daemon)?;
     }
+    // D1: `--force` must never strand a working index. Everything that can
+    // refuse this run for a reason a rebuild would not fix has already run:
+    // the target check, the walk, `backend::select` (a missing model, an
+    // unusable runtime) and the §9.8 preflight (a chunk cap that provably
+    // cannot fit the model). Wiping at the top made "your index is gone" the
+    // message for all of them, and nothing replaced it.
+    //
+    // It is a RENAME to a sibling, not a delete, because `--force`'s primary
+    // legitimate use is the model/dim swap that `Store::open` refuses — so the
+    // old index must survive long enough for `open` to succeed on the new
+    // identity, and must come back if it does not. The guard restores it on
+    // any error or panic between here and the point the new index is committed.
+    let mut parked: Option<super::force::Parked> = None;
+    if force {
+        parked = Some(super::force::park(root)?);
+    }
     let t = std::time::Instant::now();
-    let mut st = store::Store::open(root, emb.model_id(), emb.dim())?;
+    let mut st = match store::Store::open(root, emb.model_id(), emb.dim()) {
+        Ok(st) => st,
+        Err(e) => {
+            // The guard restores on drop; this is the branch that makes the
+            // whole defect unreachable. The context names what happened so the
+            // error the user sees is the CAUSE, not a mystery about where
+            // their index went.
+            return Err(e).context(if force {
+                "index --force could not open the new index; the previous index was restored"
+            } else {
+                "open index"
+            });
+        }
+    };
     store_open_ms = t.elapsed().as_millis() as u64;
     let t_loop = std::time::Instant::now();
     // Phase 1 progress: walking + chunking + storing. Separately reported from
@@ -253,6 +275,12 @@ pub(crate) fn cmd_index(
     // and dim gate every probe). The EGR2 output stays byte-identical to
     // the uncached path — the two writers share finish_vectors_file.
     let cache = store::rebuild_vectors_cached(&st, &mut emb, store::VecBatch::MAX, cb)?;
+    // The rebuild replaced every byte of `vectors.bin` and every chunk row is
+    // committed (each `replace_file` is its own transaction). Only now is the
+    // old index genuinely superseded, so only now may the park be released.
+    if let Some(p) = parked.take() {
+        p.commit();
+    }
     // Read AFTER the rebuild: the daemon's socket counter accumulated one round
     // trip per embedded page. 0 on the in-process path.
     let daemon_ms = emb.daemon_ms();

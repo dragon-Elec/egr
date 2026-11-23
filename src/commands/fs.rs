@@ -25,9 +25,25 @@ pub(crate) fn is_noise_dir(p: &Path) -> bool {
 /// Index-dir exclusion by exact path prefix (S1): only the real index
 /// directory <root>/egr is excluded, never a user dir that happens to be
 /// named egr.
+///
+/// The `--force` park is excluded too, and for the same reason it is a
+/// SIBLING rather than a child: a `--force` run renames `<root>/egr` to
+/// [`force_park_path`] so a failure can restore it (D1), and a park left by a
+/// run that was killed between the rename and the cleanup must not be walked
+/// as if it were content. Still exact-path — a user directory named
+/// `egr.force-parked` at any OTHER depth is untouched.
 pub(crate) fn under_index_dir(root: &Path, p: &Path) -> bool {
-    let idx = root.join("egr");
-    p.starts_with(&idx)
+    p.starts_with(root.join("egr")) || p.starts_with(force_park_path(root))
+}
+
+/// Where a `--force` run parks the index it is about to replace.
+///
+/// One fixed leaf, so a park orphaned by a crash is recognisable and
+/// reclaimable by the next `--force` run rather than accumulating per pid.
+/// Deliberately NOT under `<root>/egr` — that directory is what is being
+/// renamed away.
+pub(crate) fn force_park_path(root: &Path) -> PathBuf {
+    root.join("egr.force-parked")
 }
 
 /// Collect files under target (or the single file itself). Errors from the
@@ -75,15 +91,18 @@ pub(crate) fn collect_files(
             .git_exclude(false);
     }
     // S1: exclude only the real index dir and .git, by exact path, at WALK
-    // time (so stats.seen never counts index artifacts).
+    // time (so stats.seen never counts index artifacts). The `--force` park
+    // is excluded for the same reason: it is a previous index, not content
+    // (see `force_park_path`).
     let target_owned = target.to_path_buf();
     let index_owned = index_dir.clone();
+    let park_owned = force_park_path(root);
     builder.filter_entry(move |e| {
         let p = e.path();
         if e.depth() == 0 {
             return true;
         }
-        if p.starts_with(&index_owned) {
+        if p.starts_with(&index_owned) || p.starts_with(&park_owned) {
             return false;
         }
         !is_noise_dir(p) && !p.starts_with(target_owned.join("target"))

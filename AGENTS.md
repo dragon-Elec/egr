@@ -382,6 +382,31 @@ here, dated.
   resident's LIFETIME total so one oversized query poisoned every later
   caller. Measured: a 3,000-word query ranked at exit 0 through the daemon and
   refused at exit 1 in-process.
+- **Open defects (2026-11-23, both reproduced on the binary):**
+  **1. `quick` ignores `--embedder`.** Stage 1 is hardcoded at
+  `src/quick/mod.rs:616` (`potion::PotionEmbedder::open()`), and `quick` reads
+  no backend at all (`grep -c 'cfg.backend' src/quick/mod.rs` = 0). The flag is
+  `global = true`, so it appears in `quick --help` and is silently discarded.
+  Measured: default vs `--embedder gemma` on the same query returns
+  byte-identical hits and cosines (`chunker.rs` 0.7417 both), `embedder_load` 0
+  in both. It is NOT wholly inert — it works with `--judge embedder` (gemma
+  0.824 vs f2llm 0.4986, `embedder_load` 2428 ms) — so the silent case is
+  precisely "`--embedder X` with the default judge". Same bug class as `line`
+  vs `match.line`: a documented knob that quietly does nothing. The fix
+  precedent is already in the tree: `EGR_EMBEDDER=hs1` exits 2 naming
+  `--judge hs1`, so this should be a usage error naming `--judge embedder`.
+  **2. The multi-model daemon has a single-model client handshake.**
+  `Ping` answers `cfg.model_id` (`src/daemon/server.rs:297`), the daemon's own
+  configured default, while `Residents` can hold several `(model_id, runtime)`
+  pairs. `RemoteEmbedder::connect` requires
+  `theirs == model_id` (`src/remote/embed.rs:118-122`), so a non-default model
+  can never attach: measured, `--judge embedder --embedder gemma` against a
+  live f2llm daemon printed "socket … serves model 'f2llm…', not 'gemma-2-q8…'
+  — starting one", failed to spawn (bind is the mutex), and loaded gemma
+  in-process at **2,428 ms** instead of attaching warm. The residency keying
+  makes relaxing this safe — the request's `model_id` is the dispatch key, so
+  a mismatched attach cannot write the wrong vector — but `index`'s swap gate
+  must keep refusing a genuinely different model. Needs its own lane.
 - **Judge input shape: CLOSED (2026-11-20, extended 2026-11-22).** Judge is hs1
   (default); rerank unit is `slice_words(body, 110)` (now in
   `src/quick/slice.rs`), overridable via `--rerank-slice-words` (`0` = whole

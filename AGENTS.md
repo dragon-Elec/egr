@@ -427,6 +427,36 @@ here, dated.
   The probe can barely answer the question: only 92 of 1,071 candidates (8.6%)
   exceed 110 words and only 7 of 50 queries have a relevant candidate long
   enough to slice at all.
+- **`identifierish()`'s acronym branch is LOAD-BEARING — do not "fix" it
+  (2026-11-23, measured).** An oracle audit flagged `interior_cap`
+  (`route.rs:131-133`) as a false-positive generator because it fires on any
+  all-caps token, so `how does TLS work` / `what is HTTP 502` / `is SSH enabled`
+  route identifier-ish. That reading is wrong for this pipeline. I measured the
+  one probe query it decides, `EGR2 calibration scales` (probe idx 30 →
+  `store.rs`), on `probe/corpus` at k=25:
+
+  | static-depth | bm25-quota | store.rs |
+  |---|---|---|
+  | 15 | 10 | **rank 1** |
+  | 25 | 0 | ABSENT |
+  | 25 | 10 | **rank 1** |
+  | 40 | 0 | ABSENT |
+  | 40 | 10 | ABSENT |
+
+  The query is answered ONLY by the BM25 leg (`EGR2` is a literal token), and
+  the NL route sets `QUOTA_NL = 0`, so routing it NL loses the answer outright —
+  rank 1 to absent from the top 25. An acronym is a lexical token; the
+  identifier route is the one that carries the BM25 quota, so routing
+  acronym-bearing queries there is right and the acronym branch is the only
+  clause that does it. **Deleting `interior_cap` costs a probe answer.** The
+  defect is the doc comment (it files the acronym case under "mixed case"), not
+  the predicate.
+  The last row is the separate, real mechanism `nl_deep_enough` documents:
+  depth 40 into a 28-slot union lets the static leg displace BM25 entirely.
+  Of the probe's 50 queries, 13 route identifier-ish today; `interior_cap`
+  ALONE decides exactly one of them (`EGR2 ...`), and `camel` already covers
+  every other interior-capital case (`maxUnavailable`, `HashMap`, `localStorage`,
+  `BeautifulSoup`).
 - **Stage-1 union width: SHIPPED (2026-11-20)** — the one quality lever that
   won. NL queries (predicate: >6 words; `mixed_case` needs an interior capital
   — the old predicate misrouted every capitalised sentence to the identifier

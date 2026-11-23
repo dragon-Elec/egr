@@ -354,9 +354,21 @@ here, dated.
 
 ## Where things are going
 
-- **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom) and
-  `src/quick/mod.rs` is at 34,235 B. Any new flag with a call site in `main.rs`
-  must go somewhere else or pay for a split.
+- **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom), and
+  `src/quick/mod.rs` is down to **908 B of headroom** (34,932 B) after the census
+  fix. Any new flag or helper in either file must go somewhere else or pay for a
+  split.
+- **The 56-79 chunk band is UNMEASURED, and it now runs 25/28** (2026-11-23,
+  `8030abd`). `plan_with` used to decide `deep` against `UNION_CAP` (threshold
+  56) while the deep route selected `UNION_CAP_NL_LARGE` (cap 40), so that band
+  got depth 40 into a 40-slot union the static leg could fill alone. It now
+  decides against the cap it selects, so the shipped threshold is 80 and the
+  band falls back to depth 25 / cap 28. That is the direction the measurements
+  support — the probe (50 chunks) measured depth 40 as 44/48 vs 45/48, harmful —
+  but **nothing has been measured between 50 and CoREB's ~900**, so the boundary
+  itself is reasoned, not tested. `the_deep_threshold_is_twice_the_cap_the_deep_route_selects`
+  pins 79 vs 80; a synthetic ~60-chunk tree with known answers at static ranks
+  20-40 is what would settle whether 80 is right.
 - **Never `rustfmt` the whole tree.** `rustfmt $(git ls-files '*.rs')` would
   reformat `probe/corpus/**` (17 files) — the measurement fixture — and
   silently move every banked probe number (45/48, the depth-gate table, the

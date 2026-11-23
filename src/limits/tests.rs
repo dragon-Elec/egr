@@ -101,17 +101,35 @@ fn truncations_count_kept_plus_dropped_and_find_the_first_cut() {
     let c = count_truncations(2048, [(10, 0), (20, 0)].into_iter());
     assert!(c.is_clean());
     assert_eq!(c.slots, 2, "slots is the batch size even when clean");
-    // Accumulation: counts add, detail is the most recent cut.
+    // Accumulation: counts add, detail keeps the WORST cut (D2).
     let mut total = t;
     accumulate(&mut total, c);
     assert_eq!(total.count, 1, "a clean batch must not disturb the total");
+    // A later, SMALLER cut must not overwrite the detail: 2148 < 6400, so the
+    // reported "worst" stays the 6400-token text of batch 1 (row 1 of 2).
+    // The pre-fix `accumulate` took the most recent batch and reported
+    // "the worst needs 2148" — a false number in the message that explains
+    // the fix.
     accumulate(
         &mut total,
         count_truncations(2048, [(2048, 100)].into_iter()),
     );
-    assert_eq!(total.count, 2);
+    assert_eq!(total.count, 2, "every cut is counted");
+    assert_eq!(
+        total.first_tokens, 6400,
+        "the worst cut wins, not the latest"
+    );
+    assert_eq!(total.first_row, 1, "row and tokens describe the SAME cut");
+    assert_eq!(total.slots, 2, "and the same batch");
+    // A LARGER cut later does take over, and the triple moves together.
+    accumulate(
+        &mut total,
+        count_truncations(2048, [(2048, 5000)].into_iter()),
+    );
+    assert_eq!(total.count, 3);
+    assert_eq!(total.first_tokens, 7048);
     assert_eq!(total.first_row, 0);
-    assert_eq!(total.first_tokens, 2148);
+    assert_eq!(total.slots, 1);
 }
 
 #[test]

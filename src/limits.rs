@@ -246,11 +246,23 @@ pub fn allow_truncation() -> bool {
 pub struct Truncated {
     /// Texts whose tail was dropped (cumulative over the embedder's life).
     pub count: u64,
-    /// Size of the most recent batch that contained a cut.
+    /// Size of the batch that contained the worst cut recorded so far.
     pub slots: usize,
-    /// Row of the first cut text in that batch.
+    /// Row of the worst cut text in that batch.
     pub first_row: usize,
-    /// Token count the first cut text would have needed in full.
+    /// Token count the worst cut text would have needed in full.
+    ///
+    /// WORST, not most recent: the refusal message calls this "the worst",
+    /// and the number that tells a user how far to raise `--max-tokens` (or
+    /// how far to lower `--chunk-max-chars`) must be the largest cut they
+    /// suffered, not whichever batch happened to finish last. A batch that cut
+    /// a 3984-token text followed by one that cut a 2100-token text used to
+    /// report "the worst needs 2100" — a false number in the one message that
+    /// exists to explain the fix. See `accumulate`.
+    ///
+    /// `slots` and `first_row` travel WITH it: they describe the same batch and
+    /// the same text, so maxing one without the other would describe a row that
+    /// never had these tokens.
     pub first_tokens: usize,
     /// The limit that did the cutting; always set by a capped backend from
     /// construction, so the cache salt and the messages have a real number.
@@ -337,18 +349,34 @@ pub fn count_truncations(limit: usize, rows: impl Iterator<Item = (usize, usize)
     t
 }
 
-/// Fold one batch's evidence into an embedder's cumulative counter: the count
-/// adds up, the detail describes the most recent cut. One function so the two
-/// backends cannot drift in how they accumulate. `batch` must already be in
-/// CALLER coordinates (see [`Truncated`] and [`Truncated::remap`]).
+/// Fold one batch's evidence into an embedder's cumulative counter.
+///
+/// The count adds up; the DETAIL (`first_row`/`first_tokens`/`slots`) keeps the
+/// WORST cut seen, not the most recent one. The refusal message calls
+/// `first_tokens` "the worst needs {} tokens", so keeping the latest batch made
+/// that sentence false whenever a later batch cut a shorter text — measured
+/// shape: batch A cuts 3984 tokens, batch B cuts 2100, the user is told "the
+/// worst needs 2100" and lowers their chunk cap by the wrong amount.
+///
+/// `first_row`/`slots` are updated WITH `first_tokens` and only when it wins,
+/// because they are a triple describing one cut in one batch. Taking the max of
+/// one without the others would describe a row that never had those tokens.
+/// `limit` is a property of the cap, not of a cut, so it is always refreshed.
+///
+/// One function so the two backends cannot drift in how they accumulate.
+/// `batch` must already be in CALLER coordinates (see [`Truncated`] and
+/// [`Truncated::remap`]).
 pub fn accumulate(total: &mut Truncated, batch: Truncated) {
     if batch.is_clean() {
         return;
     }
+    let first = total.count == 0;
     total.count += batch.count;
-    total.slots = batch.slots;
-    total.first_row = batch.first_row;
-    total.first_tokens = batch.first_tokens;
+    if first || batch.first_tokens > total.first_tokens {
+        total.slots = batch.slots;
+        total.first_row = batch.first_row;
+        total.first_tokens = batch.first_tokens;
+    }
     total.limit = batch.limit;
 }
 
@@ -433,13 +461,7 @@ pub fn mark<E: Embedder + ?Sized>(e: &E) -> u64 {
 /// that must not fail (the daemon, whose client owns the policy) reports the
 /// count instead.
 pub fn enforce<E: Embedder + ?Sized>(e: &E, since: u64, label: Option<String>) -> Result<()> {
-    enforce_truncated(
-        e.truncated(),
-        since,
-        e.model_name(),
-        e.via_daemon(),
-        label,
-    )
+    enforce_truncated(e.truncated(), since, e.model_name(), e.via_daemon(), label)
 }
 
 /// [`enforce`] on raw evidence, for a caller that is NOT an `Embedder`.
@@ -463,9 +485,19 @@ pub fn enforce_truncated(
     // that enforces after every batch would otherwise quote a cumulative
     // number as if it described one batch (the first version printed
     // "2 of 1 text(s) in that batch" on real input). `since` is exactly the
-    // count at the mark taken before the call. `slots`/`first_row`/
-    // `first_tokens` stay as the most recent cut batch's detail — documented
-    // fields of [`Truncated`], not a ratio against `count`.
+    // count at the mark taken before the call.
+    //
+    // `slots`/`first_row`/`first_tokens` stay CUMULATIVE detail — the worst cut
+    // over the embedder's life, per `accumulate`'s contract — and are
+    // deliberately not narrowed to the window `count` describes. They are
+    // documented as facts about a cut text, not a ratio against `count`, and
+    // the message reads them as "the worst", which is honest either way: the
+    // worst cut of the lifetime is always >= the worst cut in this window, so
+    // the reported length can overstate but never understate. Resetting them
+    // at `since` would need the backends to publish windowed detail, i.e. a
+    // second coordinate system for no gain in truth; the number the user acts
+    // on (`--max-tokens` / `--chunk-max-chars`) is a ceiling, and the worst
+    // cut they have ever suffered is the correct one to plan against.
     t.count -= since;
     Err(TruncationRefusal {
         info: t,

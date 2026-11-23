@@ -515,8 +515,9 @@ impl Model {
         let mut out: Vec<(usize, Vec<f32>, Vec<usize>)> = Vec::with_capacity(taps.len());
 
         for (i, layer) in self.layers.iter().enumerate() {
-            hidden =
-                self.forward_layer(layer, i, hidden, &ple, batch, seq, &band_mask, &pad_mask, &rope);
+            hidden = self.forward_layer(
+                layer, i, hidden, &ple, batch, seq, &band_mask, &pad_mask, &rope,
+            );
             if taps.contains(&i) {
                 let dims = hidden.dims().to_vec();
                 out.push((i, tap_data(hidden.clone(), i)?, dims));

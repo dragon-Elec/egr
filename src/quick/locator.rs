@@ -420,7 +420,6 @@ fn field_bytes(buf: &[u8], field: u64) -> Option<&[u8]> {
     None
 }
 
-
 // ---------------------------------------------------------------------------
 // The `quick` integration: score the rerank candidates, expose a rank leg.
 // ---------------------------------------------------------------------------
@@ -653,9 +652,9 @@ fn best_window_text(
     }
     let d_ids: Vec<u32> = kept.iter().map(|(id, _)| *id).collect();
     let (_, best_start) = table.best_window_at(q_ids, &d_ids);
-    let lo_char = word_start_at_or_before(body, kept[best_start].1 .0);
+    let lo_char = word_start_at_or_before(body, kept[best_start].1.0);
     let end_tok = (best_start + WINDOW_TOKENS).min(kept.len());
-    let hi_char = word_end_at_or_before(body, kept[end_tok - 1].1 .1);
+    let hi_char = word_end_at_or_before(body, kept[end_tok - 1].1.1);
     Ok(body[lo_char..hi_char.max(lo_char)].to_string())
 }
 

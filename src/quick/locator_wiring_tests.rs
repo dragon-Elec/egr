@@ -219,8 +219,7 @@ fn locator_off_does_not_pay_for_the_locator() {
 fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
     let d = tmp("locator-pair-formula");
     // Two chunks: one long enough to be windowed (>32 tokens), one short.
-    let long: String = "the deployment rollout status shows the change took effect "
-        .repeat(12);
+    let long: String = "the deployment rollout status shows the change took effect ".repeat(12);
     std::fs::write(d.join("long.md"), &long).unwrap();
     std::fs::write(d.join("short.md"), "quick note about rollouts").unwrap();
 
@@ -257,8 +256,7 @@ fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
 #[test]
 fn pick_costs_the_same_pairs_as_off() {
     let d = tmp("locator-pick-cost");
-    let long: String = "deployment rollout status tells whether the change took effect "
-        .repeat(12);
+    let long: String = "deployment rollout status tells whether the change took effect ".repeat(12);
     std::fs::write(d.join("long.md"), &long).unwrap();
     std::fs::write(d.join("short.md"), "notes").unwrap();
 
@@ -304,14 +302,24 @@ fn pick_moves_the_fixture_queries_as_banked() {
     }
     // (query, expected file, A rank from the bank, pick rank from the bank)
     let fixtures: [(&str, &str, usize, usize); 3] = [
-        ("which peripheral kept dropping and coming back", "dmesg.log", 15, 2),
+        (
+            "which peripheral kept dropping and coming back",
+            "dmesg.log",
+            15,
+            2,
+        ),
         (
             "preventing a burst of keystrokes from spamming the other machine",
             "bundle.min.js",
             14,
             12,
         ),
-        ("after uploading, how do we know the change took effect", "deploy.sh", 20, 13),
+        (
+            "after uploading, how do we know the change took effect",
+            "deploy.sh",
+            20,
+            13,
+        ),
     ];
     for (q, want, _, want_pick) in fixtures {
         let rank = |mode: LocatorMode| -> usize {

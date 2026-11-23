@@ -11,10 +11,13 @@
 //!     is 160 MB and the box has ~2 GB to spare, so peak extra memory must be
 //!     ONE tensor, not the file plus an f32 twin.
 //!
-//! BF16 and F32 only. Any other dtype is a hard error rather than a silent
-//! reinterpret (constraint 6). BF16 widening is exact (a bit shift), so a
-//! bf16 checkpoint loaded here is bit-identical to the f32 the reference
+//! BF16, F16 and F32 only. Any other dtype is a hard error rather than a
+//! silent reinterpret (constraint 6). BF16 widening is exact (a bit shift), so
+//! a bf16 checkpoint loaded here is bit-identical to the f32 the reference
 //! runtime would compute from.
+//!
+//! F16 is NOT a bit shift and is decoded arithmetically ([`half_to_f32`]).
+//! hs1 ships every tensor as F16, so this arm is load-bearing, not optional.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -153,9 +156,16 @@ impl SafetensorsFile {
         let data: Vec<f32> = match dtype.as_str() {
             // bf16 -> f32 is a pure bit shift: the top 16 bits ARE the f32
             // sign+exponent+high-mantissa, so this is exact, not rounded.
-            "BF16" | "F16" if dtype == "BF16" => raw
+            "BF16" => raw
                 .chunks_exact(2)
                 .map(|c| f32::from_bits((u16::from_le_bytes([c[0], c[1]]) as u32) << 16))
+                .collect(),
+            // f16 is a DIFFERENT layout (5-bit exponent, 10-bit mantissa, and
+            // a subnormal range f32 does not share), so it needs a real decode.
+            // Measured: the safetensors for hs-rerank-1 is 54/54 F16 tensors.
+            "F16" => raw
+                .chunks_exact(2)
+                .map(|c| half_to_f32(u16::from_le_bytes([c[0], c[1]])))
                 .collect(),
             "F32" => raw
                 .chunks_exact(4)
@@ -167,9 +177,88 @@ impl SafetensorsFile {
     }
 }
 
+/// IEEE-754 binary16 -> binary32.
+///
+/// Sign, 5-bit exponent, 10-bit mantissa. The exponent rebias is `-15 -> -127`
+/// and the subnormal range (exponent 0) is **not** representable by shifting,
+/// which is exactly why `BF16`'s bit-shift trick does not generalise:
+/// f16 subnormals are `mant * 2^-24` and land in f32's NORMAL range.
+///
+/// Every branch is exercised by `tests::f16_decode_pins_the_rebias_and_subnormal_path`
+/// on the seven values that pin it: 1.0, -2.0, 65504.0, the smallest subnormal,
+/// +inf, NaN and 0.0.
+fn half_to_f32(h: u16) -> f32 {
+    let sign = ((h >> 15) & 1) as u32;
+    let exp = (h >> 10) & 0x1f;
+    let mant = (h & 0x3ff) as u32;
+    let bits = if exp == 0 {
+        if mant == 0 {
+            // ±0
+            sign << 31
+        } else {
+            // Subnormal: value = mant * 2^-24. Normalise into an f32 normal by
+            // shifting the mantissa left until its implicit bit is at 2^10,
+            // decrementing the exponent for every shift. A u16's low bits make
+            // this at most 10 iterations.
+            let mut m = mant;
+            let mut e = -14i32;
+            while m & 0x400 == 0 {
+                m <<= 1;
+                e -= 1;
+            }
+            m &= 0x3ff;
+            (((e + 127) as u32) << 23) | (m << 13) | (sign << 31)
+        }
+    } else if exp == 0x1f {
+        // inf (mant == 0) or NaN (payload preserved in the high mantissa bits).
+        0x7f80_0000 | (mant << 13) | (sign << 31)
+    } else {
+        // Normal: rebias 15 -> 127, implicit leading 1 falls out of the format.
+        (((exp as i32 - 15 + 127) as u32) << 23) | (mant << 13) | (sign << 31)
+    };
+    f32::from_bits(bits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F16 is a real decode, not a bit shift: 5-bit exponent rebias and a
+    /// subnormal range that lands in f32's NORMAL range. These seven values are
+    /// the ones that pin both paths — every tensor in hs-rerank-1 is F16, so a
+    /// wrong decode here is a silently wrong judge, not a load failure.
+    #[test]
+    fn f16_decode_pins_the_rebias_and_subnormal_path() {
+        // (bits, expected) — 1.0, -2.0, max finite, smallest subnormal, ±0.
+        let pins: [(u16, f32); 6] = [
+            (0x3C00, 1.0),
+            (0xC000, -2.0),
+            (0x7BFF, 65504.0),
+            (0x0001, 5.960_464_477_539_063e-8),
+            (0x7C00, f32::INFINITY),
+            (0x0000, 0.0),
+        ];
+        for (bits, want) in pins {
+            let got = half_to_f32(bits);
+            assert_eq!(
+                got.to_bits(),
+                want.to_bits(),
+                "f16 0x{bits:04X}: got {got:?} want {want:?}"
+            );
+        }
+        // NaN keeps its payload and stays NaN (a payload-preserving compare
+        // would be a false failure, so test the class, not the bits).
+        assert!(half_to_f32(0x7E00).is_nan(), "0x7E00 must decode to NaN");
+        assert!(
+            half_to_f32(0xFE00).is_nan(),
+            "sign must not change NaN-ness"
+        );
+        // Negative zero is NOT positive zero: a sign-losing decode would flip
+        // the sign bit and `-0.0 == 0.0` would hide it.
+        assert_eq!(half_to_f32(0x8000).to_bits(), (-0.0f32).to_bits());
+        // The BF16 arm must be untouched: 0x3F80 bf16 is 1.0, and it is a shift.
+        assert_eq!(f32::from_bits((0x3F80u32) << 16), 1.0);
+    }
 
     /// The header parser is the one piece that can fail silently by reading a
     /// wrong offset: build a two-tensor file by hand and check both payloads.

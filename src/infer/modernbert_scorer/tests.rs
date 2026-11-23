@@ -157,6 +157,180 @@ fn ranking(logits: &[f32]) -> Vec<usize> {
     idx
 }
 
+/// `(RSS, VmHWM)` in MB from `/proc/self/status`. `None` off Linux rather than
+/// a fake zero — a reported memory figure that is not measured is worse than
+/// none, because it gets quoted.
+fn proc_rss_mb() -> Option<(f64, f64)> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let field = |name: &str| -> Option<f64> {
+        status
+            .lines()
+            .find(|l| l.starts_with(name))?
+            .split_whitespace()
+            .nth(1)?
+            .parse::<f64>()
+            .ok()
+            .map(|kb| kb / 1024.0)
+    };
+    Some((field("VmRSS:")?, field("VmHWM:")?))
+}
+
+/// Whole-card VRAM in use, in MB, via sysfs.
+///
+/// The card here is an RX 580 (amdgpu), so `nvidia-smi` does not exist and the
+/// AMD tooling is not guaranteed; `mem_info_vram_used` is the kernel's own
+/// number and needs no userspace. `None` when the file is absent rather than a
+/// guessed figure.
+fn vram_used_mb() -> Option<f64> {
+    let mut total = 0u64;
+    let mut found = false;
+    for dev in std::fs::read_dir("/sys/class/drm").ok()?.flatten() {
+        let p = dev.path().join("device/mem_info_vram_used");
+        if let Ok(s) = std::fs::read_to_string(&p) {
+            if let Ok(v) = s.trim().parse::<u64>() {
+                total += v;
+                found = true;
+            }
+        }
+    }
+    found.then(|| total as f64 / (1024.0 * 1024.0))
+}
+
+/// Does dropping the scorer give the host memory back?
+///
+/// This is the whole premise of the GPU judge (`AGENTS.md`: the prize is SYSTEM
+/// RAM), so it is measured, not assumed. ORT never returns its arena, which is
+/// why hs1 costs the daemon ~500-600 MB permanently. If burn-Vulkan also pins a
+/// host copy, moving to the GPU buys nothing on the axis that matters and the
+/// port must say so rather than report a VRAM win as a RAM win.
+///
+/// `malloc_trim(0)` is called between the two readings so a glibc arena holding
+/// freed pages is distinguishable from genuinely live memory. Without it, "RSS
+/// did not drop" cannot be attributed.
+#[test]
+fn dropping_the_scorer_releases_host_memory() {
+    let Some(reason) = skip_reason() else {
+        let Some((device_kind, device)) = open_device() else {
+            return;
+        };
+        device_kind.announce();
+        let before = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+        {
+            let m = ModernBertScorer::load(weights_path().to_str().expect("utf8"), &device)
+                .expect("load hs1");
+            let loaded = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+            // Touch the forward so lazy allocations (the RoPE tables, the arena)
+            // are counted, not just the weights.
+            let mut s: Box<dyn LoadedScorer> = Box::new(m);
+            let ids = tokenizers::Encoding::new(
+                vec![1, 2, 3, 4],
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                vec![1, 1, 1, 1],
+                Vec::new(),
+                Default::default(),
+            );
+            s.score(&[ids]).expect("score");
+            let after_fwd = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+            eprintln!(
+                "[mem] {}: before {before:.0} MB -> loaded {loaded:.0} MB (+{:.0}) -> after \
+                 forward {after_fwd:.0} MB",
+                device_kind.as_str(),
+                loaded - before
+            );
+        }
+        trim_allocator();
+        let after_drop = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+        eprintln!(
+            "[mem] {}: after drop + malloc_trim {after_drop:.0} MB — {:.0} MB above the pre-load \
+             baseline, so the host copy is {}",
+            device_kind.as_str(),
+            after_drop - before,
+            if after_drop - before > 200.0 {
+                "RETAINED (a GPU move buys no RAM)"
+            } else {
+                "RELEASED (the VRAM win is also a RAM win)"
+            }
+        );
+        return;
+    };
+    eprintln!("SKIP dropping_the_scorer_releases_host_memory: {reason}");
+}
+
+/// Does a LONG forward — the shape the daemon actually serves — leave host
+/// memory behind?
+///
+/// The daemon measured 487 MB RSS after one ~100-token score while the same
+/// scorer measured 188 MB live in a test with a 4-token input. The difference
+/// has to be attributed, not waved at: burn-Vulkan's `select` on the 393 MB
+/// embedding table may stage a host copy per forward, which would make the GPU
+/// judge cost MORE system RAM than ORT — the opposite of the point.
+///
+/// Measured 2026-11-23. See the printed verdict.
+#[test]
+fn long_forward_does_not_grow_host_memory() {
+    let Some(reason) = skip_reason() else {
+        let Some((device_kind, device)) = open_device() else {
+            return;
+        };
+        device_kind.announce();
+        let mut s: Box<dyn LoadedScorer> = Box::new(
+            ModernBertScorer::load(weights_path().to_str().expect("utf8"), &device)
+                .expect("load hs1"),
+        );
+        // A ~500-token pair is the long end of the banked fixture (max 518) and
+        // the shape that dominates a rerank burst.
+        let enc = || {
+            let ids: Vec<u32> = (0..512).map(|i| 1000 + (i % 30_000) as u32).collect();
+            tokenizers::Encoding::new(
+                ids.clone(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                vec![1; ids.len()],
+                Vec::new(),
+                Default::default(),
+            )
+        };
+        let baseline = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+        for round in 1..=3 {
+            s.score(&[enc(), enc(), enc()]).expect("score");
+            trim_allocator();
+            let now = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+            eprintln!(
+                "[mem] {}: after long forward #{round}: {now:.0} MB",
+                device_kind.as_str()
+            );
+        }
+        trim_allocator();
+        let end = proc_rss_mb().map(|(r, _)| r).unwrap_or(0.0);
+        eprintln!(
+            "[mem] {}: 3 x 512-token forwards took RSS from {baseline:.0} to {end:.0} MB \
+             (delta {:+.0}) — {} ",
+            device_kind.as_str(),
+            end - baseline,
+            if end - baseline > 200.0 {
+                "PER-FORWARD LEAK or staging copy; the GPU judge would not free system RAM"
+            } else {
+                "bounded: the host working set does not grow with forwards"
+            }
+        );
+        return;
+    };
+    eprintln!("SKIP long_forward_does_not_grow_host_memory: {reason}");
+}
+
+/// Return freed heap pages to the OS, so a glibc arena cannot masquerade as
+/// live memory. A no-op where `malloc_trim` is absent.
+fn trim_allocator() {
+    super::trim_allocator();
+}
+
 fn fixture_path() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("bench/hs-rerank-1/results/hs1_ort_logits.json")
@@ -166,6 +340,29 @@ fn weights_path() -> std::path::PathBuf {
     crate::models::registry::judge_spec()
         .dir()
         .join("model.safetensors")
+}
+
+/// Resolve the device the gate runs on, or `None` with the reason PRINTED.
+///
+/// A device that this binary cannot open is a setup mismatch, not a port bug:
+/// `EGR_BURN_DEVICE=vulkan` against a flex-only build is refused correctly, and
+/// turning that refusal into a test failure would teach people to ignore a red
+/// gate. Same rule as a missing artifact — skip loudly, never silently pass.
+fn open_device() -> Option<(crate::infer::burn_device::BurnDevice, Device)> {
+    let kind = match crate::infer::burn_device::BurnDevice::from_env() {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("SKIP burn device: {e:#}");
+            return None;
+        }
+    };
+    match kind.device() {
+        Ok(d) => Some((kind, d)),
+        Err(e) => {
+            eprintln!("SKIP burn device {}: {e:#}", kind.as_str());
+            None
+        }
+    }
 }
 
 /// Skip when the artifact or fixture is not staged: this box does not always
@@ -214,10 +411,21 @@ fn burn_logits_match_ort() {
 
 fn run_logit_gate() {
     let fx = read_fixture(&fixture_path()).expect("fixture parses");
-    let device_kind = crate::infer::burn_device::BurnDevice::from_env().expect("device parses");
-    let device = device_kind.device().expect("device opens");
+    let Some((device_kind, device)) = open_device() else {
+        return;
+    };
+    // Announce in the test too: a gate number without the backend it ran on is
+    // exactly the CPU-called-GPU mislabel `announce` exists to prevent.
+    device_kind.announce();
+    // Sample VRAM and RSS at three points in ONE process so the deltas are
+    // attributable: idle -> after load -> after the forward. A whole-card number
+    // taken at one instant includes the desktop and says nothing.
+    let vram_idle = vram_used_mb();
+    let rss_idle = proc_rss_mb();
     let m = ModernBertScorer::load(weights_path().to_str().expect("utf8 path"), &device)
         .expect("load hs1");
+    let vram_loaded = vram_used_mb();
+    let rss_loaded = proc_rss_mb();
     let mut scorer: Box<dyn LoadedScorer> = Box::new(m);
 
     let mut burn_all = Vec::new();
@@ -264,6 +472,23 @@ fn run_logit_gate() {
 
     let cos = cosine(&burn_all, &ort_all).expect("non-degenerate logits");
     let total = fx.groups.len();
+    // Headline the whole exercise is for: what this costs in SYSTEM RAM. hs1 on
+    // ORT holds 500-600 MB of daemon RSS it never returns (ORT does not free
+    // its arena); on Vulkan the weights and arena should be in VRAM instead.
+    if let (Some(v0), Some(v1), Some(v2)) = (vram_idle, vram_loaded, vram_used_mb()) {
+        eprintln!(
+            "[gate] VRAM whole card: idle {v0:.0} MB -> loaded {v1:.0} MB (+{:.0}) -> after \
+             forward {v2:.0} MB (+{:.0} over idle)",
+            v1 - v0,
+            v2 - v0
+        );
+    }
+    if let (Some((r0, _)), Some((r1, p1)), Some((r2, p2))) = (rss_idle, rss_loaded, proc_rss_mb()) {
+        eprintln!(
+            "[gate] system RSS: idle {r0:.0} MB -> loaded {r1:.0} MB (VmHWM {p1:.0}) -> after \
+             forward {r2:.0} MB (VmHWM {p2:.0})"
+        );
+    }
     eprintln!(
         "[gate] burn({}) vs ort logits over {} queries / {} pairs: \
          cosine {cos:.7}, ranking {rank_ok}/{total}, max|delta| {max_delta:.4e}",

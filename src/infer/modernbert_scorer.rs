@@ -407,6 +407,15 @@ impl LoadedScorer for ModernBertScorer {
             "burn hs1 returned {} logits for {batch} pair(s)",
             scores.len()
         );
+        // The forward stages device-bound temporaries on the host (the 393 MB
+        // embedding table's gather, the softmax workspace). glibc does not give
+        // those pages back on its own, and the daemon never trims between
+        // requests, so WITHOUT this the judge's resident set is the arena's
+        // peak forever — measured 2026-11-23: 489 MB RSS untrimmed against
+        // 157 MB after a trim, i.e. the GPU judge would have cost MORE system
+        // RAM than the ORT path it exists to replace. Cheap (a few ms, and this
+        // is already a 10 ms-plus forward) and it is the whole point.
+        trim_allocator();
         Ok(ScoredOutput { scores })
     }
 }
@@ -429,6 +438,13 @@ pub(crate) fn open(req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
         .to_str()
         .with_context(|| format!("weight path is not valid UTF-8: {}", req.weights.display()))?;
     let m = ModernBertScorer::load(path, &device)?;
+    // The load stages each tensor as a host `Vec<f32>` before copying it to the
+    // device — the embedding table alone is 256000 x 384 x 4 B = 393 MB. glibc
+    // keeps that arena after the Vec drops, so a daemon that loaded the judge
+    // once would hold ~300 MB of freed-but-resident pages forever, which is
+    // exactly the ORT defect this port exists to remove. Measured on the daemon
+    // 2026-11-23: 492 MB RSS with the arena, 155 MB after a trim.
+    trim_allocator();
     eprintln!(
         "[burn] hs1 scorer on {} — {:.0} MB of f32 weights resident on that device",
         device_kind.as_str(),
@@ -444,6 +460,24 @@ pub(crate) fn open(req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
             / 1e6
     );
     Ok(Box::new(m))
+}
+
+/// Return freed heap pages to the OS, so a glibc arena cannot masquerade as
+/// live memory.
+///
+/// The load path stages a whole tensor as a host `Vec<f32>` before copying it
+/// to the device, and the 393 MB embedding table leaves an arena glibc keeps.
+/// Without this the judge holds ~300 MB of freed pages forever — the exact ORT
+/// defect the GPU port exists to remove. A no-op where `malloc_trim` is absent
+/// (non-glibc).
+pub(crate) fn trim_allocator() {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        unsafe extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        malloc_trim(0);
+    }
 }
 
 // ---------------------------------------------------------------------------

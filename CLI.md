@@ -468,6 +468,23 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   absent and hs1 was NOT explicitly asked for, the run falls back to
   `embedder` with one stderr note; an explicit `--judge hs1` fails naming the
   missing files.
+
+  **hs1 runs on either runtime** (`--infer-runtime ort|burn`). The burn path
+  reads the F16 `model.safetensors` (a second rendering of the SAME weights,
+  twice the bytes), needs a `--features burn-rt` build, and on a Vulkan build
+  is the GPU seat. It exists for **system RAM**, not speed: measured on this
+  box with the judge resident in one daemon, **350 MB RSS on ort** against
+  **226 MB on burn-Vulkan**, at ~840 MB of VRAM. Warm scoring is comparable
+  (**8-9 ms** against ort's **5 ms** for one short pair); the FIRST scored
+  request after a load pays **~10 s** of one-time shader compilation, so a
+  latency-sensitive caller should warm the seat rather than measure from cold.
+  On flex it is a CPU number. The two runtimes are numerically gated against
+  each other — 24 queries / 72 pairs, logit cosine 0.9999937, ranking
+  agreement 24/24, max |logit delta| 7.6e-2, where the residual is ORT's
+  uint8 vocabulary table and not the port. The burn path calls
+  `malloc_trim(0)` after every forward: without it glibc keeps the staging
+  arena and the daemon measured 489 MB RSS — *worse* than ort — for the same
+  scorer.
 - `embedder` — the configured embedder (`f2llm`/`gemma`) embeds the query and
   each slice and ranks by cosine, in one `embed_batch` call — the pre-hs1
   behaviour and the **rollback**.

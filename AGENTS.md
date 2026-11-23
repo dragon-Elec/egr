@@ -162,7 +162,8 @@ src/limits.rs      token/attention budgets and truncation refusal shapes
 src/models/        model registry (one entry per model, runtime orthogonal;
                    `Role::Embedder` vs `Role::Scorer` — judges open_scorer)
 src/infer/         runtime impls: ort_rt, burn_rt, gemma2_rt, gemma2_seam,
-                   burn_device, safetensors (hand-rolled), numerics (gate)
+                   gemma2_rope (RoPE tables, grown to use), burn_device,
+                   safetensors (hand-rolled), numerics (gate)
 src/store/         SQLite + FTS5 + EGR2 vector file + embedding cache
 src/search.rs      vector scan, BM25 leg, weighted RRF fusion
 src/quick/         `quick`: census, walk, potion static leg, transient FTS5,
@@ -356,26 +357,31 @@ here, dated.
 - **Over the 35 KB cap:** none. `src/main.rs` at 35,088 B (34.3 KB).
   `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split
   to 34,165 B by moving `slice_words`/`dot`/`normalize` into `src/quick/slice.rs`
-  (`e7d17b4`). Watch: `src/quick/tests.rs` (~32 KB — new quick tests go in a NEW
-  file under `src/quick/`), `daemon/server.rs`, `proto.rs`,
-  `infer/gemma2_rt.rs` (~33 KB).
-- **Known open defects** (verified, not suspected): `socket_key` missing at
-  `status_json` / `stop` / `detach` — **in flight in the multi-model daemon
-  lane (2026-11-20) which rewrites socket ownership; check
-  `git log --grep=socket` before re-fixing**; `index --force` wipes before
-  `backend::select()`; `limits::accumulate` overwrites `first_tokens` instead of
-  max-ing it; `st.count()` inside the per-file progress loop; unbuffered
-  `write_all` per row in `finish_vectors_file`; `split_long_lines` is O(n²) in
-  `chunker.rs`; RoPE tables are sized from `max_tokens`, so
-  `EGR_MAX_TOKENS=262144` allocates ~1.6 GB at load.
-  **Six of those are IN FLIGHT (2026-11-22, one lane, one commit each):** the
-  `--force` ordering, `first_tokens`, `st.count()`, the unbuffered
-  `finish_vectors_file` writes, `split_long_lines`, and the daemon score path
-  bypassing `infer::score_all`'s attention budget (`daemon/worker.rs:395` calls
-  `scorer.score(&pairs)` directly, so the path every agent uses has no
-  `rows × max_len²` cap — measured ~240 MB grid at 40 pairs). Check
-  `git log --oneline -10` before re-fixing any of them. Still open after that
-  lane: the RoPE `max_tokens` sizing.
+  (`e7d17b4`). `src/infer/gemma2_rt.rs` is at 32,840 B after the RoPE tables
+  moved to `gemma2_rope.rs`. Watch: `src/quick/tests.rs` (~32 KB — new quick
+  tests go in a NEW file under `src/quick/`), `daemon/server.rs`, `proto.rs`,
+  `infer/gemma2_rt.rs`.
+- **Known open defects: the list is CLOSED (2026-11-23).** Everything that was
+  here has landed — `socket_key` (deleted outright when the daemon became
+  multi-model; the socket is one name per daemon, so the runtime suffix had
+  nowhere to go), `index --force` (`986cd6b` — park is a RENAME after every
+  fallible stage, restore on failure), `limits::accumulate` (`62050e7` — the
+  detail triplet keeps the WORST cut, not the latest), `st.count()`
+  (`0abc94f` — one count above the loop), unbuffered `finish_vectors_file`
+  (`0f2152e` — BufWriter), `split_long_lines` (`b511c19` — O(n) per line) and
+  the RoPE sizing (`0f9b815` — tables grow to the sequence forwarded: 6.3 MB
+  for a 700-token forward against 1.6 GB at the 262144 ceiling, MEASURED in
+  `gemma2_rope::tests`).
+  One item on that list was **wrong, not fixed**: "the daemon score path
+  bypasses `infer::score_all`'s attention budget" — `Scorer::score` IS the
+  budgeting layer and `residents.rs` documents that trap. Verified empirically
+  2026-11-23 before touching it; do not re-open it from the old note.
+  The real defect next to it was the opposite shape and IS fixed (`e85e179`):
+  the daemon swallowed truncation entirely — `RemoteScorer` dropped the count,
+  `DaemonJudge` kept `Truncated::default()`, and the reply carried the
+  resident's LIFETIME total so one oversized query poisoned every later
+  caller. Measured: a 3,000-word query ranked at exit 0 through the daemon and
+  refused at exit 1 in-process.
 - **Judge input shape: CLOSED (2026-11-20, extended 2026-11-22).** Judge is hs1
   (default); rerank unit is `slice_words(body, 110)` (now in
   `src/quick/slice.rs`), overridable via `--rerank-slice-words` (`0` = whole

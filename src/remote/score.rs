@@ -32,9 +32,26 @@ pub(crate) struct RemoteScorer {
     model_id: String,
     name: &'static str,
     socket: PathBuf,
+    /// Pairs the daemon's token cap cut, accumulated across every call.
+    ///
+    /// The daemon REPORTS loss and keeps serving (same policy split as
+    /// `Embed`: only the client knows whether these texts were a query or a
+    /// chunk), so the count has to cross the wire into something the caller
+    /// can read. Dropping it made the daemon path the one place where an
+    /// oversized query still ranked at exit 0 while the in-process path
+    /// refused with the arithmetic — measured: a 3,000-word query returned 3
+    /// results through the daemon and exit 1 in-process.
+    truncated: u64,
 }
 
 impl RemoteScorer {
+    /// Pairs the daemon's token cap cut so far. The caller owns the policy
+    /// (`limits::enforce_truncated`), exactly as `RemoteEmbedder` does — this
+    /// only makes the number observable.
+    pub(crate) fn truncated(&self) -> u64 {
+        self.truncated
+    }
+
     /// Connect to a daemon that can score as `model_id`, spawning one if none
     /// answers.
     ///
@@ -52,6 +69,7 @@ impl RemoteScorer {
             model_id: model_id.to_string(),
             name,
             socket,
+            truncated: 0,
         })
     }
 
@@ -80,7 +98,7 @@ impl RemoteScorer {
         proto::write_frame(&mut stream, body.as_bytes())?;
         let reply = proto::read_frame(&mut stream)?;
         match proto::decode_response(&reply)? {
-            Response::Score { scores, .. } => {
+            Response::Score { scores, truncated } => {
                 anyhow::ensure!(
                     scores.len() == documents.len(),
                     "daemon scored `{}` returned {} logits for {} documents",
@@ -88,6 +106,11 @@ impl RemoteScorer {
                     scores.len(),
                     documents.len()
                 );
+                // Accumulate BEFORE returning so the count survives a later
+                // validation failure in this arm. `saturating_add` because a
+                // wrapped counter would read as "nothing was cut" — the exact
+                // silent success this counter exists to prevent.
+                self.truncated = self.truncated.saturating_add(truncated);
                 Ok(scores)
             }
             Response::Error { message, hint } => {

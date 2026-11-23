@@ -407,6 +407,10 @@ struct DaemonJudge {
     name: &'static str,
     truncated: Truncated,
     daemon_ms: u64,
+    /// The token limit THIS client resolved, carried so the `Truncated` record
+    /// has a real `limit` when the daemon reports a cut. The daemon keeps its
+    /// own cap; see the comment in `DaemonJudge::score`.
+    limit: usize,
 }
 
 impl Scorer for DaemonJudge {
@@ -430,6 +434,24 @@ impl Scorer for DaemonJudge {
         let t = std::time::Instant::now();
         let scores = self.remote.score(&query, &documents)?;
         self.daemon_ms = t.elapsed().as_millis() as u64;
+        // Carry the daemon's cut count into the `Truncated` contract, so
+        // `quick::rerank`'s `enforce_truncated` sees it. Leaving this at the
+        // default made the daemon the only path where a query longer than the
+        // cap was scored at exit 0 with the tail silently dropped.
+        //
+        // `limit` is the token cap THIS client resolved. In-process it comes
+        // from the same policy object the backend uses; here the daemon owns
+        // its own cap (it may have been started with a different
+        // `--max-tokens`), so the honest number is the client's — which is what
+        // the refusal message already qualifies when `via_daemon` is true.
+        let cut = self.remote.truncated();
+        if cut != self.truncated.count {
+            self.truncated = Truncated {
+                count: cut,
+                limit: self.limit,
+                ..self.truncated
+            };
+        }
         Ok(scores)
     }
     fn truncated(&self) -> Truncated {
@@ -451,6 +473,16 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
         Choice::Hs1 => {
             let spec = crate::models::registry::judge_spec();
             let rt = RuntimeKind::resolved()?;
+            // The token cap THIS client resolved. The daemon resolves its own
+            // when it loads the scorer, and the two can differ (a daemon
+            // started with a different `--max-tokens` keeps it) — which is
+            // exactly why the refusal message qualifies the number when
+            // `via_daemon` is true. Without a value here the `Truncated`
+            // record would carry 0 and the message would print a limit no one
+            // set.
+            let limit = limits::resolve(crate::ceremony::Kind::Judge)?
+                .context("hs1 must have a token-limit policy")?
+                .token_limit;
             // `identity` fails when the artifacts are absent — that is the
             // one case where a daemon CANNOT help, so it is reported on the
             // weird path rather than swallowed: an in-process run after this
@@ -486,6 +518,7 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
                                 name: spec.name,
                                 truncated: Truncated::default(),
                                 daemon_ms: 0,
+                                limit,
                             }));
                         }
                         Err(e) => {

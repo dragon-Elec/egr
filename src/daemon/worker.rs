@@ -381,6 +381,10 @@ fn score_response(
     query: &str,
     documents: &[String],
 ) -> Response {
+    // Taken before the call so the reply can carry what THIS request lost: the
+    // scorer is a long-lived resident, so a lifetime total would make one
+    // oversized query poison every later caller.
+    let since = scorer.truncated().count;
     let pairs: Vec<crate::judge::Pair<'_>> = documents
         .iter()
         .map(|body| crate::judge::Pair {
@@ -394,7 +398,9 @@ fn score_response(
     match scorer.score(&pairs) {
         Ok(scores) if scores.len() == documents.len() => Response::Score {
             scores,
-            truncated: scorer.truncated().count,
+            // PER-REQUEST delta, not the resident's lifetime total.
+            // `embed_response` subtracts `since` for exactly this reason.
+            truncated: scorer.truncated().count.saturating_sub(since),
         },
         Ok(scores) => Response::error(
             format!(
@@ -638,6 +644,74 @@ mod tests {
         }
         assert_eq!(handle.join().unwrap(), Stop::Requested);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A `Score` reply must carry what THIS request lost, not the resident
+    /// scorer's lifetime total.
+    ///
+    /// The scorer lives as long as the residency does, so a lifetime counter
+    /// makes one oversized query poison every later caller: the client compares
+    /// the reply against the mark it took before its call, sees a nonzero
+    /// count, and refuses a perfectly good query. Measured on the real binary
+    /// before the delta was added: an oversized query refused, and the next
+    /// ordinary `quick` was refused too ("the daemon reported 120 texts cut").
+    #[test]
+    fn a_score_reply_reports_only_its_own_cuts() {
+        struct CutScorer {
+            cut: u64,
+            /// Cuts this scorer will add on its NEXT `score` call.
+            cut_now: u64,
+        }
+        impl crate::judge::Scorer for CutScorer {
+            fn name(&self) -> &str {
+                "cut-scorer"
+            }
+            fn source(&self) -> &'static str {
+                "rerank"
+            }
+            fn score(&mut self, pairs: &[crate::judge::Pair<'_>]) -> anyhow::Result<Vec<f32>> {
+                // The cut happens DURING the call, which is the only way the
+                // delta can be nonzero: `since` is taken before it.
+                self.cut += self.cut_now;
+                Ok(vec![0.0; pairs.len()])
+            }
+            fn truncated(&self) -> crate::limits::Truncated {
+                crate::limits::Truncated {
+                    count: self.cut,
+                    limit: 2048,
+                    ..crate::limits::Truncated::default()
+                }
+            }
+        }
+
+        fn count(s: &CutScorer) -> u64 {
+            crate::judge::Scorer::truncated(s).count
+        }
+
+        // A caller arrives after an earlier request already cut 40 texts. The
+        // resident's lifetime counter is 40 and this request cuts none.
+        let mut s = CutScorer {
+            cut: 40,
+            cut_now: 0,
+        };
+        match score_response(&mut s, "q", &["a".to_string()]) {
+            Response::Score { truncated, .. } => assert_eq!(
+                truncated, 0,
+                "a clean request must not inherit the previous caller's cuts"
+            ),
+            other => panic!("expected a score reply, got {other:?}"),
+        }
+
+        // This request cuts 2 of its own; the reply must say 2, not 42.
+        s.cut_now = 2;
+        match score_response(&mut s, "q", &["a".to_string()]) {
+            Response::Score { truncated, .. } => assert_eq!(
+                truncated, 2,
+                "the reply must be the delta, not the resident's lifetime total"
+            ),
+            other => panic!("expected a score reply, got {other:?}"),
+        }
+        assert_eq!(count(&s), 42, "the scorer keeps the lifetime count");
     }
 
     #[test]

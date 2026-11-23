@@ -408,6 +408,9 @@ fn main() -> Result<()> {
             .collect();
         eprintln!("config: {}", list.join(", "));
     }
+    // `cfg.apply()` below overwrites `EGR_EMBEDDER`; `quick` must tell a
+    // persisted export from a flag typed at this call.
+    let embedder_env_raw = std::env::var("EGR_EMBEDDER").ok();
 
     // Tier 3 overrides. Collect the first validation failure instead of bailing
     // immediately so it can go through the JSON error path.
@@ -687,6 +690,16 @@ fn main() -> Result<()> {
                 Ok(l) => l,
                 Err(e) => commands::usage_fail(json_errors, &e),
             };
+            // See `quick::embedder_scope` for the rule and its evidence.
+            quick::embedder_scope::check(
+                cli.embedder.as_deref(),
+                embedder_env_raw.as_deref(),
+                cfg.backend,
+                judge,
+                judge_explicit,
+                fast,
+                cli.json,
+            );
             cmd_quick(
                 &query,
                 &path,

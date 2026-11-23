@@ -51,11 +51,14 @@
 //! BEFORE any body is retained (never subsampled — a recall lie), and an
 //! all-binary tree exits 1 with counts named.
 
+pub(crate) mod embedder_scope;
 mod fts;
 mod locator;
 mod rerank;
 mod slice;
 
+#[cfg(test)]
+mod embedder_scope_tests;
 #[cfg(test)]
 mod judge_tests;
 #[cfg(test)]

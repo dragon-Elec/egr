@@ -13,7 +13,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--root <PATH>` | index location. For `index` it defaults to the **target itself**; for everything else, the cwd. |
 | `--json` | machine output on stdout. Errors become JSON too (below). |
 | `--quiet` | suppress status chatter on stderr (`EGR_QUIET=1` does the same). |
-| `--embedder stub\|gemma\|f2llm` | force a backend (default: auto). |
+| `--embedder stub\|gemma\|f2llm` | force a backend (default: auto). **`quick` has no index embedder**: the flag selects a model only under `--judge embedder`, and an explicit `--embedder` with the default judge is a usage error (exit 2) naming `--judge embedder`. A persisted `EGR_EMBEDDER`/config `backend` is honored by `search`/`index` and gets one stderr note from `quick`. |
 | `--threads <N>` | ONNX intra-op threads, 1..=32. |
 | `--attention-units <N>` | `batch × max_len²` budget, >=10000. Lower = less RAM. |
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
@@ -486,6 +486,30 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
 A cross-encoder is **not** an index embedder: it emits no vector, so it can
 never fill `vectors.bin` and its identity never enters `model_id`. `hs1` is
 deliberately not a valid `--embedder`/`EGR_EMBEDDER` value.
+
+**`--embedder` and `EGR_EMBEDDER` in `quick`.** `quick` has no index embedder:
+stage 1 is always the fixed `potion-code-16M-v2` static filter and stage 2 is
+the judge, which reads the configured embedder **only** under
+`--judge embedder`. So the selection has exactly one consumer, and the three
+config tiers are treated differently on purpose:
+
+- `--embedder X` with a judge that is not `embedder` is a **usage error
+  (exit 2)**, naming `--judge embedder` in the hint. It was accepted and
+  silently discarded before 2026-11-23: `quick … --json` and the same with
+  `--embedder gemma` returned byte-identical hits and cosines (`chunker.rs`
+  0.7417 in both, `embedder_load: 0` in both).
+- `EGR_EMBEDDER` and a config-file `backend`/`embedder` are **persisted** state
+  that `search` and `index` legitimately use, so they never fail a `quick`
+  call; they emit one stderr line (suppressed by `--quiet`, absent for `auto`,
+  which is the absence of a selection).
+- `--judge embedder` **consumes** the selection: `--judge embedder --embedder
+  gemma` ranks by gemma's cosine exactly as before, and default output with no
+  flag/env is byte-identical to the pre-gate binary.
+
+This is the same rule shape as `EGR_EMBEDDER=hs1`, which is refused with a
+message naming `--judge hs1`: a documented knob that quietly does nothing is a
+bug of the `line` vs `match.line` class, and the remedy is to name the flag
+that does what the caller meant.
 
 Query-shape routing is deterministic: identifier-ish queries (`/`, `::`,
 snake_case, camelCase, SCREAMING, error codes) get depth 15 + BM25; natural

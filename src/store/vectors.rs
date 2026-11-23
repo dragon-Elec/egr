@@ -249,9 +249,19 @@ pub(super) fn finish_vectors_file(
     let n = rowids.len() as u32;
 
     // Write header + scales + rowids first.
+    //
+    // BufWriter, not a raw File (D4): this is one `write_all` per scale, per
+    // rowid and then one per `dim`-byte row, and at the SPEC 1M-chunk ceiling
+    // that is millions of syscalls of a few hundred bytes. The byte layout is
+    // untouched — a BufWriter is a memcpy in front of the same `write` — which
+    // is what keeps `vector_file_is_byte_identical_cached_vs_uncached` and the
+    // store tests passing unchanged. 1 MiB holds thousands of dim-byte rows,
+    // so the per-row writes collapse into a few hundred syscalls and no row
+    // straddles a flush in any realistic `dim`.
     let tmp = st.vec_path.with_extension("tmp");
     {
-        let mut f = std::fs::File::create(&tmp)?;
+        let f = std::fs::File::create(&tmp)?;
+        let mut f = std::io::BufWriter::with_capacity(1 << 20, f);
         f.write_all(MAGIC)?;
         f.write_all(&(dim as u32).to_le_bytes())?;
         f.write_all(&n.to_le_bytes())?;
@@ -262,25 +272,38 @@ pub(super) fn finish_vectors_file(
         for id in &rowids {
             f.write_all(&id.to_le_bytes())?;
         }
-        f.sync_all()?;
+        // Flush the buffer into the fd BEFORE sync_all: sync_all is a barrier on
+        // the file's own pages, and bytes still sitting in userspace would
+        // reach neither the disk nor the barrier.
+        f.flush()?;
+        f.get_ref().sync_all()?;
     }
     // Pass 2: quantize from the spill — NO second inference.
     {
-        let mut f = std::fs::OpenOptions::new().append(true).open(&tmp)?;
+        // `append(true)` is unchanged (the file already holds header+scales+
+        // rowids); BufWriter here has the same effect on layout and the same
+        // need for flush-before-sync.
+        let f = std::fs::OpenOptions::new().append(true).open(&tmp)?;
+        let mut f = std::io::BufWriter::with_capacity(1 << 20, f);
         let mut sf = std::fs::File::open(spill)?;
         let mut row = vec![0u8; dim * 4];
+        // One `qrow` reused for every row instead of allocated per row: the
+        // quantization is identical (same bytes, written in the same order),
+        // and the per-row `Vec::with_capacity` was `n` allocations at the
+        // ceiling. The borrow ends at `write_all`, so reuse changes no byte.
+        let mut qrow = vec![0u8; dim];
         for _ in 0..n {
             std::io::Read::read_exact(&mut sf, &mut row)?;
-            let mut qrow = Vec::with_capacity(dim);
             for i in 0..dim {
                 let b = [row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]];
                 let v = f32::from_le_bytes(b);
                 let qv = (v / scales[i]).clamp(-1.0, 1.0);
-                qrow.push(((qv * 127.0).round() as i8) as u8);
+                qrow[i] = ((qv * 127.0).round() as i8) as u8;
             }
             f.write_all(&qrow)?;
         }
-        f.sync_all()?;
+        f.flush()?;
+        f.get_ref().sync_all()?;
     }
     std::fs::rename(&tmp, &st.vec_path)?;
     let _ = std::fs::remove_file(spill);

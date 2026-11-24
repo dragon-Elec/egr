@@ -91,7 +91,7 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   edit during a pure split means the seam is wrong. **No file is currently over
   cap.** `src/main.rs` was split again on 2026-11-24: the clap surface (`Cli`,
   `Cmd`) moved verbatim to `src/cli.rs` (14,321 B), leaving dispatch at
-  22,337 B. Watch-list:
+  23,074 B (it grew back with T5's subcommand — still 12.7 KB under the cap). Watch-list:
   `src/quick/tests.rs` ~32 KB — put new quick tests in a new file under
   `src/quick/`, not appended; `daemon/server.rs`, `proto.rs`,
   `infer/gemma2_rt.rs` all ~33 KB.
@@ -152,7 +152,7 @@ backend and pins all six cores for minutes. It is the model gate, not a unit tes
 ## Layout
 
 ```
-src/main.rs        dispatch (argv -> command)           [22.3 KB]
+src/main.rs        dispatch (argv -> command)           [23.0 KB]
 src/cli.rs         the clap surface: Cli + Cmd enum    [14.3 KB]
 src/config.rs      three-tier settings (file/env/flag)
 src/chunker.rs     text -> chunks (line-aligned, char-capped, overlap knobs)
@@ -472,7 +472,8 @@ here, dated.
   Method: RSS from the LISTENER pid (not the ~24 MB detach shim) and VRAM from
   the daemon's drm fdinfo (not whole-card, which includes the desktop).
 - **`src/main.rs` has room again** since the clap surface moved to `src/cli.rs`
-  (2026-11-24, `a0117a5`): 22,337 B there, 14,321 B in `cli.rs`. A new FLAG is a
+  (2026-11-24, `a0117a5`): **23,074 B** there (22,247 at the split, +827 with
+  T5's subcommand), 14,321 B in `cli.rs`. A new FLAG is a
   `cli.rs` edit; a new dispatch arm is a `main.rs` edit; the command body goes in
   `src/commands/`. `src/quick/mod.rs` is at 34,932 B (908 B of headroom) after
   the census fix — anything new in it must go somewhere else or pay for a split.
@@ -506,7 +507,7 @@ here, dated.
   lock for 18.7 s / 5.7 s / … each, and an exclusive lock for readers doubled
   the suite (50 s → 101 s, measured twice); readers can share, so they do
   (68 s, 2026-11-24, all 15 previously unguarded tests now guarded).
-- **Over the 35 KB cap:** none in `src/`. `src/main.rs` is 22,337 B and
+- **Over the 35 KB cap:** none in `src/`. `src/main.rs` is 23,074 B and
   `src/cli.rs` 14,321 B after the 2026-11-24 split.
   `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split
   to 34,165 B by moving `slice_words`/`dot`/`normalize` into `src/quick/slice.rs`

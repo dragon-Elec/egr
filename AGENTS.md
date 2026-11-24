@@ -315,6 +315,13 @@ the start — a reading from two minutes ago says nothing about a compile that i
 mid-flight. **Kill and diagnose anything whose log stops advancing for 2
 minutes**; a wedged process looks identical to a working one from inside the lane.
 
+- **`CARGO_BUILD_JOBS` defaults to 2, and is not a knob to leave at 1.**
+  Single-job builds of this tree take 20+ minutes; Ray has called that out more
+  than once. Pick the number by arithmetic on `free -m`'s AVAILABLE figure:
+  `jobs = clamp(1, 4, (avail_mb - 800) / 1200)`. With 3-4.5 GB available that is
+  **2** (two `egr`-crate rustcs ≈ 2.3 GB); at 6 GB it is 4; drop to 1 ONLY below
+  ~2.4 GB. A build that uses 1.3 GB while 3.5 GB sits idle is a scheduling bug,
+  not caution.
 - **The sentinel's `--ceiling-ram` is an AVAILABLE-RAM FLOOR, not a usage cap**
   (Ray, 2026-11-24). Setting it to 1200 makes a legitimate build look like a
   runaway: avail 3.5 GB, a 2.5 GB SPIR-V build leaves 1.0 GB, and the sentinel

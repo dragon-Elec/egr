@@ -19,7 +19,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
 | `--no-daemon` | run in-process even if `egr serve` is available (`EGR_NO_DAEMON=1` does the same). |
-| `--infer-runtime ort\|burn` | which engine executes the forward (default `ort`). `burn` needs a `--features burn-rt` build; on a default build it fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
+| `--infer-runtime ort\|burn` | which engine executes the forward (default `ort`). `burn` needs a `--features burn-rt` build (CPU/flex); the GPU arm is `--features burn-vulkan-full` + `EGR_BURN_DEVICE=vulkan`. On a default build it fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
 | `--check-burn vs-ref\|vs-ort` | numerics gate between runtimes; whole-process mode, no subcommand. `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). |
 
 ## Commands
@@ -472,19 +472,21 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   **hs1 runs on either runtime** (`--infer-runtime ort|burn`). The burn path
   reads the F16 `model.safetensors` (a second rendering of the SAME weights,
   twice the bytes), needs a `--features burn-rt` build, and on a Vulkan build
-  is the GPU seat. It exists for **system RAM**, not speed: measured on this
-  box with the judge resident in one daemon, **350 MB RSS on ort** against
-  **226 MB on burn-Vulkan**, at ~840 MB of VRAM. Warm scoring is comparable
-  (**8-9 ms** against ort's **5 ms** for one short pair); the FIRST scored
-  request after a load pays **~10 s** of one-time shader compilation, so a
-  latency-sensitive caller should warm the seat rather than measure from cold.
-  On flex it is a CPU number. The two runtimes are numerically gated against
-  each other — 24 queries / 72 pairs, logit cosine 0.9999937, ranking
-  agreement 24/24, max |logit delta| 7.6e-2, where the residual is ORT's
-  uint8 vocabulary table and not the port. The burn path calls
-  `malloc_trim(0)` after every forward: without it glibc keeps the staging
-  arena and the daemon measured 489 MB RSS — *worse* than ort — for the same
-  scorer.
+  is the GPU seat. It exists for **system RAM**, not speed — but it wins on both.
+  Measured end-to-end on this box (`quick`, `probe/corpus`, `--k 8`, judge
+  resident in one daemon, identical 8-hit ranking): **532 MB daemon RSS on ort**
+  against **244 MB on burn-Vulkan**, at **+1753 MB of VRAM**, and the judge is
+  **~5x faster warm** (830-891 ms against 159-179 ms). The FIRST scored request
+  after a load pays **~16.6 s** of one-time per-shape autotune/shader compile
+  (burn-wgpu, persistence off), so a latency-sensitive caller should warm the
+  seat rather than measure from cold. On flex it is a CPU number.
+  The two runtimes are numerically gated against each other — 24 queries / 72
+  pairs, logit cosine 0.9999937, ranking agreement 24/24 EXACT, max |logit
+  delta| 7.6e-2, where the residual is ORT's uint8 vocabulary table and not the
+  port (burn matches a forward on the same F16 weights to 7 significant
+  figures). The burn path calls `malloc_trim(0)` after every forward: without it
+  glibc keeps the staging arena and the daemon measured 489 MB RSS — *worse*
+  than ort — for the same scorer. Numbers and harness: `bench/hs-rerank-1/gpu-gate/`.
 - `embedder` — the configured embedder (`f2llm`/`gemma`) embeds the query and
   each slice and ranks by cosine, in one `embed_batch` call — the pre-hs1
   behaviour and the **rollback**.

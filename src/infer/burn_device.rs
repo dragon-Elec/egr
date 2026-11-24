@@ -105,6 +105,15 @@ impl BurnDevice {
             BurnDevice::Vulkan => {
                 #[cfg(feature = "burn-vulkan")]
                 {
+                    // The tune cache MUST be given a home before the first
+                    // device is created, or cubecl's autotuner pays for every
+                    // shape on every process start: measured 2026-11-24, a
+                    // fresh daemon's first query cost 3.84-3.88 s against 265-276 ms
+                    // steady, on top of a one-off 20.7 s the first time Mesa's
+                    // shader cache was cold too. The `persistence` feature alone
+                    // is not enough — `environment::set_root` is what decides
+                    // WHERE, and with no root the store is memory-only.
+                    init_tune_cache();
                     Ok(Device::vulkan(Default::default()))
                 }
                 #[cfg(not(feature = "burn-vulkan"))]
@@ -123,3 +132,60 @@ impl BurnDevice {
         }
     }
 }
+
+#[cfg(feature = "burn-vulkan")]
+mod tune_cache {
+    use std::sync::Once;
+
+    static ONCE: Once = Once::new();
+
+    /// Point cubecl's persistent stores at a stable directory and activate a
+    /// named environment, once per process.
+    ///
+    /// `environment::activate` also drops the compiled artifacts memoized for
+    /// the previous environment, and the docs warn that switching repeatedly at
+    /// startup costs one recompilation per kernel — so this runs exactly once,
+    /// before the first device exists, and never again.
+    ///
+    /// The directory is `$XDG_CACHE_HOME/egr/cubecl` (falling back to
+    /// `$HOME/.cache`, then to the temp dir). A location we cannot write is
+    /// reported on stderr rather than silently degrading to memory-only: the
+    /// visible symptom of that degradation is a 3.9 s stall per daemon start,
+    /// which is exactly the kind of "it is just slow" nobody investigates.
+    pub(super) fn init() {
+        ONCE.call_once(|| {
+            let root = match dirs_cache() {
+                Some(d) => d,
+                None => {
+                    eprintln!(
+                        "[burn] no writable cache dir for the tune cache — this daemon will \
+                         re-tune every shape on every start (~3.9 s on the first query)"
+                    );
+                    return;
+                }
+            };
+            if let Err(e) = std::fs::create_dir_all(&root) {
+                eprintln!(
+                    "[burn] could not create the tune-cache dir {}: {e} — this daemon will \
+                     re-tune every shape on every start (~3.9 s on the first query)",
+                    root.display()
+                );
+                return;
+            }
+            cubecl_environment::environment::set_root(&root);
+            cubecl_environment::environment::activate("egr-vulkan");
+            eprintln!("[burn] tune cache: {}", root.display());
+        });
+    }
+
+    fn dirs_cache() -> Option<std::path::PathBuf> {
+        let base = std::env::var_os("XDG_CACHE_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
+            .unwrap_or_else(std::env::temp_dir);
+        Some(base.join("egr").join("cubecl"))
+    }
+}
+
+#[cfg(feature = "burn-vulkan")]
+use tune_cache::init as init_tune_cache;

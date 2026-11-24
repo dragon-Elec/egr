@@ -53,6 +53,11 @@ burn = { version = "0.22", default-features = false, features = ["std", "flex"],
 # box twice on 2026-11-16). It is feature-gated, so the DEFAULT binary never
 # links it — see AGENTS.md build discipline.
 burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan"], optional = true }
+# Reachable as a direct dep ONLY so the tile/config caches can be given a home
+# (`environment::set_root`). It is already in the tree transitively via
+# burn-wgpu -> burn-cubecl -> cubecl; pinning the same 0.11.4 is what makes cargo
+# unify it with the instance burn actually calls, so this adds no second copy.
+cubecl-environment = { version = "0.11.4", default-features = false, features = ["std"], optional = true }
 
 [features]
 default = []
@@ -70,7 +75,7 @@ burn-rt = ["dep:burn"]
 # RSS at jobs=1/debug=0, avail floor 1,917 MB — memory #3272; ~2.6 GB on the
 # older unconstrained profile). Feature-gated: the DEFAULT binary never links
 # it — see AGENTS.md build discipline.
-burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu"]
+burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu", "dep:cubecl-environment"]
 # The FUSED-only arm: burn-wgpu's `fusion` WITHOUT `autotune`, so the four-arm
 # null test (baseline / fusion-only / autotune-only / full) attributes the
 # throughput delta to the right lever — the original burn-vulkan-fused enabled

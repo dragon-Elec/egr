@@ -8,6 +8,48 @@ use crate::store;
 
 use super::json_str;
 
+/// Per-file staleness counts for `status --check`: compare each indexed file's
+/// stored (mtime, size) against the live tree using `freshness::StatCache`.
+/// A read never creates state (constraint 7): the caller holds an
+/// `open_existing` handle only.
+fn staleness_counts(
+    st: &crate::store::Store,
+) -> anyhow::Result<(usize, usize, usize, usize, usize, Vec<(String, &'static str)>)> {
+    let mut stmt = st
+        .db
+        .prepare("SELECT path, mtime, size FROM files ORDER BY path")?;
+    let rows: Vec<(String, i64, i64)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut cache = crate::freshness::StatCache::new();
+    let mut total = 0usize;
+    let mut fresh = 0usize;
+    let mut changed = 0usize;
+    let mut deleted = 0usize;
+    let mut unknown = 0usize;
+    let mut nonfresh: Vec<(String, &'static str)> = Vec::new();
+    for (path, mtime, size) in rows {
+        total += 1;
+        let f = cache.check(&path, mtime, size);
+        match f.stale {
+            crate::freshness::Stale::Fresh => fresh += 1,
+            crate::freshness::Stale::Changed => {
+                changed += 1;
+                nonfresh.push((path, "changed"));
+            }
+            crate::freshness::Stale::Deleted => {
+                deleted += 1;
+                nonfresh.push((path, "deleted"));
+            }
+            crate::freshness::Stale::Unknown => {
+                unknown += 1;
+                nonfresh.push((path, "unknown"));
+            }
+        }
+    }
+    Ok((total, fresh, changed, deleted, unknown, nonfresh))
+}
+
 /// Both artifacts must agree on EVERYTHING they encode: one row per chunk
 /// (`count`) and the vector width (`dim`).
 ///
@@ -47,7 +89,7 @@ fn verdict(vec_path: &Path, db_dim: &str, total: u64) -> (&'static str, Option<S
     }
 }
 
-pub(crate) fn cmd_status(root: &Path, json: bool) -> Result<()> {
+pub(crate) fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
     // SPEC §7.0: the daemon object is part of every status answer, and its
     // absence is a normal value (`running:false`), never an error. Computed
     // first so even the "not indexed" arm reports it — an agent asking "is the
@@ -81,9 +123,37 @@ pub(crate) fn cmd_status(root: &Path, json: bool) -> Result<()> {
         rows.into_iter().collect::<Result<_, _>>()?
     };
     let (verdict, mismatch) = verdict(&st.vec_path, &dim, total);
+    // `--check`: per-file staleness counts against the live tree. A read
+    // never creates state (constraint 7): open_existing only, no writes.
+    let check_counts: Option<(usize, usize, usize, usize, usize, Vec<(String, &'static str)>)> =
+        if check {
+            Some(staleness_counts(&st)?)
+        } else {
+            None
+        };
     if json {
+        let stale_json = match &check_counts {
+            Some((total_f, fresh, changed, deleted, unknown, nonfresh)) => {
+                let mut items = String::new();
+                for (i, (p, s)) in nonfresh.iter().enumerate() {
+                    if i > 0 {
+                        items.push(',');
+                    }
+                    items.push_str(&format!(
+                        "{{\"path\":{},\"status\":{}}}",
+                        json_str(p),
+                        json_str(s)
+                    ));
+                }
+                format!(
+                    ",\"stale\":{{\"files\":{},\"fresh\":{},\"changed\":{},\"deleted\":{},\"unknown\":{},\"paths\":[{}]}}",
+                    total_f, fresh, changed, deleted, unknown, items
+                )
+            }
+            None => String::new(),
+        };
         println!(
-            "{{\"root\":{},\"indexed\":true,\"model\":{},\"dim\":{},\"chunks\":{},\"paths\":{},\"vectors\":{},\"vectors_mismatch\":{},\"daemon\":{daemon}}}",
+            "{{\"root\":{},\"indexed\":true,\"model\":{},\"dim\":{},\"chunks\":{},\"paths\":{},\"vectors\":{},\"vectors_mismatch\":{},\"daemon\":{daemon}{}}}",
             json_str(&root.display().to_string()),
             json_str(&model),
             dim,
@@ -93,7 +163,8 @@ pub(crate) fn cmd_status(root: &Path, json: bool) -> Result<()> {
             match &mismatch {
                 Some(reason) => json_str(reason),
                 None => "null".to_string(),
-            }
+            },
+            stale_json
         );
         return Ok(());
     }
@@ -127,6 +198,17 @@ pub(crate) fn cmd_status(root: &Path, json: bool) -> Result<()> {
     }
     if paths.len() > 40 {
         println!("  ... and {} more paths", paths.len() - 40);
+    }
+    if check {
+        if let Some((total_f, fresh, changed, deleted, unknown, nonfresh)) = &check_counts {
+            println!(
+                "stale: {} files — {} fresh, {} changed, {} deleted, {} unknown",
+                total_f, fresh, changed, deleted, unknown
+            );
+            for (p, s) in nonfresh {
+                println!("  {:>8}  {}", s, p);
+            }
+        }
     }
     print_daemon_human(&daemon);
     Ok(())

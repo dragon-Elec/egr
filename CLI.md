@@ -793,6 +793,15 @@ slow". `rss_mb` is 0 on a platform without `/proc/self/status` (unknown, not a
 number invented). `egr status` on an unindexed root reports the same `daemon`
 object alongside `indexed:false`.
 
+### `egr status --check`
+
+Staleness report (SPEC §9.11): compares each indexed file's stored `(mtime,
+size)` against the live tree and reports `fresh` / `changed` / `deleted` /
+`unknown` counts. A read never creates state (constraint 7): `--check` on an
+unindexed root reports `indexed:false` and writes nothing. JSON adds a `stale`
+object: `{"files","fresh","changed","deleted","unknown","paths":[{"path","status"},…]}`
+listing only the non-fresh files.
+
 ### `egr status --fleet`
 
 The one-glance fleet answer (SPEC §7.0, fleet observability): lists EVERY

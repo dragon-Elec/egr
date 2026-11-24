@@ -253,6 +253,12 @@ enum Cmd {
         /// listed; probe one with a plain `egr status` and `EGR_SOCKET`.
         #[arg(long)]
         fleet: bool,
+        /// Compare each indexed file's stored (mtime, size) against the live
+        /// tree and report fresh/changed/deleted/unknown counts. A read never
+        /// creates state (constraint 7). Refuses (exit 1) when the root is
+        /// not indexed or is inaccessible.
+        #[arg(long)]
+        check: bool,
     },
     /// Remove a path (or everything with --all) from the index.
     Drop {
@@ -717,11 +723,11 @@ fn main() -> Result<()> {
                 cli.json,
             )
         }
-        Cmd::Status { fleet } => {
+        Cmd::Status { fleet, check } => {
             if fleet {
                 cmd_status_fleet(cli.json)
             } else {
-                cmd_status(&cwd, cli.json)
+                cmd_status(&cwd, cli.json, check)
             }
         }
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),

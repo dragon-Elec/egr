@@ -315,6 +315,16 @@ the start — a reading from two minutes ago says nothing about a compile that i
 mid-flight. **Kill and diagnose anything whose log stops advancing for 2
 minutes**; a wedged process looks identical to a working one from inside the lane.
 
+- **The sentinel's `--ceiling-ram` is an AVAILABLE-RAM FLOOR, not a usage cap**
+  (Ray, 2026-11-24). Setting it to 1200 makes a legitimate build look like a
+  runaway: avail 3.5 GB, a 2.5 GB SPIR-V build leaves 1.0 GB, and the sentinel
+  kills a build that was fine. Calibrate instead of defaulting:
+  **`--ceiling-ram 900`** for builds (kill only when the box is genuinely nearly
+  out), and gate the START on the arithmetic — a build should be allowed to
+  consume **>= 2 GB, 2.5 GB recommended**, so start when
+  `free -m` available >= 3,000 MB for a CubeCL/SPIR-V build (~1,852 MB rustc) or
+  >= 2,200 MB for a plain `egr` rebuild (~1,150 MB). Refusing to start while
+  3.5 GB sits free is the same failure as OOMing, just quieter.
 - **Check the process table, not only memory.** The box idles ~2.2 GB from its
   ceiling, so a lane that trusts `free -h` alone can still OOM: the harness lands
   on top of an already-tight floor. `ps aux --sort=-rss` before you add to it.

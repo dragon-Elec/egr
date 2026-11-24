@@ -513,7 +513,8 @@ here, dated.
   caller. Measured: a 3,000-word query ranked at exit 0 through the daemon and
   refused at exit 1 in-process.
 - **Open defects (2026-11-23, both reproduced on the binary):**
-  **1. `quick` ignores `--embedder`.** Stage 1 is hardcoded at
+  **1. CLOSED (2026-11-24, `9e0e1ea`).** Was: `quick` ignored `--embedder` —
+  stage 1 is hardcoded at
   `src/quick/mod.rs:616` (`potion::PotionEmbedder::open()`), and `quick` reads
   no backend at all (`grep -c 'cfg.backend' src/quick/mod.rs` = 0). The flag is
   `global = true`, so it appears in `quick --help` and is silently discarded.
@@ -525,6 +526,12 @@ here, dated.
   vs `match.line`: a documented knob that quietly does nothing. The fix
   precedent is already in the tree: `EGR_EMBEDDER=hs1` exits 2 naming
   `--judge hs1`, so this should be a usage error naming `--judge embedder`.
+  **RESOLVED:** an explicit `--embedder X` under a judge that cannot consume it
+  is now a usage error (exit 2, both JSON and human) naming `--judge
+  embedder`; a persisted `EGR_EMBEDDER`/config backend gets one stderr note
+  instead (it is legitimate for `search`/`index`, so failing would break
+  anyone who exports it), suppressed by `--quiet`. `--judge embedder
+  --embedder X` and the default path are byte-identical to before.
   **2. CLOSED (2026-11-24, `f164bb1` + `7363f94`).** Was: the daemon had a
   single-model client handshake — `Ping` answered `cfg.model_id` alone, the daemon's own
   configured default, while `Residents` can hold several `(model_id, runtime)`

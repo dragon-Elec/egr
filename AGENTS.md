@@ -469,6 +469,19 @@ here, dated.
   **warming the daemon at start** — load the scorer eagerly and run one dummy
   forward, so the user's first query is warm. Never read a cold number as
   throughput.
+  **Warming is SHIPPED (2026-11-24, `087a8c8`) and the bar is still unmet — the
+  reason is a per-shape cost, not a knob.** `serve`/`--detach` load hs1 and run
+  one 40-pair forward before answering `ping`; `--no-warm` opts out and the
+  client-driven auto-spawn always passes it (warming takes 2.2 s ort / 2.1-3.2 s
+  Vulkan against a 5 s spawn budget). Measured, 3 restarts per arm, `src` k=3:
+  first-call judge **3,302 → 2,066 ms (Vulkan)** and **2,533 → 1,567 ms (ort)**,
+  steady state unchanged (281-289 / 1,536-1,627 ms). The residual is burn's
+  kernel specialisation **per (batch, sequence) shape**: after a warm at one
+  shape the next real shape costs 2,037 ms, a different corpus 1,209 ms, and any
+  repeat 120-289 ms. A synthetic warm covers one shape; which shapes a query
+  hits depends on its candidate lengths. Also: "1.2-1.6 s first forward" is not
+  a constant — 1,030-1,070 ms in five runs, 5,024 ms with the GPU contended.
+  Full numbers in `docs/REPORT-T1.md`.
   Method: RSS from the LISTENER pid (not the ~24 MB detach shim) and VRAM from
   the daemon's drm fdinfo (not whole-card, which includes the desktop).
 - **`src/main.rs` has room again** since the clap surface moved to `src/cli.rs`

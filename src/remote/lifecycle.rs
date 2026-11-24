@@ -23,10 +23,23 @@ use crate::proto::{self, Request, Response};
 
 use super::embed::RemoteEmbedder;
 
-/// How long `--detach` and auto-spawn wait for the socket to answer `ping`.
+/// How long auto-spawn waits for the socket to answer `ping`.
 /// A cold daemon pays the ~578 ms model load (SPEC §2.1) before it can answer,
-/// so 5 s is ~8× the measured cost and still bounded.
+/// so 5 s is ~8× the measured cost and still bounded. It also bounds what a
+/// CLIENT will wait before falling back in-process, which is why auto-spawn
+/// never asks for a warmed daemon (see [`spawn`]).
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long `--detach` waits when it asked the child to warm the judge.
+///
+/// Warming is deliberately NOT inside [`READY_TIMEOUT`]: measured 2026-11-24 on
+/// Vulkan, a cold daemon spends 1,457-1,649 ms loading hs1 and then **5,024 ms**
+/// on its first forward (pipeline specialisation for the 40-pair shape), so a
+/// warmed daemon answers `ping` at ~6.7 s — past the client's 5 s budget. 30 s
+/// is that measurement with a 4x margin for a loaded box, and `--detach` is an
+/// explicit request from a human or a unit file, not a user's half-pressed
+/// Enter.
+const READY_TIMEOUT_WARM: Duration = Duration::from_secs(30);
 
 /// The idle window a spawned daemon uses. `--idle` on an explicit `serve` wins;
 /// this is only the auto-spawn default from SPEC §7.0.
@@ -73,7 +86,9 @@ pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteE
             }
         }
     }
-    spawn(&socket, SPAWN_IDLE_S)?;
+    // Not warmed: this is a client waiting on its own query (see the note in
+    // `ensure_running`).
+    spawn(&socket, SPAWN_IDLE_S, false)?;
     RemoteEmbedder::connect(&socket, &model_id, dim)
         .with_context(|| format!("daemon at {} did not come up", socket.display()))
 }
@@ -87,7 +102,13 @@ pub(crate) fn ensure_running(socket: &Path) -> Result<()> {
     if ping_ok(socket) {
         return Ok(());
     }
-    spawn(socket, SPAWN_IDLE_S)
+    // `warm: false` on purpose. This is the path a user's FIRST query takes,
+    // and it must return inside `READY_TIMEOUT`; warming takes ~6.7 s on
+    // Vulkan, so asking for it here would time the spawn out, kill the child
+    // and fall back in-process — strictly worse than the cold query it was
+    // meant to speed up. The first query pays the load itself and everything
+    // after it is warm either way.
+    spawn(socket, SPAWN_IDLE_S, false)
 }
 
 /// One bounded `Ping`. Any failure means "not running", which is the cold path.
@@ -104,7 +125,11 @@ fn ping_ok(socket: &Path) -> bool {
 }
 
 /// Spawn a detached `serve` on `socket` and wait (bounded) for `ping`.
-pub(crate) fn spawn(socket: &Path, idle_s: u64) -> Result<()> {
+///
+/// `warm` decides whether the child pre-loads the judge AND which readiness
+/// timeout applies: `--detach` asks for a warm daemon and waits
+/// [`READY_TIMEOUT_WARM`], auto-spawn refuses it and waits [`READY_TIMEOUT`].
+pub(crate) fn spawn(socket: &Path, idle_s: u64, warm: bool) -> Result<()> {
     let exe = std::env::current_exe().context("resolve this binary's path for spawn")?;
     let log = crate::daemon::socket::log_path()?;
     let log_file = std::fs::OpenOptions::new()
@@ -126,12 +151,16 @@ pub(crate) fn spawn(socket: &Path, idle_s: u64) -> Result<()> {
         .arg(socket)
         .arg("--idle")
         .arg(idle_s.to_string())
+        // Spelled out rather than defaulted: the child's default is to warm,
+        // and a client-driven spawn must never pay that inside its own budget.
+        .args(if warm { &[][..] } else { &["--no-warm"][..] })
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::from(log_file))
         .stderr(std::process::Stdio::from(err_file))
         .spawn()
         .with_context(|| format!("spawn {} serve", exe.display()))?;
-    match crate::daemon::lifecycle::wait_ready(socket, READY_TIMEOUT) {
+    let timeout = if warm { READY_TIMEOUT_WARM } else { READY_TIMEOUT };
+    match crate::daemon::lifecycle::wait_ready(socket, timeout) {
         Ok(()) => Ok(()),
         Err(e) => {
             // A spawned daemon that never answered is a stray process holding a

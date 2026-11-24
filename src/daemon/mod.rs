@@ -46,6 +46,11 @@ pub(crate) struct ServeArgs {
     /// so a caller that asked for JSON must not get a bare path (SPEC §7.4's
     /// "stdout carries only the documented object" applies to its success too).
     pub json: bool,
+    /// `--no-warm`: skip the eager judge load at startup. The default is to
+    /// warm, because the first caller otherwise pays the load (1,126-1,576 ms)
+    /// plus a first forward (1.2-1.6 s) inside its own request: 2,742 ms of
+    /// judge on the first `quick` against 253-266 ms warm.
+    pub no_warm: bool,
 }
 
 /// Entry point for `egr serve`. Returns the process exit code: `Ok(0)` is the
@@ -67,9 +72,9 @@ pub(crate) fn run(args: ServeArgs, quiet: bool) -> Result<i32> {
         return stop_daemon(args.socket.as_deref(), quiet, args.json);
     }
     if args.detach {
-        return detach(args.idle_s, args.socket.as_deref(), quiet, args.json);
+        return detach(args.idle_s, args.socket.as_deref(), quiet, args.json, args.no_warm);
     }
-    run_foreground(args.idle_s, args.socket.as_deref(), quiet)
+    run_foreground(args.idle_s, args.socket.as_deref(), quiet, args.no_warm)
 }
 
 /// One stdout line for `serve`: a bare path for humans (so `$(egr serve
@@ -178,7 +183,7 @@ fn stop_all_daemons(quiet: bool, json: bool) -> Result<i32> {
 /// child's stdio points at `serve.log`, so its telemetry survives the terminal;
 /// the parent waits on the socket, not on the child's exit, because a daemon
 /// that is up must outlive the parent by design.
-fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool) -> Result<i32> {
+fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool, no_warm: bool) -> Result<i32> {
     // Identity-free on purpose: `detach` must not depend on this shell holding
     // the artifacts the daemon will serve, and it must never hand its child an
     // explicit path that differs from what clients compute. Passing a MODEL
@@ -199,7 +204,10 @@ fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool) -> Result
         print_socket(&path, json, true);
         return Ok(0);
     }
-    crate::remote::spawn(&path, idle_s)?;
+    // `warm: true`: --detach is an explicit "have a daemon ready", so it
+    // waits for the judge (READY_TIMEOUT_WARM) instead of handing the next
+    // caller a cold one.
+    crate::remote::spawn(&path, idle_s, !no_warm)?;
     // The spawned child may still hold the socket at this instant (it answers
     // ping before it finishes anything else), so print the path the caller can
     // use and stop.
@@ -211,7 +219,7 @@ fn detach(idle_s: u64, socket: Option<&Path>, quiet: bool, json: bool) -> Result
 }
 
 /// Foreground daemon: bind (or report the existing one), load the model, serve.
-fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32> {
+fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool, no_warm: bool) -> Result<i32> {
     // Identity BEFORE binding: `model_id` names the socket, and it is the one
     // string the whole contract keys on (`ping`, the model gate, the sweep).
     // The daemon serves MANY models across BOTH runtimes from one socket, so
@@ -249,7 +257,8 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
             // those answer "what would this daemon embed by default" and a
             // client uses that to decide whether to talk to it. It is no longer
             // a constraint on what the daemon may hold.
-            let residents = residents::Residents::new();
+            let mut residents = residents::Residents::new();
+            warm_judge(&mut residents, quiet, no_warm);
             if !quiet {
                 eprintln!(
                     "serve: ready (lazy loading; default embedder {model_id}, dim {dim}, \
@@ -269,6 +278,161 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool) -> Result<i32
             };
             server::serve(listener, cfg, residents)?;
             Ok(0)
+        }
+    }
+}
+
+/// Pairs in the warm forward: the depth a deep-route rerank actually sends
+/// (union cap 40 on a large corpus). Not a knob — it is a property of the
+/// shipped pipeline, and a smaller batch measured as the wrong shape (see
+/// [`warm_judge`]).
+const WARM_PAIRS: usize = 40;
+
+/// One stderr line for a daemon that starts unwarmed, naming the reason.
+/// `--quiet` silences it like every other status line: the reason is still
+/// visible in the startup flags, and stdout is the JSON contract.
+fn warm_skipped(quiet: bool, why: &str) {
+    if !quiet {
+        eprintln!("serve: not warming the judge — {why}");
+    }
+}
+
+/// Pre-load the judge and run one dummy forward, so the FIRST caller is warm.
+///
+/// Measured at HEAD (2026-11-24, `--infer-runtime burn`, fresh daemon): first
+/// `quick` costs 2,742 ms of judge time on `src` k=3 and 3,617 ms on the probe
+/// corpus k=8, against 253-266 ms warm. The daemon log decomposes it as
+/// `loaded scorer` 1,126-1,576 ms plus 1.2-1.6 s on the first forward that is
+/// NOT compilation (the tune cache is fixed, 0 compilations logged). Neither
+/// half belongs to the user's query, and both are paid once per daemon — so
+/// they are paid here, BEFORE the listener answers `ping`. That ordering is the
+/// whole point: a client sends its query the instant ping answers, so warming
+/// after readiness would move the cost without removing it from the first call.
+///
+/// Three things this must not do:
+/// - **Write anything.** Constraint 7: a read never creates state. The forward
+///   uses literal text and the loaded model only — no store, no result cache,
+///   no counter a user could read as their own query.
+/// - **Fail the daemon.** Missing artifacts, a malformed `EGR_JUDGE` or a
+///   runtime without the feature is a reason to serve unwarmed, never to
+///   refuse to start: `--judge embedder` still works on every build.
+/// - **Happen when nothing will use it.** `EGR_EMBEDDER=stub` is the test
+///   harness (every integration daemon), and `--judge embedder` means the
+///   client never asks for hs1; both skip, and say so.
+fn warm_judge(residents: &mut residents::Residents, quiet: bool, no_warm: bool) {
+    if no_warm {
+        return warm_skipped(quiet, "--no-warm");
+    }
+    let kind = match crate::infer::RuntimeKind::resolved() {
+        Ok(k) => k,
+        Err(e) => return warm_skipped(quiet, &format!("cannot resolve a runtime: {e:#}")),
+    };
+    // The stub is a hash, not a model; a stub daemon is never asked to judge,
+    // and loading 195 MB of hs1 there would cost every test daemon ~1 s.
+    // Resolve it the way `build_embedder` does (`EGR_EMBEDDER` first): the
+    // registry's auto-pick alone missed `EGR_EMBEDDER=stub` and the fleet
+    // tests' daemons warmed hs1 (caught by `fleet_lists_and_stops_two`).
+    match crate::embedder::resolved_spec(kind) {
+        Ok(spec) if spec.name == "stub" => {
+            return warm_skipped(quiet, "the default embedder is the test stub");
+        }
+        Ok(_) => {}
+        Err(e) => {
+            return warm_skipped(
+                quiet,
+                &format!("cannot resolve the default embedder: {e:#}"),
+            );
+        }
+    }
+    match crate::judge::Choice::from_env() {
+        Ok(crate::judge::Choice::Hs1) => {}
+        Ok(crate::judge::Choice::Embedder) => {
+            return warm_skipped(quiet, "--judge embedder scores with no cross-encoder");
+        }
+        Err(e) => return warm_skipped(quiet, &format!("{e:#}")),
+    }
+    let spec = crate::models::registry::judge_spec();
+    // `identity` hashes the artifacts, so this is also the "is hs1 staged?"
+    // check — the same one `egr status` and the client use.
+    let id = match (spec.identity)(spec) {
+        Ok((id, _)) => id,
+        Err(e) => return warm_skipped(quiet, &format!("{} is not usable: {e:#}", spec.name)),
+    };
+    let t = std::time::Instant::now();
+    let scorer = match residents.scorer(&id, kind) {
+        Ok(s) => s,
+        Err(e) => return warm_skipped(quiet, &format!("loading {} failed: {e:#}", spec.name)),
+    };
+    let load_ms = t.elapsed().as_millis();
+    // The batch is the SHIPPED WIDTH, not a token one. `CrossEncoder::score`
+    // applies the judge ceremony itself, so this is the identical path a real
+    // rerank takes — pair template, batched tokenisation, one forward — and
+    // burn specialises its kernels per (batch, sequence) shape: a 2-pair warm
+    // forward measured the first real 40-pair call at 1,183 ms against 284 ms
+    // warm (2026-11-24, Vulkan). 40 pairs at the 110-word slice is what a
+    // deep-route rerank sends, and it fits the default attention budget
+    // (40 x ~140^2 = 784k units against EGR_ATTENTION_UNITS = 1e6).
+    //
+    // Bodies are generated, not repeated constants: a padding trick would let
+    // the tokenizer collapse the batch and decorate the win.
+    let bodies: Vec<String> = (0..WARM_PAIRS)
+        .map(|i| {
+            let mut body = String::new();
+            while body.split_whitespace().count() < 110 {
+                body.push_str(&format!(
+                    "record {i}: the deployment retried a request that returned 502 and the \
+                     client reconnected after an exponential backoff; the scheduler kept the \
+                     queue in order and the worker drained it before the idle deadline. "
+                ));
+            }
+            body
+        })
+        .collect();
+    let queries: Vec<String> = (0..WARM_PAIRS)
+        .map(|i| format!("what does record {i} say about the retry and the backoff"))
+        .collect();
+    let pairs: Vec<crate::judge::Pair<'_>> = (0..WARM_PAIRS)
+        .map(|i| crate::judge::Pair {
+            query: &queries[i],
+            path: "warm.rs",
+            body: &bodies[i],
+        })
+        .collect();
+    let t = std::time::Instant::now();
+    match scorer.score(&pairs) {
+        Ok(scores) if scores.len() == pairs.len() => {
+            if !quiet {
+                eprintln!(
+                    "serve: warmed {} on {} ({} pairs: load {} ms, first forward {} ms)",
+                    spec.name,
+                    kind.as_str(),
+                    pairs.len(),
+                    load_ms,
+                    t.elapsed().as_millis()
+                );
+            }
+        }
+        Ok(scores) => {
+            if !quiet {
+                eprintln!(
+                    "serve: warm forward of {} returned {} scores for {} pairs — the first \
+                     real rerank will pay the forward itself",
+                    spec.name,
+                    scores.len(),
+                    pairs.len()
+                );
+            }
+        }
+        // Loud but not fatal: the resident stays loaded, the graph may still
+        // work on real input, and a daemon that refuses to start because a
+        // dummy forward failed is worse than a slow first query.
+        Err(e) => {
+            if !quiet {
+                eprintln!(
+                    "serve: warm forward of {} failed: {e:#} — serving unwarmed",
+                    spec.name
+                );
+            }
         }
     }
 }

@@ -561,6 +561,28 @@ pub fn status_line(msg: &str) {
 ///
 /// Every branch prints the choice (§2.5: no silent backend selection), and the
 /// line always carries the runtime so a burn run can never be mistaken for ort.
+/// The spec this process would embed with, resolved WITHOUT loading it.
+///
+/// Same order as [`build_embedder`] — `EGR_EMBEDDER` when set, else the
+/// registry's auto-detected pick — because a caller asking "what would this
+/// daemon embed with" must not get a different answer from the one a request
+/// will get. Exists for `serve`'s warm decision: a STUB daemon has no judge to
+/// warm, and `registry::pick` alone does not see `EGR_EMBEDDER` (measured: the
+/// fleet tests' stub daemons pre-loaded 195 MB of hs1 before this existed).
+pub(crate) fn resolved_spec(
+    runtime: crate::infer::RuntimeKind,
+) -> Result<&'static crate::models::ModelSpec> {
+    match std::env::var("EGR_EMBEDDER").as_deref() {
+        Ok(name) => crate::models::registry::by_cli_name(name).ok_or_else(|| {
+            anyhow::anyhow!(
+                "EGR_EMBEDDER must be one of: {} (got '{name}')",
+                crate::models::registry::cli_names()
+            )
+        }),
+        Err(_) => Ok(crate::models::registry::pick(runtime)),
+    }
+}
+
 pub fn build_embedder() -> Result<(Box<dyn Embedder>, LoadTimings)> {
     use crate::infer::{RuntimeKind, open_model};
     use crate::models::{ModelSpec, registry};

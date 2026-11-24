@@ -476,6 +476,7 @@ fn main() -> Result<()> {
             stop,
             all,
             socket,
+            no_warm,
         } => {
             // `serve` is the one command that is not about a root: skip root
             // canonicalization errors by not depending on them (already done
@@ -497,6 +498,7 @@ fn main() -> Result<()> {
                     stop_all: all,
                     socket: backend::socket_override(socket.as_deref()),
                     json: cli.json,
+                    no_warm,
                 },
                 cli.quiet,
             ) {

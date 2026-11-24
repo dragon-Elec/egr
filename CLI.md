@@ -24,7 +24,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 
 ## Commands
 
-### `egr serve [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH]`
+### `egr serve [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH] [--no-warm]`
 
 The model daemon (§2.1 of `SPEC.md`). One process holding up to N models —
 embedders and cross-encoder scorers, across `ort` and (with `--features
@@ -37,9 +37,22 @@ egr serve --detach --idle 300  # background; exits after 300 s idle (default)
 egr serve --stop               # stop the running daemon
 egr serve --stop --all         # stop EVERY daemon the fleet scan finds
 egr serve --socket /run/me/egr.sock   # explicit path
+egr serve --detach --no-warm     # start without pre-loading the judge
 ```
 
-- **Models load lazily, one per `(model_id, runtime)`.** A fresh daemon holds
+- **The judge is warmed at startup, before the socket answers `ping`.** An
+  explicit `serve` (foreground or `--detach`) pre-loads the cross-encoder and
+  runs one forward at the shipped 40-pair width, so the FIRST query is warm
+  rather than the second: measured on ort, first-call `judge` 2,539 ms cold vs
+  1,658 ms warm; on Vulkan, 3,755 ms cold vs 284 ms once warm. It costs a
+  ~2.5 s (ort) or ~6.7 s (Vulkan) readiness wait and holds the scorer's memory
+  while idle, so `--no-warm` skips it and one stderr line says why. The
+  **client-driven auto-spawn always passes `--no-warm`**: it has a 5 s budget
+  and warming would exceed it, so a daemon started by a query keeps today's
+  behaviour (the first query pays the load). Warming is skipped too when the
+  default embedder is the test stub (no judge will be asked for) and when
+  `--judge embedder` is the configured judge.
+- **Models load lazily beyond that, one per `(model_id, runtime)`.** A fresh daemon holds
   **nothing**; the first request for a model pays that model's load (the same
   cold cost as in-process), and every later request is warm. The runtime is
   part of the residency key, not a property of the process: `f2llm-80m-q8` on

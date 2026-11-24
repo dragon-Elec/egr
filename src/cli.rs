@@ -289,5 +289,11 @@ pub(crate) enum Cmd {
         /// `/tmp/egr-<uid>/` (also settable as EGR_SOCKET for clients).
         #[arg(long, value_name = "PATH")]
         socket: Option<PathBuf>,
+        /// Do not pre-load the judge at startup. Warming pays the scorer's
+        /// load and first forward before any client connects, so the first
+        /// `quick` is not 3 s slower than the second; it costs the idle
+        /// daemon ~500 MB (ort) or ~455 MB of VRAM (burn).
+        #[arg(long)]
+        no_warm: bool,
     },
 }

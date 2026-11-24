@@ -93,7 +93,17 @@ burn-vulkan-autotuned = ["burn-vulkan", "burn-wgpu/autotune"]
 # at 35a85c3 was built with this feature SET (both wgpu features on) but UNDER
 # THE OLD NAME — it is the full-arm MEASUREMENT only; its announce line predates
 # the honest strings.
-burn-vulkan-full = ["burn-vulkan-fused", "burn-vulkan-autotuned"]
+# PERSISTENCE belongs ONLY here, on the arm that ships. It makes the autotune
+# cache file-backed instead of per-process: measured 2026-11-24, a daemon's first
+# query paid 8.4-16.6 s while cubecl tuned each shape, then 274-319 ms warm. The
+# chain is `burn-wgpu/persistence` -> `burn-cubecl/persistence` ->
+# `cubecl/persistence` -> `cubecl-runtime`'s `TuneCache` seeded from disk at
+# `Tuner::new` (verified in the pinned 0.22.1/0.11.4 registry sources, not the
+# 0.23-dev clone). Deliberately NOT on `burn-vulkan-fused` / `-autotuned` /
+# `-vulkan`: those three are the four-arm A/B and a persisted cache would carry
+# one arm's tuning into the next, which is exactly the confound that feature
+# split exists to avoid.
+burn-vulkan-full = ["burn-vulkan-fused", "burn-vulkan-autotuned", "burn-wgpu/persistence"]
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the

@@ -50,9 +50,27 @@ So the judge is ~5x faster warm and the daemon holds ~288 MB less system RAM —
 the resource every OOM on this box has been about. The system-RAM win is the
 whole point; the speed is a bonus.
 
-**First call per daemon start is 16.6 s** (warm 0.16-0.18 s). That is
-burn-wgpu's autotuner compiling per shape with persistence off. It is a one-time
-per-process cost, not steady-state throughput — do not read it as the latter.
+### The shipped rerank shape: one query x 28 candidates
+
+`quick` reranks whatever its union holds, so the fixed 28-pair fixture
+(`results/hs1_batch28.txt`: line 0 the query, 28 x 110-word candidate slices) is
+driven straight through the `Score` op — this is the shape the shipped rerank
+actually uses.
+
+| arm | cold (first) | warm min | warm med | warm max |
+|---|---|---|---|---|
+| ORT | 1,268 ms | 1,258 ms | 1,299 ms | 1,415 ms |
+| burn-Vulkan | 8,359 ms | 316 ms | 319 ms | 324 ms |
+
+The 4.1x warm win is the judge seat itself; ORT pays its ~1.2 s on every call
+because a 28-row batch is one forward either way, and ORT's CPU kernel is what
+it is. The scores agree on the same batch (first -5.3068 vs -5.3257, last
+-8.3080 vs -8.3215), which is the same F16-vs-uint8 residual the gate measures.
+
+**First call per daemon start is 8.4-16.6 s** depending on how many distinct
+shapes the first request presents. That is burn-wgpu's autotuner compiling per
+shape with persistence off. It is a one-time per-process cost, not steady-state
+throughput — do not read it as the latter.
 
 ### VRAM decomposition
 

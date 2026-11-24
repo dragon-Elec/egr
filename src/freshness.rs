@@ -321,6 +321,18 @@ mod tests {
     /// is reading every hit, i.e. the cost this feature exists to avoid.
     #[test]
     fn same_size_and_second_reads_fresh_even_if_content_changed() {
+        // The stored mtime is whole seconds (this module's rule 1), so the two
+        // writes below only share it while the wall clock stays in one second.
+        // Start just past a boundary so the window is ~990 ms instead of
+        // "whatever is left of this second": the suite is 12 threads on 6
+        // cores and this test failed exactly that way once in four runs
+        // (2026-11-24, Changed vs Fresh, no code change involved).
+        let now = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(
+            u64::from(1000 - now.subsec_millis()) + 5,
+        ));
         let dir = tmpdir("content");
         let p = dir.join("a.txt");
         let (mtime, size) = indexed(&p, "aaaa\n");

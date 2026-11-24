@@ -455,18 +455,7 @@ pub fn encode_response(resp: &Response) -> Result<String> {
             model_id,
             residents,
         } => {
-            let rows: Vec<String> = residents
-                .iter()
-                .map(|r| {
-                    format!(
-                        "{{\"model\":{},\"kind\":{},\"model_id\":{},\"idle_s\":{}}}",
-                        crate::commands::json_str(&r.label),
-                        crate::commands::json_str(r.kind),
-                        crate::commands::json_str(&r.model_id),
-                        r.idle_s
-                    )
-                })
-                .collect();
+            let rows: Vec<String> = residents.iter().map(|r| r.to_json()).collect();
             out.push_str(&format!(
                 "{{\"pid\":{pid},\"uptime_s\":{uptime_s},\"rss_mb\":{rss_mb},\
                  \"requests_served\":{requests_served},\"model_id\":{},\

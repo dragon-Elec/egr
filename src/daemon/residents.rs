@@ -106,6 +106,24 @@ pub(crate) struct ResidentInfo {
     pub idle_s: u64,
 }
 
+impl ResidentInfo {
+    /// One JSON object for the `stats` wire. `runtime` is included because it
+    /// IS the residency key: the same `model_id` can be resident on ort and on
+    /// burn at once, and a decoder that has to default a missing field will
+    /// label both `ort` (measured 2026-11-24). Kept here rather than in
+    /// `proto.rs` so that file stays under the 35 KB cap.
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\"model\":{},\"kind\":{},\"model_id\":{},\"runtime\":{},\"idle_s\":{}}}",
+            crate::commands::json_str(&self.label),
+            crate::commands::json_str(self.kind),
+            crate::commands::json_str(&self.model_id),
+            crate::commands::json_str(self.runtime),
+            self.idle_s
+        )
+    }
+}
+
 use crate::embedder::Embedder;
 use crate::infer::RuntimeKind;
 use crate::judge::Scorer;

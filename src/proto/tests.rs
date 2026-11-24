@@ -104,6 +104,54 @@ fn every_op_and_response_roundtrips() {
     }
 }
 
+/// A resident's `runtime` must survive the wire. It is the residency key: the
+/// same `model_id` can be held on ort AND on burn in one daemon, so dropping
+/// the field does not just lose a label — it makes two distinct residents
+/// indistinguishable and, because the decoder defaults the missing field to
+/// `"ort"`, mislabels the burn one.
+///
+/// Measured 2026-11-24: a daemon holding hs1 on both runtimes reported both as
+/// `ort`, because the encoder omitted `runtime`. That is the failure this pins.
+#[test]
+fn resident_runtime_survives_the_stats_wire() {
+    let stats = Response::Stats {
+        pid: 1,
+        uptime_s: 2,
+        rss_mb: 3,
+        requests_served: 4,
+        model_id: "hs-rerank-1".into(),
+        residents: vec![
+            crate::daemon::residents::ResidentInfo {
+                label: "hs-rerank-1".into(),
+                kind: "scorer",
+                model_id: "hs-rerank-1:aaa:bbb".into(),
+                runtime: "ort",
+                idle_s: 0,
+            },
+            crate::daemon::residents::ResidentInfo {
+                label: "hs-rerank-1".into(),
+                kind: "scorer",
+                model_id: "hs-rerank-1:aaa:bbb".into(),
+                // The burn twin of the SAME model_id: only the runtime differs.
+                runtime: "burn",
+                idle_s: 0,
+            },
+        ],
+    };
+    let body = encode_response(&stats).unwrap();
+    let Response::Stats { residents, .. } = decode_response(body.as_bytes()).unwrap() else {
+        panic!("stats did not round-trip as stats");
+    };
+    assert_eq!(residents.len(), 2, "both residents must survive");
+    let runtimes: Vec<&str> = residents.iter().map(|r| r.runtime).collect();
+    assert_eq!(
+        runtimes,
+        vec!["ort", "burn"],
+        "each resident must report the runtime it was loaded on; a missing field \
+         defaults to `ort` and silently mislabels the burn resident"
+    );
+}
+
 /// The payload that matters: a full 64-row page at the widest dim, with
 /// values including negatives, tiny magnitudes and `-0.0`.
 #[test]

@@ -447,9 +447,25 @@ here, dated.
   must quote both, or the next OOM investigation will not find it.
   VRAM +1,760 MB: ~455 MB is the f32 weight copy (no mmap across PCIe, no fp16
   compute on Polaris), the rest is cubecl's Adaptive pool holding peak pages.
-  **Wart: 8.4-16.6 s first call per daemon start** (burn-wgpu's autotuner, per
-  shape, persistence off). Never read a cold number as throughput; the fix is
-  `docs/WORKORDER-gpu-judge-2.md` task B.
+  **Cold start: partly fixed, still slow (`935491a`, verified 2026-11-24).**
+  Two silent defects made the cache useless: `environment::set_root`/`activate`
+  were UNDONE when the first `CubeClRuntimeConfig::get()` ran `on_loaded()` and
+  re-applied its own defaults (the cache was landing in
+  `target/environment/default.db`), and `compilation.cache` defaults to FALSE so
+  SPIR-V was never persisted. Both are fixed by seeding `CubeClRuntimeConfig`
+  with `try_set` before any device exists. Independently verified: the cache is
+  now `~/.cache/egr/cubecl/egr-vulkan.db` (2 MB, 321 entries),
+  `target/environment/` is empty, and a cold call logs **0**
+  kernel compilations (was 57).
+  **But the end state does not reproduce the lane's 1.40 s.** Measured here at
+  HEAD, three daemon restarts each: `src` k=3 → **2,742 ms** judge on the first
+  call, `probe/corpus` k=8 → **3,617 ms**; warm 253-266 ms. The daemon log
+  decomposes it: `loaded scorer hs-rerank-1` **1,126-1,576 ms** (456 MB f32 into
+  VRAM) plus **~1.2-1.6 s** on the first forward that is NOT compilation.
+  So T1's bar (<1 s) is unmet and the fix is not another cache knob: it is
+  **warming the daemon at start** — load the scorer eagerly and run one dummy
+  forward, so the user's first query is warm. Never read a cold number as
+  throughput.
   Method: RSS from the LISTENER pid (not the ~24 MB detach shim) and VRAM from
   the daemon's drm fdinfo (not whole-card, which includes the desktop).
 - **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom), and

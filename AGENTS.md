@@ -294,6 +294,17 @@ any lane death; (d) a padded batch with one long chunk — see `EGR_ATTENTION_UN
 `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_RELEASE_DEBUG=0`, and a target dir on
 `/media/ray/data` scratch.
 
+**VERIFIED on the GPU-default build (2026-11-24 22:37, after Brave was closed):**
+`cargo test --release` — **284 passed / 0 failed / 6 ignored** (bin) + 34
+integration, zero warnings, sentinel exit 0. It required
+`--ceiling-ram 1700` at **4,062 MB** available: the two earlier attempts were
+KILLED at the default 2,200 and at 2,000 because the test binary now carries the
+SPIR-V stack (child peak ~2.56 GB). Smoke on the merged build: default judge
+warm **372 ms** (ort 1,253 → 3.4x) with `judge: hs-rerank-1`; `VK_ICD_FILENAMES=
+/dev/null` → **exit 0 on ort**; explicit `EGR_INFER_RUNTIME=burn
+EGR_BURN_DEVICE=vulkan` with no ICD → **exit 1 and one JSON object** naming the
+missing adapter (it was exit 101 with empty stdout before this work).
+
 **The GPU judge is the DEFAULT FEATURE SET since 2026-11-24**
 (`default = ["burn-vulkan-full"]`), so a plain `cargo build --release` compiles
 the SPIR-V stack: one rustc at **1,852 MB** peak (`pliron_spirv`), ~5 min cold,

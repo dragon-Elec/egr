@@ -2545,6 +2545,7 @@ dependencies = [
  "burn",
  "burn-wgpu",
  "clap",
+ "cubecl",
  "cubecl-environment",
  "ignore",
  "memmap2",

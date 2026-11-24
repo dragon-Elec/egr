@@ -172,8 +172,39 @@ mod tune_cache {
                 );
                 return;
             }
-            cubecl_environment::environment::set_root(&root);
-            cubecl_environment::environment::activate("egr-vulkan");
+            // ORDER IS THE WHOLE FIX. `set_root`/`activate` alone are not
+            // enough: the FIRST call to `CubeClRuntimeConfig::get()` — which
+            // happens when the device is created — runs `on_loaded()`, and
+            // `on_loaded` re-applies `activate(name)` + `set_root(path)` from
+            // ITS OWN config, whose defaults are "default" and
+            // `CacheConfig::Target` (i.e. `<workspace>/target/environment`).
+            // Measured 2026-11-24: the cache landed in
+            // `target/environment/default.db` and `~/.cache/egr/cubecl` stayed
+            // empty, so every daemon start re-tuned from scratch.
+            //
+            // Seeding the config first means `on_loaded` applies OUR values,
+            // and it is the only way to also turn on `compilation.cache`,
+            // which defaults to FALSE (`cubecl-server`'s `compilation_store`
+            // returns `None` when it is off, so compiled SPIR-V is never
+            // persisted). Measured: 57 kernels recompiled on every cold call,
+            // 2.86-2.91 s against 0.25-0.27 s warm.
+            // `try_set` is a `RuntimeConfig` trait method, not an inherent one.
+            use cubecl::config::RuntimeConfig as _;
+            let mut cfg = cubecl::config::CubeClRuntimeConfig::default();
+            cfg.environment.name = "egr-vulkan".to_string();
+            cfg.environment.path = cubecl::config::cache::CacheConfig::Directory(root.clone());
+            cfg.compilation.cache = true;
+            // `try_set` keeps a config the application already set (and a
+            // `cubecl.toml` found on disk wins over this default, which is the
+            // documented precedence). It runs `on_loaded` under its own lock,
+            // so the environment is switched before any device exists.
+            if !cubecl::config::CubeClRuntimeConfig::try_set(cfg) {
+                eprintln!(
+                    "[burn] a cubecl configuration was already set; keeping it (tune cache \
+                     may not be at {})",
+                    root.display()
+                );
+            }
             eprintln!("[burn] tune cache: {}", root.display());
         });
     }

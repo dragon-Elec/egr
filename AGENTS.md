@@ -89,7 +89,9 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 - **Hard cap 35 KB (35,840 B) per source file; aim ~30 KB.** Split at a natural
   seam, one file per commit, public API unchanged (`pub use` re-exports). A test
   edit during a pure split means the seam is wrong. **No file is currently over
-  cap.** `src/main.rs` restructured to 35,088 B (was 35,937 B). Watch-list:
+  cap.** `src/main.rs` was split again on 2026-11-24: the clap surface (`Cli`,
+  `Cmd`) moved verbatim to `src/cli.rs` (14,321 B), leaving dispatch at
+  22,337 B. Watch-list:
   `src/quick/tests.rs` ~32 KB — put new quick tests in a new file under
   `src/quick/`, not appended; `daemon/server.rs`, `proto.rs`,
   `infer/gemma2_rt.rs` all ~33 KB.
@@ -150,7 +152,8 @@ backend and pins all six cores for minutes. It is the model gate, not a unit tes
 ## Layout
 
 ```
-src/main.rs        CLI (clap) + dispatch                [34.3 KB — under cap]
+src/main.rs        dispatch (argv -> command)           [22.3 KB]
+src/cli.rs         the clap surface: Cli + Cmd enum    [14.3 KB]
 src/config.rs      three-tier settings (file/env/flag)
 src/chunker.rs     text -> chunks (line-aligned, char-capped, overlap knobs)
 src/ceremony.rs    the ONE definition of query/document input text
@@ -468,10 +471,11 @@ here, dated.
   throughput.
   Method: RSS from the LISTENER pid (not the ~24 MB detach shim) and VRAM from
   the daemon's drm fdinfo (not whole-card, which includes the desktop).
-- **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom), and
-  `src/quick/mod.rs` is down to **908 B of headroom** (34,932 B) after the census
-  fix. Any new flag or helper in either file must go somewhere else or pay for a
-  split.
+- **`src/main.rs` has room again** since the clap surface moved to `src/cli.rs`
+  (2026-11-24, `a0117a5`): 22,337 B there, 14,321 B in `cli.rs`. A new FLAG is a
+  `cli.rs` edit; a new dispatch arm is a `main.rs` edit; the command body goes in
+  `src/commands/`. `src/quick/mod.rs` is at 34,932 B (908 B of headroom) after
+  the census fix — anything new in it must go somewhere else or pay for a split.
 - **The 56-79 chunk band is UNMEASURED, and it now runs 25/28** (2026-11-23,
   `8030abd`). `plan_with` used to decide `deep` against `UNION_CAP` (threshold
   56) while the deep route selected `UNION_CAP_NL_LARGE` (cap 40), so that band
@@ -500,7 +504,8 @@ here, dated.
   never touched. NOT reproduced in 5 consecutive full parallel runs on this box
   (159 passed each), so it is latent rather than chronic — but the missing
   guards are real and the fix is one guard per test.
-- **Over the 35 KB cap:** none in `src/`. `src/main.rs` at 35,626 B (34.8 KB).
+- **Over the 35 KB cap:** none in `src/`. `src/main.rs` is 22,337 B and
+  `src/cli.rs` 14,321 B after the 2026-11-24 split.
   `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split
   to 34,165 B by moving `slice_words`/`dot`/`normalize` into `src/quick/slice.rs`
   (`e7d17b4`). `src/infer/gemma2_rt.rs` is at 32,840 B after the RoPE tables
@@ -627,10 +632,14 @@ here, dated.
   p=0.0039); probe unchanged 45/48. Commits `8286a4a`..`c4405ff`. Cost: ~1.6×
   judge time on large corpora (15→40 pairs).
 - **Citations: SHIPPED (2026-11-19).** Every hit carries `quote`, `locator`,
-  `stale`, `indexed_mtime`. Still open: `egr verify` (quote-vs-live-bytes
-  subcommand) and live-file validation on the indexed `search` path.
+  `stale`, `indexed_mtime`. `egr verify PATH:LINE --quote "…"` **shipped
+  2026-11-24** (`src/commands/verify.rs`): reads the cited file and answers
+  `{found, byte_offset, line, crlf, stale}`. Byte offsets, not char offsets; a
+  deleted file is `found:false` + `stale:"deleted"` at exit 0 (a verification
+  answer, not a failure); a citation that is not `PATH:LINE` is exit 2. Still
+  open: live-file validation on the indexed `search` path.
 - Open design work: sharded vector index (rewrite one shard per changed file),
-  staleness reporting (`status --check`), `index --dry-run`, **multi-model
+  `index --dry-run`, **multi-model
   daemon — IN FLIGHT (2026-11-20), Ray-directed: do not start a competing
   redesign.** One socket, lazily-loaded residents across both runtimes (ort CPU
   + burn GPU co-resident, cfg-gated), global serial queue preserved (SPEC

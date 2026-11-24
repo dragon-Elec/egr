@@ -722,8 +722,14 @@ Still open, honestly stated:
    `EGR_MCP_INDEX_TIMEOUT`. Not wrong, just a known ceiling.
 10. **Gemma's 8k context is unused** — chunks are ~500 tokens. Feeding it
     longer text would need a different chunker; not planned.
-11. **`status --check` staleness reporting** (`indexed_at` + warn when the
-    tree moved on) — designed, unbuilt.
+11. ~~`status --check` staleness reporting~~ — **built 2026-11-24.** `egr status
+    --check` compares every indexed file's stored `(mtime, size)` against the
+    live tree and reports `fresh`/`changed`/`deleted`/`unknown` counts plus the
+    non-fresh paths (`stale` object in `--json`). Read-only: it opens the index
+    with `open_existing`, so it never creates `<root>/egr/` (constraint 7). No
+    `indexed_at` timestamp was added — the per-file `mtime` already answers
+    "when did we last see this file", and a second clock could disagree with it.
+    Live-file validation on the indexed `search` path remains unbuilt.
 
 ## 10. Probe harness (the model gate)
 

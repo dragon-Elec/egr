@@ -69,6 +69,18 @@ fn every_op_and_response_roundtrips() {
             pid: 42,
             uptime_s: 7,
             dim: 256,
+            servable: vec![crate::daemon::residents::ServableModel {
+                model_id: "stub-256".into(),
+                dim: 256,
+                runtime: "ort",
+            }],
+            residents: vec![crate::daemon::residents::ResidentInfo {
+                label: "stub".into(),
+                kind: "embedder",
+                model_id: "stub-256".into(),
+                runtime: "ort",
+                idle_s: 1,
+            }],
         },
         Response::Stats {
             pid: 42,
@@ -101,6 +113,102 @@ fn every_op_and_response_roundtrips() {
             }
             _ => panic!("variant drift: {r:?} vs {back:?}"),
         }
+    }
+}
+
+/// The `ping` reply must carry what the daemon can SERVE, not just the model it
+/// was configured with. This is the field a second model attaches on: a daemon
+/// defaulting to f2llm answered `model_id: f2llm…` alone, so a gemma client
+/// concluded it could not attach and loaded gemma in-process (measured 2,428 ms).
+///
+/// Round-tripped rather than asserted at construction: the encoder and decoder
+/// are separate halves, and the failure this pins is one of them dropping a
+/// field the other expects.
+#[test]
+fn ping_reports_every_servable_model_and_the_residents_it_holds() {
+    let ping = Response::Ping {
+        version: "0.5.2".into(),
+        // The configured default — a DIFFERENT model from the one below, which
+        // is the whole point: `model_id` keeps its old single meaning and
+        // `servable` is the multi-model answer beside it.
+        model_id: "f2llm-80m-q8:aa:bb".into(),
+        pid: 42,
+        uptime_s: 7,
+        dim: 768,
+        servable: vec![
+            crate::daemon::residents::ServableModel {
+                model_id: "f2llm-80m-q8:aa:bb".into(),
+                dim: 768,
+                runtime: "ort",
+            },
+            crate::daemon::residents::ServableModel {
+                model_id: "gemma-2-q8:cc:dd".into(),
+                dim: 256,
+                runtime: "ort",
+            },
+        ],
+        residents: vec![crate::daemon::residents::ResidentInfo {
+            label: "f2llm-80m".into(),
+            kind: "embedder",
+            model_id: "f2llm-80m-q8:aa:bb".into(),
+            runtime: "ort",
+            idle_s: 3,
+        }],
+    };
+    let body = encode_response(&ping).unwrap();
+    let back = decode_response(body.as_bytes()).unwrap();
+    match back {
+        Response::Ping {
+            model_id,
+            dim,
+            servable,
+            residents,
+            ..
+        } => {
+            // The old fields keep their exact meaning: `status`/`stop` read them.
+            assert_eq!(model_id, "f2llm-80m-q8:aa:bb");
+            assert_eq!(dim, 768);
+            let ids: Vec<(&str, &str, u32)> = servable
+                .iter()
+                .map(|s| (s.model_id.as_str(), s.runtime, s.dim))
+                .collect();
+            assert_eq!(
+                ids,
+                vec![
+                    ("f2llm-80m-q8:aa:bb", "ort", 768),
+                    ("gemma-2-q8:cc:dd", "ort", 256),
+                ],
+                "every servable model must survive, with its own dim and runtime"
+            );
+            assert_eq!(residents.len(), 1);
+            assert_eq!(residents[0].kind, "embedder");
+        }
+        other => panic!("expected ping, got {other:?}"),
+    }
+}
+
+/// A daemon that predates `servable` omits the field entirely; that is EMPTY,
+/// not an error and not a guess. `connect` then falls back to the old equality
+/// rule, which is the truth for a single-model daemon.
+#[test]
+fn ping_without_the_servable_field_decodes_to_an_empty_list() {
+    let old =
+        b"{\"version\":\"0.4.0\",\"model_id\":\"stub-256\",\"pid\":1,\"uptime_s\":2,\"dim\":256}";
+    match decode_response(old).unwrap() {
+        Response::Ping {
+            model_id,
+            servable,
+            residents,
+            ..
+        } => {
+            assert_eq!(model_id, "stub-256");
+            assert!(
+                servable.is_empty(),
+                "an absent field is empty, never invented"
+            );
+            assert!(residents.is_empty());
+        }
+        other => panic!("expected ping, got {other:?}"),
     }
 }
 

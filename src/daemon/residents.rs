@@ -122,6 +122,190 @@ impl ResidentInfo {
             self.idle_s
         )
     }
+
+    /// Decode a `residents` array from a `stats` or `ping` reply.
+    ///
+    /// Absent, `null` or wrongly shaped is EMPTY, not an error: the field is
+    /// additive rather than a protocol bump, so an older daemon omits it and
+    /// every consumer treats the table as telemetry. A row missing `model` or
+    /// `model_id` is dropped instead of invented — a resident with a guessed
+    /// name would be worse than an absent one.
+    ///
+    /// Lives here, next to `to_json`, for the same cap reason the encoder does.
+    /// The two directions of one field stay in one file so they cannot drift.
+    pub fn list_from_json(v: Option<&crate::proto::Value>) -> Vec<Self> {
+        let Some(crate::proto::Value::Arr(items)) = v else {
+            return Vec::new();
+        };
+        items.iter().filter_map(Self::one_from_json).collect()
+    }
+
+    fn one_from_json(v: &crate::proto::Value) -> Option<Self> {
+        let crate::proto::Value::Obj(fields) = v else {
+            return None;
+        };
+        let get = |k: &str| {
+            fields
+                .iter()
+                .find(|(f, _)| f == k)
+                .map(|(_, v)| v)
+                .and_then(|v| v.as_str())
+        };
+        Some(Self {
+            label: get("model")?.to_string(),
+            // An unfamiliar kind is shown as `resident` rather than dropped:
+            // the table exists to say WHAT is loaded, and hiding an entry makes
+            // a newer daemon look emptier than it is.
+            kind: match get("kind") {
+                Some("scorer") => "scorer",
+                Some("embedder") => "embedder",
+                _ => "resident",
+            },
+            model_id: get("model_id")?.to_string(),
+            runtime: match get("runtime") {
+                Some("burn") => "burn",
+                _ => "ort",
+            },
+            idle_s: fields
+                .iter()
+                .find(|(f, _)| f == "idle_s")
+                .and_then(|(_, v)| match v {
+                    crate::proto::Value::Num(n) => Some(*n as u64),
+                    _ => None,
+                })
+                .unwrap_or(0),
+        })
+    }
+}
+
+/// One embedder identity this daemon could load on demand, as `ping` reports it.
+///
+/// `ping` used to answer with the daemon's CONFIGURED DEFAULT embedder and
+/// nothing else, and a client took that single id as the whole truth — so a
+/// daemon already serving f2llm refused a gemma client outright, which sent it
+/// to an in-process load (measured 2,428 ms). The daemon is multi-model; this is
+/// the list that says so.
+///
+/// `runtime` is part of the triple because the residency key is
+/// `(model_id, runtime)`: advertising gemma on `ort` to a client that resolved
+/// `burn` would promise a resident that must not be reused.
+#[derive(Clone, Debug)]
+pub(crate) struct ServableModel {
+    pub model_id: String,
+    pub dim: u32,
+    pub runtime: &'static str,
+}
+
+impl ServableModel {
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\"model_id\":{},\"dim\":{},\"runtime\":{}}}",
+            crate::commands::json_str(&self.model_id),
+            self.dim,
+            crate::commands::json_str(self.runtime)
+        )
+    }
+
+    /// Decode a `servable` array. Absent is EMPTY — an older daemon predates the
+    /// field, and the caller then falls back to the single-model rule (see
+    /// `RemoteEmbedder::connect`).
+    pub fn list_from_json(v: Option<&crate::proto::Value>) -> Vec<Self> {
+        let Some(crate::proto::Value::Arr(items)) = v else {
+            return Vec::new();
+        };
+        items
+            .iter()
+            .filter_map(|v| {
+                let crate::proto::Value::Obj(fields) = v else {
+                    return None;
+                };
+                let get = |k: &str| {
+                    fields
+                        .iter()
+                        .find(|(f, _)| f == k)
+                        .map(|(_, v)| v)
+                        .and_then(|v| v.as_str())
+                };
+                Some(Self {
+                    model_id: get("model_id")?.to_string(),
+                    dim: fields
+                        .iter()
+                        .find(|(f, _)| f == "dim")
+                        .and_then(|(_, v)| match v {
+                            crate::proto::Value::Num(n) => Some(*n as u32),
+                            _ => None,
+                        })
+                        .unwrap_or(0),
+                    runtime: match get("runtime") {
+                        Some("burn") => "burn",
+                        _ => "ort",
+                    },
+                })
+            })
+            .collect()
+    }
+}
+
+/// Every embedder identity this daemon could serve, one row per (model,
+/// runtime), for `ping`.
+///
+/// "Could serve" is `identity()` succeeding. The id IS the artifact hash, so a
+/// resolver that succeeds proves the weights and tokenizer are here — and it is
+/// the same function the CLIENT calls to decide what to ask for, so the two
+/// cannot disagree about what a `model_id` means.
+///
+/// BOTH runtimes are advertised, not just this daemon's `EGR_INFER_RUNTIME`:
+/// residency is keyed `(model_id, runtime)` and the runtime arrives on every
+/// request, so what this process can serve does not depend on the environment it
+/// happened to start under. A client that resolved burn finds the burn row and
+/// attaches; the daemon opens that resident on demand. `burn` is omitted entirely
+/// on a build without the feature, because advertising a runtime
+/// `resolve_embedder` would refuse is a promise this binary cannot keep.
+///
+/// `spec.ready(kind)` is checked first because identity alone is runtime-blind:
+/// gemma's identity hashes the ONNX blob even when the burn `model.safetensors`
+/// is absent, and advertising a resident that would fail to load is a worse
+/// answer than a shorter list. A model that is simply not staged for this
+/// runtime is absent without noise — that is the ordinary state of a box with
+/// two of the three models. A model directory that IS staged but cannot be
+/// identified is named on stderr (constraint 6: an error is never swallowed).
+pub(crate) fn servable_models() -> Vec<ServableModel> {
+    let mut kinds = vec![RuntimeKind::Ort];
+    if cfg!(feature = "burn-rt") {
+        kinds.push(RuntimeKind::Burn);
+    }
+    let mut out = Vec::new();
+    for kind in kinds {
+        for spec in registry::MODELS
+            .iter()
+            .filter(|s| s.role == registry::Role::Embedder && s.runtimes.contains(&kind))
+        {
+            // The stub ships no weight files at all; every other embedder must
+            // have this runtime's weights before it can be advertised.
+            if !spec.weights.is_empty() && !spec.ready(kind) {
+                continue;
+            }
+            match (spec.identity)(spec) {
+                Ok((model_id, dim)) => out.push(ServableModel {
+                    model_id,
+                    dim,
+                    runtime: kind.as_str(),
+                }),
+                Err(e) => {
+                    let dir = spec.dir();
+                    if dir.is_dir() && !crate::commands::quiet() {
+                        eprintln!(
+                            "serve: `{}` is staged at {} but cannot be served on {} ({e:#})",
+                            spec.name,
+                            dir.display(),
+                            kind.as_str()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 use crate::embedder::Embedder;

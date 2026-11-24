@@ -530,6 +530,11 @@ mod tests {
                             pid: 1,
                             uptime_s: 0,
                             dim: STUB_DIM,
+                            // Empty `servable` = the pre-multi-model shape, so
+                            // this fixture keeps exercising the STRICT equality
+                            // branch of `RemoteEmbedder::connect`.
+                            servable: Vec::new(),
+                            residents: Vec::new(),
                         }
                     } else {
                         crate::proto::Response::error(

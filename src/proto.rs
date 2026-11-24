@@ -131,10 +131,26 @@ pub enum Response {
     },
     Ping {
         version: String,
+        /// The daemon's CONFIGURED DEFAULT embedder. Kept with exactly its old
+        /// meaning: `status`, `status --fleet`, `stop`, `stop --all` and the
+        /// stale-socket age gate all read it, and `--stop --all` prints it to
+        /// name a daemon before stopping it. It is NOT a statement about what
+        /// this daemon can serve — `servable` and `residents` are.
         model_id: String,
         pid: u32,
         uptime_s: u64,
+        /// The default embedder's width. Same contract as `model_id`.
         dim: u32,
+        /// Every embedder identity this daemon could load on demand, one row
+        /// per (model, runtime). Additive: a client that does not read it falls
+        /// back to the single-model rule, and an older daemon omits it (decoded
+        /// as empty). Without it a multi-model daemon is indistinguishable from
+        /// a single-model one and a non-default model can never attach —
+        /// measured 2,428 ms of in-process load as the cost of that silence.
+        servable: Vec<crate::daemon::residents::ServableModel>,
+        /// What is loaded RIGHT NOW. Informational, and the reason `ping` can
+        /// answer "this is warm" without a second round trip.
+        residents: Vec<crate::daemon::residents::ResidentInfo>,
     },
     Stats {
         pid: u32,
@@ -442,11 +458,22 @@ pub fn encode_response(resp: &Response) -> Result<String> {
             pid,
             uptime_s,
             dim,
-        } => out.push_str(&format!(
-            "{{\"version\":{},\"model_id\":{},\"pid\":{pid},\"uptime_s\":{uptime_s},\"dim\":{dim}}}",
-            crate::commands::json_str(version),
-            crate::commands::json_str(model_id)
-        )),
+            servable,
+            residents,
+        } => {
+            // The row formatters live on the structs in `residents.rs`, not
+            // here — adding a `Ping` row inline is what pushed this file over
+            // the 35 KB cap once already (see commit `58dc894`).
+            let serv: Vec<String> = servable.iter().map(|s| s.to_json()).collect();
+            let res: Vec<String> = residents.iter().map(|r| r.to_json()).collect();
+            out.push_str(&format!(
+                "{{\"version\":{},\"model_id\":{},\"pid\":{pid},\"uptime_s\":{uptime_s},\"dim\":{dim},\"servable\":[{}],\"residents\":[{}]}}",
+                crate::commands::json_str(version),
+                crate::commands::json_str(model_id),
+                serv.join(","),
+                res.join(",")
+            ))
+        }
         Response::Stats {
             pid,
             uptime_s,
@@ -577,6 +604,11 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
             pid: field("pid").and_then(|v| v.as_f64()).unwrap_or(0.0) as u32,
             uptime_s: field("uptime_s").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64,
             dim: field("dim").and_then(|v| v.as_f64()).unwrap_or(0.0) as u32,
+            // Both arrays are additive fields, decoded by the same helpers
+            // `stats` uses. Absent means empty: an older daemon omits them, and
+            // the client then treats the single `model_id` as the whole truth.
+            servable: crate::daemon::residents::ServableModel::list_from_json(field("servable")),
+            residents: crate::daemon::residents::ResidentInfo::list_from_json(field("residents")),
         });
     }
     if obj.iter().any(|(k, _)| k == "requests_served") {
@@ -594,59 +626,7 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
             // An older daemon omits the array entirely; empty is the honest
             // reading ("this daemon does not report residents"), and every
             // consumer treats it as informational rather than load-bearing.
-            residents: match field("residents") {
-                Some(Value::Arr(items)) => items
-                    .iter()
-                    .filter_map(|v| match v {
-                        Value::Obj(fields) => {
-                            let get = |k: &str| {
-                                fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone())
-                            };
-                            Some(crate::daemon::residents::ResidentInfo {
-                                label: get("model").and_then(|v| match v {
-                                    Value::Str(s) => Some(s),
-                                    _ => None,
-                                })?,
-                                kind: match get("kind").and_then(|v| match v {
-                                    Value::Str(s) => Some(s),
-                                    _ => None,
-                                }) {
-                                    Some(ref k) if k == "scorer" => "scorer",
-                                    Some(ref k) if k == "embedder" => "embedder",
-                                    // Anything else (including "embedder") is
-                                    // shown as resident rather than dropped: the
-                                    // table exists to say WHAT is loaded, and
-                                    // hiding an unfamiliar entry would make a
-                                    // newer daemon look emptier than it is. The
-                                    // distinction is reported by the daemon in
-                                    // the raw field; `status` keeps this static
-                                    // set so the struct stays allocation-free.
-                                    _ => "resident",
-                                },
-                                model_id: get("model_id").and_then(|v| match v {
-                                    Value::Str(s) => Some(s),
-                                    _ => None,
-                                })?,
-                                runtime: match get("runtime").and_then(|v| match v {
-                                    Value::Str(s) => Some(s),
-                                    _ => None,
-                                }) {
-                                    Some(ref r) if r == "burn" => "burn",
-                                    _ => "ort",
-                                },
-                                idle_s: get("idle_s")
-                                    .and_then(|v| match v {
-                                        Value::Num(n) => Some(n as u64),
-                                        _ => None,
-                                    })
-                                    .unwrap_or(0),
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            },
+            residents: crate::daemon::residents::ResidentInfo::list_from_json(field("residents")),
         });
     }
     bail!("unrecognised response object: {text:.200}")

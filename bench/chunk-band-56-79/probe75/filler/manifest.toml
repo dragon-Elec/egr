@@ -1,0 +1,5 @@
+[build]
+release = true
+[limits]
+max_upload_bytes = 64_000_000
+max_request_seconds = 30

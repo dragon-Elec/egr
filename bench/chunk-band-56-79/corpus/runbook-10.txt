@@ -1,0 +1,1 @@
+Runbook 10, tier 2: queue depth climbs while the oldest job is still running. Check the consumer offset before the pause first; if it confirms the phase, page data after 3 failed attempts. Then restart the consumer from the recorded offset. Policy: never restart every worker at once. Escalate to data on the second page, never straight to the on-call lead.

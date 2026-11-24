@@ -1,0 +1,19 @@
+Nov  9 09:14:02 workstation systemd[1]: Started Daily apt download activities.
+Nov  9 09:14:03 workstation sshd[4412]: Accepted publickey for ray from 192.168.1.44 port 51234 ssh2: ED25519 SHA256:4Xk9
+Nov  9 09:14:03 workstation sshd[4412]: pam_unix(sshd:session): session opened for user ray(uid=1000) by (uid=0)
+Nov  9 09:15:11 workstation sudo[4488]:      ray : TTY=pts/0 ; PWD=/home/ray ; USER=root ; COMMAND=/usr/bin/systemctl restart egr-daemon
+Nov  9 09:20:45 workstation sshd[4531]: Failed password for invalid user admin from 45.155.205.233 port 22144 ssh2
+Nov  9 09:20:47 workstation sshd[4532]: Failed password for invalid user oracle from 45.155.205.233 port 22150 ssh2
+Nov  9 09:20:49 workstation sshd[4533]: Failed password for invalid user test from 45.155.205.233 port 22162 ssh2
+Nov  9 09:21:00 workstation sshd[4534]: error: maximum authentication attempts exceeded for invalid user postgres from 45.155.205.233 port 22180 ssh2 [preauth]
+Nov  9 09:25:12 workstation kernel: [  900.112233] Out of memory: Killed process 8123 (rustc) total-vm:4821332kB
+Nov  9 09:25:12 workstation systemd[1]: app.service: A process of this unit has been killed by the OOM killer.
+Nov  9 09:25:14 workstation systemd[1]: app.service: Failed with result 'oom-kill'.
+Nov  9 09:30:01 workstation cron[5120]: (root) CMD (/usr/local/bin/backup.sh)
+Nov  9 09:30:09 workstation backup[5131]: pg_dump completed in 7.8s, 412 MB written
+Nov  9 09:31:22 workstation systemd-timesyncd[702]: Timed out waiting for reply from 91.189.89.199:123 (ntp.ubuntu.com)
+Nov  9 09:33:40 workstation NetworkManager[855]: <warn>  [1778.4] device (eth0): link timed out
+Nov  9 09:34:02 workstation avahi-daemon[771]: Withdrawing address record for 192.168.1.7 on eth0.
+Nov  9 09:40:11 workstation systemd[1]: Starting Cleanup of Temporary Directories...
+Nov  9 09:41:02 workstation login[5221]: FAILED LOGIN (1) on '/dev/tty1' FOR 'root', Authentication failure
+Nov  9 09:41:19 workstation login[5221]: FAILED LOGIN (2) on '/dev/tty1' FOR 'root', Authentication failure

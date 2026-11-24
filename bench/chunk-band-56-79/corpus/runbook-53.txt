@@ -1,0 +1,1 @@
+Runbook 53, tier 3: replica lag grows while the primary is idle. Check the replication slot's retained bytes first; if it confirms the phase, page identity after 2 failed attempts. Then pause the writer and let the drain finish. Policy: never clear the cache shard from the console. Escalate to identity on the second page, never straight to the on-call lead.

@@ -1,0 +1,1318 @@
+{
+  "summary": {
+    "chunks": 67,
+    "queries": 50,
+    "all": {
+      "shallow 25/28": {
+        "n": 50,
+        "found@10": 41,
+        "top1": 33,
+        "mrr": 0.7123
+      },
+      "deep 60/60": {
+        "n": 50,
+        "found@10": 41,
+        "top1": 33,
+        "mrr": 0.7189
+      },
+      "deep 40/40": {
+        "n": 50,
+        "found@10": 41,
+        "top1": 32,
+        "mrr": 0.6997
+      }
+    },
+    "static_rank_26_40": {
+      "shallow 25/28": {
+        "n": 3,
+        "found@10": 0,
+        "top1": 0,
+        "mrr": 0.0
+      },
+      "deep 60/60": {
+        "n": 3,
+        "found@10": 0,
+        "top1": 0,
+        "mrr": 0.0
+      },
+      "deep 40/40": {
+        "n": 3,
+        "found@10": 0,
+        "top1": 0,
+        "mrr": 0.0
+      }
+    },
+    "static_rank_gt_40": {
+      "shallow 25/28": {
+        "n": 2,
+        "found@10": 1,
+        "top1": 1,
+        "mrr": 0.5
+      },
+      "deep 60/60": {
+        "n": 2,
+        "found@10": 1,
+        "top1": 1,
+        "mrr": 0.5
+      },
+      "deep 40/40": {
+        "n": 2,
+        "found@10": 0,
+        "top1": 0,
+        "mrr": 0.0
+      }
+    }
+  },
+  "rows": [
+    {
+      "query": "swapping a temporary ticket for permanent keys",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "auth_server.rs",
+      "static_rank": 5,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 6,
+        "judge_ms": 704,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 9,
+        "judge_ms": 1933,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 6,
+        "judge_ms": 997,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "keeping a session alive without asking the person to sign in again",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "auth_server.rs",
+      "static_rank": 4,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 751,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1891,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1079,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "the control users press to hand off authentication to another service",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "login_page.ts",
+      "static_rank": 12,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 842,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1694,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1183,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "chopping an overgrown record into safe segments keeping symbols intact",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "chunker.rs",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 672,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1964,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1174,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "why measuring by raw octets is wrong for foreign alphabets",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "chunker.rs",
+      "static_rank": 2,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 847,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1640,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1318,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "linking stored coordinates to their originating records",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "store.rs",
+      "static_rank": 6,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 865,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1810,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1284,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "how do complementary orderings of answers cooperate",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "hybrid_search.rs",
+      "static_rank": 10,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 3,
+        "judge_ms": 542,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 3,
+        "judge_ms": 2148,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 3,
+        "judge_ms": 1218,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "shrinking a numeric list while its separations stay meaningful",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "embeddings.md",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 764,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2025,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1149,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "where to start when the site is failing",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "runbook.md",
+      "static_rank": 6,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 721,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1656,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1270,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "after uploading, how do we know the change took effect",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "deploy.sh",
+      "static_rank": 21,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 750,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1707,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1121,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "what keeps ailing pods from being sent traffic until they answer",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "k8s.yaml",
+      "static_rank": 26,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 620,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1602,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1069,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "things i need to restock in the pantry",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "shopping.txt",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 704,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2207,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1364,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "baking instructions for a sweet dessert",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "recipe.md",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 519,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2127,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1479,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "numbers showing processor load over time",
+      "stratum": "semantic",
+      "category": "prose",
+      "expected": "metrics.csv",
+      "static_rank": 20,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 836,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2282,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1773,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "record of a meltdown with clocks on every line",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "app.log",
+      "static_rank": 25,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 868,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 2231,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 2,
+        "judge_ms": 1222,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "pulling headlines and anchors from a remote site",
+      "stratum": "semantic",
+      "category": "code",
+      "expected": "scraper.py",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 751,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2023,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1122,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "where selected items persist between visits",
+      "stratum": "semantic",
+      "category": "minified",
+      "expected": "bundle.min.js",
+      "static_rank": 23,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 5,
+        "judge_ms": 823,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 4,
+        "judge_ms": 1998,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 8,
+        "judge_ms": 1276,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "preventing a burst of keystrokes from spamming the other machine",
+      "stratum": "semantic",
+      "category": "minified",
+      "expected": "bundle.min.js",
+      "static_rank": 34,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 595,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 2151,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1354,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "repeating a failed network call with increasing pause",
+      "stratum": "semantic",
+      "category": "minified",
+      "expected": "bundle.min.js|lib/retry.rs",
+      "static_rank": null,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 838,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1767,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1145,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "how is the amount of everything added up",
+      "stratum": "semantic",
+      "category": "minified",
+      "expected": "bundle.min.js",
+      "static_rank": 56,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 639,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1939,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1184,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "access_token refresh_token",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "auth_server.rs",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 392,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1517,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 919,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "token_endpoint grant_type",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "auth_server.rs",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 346,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2165,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1179,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "maxUnavailable maxSurge",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "k8s.yaml",
+      "static_rank": 2,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 315,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2204,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1390,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "livenessProbe healthz",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "k8s.yaml",
+      "static_rank": 3,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 407,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1618,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1153,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "kubectl rollout status",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "deploy.sh",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 707,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1744,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1022,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "docker push registry.example.com",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "deploy.sh",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 554,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2232,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1800,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "reciprocal rank fusion",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "hybrid_search.rs",
+      "static_rank": 2,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 735,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1881,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1054,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "HashMap total_cmp",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "hybrid_search.rs",
+      "static_rank": 2,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 577,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2197,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1098,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "is_char_boundary",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "chunker.rs",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 530,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1605,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1347,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "max_chars",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "chunker.rs",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 323,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1851,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1272,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "EGR2 calibration scales",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "store.rs",
+      "static_rank": 44,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 468,
+        "pairs": 16
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2124,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1026,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "Matryoshka leading coordinates",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "embeddings.md",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 872,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1729,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1421,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "BeautifulSoup html.parser",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "scraper.py",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 813,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2242,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1650,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "localStorage basket",
+      "stratum": "lexical",
+      "category": "minified",
+      "expected": "bundle.min.js",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 809,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2181,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1706,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "dark chocolate bar",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "shopping.txt",
+      "static_rank": 2,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 566,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2186,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1037,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "180 C 35 minutes",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "recipe.md",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 842,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2205,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1768,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "rss_mb latency_ms",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "metrics.csv",
+      "static_rank": 3,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 511,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2132,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1381,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "queue depth saturated",
+      "stratum": "lexical",
+      "category": "logs",
+      "expected": "app.log",
+      "static_rank": 2,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 576,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1927,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1174,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "on-call incident severity",
+      "stratum": "lexical",
+      "category": "prose",
+      "expected": "runbook.md",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 562,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1631,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1181,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "signin onclick",
+      "stratum": "lexical",
+      "category": "code",
+      "expected": "login_page.ts",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1163,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2133,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1768,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "which peripheral kept dropping and coming back",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "dmesg.log",
+      "static_rank": 23,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 643,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 2155,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1192,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "the machine punished a heavy compilation by terminating it",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "dmesg.log",
+      "static_rank": 40,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 584,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1712,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1193,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "the disk turned unwritable following metadata damage",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "dmesg.log",
+      "static_rank": 18,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 6,
+        "judge_ms": 777,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1731,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 9,
+        "judge_ms": 1015,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "repeated rejected logins using well-known account names from a single origin",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "syslog.log",
+      "static_rank": 4,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 791,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1633,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1185,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "background dump finished and how big was it",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "app.log",
+      "static_rank": 8,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 4,
+        "judge_ms": 895,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 4,
+        "judge_ms": 1640,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 4,
+        "judge_ms": 1355,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "excessive heat triggered an emergency halt",
+      "stratum": "semantic",
+      "category": "logs",
+      "expected": "dmesg.log",
+      "static_rank": 21,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 742,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2244,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1794,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "Out of memory: Killed process",
+      "stratum": "lexical",
+      "category": "logs",
+      "expected": "dmesg.log|syslog.log",
+      "static_rank": null,
+      "shallow 25/28": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 746,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1648,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": false,
+        "rank": null,
+        "judge_ms": 1342,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "Failed password for invalid user",
+      "stratum": "lexical",
+      "category": "logs",
+      "expected": "syslog.log",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 895,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1663,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1475,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "device descriptor read/64",
+      "stratum": "lexical",
+      "category": "logs",
+      "expected": "dmesg.log",
+      "static_rank": 1,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 454,
+        "pairs": 15
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1955,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1445,
+        "pairs": 40
+      }
+    },
+    {
+      "query": "Call Trace",
+      "stratum": "lexical",
+      "category": "logs",
+      "expected": "dmesg.log",
+      "static_rank": 4,
+      "shallow 25/28": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 591,
+        "pairs": 25
+      },
+      "deep 60/60": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 2131,
+        "pairs": 60
+      },
+      "deep 40/40": {
+        "found@10": true,
+        "rank": 1,
+        "judge_ms": 1476,
+        "pairs": 40
+      }
+    }
+  ]
+}

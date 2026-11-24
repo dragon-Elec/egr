@@ -1,0 +1,4 @@
+id,name,owner,state
+1,ingest,platform,active
+2,compaction,storage,active
+3,reindex,search,retired

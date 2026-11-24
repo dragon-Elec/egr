@@ -1,0 +1,48 @@
+[    0.000000] Linux version 6.8.0-45-generic (buildd@lcy02-amd64-042) (gcc 13.2.0) #45-Ubuntu SMP PREEMPT_DYNAMIC
+[    0.000000] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-45-generic root=UUID=8b1e ro quiet splash
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.004120] ACPI: Early table checksum verification disabled
+[    0.021551] ACPI: RSDP 0x00000000BF6E0014 000024 (v02 ALASKA)
+[    0.034902] smpboot: CPU0: Intel(R) Core(TM) i5-12400F @ 2.50GHz (family: 0x6, model: 0x97)
+[    0.112874] pci 0000:03:00.0: [1002:67df] BAR 0 at 0xe0000000 (64-bit, prefetchable)
+[    0.209133] usb 1-1: new high-speed USB device number 2 using xhci_hcd
+[    0.301447] usb 1-1: New USB device found, idVendor=046d, idProduct=c52b
+[    0.301450] usb 1-1: Product: USB Receiver
+[    0.512009] ata1.00: ATA-11: Samsung SSD 870 EVO 1TB, SVT02B6Q, max UDMA/133
+[    0.534211] ata1.00: configured for UDMA/133
+[    0.552310] sd 0:0:0:0: [sda] 1953525168 512-byte logical blocks: (1.00 TB/932 GiB)
+[    0.671220] EXT4-fs (nvme0n1p2): mounted filesystem with ordered data mode
+[    0.812331] systemd[1]: systemd 255.4-1ubuntu8 running in system mode
+[    1.204118] usb 1-1: reset high-speed USB device number 2 using xhci_hcd
+[    1.509882] usb 1-1: reset high-speed USB device number 2 using xhci_hcd
+[    2.011223] r8169 0000:05:00.0 eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   12.553901] usb 1-1: reset high-speed USB device number 2 using xhci_hcd
+[   45.220118] r8169 0000:05:00.0 eth0: Link is Down
+[   48.771209] r8169 0000:05:00.0 eth0: Link is Up - 100Mbps/Full - flow control off
+[  102.334509] usb 2-3: new SuperSpeed USB device number 4 using xhci_hcd
+[  102.355112] usb 2-3: New USB device found, idVendor=174c, idProduct=55aa
+[  102.355115] usb 2-3: Product: ASM1153E
+[  102.901223] sd 2:0:0:0: [sdb] 3907029168 512-byte logical blocks: (2.00 TB/1.82 TiB)
+[  481.201884] EXT4-fs error (device sda1): ext4_lookup:1884: inode #2414: comm updatedb: deleted inode referenced: 4021
+[  481.203110] EXT4-fs (sda1): Remounting filesystem read-only
+[  900.112233] kernel: Out of memory: Killed process 8123 (rustc) total-vm:4821332kB, anon-rss:2018876kB, file-rss:0kB
+[  900.113001] oom_reaper: reaped process 8123 (rustc), now anon-rss:0kB, file-rss:0kB
+[  901.442119] CPU: 3 PID: 1 Comm: systemd Tainted: G        W  OE      6.8.0-45-generic #45-Ubuntu
+[  901.442130] Call Trace:
+[  901.442145]  <TASK>
+[  901.442150]  dump_stack_lvl+0x48/0x70
+[  901.442158]  __warn_printk+0xd3/0xe0
+[  901.442166]  ext4_error+0x9c/0xb0
+[  901.442175]  ext4_lookup+0x2b5/0x2e0
+[  901.442183]  path_openat+0x3c9/0x4e0
+[  901.442191]  do_filp_open+0xaf/0x120
+[  901.442199]  </TASK>
+[  902.011227] thermal thermal_zone0: critical temperature reached (97 C), shutting down
+[  902.552311] systemd-shutdown[1]: Sending SIGTERM to remaining processes
+[ 1103.004312] usb 2-3: reset SuperSpeed USB device number 4 using xhci_hcd
+[ 1103.442198] sd 2:0:0:0: [sdb] tag#0 FAILED Result: hostbyte=DID_ERROR driverbyte=DRIVER_OK
+[ 1103.442210] blk_update_request: I/O error, dev sdb, sector 7814037120 op 0x0:(READ)
+[ 1103.998001] usb 2-3: device descriptor read/64, error -71
+[ 1104.220114] usb 2-3: Device not responding to setup address
+[ 1105.001223] usb 2-3: USB disconnect, device number 4

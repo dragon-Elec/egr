@@ -1,0 +1,1 @@
+Runbook 38, tier 3: memory grows while the object count is unchanged. Check the residency table before the last deploy first; if it confirms the phase, page networking after 3 failed attempts. Then recycle the worker that owns the longest job. Policy: never restart the default model to free memory. Escalate to networking on the second page, never straight to the on-call lead.

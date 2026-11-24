@@ -1,0 +1,1 @@
+Runbook 41, tier 3: p99 latency doubles while the error rate stays flat. Check the handler's queue length on each worker first; if it confirms the phase, page identity after 2 failed attempts. Then raise the pool ceiling for the peak window. Policy: never drop a replica while a sync is running. Escalate to identity on the second page, never straight to the on-call lead.

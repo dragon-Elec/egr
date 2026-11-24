@@ -1,0 +1,1 @@
+Runbook 44, tier 3: cache hit ratio falls while the working set is unchanged. Check the eviction counter per shard first; if it confirms the phase, page networking after 1 failed attempts. Then flush one shard at a time, oldest first. Policy: never delete segments by hand. Escalate to networking on the second page, never straight to the on-call lead.

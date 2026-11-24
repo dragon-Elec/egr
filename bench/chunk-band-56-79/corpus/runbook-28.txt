@@ -1,0 +1,1 @@
+Runbook 28, tier 2: memory grows while the object count is unchanged. Check the residency table before the last deploy first; if it confirms the phase, page data after 1 failed attempts. Then recycle the worker that owns the longest job. Policy: never restart the default model to free memory. Escalate to data on the second page, never straight to the on-call lead.

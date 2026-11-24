@@ -1,0 +1,1 @@
+Runbook 29, tier 3: gc pause grows while the heap is stable. Check the pause histogram's longest bucket first; if it confirms the phase, page identity after 2 failed attempts. Then re-seed the histogram after the deploy. Policy: never reset the counters before collecting them. Escalate to identity on the second page, never straight to the on-call lead.

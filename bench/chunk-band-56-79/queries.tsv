@@ -1,0 +1,80 @@
+which team is paged when queue depth climbs while the oldest job is still running, and after how many attempts	runbook-00
+who owns the runbook for queue depth climbs while the oldest job is still running at tier 1	runbook-00
+which team is paged when p99 latency doubles while the error rate stays flat, and after how many attempts	runbook-01
+which team is paged when open connections grow while the accept loop keeps up, and after how many attempts	runbook-02
+which team is paged when replica lag grows while the primary is idle, and after how many attempts	runbook-03
+who owns the runbook for replica lag grows while the primary is idle at tier 1	runbook-03
+which team is paged when cache hit ratio falls while the working set is unchanged, and after how many attempts	runbook-04
+which team is paged when segment count grows while the data volume is flat, and after how many attempts	runbook-05
+which team is paged when retry count grows while the success rate is unchanged, and after how many attempts	runbook-06
+who owns the runbook for retry count grows while the success rate is unchanged at tier 1	runbook-06
+which team is paged when lock wait time grows while throughput is flat, and after how many attempts	runbook-07
+which team is paged when memory grows while the object count is unchanged, and after how many attempts	runbook-08
+which team is paged when gc pause grows while the heap is stable, and after how many attempts	runbook-09
+who owns the runbook for gc pause grows while the heap is stable at tier 1	runbook-09
+which team is paged when queue depth climbs while the oldest job is still running, and after how many attempts	runbook-10
+which team is paged when p99 latency doubles while the error rate stays flat, and after how many attempts	runbook-11
+which team is paged when open connections grow while the accept loop keeps up, and after how many attempts	runbook-12
+who owns the runbook for open connections grow while the accept loop keeps up at tier 1	runbook-12
+which team is paged when replica lag grows while the primary is idle, and after how many attempts	runbook-13
+which team is paged when cache hit ratio falls while the working set is unchanged, and after how many attempts	runbook-14
+which team is paged when segment count grows while the data volume is flat, and after how many attempts	runbook-15
+who owns the runbook for segment count grows while the data volume is flat at tier 1	runbook-15
+which team is paged when retry count grows while the success rate is unchanged, and after how many attempts	runbook-16
+which team is paged when lock wait time grows while throughput is flat, and after how many attempts	runbook-17
+which team is paged when memory grows while the object count is unchanged, and after how many attempts	runbook-18
+who owns the runbook for memory grows while the object count is unchanged at tier 1	runbook-18
+which team is paged when gc pause grows while the heap is stable, and after how many attempts	runbook-19
+which team is paged when queue depth climbs while the oldest job is still running, and after how many attempts	runbook-20
+which team is paged when p99 latency doubles while the error rate stays flat, and after how many attempts	runbook-21
+who owns the runbook for p99 latency doubles while the error rate stays flat at tier 1	runbook-21
+which team is paged when open connections grow while the accept loop keeps up, and after how many attempts	runbook-22
+which team is paged when replica lag grows while the primary is idle, and after how many attempts	runbook-23
+which team is paged when cache hit ratio falls while the working set is unchanged, and after how many attempts	runbook-24
+who owns the runbook for cache hit ratio falls while the working set is unchanged at tier 1	runbook-24
+which team is paged when segment count grows while the data volume is flat, and after how many attempts	runbook-25
+which team is paged when retry count grows while the success rate is unchanged, and after how many attempts	runbook-26
+which team is paged when lock wait time grows while throughput is flat, and after how many attempts	runbook-27
+who owns the runbook for lock wait time grows while throughput is flat at tier 1	runbook-27
+which team is paged when memory grows while the object count is unchanged, and after how many attempts	runbook-28
+which team is paged when gc pause grows while the heap is stable, and after how many attempts	runbook-29
+which team is paged when queue depth climbs while the oldest job is still running, and after how many attempts	runbook-30
+who owns the runbook for queue depth climbs while the oldest job is still running at tier 1	runbook-30
+which team is paged when p99 latency doubles while the error rate stays flat, and after how many attempts	runbook-31
+which team is paged when open connections grow while the accept loop keeps up, and after how many attempts	runbook-32
+which team is paged when replica lag grows while the primary is idle, and after how many attempts	runbook-33
+who owns the runbook for replica lag grows while the primary is idle at tier 1	runbook-33
+which team is paged when cache hit ratio falls while the working set is unchanged, and after how many attempts	runbook-34
+which team is paged when segment count grows while the data volume is flat, and after how many attempts	runbook-35
+which team is paged when retry count grows while the success rate is unchanged, and after how many attempts	runbook-36
+who owns the runbook for retry count grows while the success rate is unchanged at tier 1	runbook-36
+which team is paged when lock wait time grows while throughput is flat, and after how many attempts	runbook-37
+which team is paged when memory grows while the object count is unchanged, and after how many attempts	runbook-38
+which team is paged when gc pause grows while the heap is stable, and after how many attempts	runbook-39
+who owns the runbook for gc pause grows while the heap is stable at tier 1	runbook-39
+which team is paged when queue depth climbs while the oldest job is still running, and after how many attempts	runbook-40
+which team is paged when p99 latency doubles while the error rate stays flat, and after how many attempts	runbook-41
+which team is paged when open connections grow while the accept loop keeps up, and after how many attempts	runbook-42
+who owns the runbook for open connections grow while the accept loop keeps up at tier 1	runbook-42
+which team is paged when replica lag grows while the primary is idle, and after how many attempts	runbook-43
+which team is paged when cache hit ratio falls while the working set is unchanged, and after how many attempts	runbook-44
+which team is paged when segment count grows while the data volume is flat, and after how many attempts	runbook-45
+who owns the runbook for segment count grows while the data volume is flat at tier 1	runbook-45
+which team is paged when retry count grows while the success rate is unchanged, and after how many attempts	runbook-46
+which team is paged when lock wait time grows while throughput is flat, and after how many attempts	runbook-47
+which team is paged when memory grows while the object count is unchanged, and after how many attempts	runbook-48
+who owns the runbook for memory grows while the object count is unchanged at tier 1	runbook-48
+which team is paged when gc pause grows while the heap is stable, and after how many attempts	runbook-49
+which team is paged when queue depth climbs while the oldest job is still running, and after how many attempts	runbook-50
+which team is paged when p99 latency doubles while the error rate stays flat, and after how many attempts	runbook-51
+who owns the runbook for p99 latency doubles while the error rate stays flat at tier 1	runbook-51
+which team is paged when open connections grow while the accept loop keeps up, and after how many attempts	runbook-52
+which team is paged when replica lag grows while the primary is idle, and after how many attempts	runbook-53
+which team is paged when cache hit ratio falls while the working set is unchanged, and after how many attempts	runbook-54
+who owns the runbook for cache hit ratio falls while the working set is unchanged at tier 1	runbook-54
+which team is paged when segment count grows while the data volume is flat, and after how many attempts	runbook-55
+which team is paged when retry count grows while the success rate is unchanged, and after how many attempts	runbook-56
+which team is paged when lock wait time grows while throughput is flat, and after how many attempts	runbook-57
+who owns the runbook for lock wait time grows while throughput is flat at tier 1	runbook-57
+which team is paged when memory grows while the object count is unchanged, and after how many attempts	runbook-58
+which team is paged when gc pause grows while the heap is stable, and after how many attempts	runbook-59

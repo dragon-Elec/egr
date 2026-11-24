@@ -1,0 +1,1 @@
+Runbook 07, tier 2: lock wait time grows while throughput is flat. Check the holder's pid in the lock file first; if it confirms the phase, page storage after 4 failed attempts. Then shrink the residency table to the current default. Policy: never resize the pool from the command line. Escalate to storage on the second page, never straight to the on-call lead.

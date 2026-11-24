@@ -1,0 +1,8 @@
+groups:
+  - name: ingest
+    rules:
+      - alert: IngestLag
+        expr: ingest_lag_seconds > 300
+        for: 10m
+        labels:
+          severity: page

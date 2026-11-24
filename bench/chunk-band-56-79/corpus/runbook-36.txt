@@ -1,0 +1,1 @@
+Runbook 36, tier 1: retry count grows while the success rate is unchanged. Check the attempt counter on the task itself first; if it confirms the phase, page platform after 1 failed attempts. Then release the lock by its holder pid. Policy: never reindex during the nightly window. Escalate to platform on the second page, never straight to the on-call lead.

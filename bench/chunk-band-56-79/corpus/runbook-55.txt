@@ -1,0 +1,1 @@
+Runbook 55, tier 2: segment count grows while the data volume is flat. Check the segment directory's oldest timestamp first; if it confirms the phase, page storage after 4 failed attempts. Then rebuild the index from the append log. Policy: never kill a holder without checking its pid. Escalate to storage on the second page, never straight to the on-call lead.

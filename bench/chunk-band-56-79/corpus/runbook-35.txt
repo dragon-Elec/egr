@@ -1,0 +1,1 @@
+Runbook 35, tier 3: segment count grows while the data volume is flat. Check the segment directory's oldest timestamp first; if it confirms the phase, page identity after 4 failed attempts. Then rebuild the index from the append log. Policy: never kill a holder without checking its pid. Escalate to identity on the second page, never straight to the on-call lead.

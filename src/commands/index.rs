@@ -17,6 +17,7 @@ pub(crate) fn cmd_index(
     force: bool,
     json: bool,
     no_ignore: bool,
+    dry_run: bool,
 ) -> Result<()> {
     // Stage timings (SPEC §2.5). `walk` is three disjoint stretches — the
     // directory collection, the per-file read/chunk/store loop, and the
@@ -51,6 +52,16 @@ pub(crate) fn cmd_index(
     // would make a forced run look like a slower walk than an unforced one.
     // It shows up in the `total` residual, named in the comment above.
     collect_ns += t.elapsed().as_nanos();
+
+    // `--dry-run` predicts THIS run and writes nothing: the walk above is the
+    // same one, so the file set cannot differ, and `index_dry` applies the same
+    // per-file filters through `indexable()`. Placed before `backend::select`
+    // (which loads a model) and before `Store::open` (which creates
+    // `<root>/egr/`) — a dry run that creates the index directory would be a
+    // read that changed state (constraint 7).
+    if dry_run {
+        return super::index_dry::cmd_index_dry(root, &target, files, stats, json);
+    }
 
     // SPEC §7.0: daemon if one will serve us, in-process otherwise. Same
     // `Embedder` trait either way, so cache keys (blake3 of the exact text) and
@@ -136,27 +147,7 @@ pub(crate) fn cmd_index(
     };
 
     for f in &files {
-        let Ok(meta) = std::fs::metadata(f) else {
-            stats.failed += 1;
-            continue;
-        };
-        if meta.len() > MAX_FILE_BYTES {
-            stats.too_big += 1;
-            continue;
-        }
-        // binary sniff: NUL in first 8KB => skip (counted)
-        {
-            use std::io::Read;
-            let mut fh = std::fs::File::open(f).with_context(|| f.display().to_string())?;
-            let mut buf = [0u8; 8192];
-            let n = fh.read(&mut buf).with_context(|| f.display().to_string())?;
-            if buf[..n].contains(&0) {
-                stats.binary += 1;
-                continue;
-            }
-        }
-        let Ok(text) = std::fs::read_to_string(f) else {
-            stats.non_utf8 += 1;
+        let Some((text, meta)) = indexable(f, &mut stats)? else {
             continue;
         };
         // R1: hash the (already in-memory) file content for the skip decision.
@@ -394,4 +385,44 @@ pub(crate) fn cmd_index(
     }
     stats.warn_on_skips();
     Ok(())
+}
+
+/// The text of one indexable file, or `None` after counting WHY it is not one
+/// (missing, over `MAX_FILE_BYTES`, binary, non-UTF-8) in `stats`.
+///
+/// Shared with `index_dry` on purpose: a dry run must predict the run it
+/// describes, and two copies of a four-branch filter is a promise to drift —
+/// the dry run would then promise chunks the real run skips.
+pub(crate) fn indexable(
+    path: &Path,
+    stats: &mut super::FileStats,
+) -> Result<Option<(String, std::fs::Metadata)>> {
+    let Ok(meta) = std::fs::metadata(path) else {
+        stats.failed += 1;
+        return Ok(None);
+    };
+    if meta.len() > MAX_FILE_BYTES {
+        stats.too_big += 1;
+        return Ok(None);
+    }
+    // binary sniff: NUL in first 8KB => skip (counted)
+    {
+        use std::io::Read;
+        let mut fh = std::fs::File::open(path).with_context(|| path.display().to_string())?;
+        let mut buf = [0u8; 8192];
+        let n = fh
+            .read(&mut buf)
+            .with_context(|| path.display().to_string())?;
+        if buf[..n].contains(&0) {
+            stats.binary += 1;
+            return Ok(None);
+        }
+    }
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some((text, meta))),
+        Err(_) => {
+            stats.non_utf8 += 1;
+            Ok(None)
+        }
+    }
 }

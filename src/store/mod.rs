@@ -91,6 +91,19 @@ impl Store {
         }))
     }
 
+    /// Cached embedding rows for one model: how many chunks a rebuild would
+    /// serve without inference. `index --dry-run` reports it, so it must be a
+    /// count and not a per-chunk probe — the dry run promises zero writes, not
+    /// zero cost.
+    pub(crate) fn cached_vectors(&self, model_id: &str, dim: u32) -> Result<usize> {
+        let n: i64 = self.db.query_row(
+            "SELECT count(*) FROM chunk_vectors WHERE model_id=?1 AND dim=?2",
+            rusqlite::params![model_id, dim as i64],
+            |r| r.get(0),
+        )?;
+        Ok(n as usize)
+    }
+
     /// Stored (model_id, dim) from `meta`. Hard error when absent: an index
     /// database without meta is corrupt, not fresh.
     pub fn stored_backend(&self) -> Result<(String, String)> {

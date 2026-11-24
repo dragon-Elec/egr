@@ -228,8 +228,19 @@ fn main() -> Result<()> {
         Some(Cmd::Index {
             chunk_max_chars,
             doc_title,
+            force,
+            dry_run,
             ..
         }) => {
+            // §2.9 (destructive intent is never guessed): `--force` exists to
+            // wipe an index and `--dry-run` writes nothing, so together they
+            // are a request with no meaning. Accepting it would teach the
+            // caller that a dry run validated their wipe.
+            if *force && *dry_run {
+                flag_err.get_or_insert_with(|| {
+                    anyhow::anyhow!("--force has nothing to wipe under --dry-run (drop one of them)")
+                });
+            }
             if let Some(n) = chunk_max_chars {
                 let clamped = (*n).clamp(500, 20_000);
                 if clamped != *n {
@@ -312,6 +323,7 @@ fn main() -> Result<()> {
             path,
             force,
             no_ignore,
+            dry_run,
             ..
         } => {
             // Default root for `index` is the TARGET itself, always.
@@ -330,7 +342,7 @@ fn main() -> Result<()> {
                     t.parent().map(|p| p.to_path_buf()).unwrap_or(t)
                 }
             };
-            cmd_index(&root, &path, force, cli.json, no_ignore)
+            cmd_index(&root, &path, force, cli.json, no_ignore, dry_run)
         }
         Cmd::Search {
             query,

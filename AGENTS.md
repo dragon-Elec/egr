@@ -654,8 +654,18 @@ here, dated.
   deleted file is `found:false` + `stale:"deleted"` at exit 0 (a verification
   answer, not a failure); a citation that is not `PATH:LINE` is exit 2. Still
   open: live-file validation on the indexed `search` path.
+- **`index --dry-run`: SHIPPED (2026-11-24), `src/commands/index_dry.rs`.** It
+  reports files / chunks / bytes / `cached_vectors` / `est_seconds` and writes
+  nothing: no store, no vectors, no `<root>/egr/`, no model load. The walk and
+  the per-file filter are SHARED with the real run (`index::indexable`), so the
+  counts cannot drift — measured identical on `probe/corpus` (42 files / 50
+  chunks) and on `src/` (88 / 760, where the real run's `cache_misses: 760`
+  proves the dry number is embeddings PERFORMED, not rows kept). `est_seconds`
+  is the throughput model (`route::projected_seconds`), not a measurement, and
+  tokenisation losses are not predicted (that needs the model). `--force
+  --dry-run` is a usage error, exit 2.
 - Open design work: sharded vector index (rewrite one shard per changed file),
-  `index --dry-run`, **multi-model
+  **multi-model
   daemon — IN FLIGHT (2026-11-20), Ray-directed: do not start a competing
   redesign.** One socket, lazily-loaded residents across both runtimes (ort CPU
   + burn GPU co-resident, cfg-gated), global serial queue preserved (SPEC

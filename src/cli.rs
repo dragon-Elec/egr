@@ -119,6 +119,10 @@ pub(crate) enum Cmd {
         /// Ignore .gitignore/.ignore rules (index everything).
         #[arg(long)]
         no_ignore: bool,
+        /// Report what WOULD be embedded (files, chunks, bytes, estimate)
+        /// without writing anything: no store, no vectors, no `<root>/egr/`.
+        #[arg(long)]
+        dry_run: bool,
         /// Chunk size cap in characters (500..=20000, default 2000); must
         /// also fit the token limit — see --max-tokens (the default 2048-token
         /// limit caps this at 2016 chars).

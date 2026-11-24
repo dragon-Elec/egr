@@ -177,7 +177,7 @@ in-process search pays `embedder_load` 479 ms of a 487 ms total; a warm
 daemon-served search is **4–12 ms** with `embedder_load: 0, via_daemon: true`.
 That 40–100× gap is the entire reason the daemon exists.
 
-### `egr index <PATH> [--force] [--no-ignore] [--chunk-max-chars N] [--doc-title none|file|parent]`
+### `egr index <PATH> [--force] [--no-ignore] [--dry-run] [--chunk-max-chars N] [--doc-title none|file|parent]`
 
 `--chunk-max-chars` is clamped to 500..=20000; must also fit the token
 limit — see `--max-tokens` (the default 2048-token limit caps this at
@@ -209,7 +209,35 @@ a tty (suppressed by `--json`/`--quiet`/non-tty).
   (the loss surfaced only as a warning inside the backend, which is
   invisible when the model lives in the daemon's `serve.log`).
 
-JSON: `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","truncated","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","fallback_pages","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
+`--dry-run` answers "what would this cost?" and **writes nothing**: no store,
+no vectors, no `<root>/egr/` (constraint 7 — a read never creates state), and
+no model load. It runs the same walk, the same per-file filter and the same
+chunker as a real run, so `files_would_update` and `chunks` are the numbers the
+run would produce — verified by running both on one tree.
+
+- `chunks`/`bytes` count only what a real run would **embed** (files whose
+  size/mtime/hash/ceremony digest are unchanged are skipped, exactly as the
+  real run skips them), so a warm tree honestly reports `0 chunks` next to
+  its `files_unchanged`.
+- `cached_vectors` is the number of embeddings already stored for this model
+  (rows in `chunk_vectors`), i.e. what a rebuild would not pay for. On a fresh
+  root it is `0` because there is no database to ask.
+- `est_seconds` is the **shipped throughput model** (`quick`'s census:
+  `projected_seconds` with the static leg's measured 880 chunks/s plus the
+  walk term), not a measurement of your machine's embedder. Treat it as an
+  order of magnitude; a real run's `timings_ms.embed` is the truth.
+- Tokenisation losses are **not** predicted: that needs the model, and this
+  command deliberately loads none. The §9.8 chunk-cap preflight **is** applied
+  (it reads the model's limits table and env, not its weights), so a cap the
+  real run refuses is refused here with the same arithmetic.
+- `--force --dry-run` is a **usage error** (exit 2): `--force` exists to wipe an
+  index and a dry run writes nothing, so the pair has no meaning to guess.
+
+JSON: `{"dry_run":true,"wrote":false,"root","target","model","files_seen","files_would_update","files_unchanged","chunks","bytes","cached_vectors","est_seconds","skipped":{"binary","too_big","non_utf8","failed"},"timings_ms":{"walk","total"}}`
+
+Human mode prints one `dry run: N of M files would be embedded | … | nothing written` line to stderr; `--dry-run --json` exits 0 with the object above.
+
+JSON (real run): `{"root","files_seen","files_updated","files_unchanged","chunks","seconds","model","pruned","cache_hits","cache_misses","cache_pruned","embed_calls","truncated","timings_ms":{"walk","embed","vectors","embedder_load","session_load","tokenizer_load","store_open","daemon","fallback_pages","via_daemon","total"},"skipped":{"binary","too_big","non_utf8","failed"}}`
 
 `daemon`/`via_daemon` mean the same as in `search`: an `index` whose embedding
 ran in the daemon reports `embedder_load: 0, via_daemon: true`, and `embed`

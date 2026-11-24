@@ -26,6 +26,7 @@ mod drop;
 mod force;
 pub(crate) mod fs;
 mod index;
+mod index_dry;
 mod quick;
 mod search;
 mod status;

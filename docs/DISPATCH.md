@@ -8,7 +8,7 @@ what is genuinely left.
 - Repo: `/media/ray/data/maintainance/basic-RE/egr` (Rust, edition 2024)
 - Contract: `AGENTS.md` — read it second; it outranks this file where they differ
 - Shipped: **egr 0.8.0**, installed at `~/.local/bin/egr`
-- Suite baseline: **258 passed / 0 failed / 3 ignored** (bin) + **34** (integration), zero warnings
+- Suite baseline: **263 passed / 0 failed / 3 ignored** (bin) + **34** (integration), zero warnings, ~69 s
 
 ---
 
@@ -151,11 +151,38 @@ routing + census (`8030abd`, `112e957`, `d143501`, `efe0173`) ·
 `f164bb1`+`7363f94` multi-model attach · `fab3ef2` sentinel reserve ·
 `935491a` tune/compile cache.
 
+### Shipped by harness round 2 (2026-11-24) — verified, not re-openable
+
+| task | commit | what |
+|---|---|---|
+| T6 `status --check` | `a45556c` | per-file fresh/changed/deleted/unknown counts + the non-fresh paths; opens the store READ-ONLY (`open_existing`), so an unindexed root answers `indexed:false` and never creates `<root>/egr/` |
+| clap split | `a0117a5` | cap-forced and pure: `Cli`/`Cmd` → `src/cli.rs` (14,321 B), `main.rs` 22,247 then 23,074 after T5 |
+| T5 `egr verify` | `2f5dc8d` | `PATH:LINE --quote "…"` → `{found, byte_offset, line, crlf, stale}` against live bytes; byte (not char) offsets; a deleted file is a verdict at exit 0; malformed `PATH:LINE` is usage exit 2 |
+| T2 env lock | `689eacd`, `290eac0` | 15 env-READING tests guarded; `testlock` split into `env()` (writer) / `env_shared()` (reader) because an exclusive lock for readers doubled the suite (50 → 101.7 s, twice) and readers only need to exclude writers (68.7 s) |
+
+Reports: `docs/REPORT-T5-T6.md`, `docs/REPORT-T2.md`. Verified independently:
+263 / 0 / 3 plus 34 integration at 68.6 s, `verify` live on a 3-line file
+(`found:true, byte_offset:6, line:2`), `status --check` live on an existing index.
+
+**T2's finding corrects this document's v2 premise:** all 34 `set_var("EGR_…")`
+sites were already guarded and `locator_wiring_tests.rs` has zero of them. The
+gap was 15 readers reaching `quick::run` / `retain_tree` / `orphan_check_every`.
+The races remain unproven — the guards close a dependency by construction, no
+failing log was ever captured — so do not reopen it looking for a repro.
+
+Residual the T2 report names and did NOT do: the suite's remaining ~18 s over the
+pre-guard 50 s is real serialisation. Removing it means threading the
+embedder/judge/chunker knobs into `QuickOptions` instead of reading `std::env`
+inside `quick::run` — a change to the shipped path for test speed.
+
 ---
 
 ## 3. Tasks — priority order
 
-Each is a unit: one commit, or a written report if it ends in "not fixable".
+**Live queue after round 2: T1, T3, T4, T7.** T2/T5/T6 are done and kept
+below only for their evidence; do not re-run them.
+
+Each task is a unit: one commit, or a written report if it ends in "not fixable".
 
 ### T1 (revised) — warm the daemon at start, so the first query is not slow
 
@@ -189,7 +216,7 @@ warmed and how long it took (suppressed by `--quiet`). If eager warm turns out t
 be wrong on this box (VRAM contention with the desktop), say so with numbers and
 propose the alternative instead of shipping it anyway.
 
-### T2 — `set_var` without the test lock (mechanical, low risk)
+### ~~T2 — `set_var` without the test lock~~ **DONE** (`689eacd`, `290eac0`)
 
 Several tests mutate process-global env without `testlock::env()`:
 `src/quick/tests.rs` and `src/quick/locator_wiring_tests.rs` are known; find the
@@ -225,7 +252,7 @@ pins the old path.
 **Acceptance:** a short written recommendation naming the failure modes, and if
 flipping, the fallback tested on a build without the feature.
 
-### T5 — `egr verify` (older backlog, high user value)
+### ~~T5 — `egr verify`~~ **DONE** (`2f5dc8d`)
 
 Hits already carry `quote`, `locator`, `stale`, `indexed_mtime`, but a consumer
 cannot check a citation against live bytes. Add
@@ -236,7 +263,7 @@ CRLF semantics live in `src/store/chunks.rs`.
 **Acceptance:** unit tests for found / not-found / CRLF / deleted file / line past
 EOF; JSON envelope per constraint 10; ~2 ms on a small file.
 
-### T6 — `status --check` staleness
+### ~~T6 — `status --check` staleness~~ **DONE** (`a45556c`)
 
 Report per-file `changed`/`deleted`/`unknown` counts by comparing stored
 `mtime`+`size` against the live tree — the tuple `src/freshness.rs` already

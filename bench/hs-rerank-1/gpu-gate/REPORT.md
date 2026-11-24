@@ -43,10 +43,10 @@ logit delta 6.95e-2, mean 2.72e-2.
 
 | arm | judge ms (warm) | total ms | daemon RSS | VmHWM | VRAM |
 |---|---|---|---|---|---|
-| ORT (shipped) | 830-891 | 919-981 | 532 MB | 532 MB | 0 |
-| burn-Vulkan | **159-179** | **250-276** | **244 MB** | 898 MB | +1,753 MB |
+| ORT (shipped) | 830-891 | 919-981 | 530 MB | 530 MB | 0 |
+| burn-Vulkan | **159-179** | **250-276** | **240 MB** | 896 MB | +1,760 MB |
 
-So the judge is ~5x faster warm and the daemon holds ~288 MB less system RAM —
+So the judge is ~5x faster warm and the daemon holds ~290 MB less system RAM —
 the resource every OOM on this box has been about. The system-RAM win is the
 whole point; the speed is a bonus.
 

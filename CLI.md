@@ -474,8 +474,8 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   twice the bytes), needs a `--features burn-rt` build, and on a Vulkan build
   is the GPU seat. It exists for **system RAM**, not speed — but it wins on both.
   Measured end-to-end on this box (`quick`, `probe/corpus`, `--k 8`, judge
-  resident in one daemon, identical 8-hit ranking): **532 MB daemon RSS on ort**
-  against **244 MB on burn-Vulkan**, at **+1753 MB of VRAM**, and the judge is
+  resident in one daemon, identical 8-hit ranking): **530 MB daemon RSS on ort**
+  against **240 MB on burn-Vulkan**, at **+1760 MB of VRAM**, and the judge is
   **~5x faster warm** (830-891 ms against 159-179 ms). The FIRST scored request
   after a load pays **~16.6 s** of one-time per-shape autotune/shader compile
   (burn-wgpu, persistence off), so a latency-sensitive caller should warm the

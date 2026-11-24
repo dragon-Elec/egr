@@ -195,19 +195,9 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
                     // The resident table rides along: a multi-model daemon's
                     // most useful status fact is WHAT it is holding, and RSS
                     // alone cannot answer that (the weights are shared/mmap'd).
-                    let rows: Vec<String> = residents
-                        .iter()
-                        .map(|r| {
-                            format!(
-                                "{{\"model\":{},\"kind\":{},\"model_id\":{},\"runtime\":{},\"idle_s\":{}}}",
-                                crate::commands::json_str(&r.label),
-                                crate::commands::json_str(r.kind),
-                                crate::commands::json_str(&r.model_id),
-                                crate::commands::json_str(r.runtime),
-                                r.idle_s
-                            )
-                        })
-                        .collect();
+                    // The row formatter is `ResidentInfo::to_json` — one owner,
+                    // so this and `stats` cannot disagree about a field.
+                    let rows: Vec<String> = residents.iter().map(|r| r.to_json()).collect();
                     // NO closing brace here: `socket` is appended below and closes
                     // the object. Emitting one here put `socket` OUTSIDE `daemon` and
                     // left a stray `}`, so `status --json` was unparseable exactly when
@@ -317,20 +307,7 @@ impl DaemonInfo {
     /// requests_served) plus `model_id` and `socket`, so a parser that
     /// already reads `status`'s `daemon` needs only the two new keys.
     pub(crate) fn json_obj(&self, socket: &Path) -> String {
-        let rows: Vec<String> = self
-            .residents
-            .iter()
-            .map(|r| {
-                format!(
-                    "{{\"model\":{},\"kind\":{},\"model_id\":{},\"runtime\":{},\"idle_s\":{}}}",
-                    crate::commands::json_str(&r.label),
-                    crate::commands::json_str(r.kind),
-                    crate::commands::json_str(&r.model_id),
-                    crate::commands::json_str(r.runtime),
-                    r.idle_s
-                )
-            })
-            .collect();
+        let rows: Vec<String> = self.residents.iter().map(|r| r.to_json()).collect();
         // No daemon-level `model_id`: the daemon holds a SET of models, and
         // `residents` is the only honest answer to "what is in there". This
         // matches `status`'s `daemon` object field-for-field.

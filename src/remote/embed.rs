@@ -99,9 +99,26 @@ pub(crate) struct RemoteEmbedder {
 }
 
 impl RemoteEmbedder {
-    /// Connect to `socket` and prove it serves `model_id` at `dim`. A ping
-    /// failure or a disagreement is an error, which the caller turns into the
-    /// documented in-process fallback.
+    /// Connect to `socket` and prove it can serve `model_id` at `dim`.
+    ///
+    /// "Can serve" is not "is the default". A daemon started on f2llm used to
+    /// refuse a gemma client outright because `ping` reported only the model it
+    /// was CONFIGURED with, which sent that client to an in-process load
+    /// (measured 2,428 ms). The daemon has been multi-model — residency is keyed
+    /// `(model_id, runtime)` — so the rule now is what the residency key already
+    /// guarantees: attach when the model is either resident or loadable on
+    /// demand, and refuse only an id this daemon genuinely cannot serve.
+    ///
+    /// Mixing models is still impossible, and this is why: the request's
+    /// `model_id` IS the artifact hash and the dispatch key, so a resident can
+    /// only ever be the model the client asked for. A mismatched attach could
+    /// not produce a wrong vector even if this check were absent; it exists so a
+    /// socket that genuinely cannot serve the model fails HERE, naming itself,
+    /// instead of on the first embed.
+    ///
+    /// A daemon that predates the `servable` field reports none, and the old
+    /// equality rule applies — that is an OLD daemon, whose one model really is
+    /// all it can serve, so the strict answer is the true one.
     pub(crate) fn connect(socket: &Path, model_id: &str, dim: u32) -> Result<Self> {
         let mut stream = std::os::unix::net::UnixStream::connect(socket)
             .with_context(|| format!("connect {}", socket.display()))?;
@@ -114,18 +131,63 @@ impl RemoteEmbedder {
             Response::Ping {
                 model_id: theirs,
                 dim: their_dim,
+                servable,
+                residents,
                 ..
             } => {
-                anyhow::ensure!(
-                    theirs == model_id,
-                    "socket {} serves model '{theirs}', not '{model_id}'",
-                    socket.display()
-                );
-                anyhow::ensure!(
-                    their_dim == dim,
-                    "socket {} serves dim {their_dim}, expected {dim}",
-                    socket.display()
-                );
+                // Warm already? Say so, once, so a fallback investigation can
+                // tell "attached to a loaded model" from "attached and paid a
+                // lazy load on the first page". Quiet mode owns the contract.
+                if !crate::commands::quiet() && residents.iter().any(|r| r.model_id == model_id) {
+                    eprintln!("daemon: attaching to resident {model_id}");
+                }
+                if servable.is_empty() {
+                    // Pre-`servable` daemon: unchanged rule, unchanged message.
+                    anyhow::ensure!(
+                        theirs == model_id,
+                        "socket {} serves model '{theirs}', not '{model_id}'",
+                        socket.display()
+                    );
+                    anyhow::ensure!(
+                        their_dim == dim,
+                        "socket {} serves dim {their_dim}, expected {dim}",
+                        socket.display()
+                    );
+                } else {
+                    // `runtime` is part of the residency key, so a client that
+                    // resolved burn must not accept an ort-only entry: the
+                    // daemon would have to open a second resident and this check
+                    // exists to accept the model, not to promise the engine.
+                    let runtime = crate::infer::active_runtime_name();
+                    let row = servable
+                        .iter()
+                        .find(|s| s.model_id == model_id && s.runtime == runtime);
+                    let Some(row) = row else {
+                        let held: Vec<String> = servable
+                            .iter()
+                            .map(|s| format!("{} ({})", s.model_id, s.runtime))
+                            .collect();
+                        anyhow::bail!(
+                            "socket {} cannot serve model '{model_id}' on {runtime}; it holds: {}",
+                            socket.display(),
+                            if held.is_empty() {
+                                "nothing".to_string()
+                            } else {
+                                held.join(", ")
+                            }
+                        );
+                    };
+                    // The advertised dim is the model's OWN effective width
+                    // (gemma's MRL override is applied by the registry
+                    // identity), so this compares like with like — it is not a
+                    // restatement of the model equality above.
+                    anyhow::ensure!(
+                        row.dim == dim,
+                        "socket {} serves model '{model_id}' at dim {}, expected {dim}",
+                        socket.display(),
+                        row.dim
+                    );
+                }
             }
             Response::Error { message, hint } => {
                 anyhow::bail!("daemon refused the connection check: {message} — {hint}")

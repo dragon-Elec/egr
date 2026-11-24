@@ -73,13 +73,18 @@ fn remote_embed_matches_in_process_stub() {
     assert_eq!(client.texts_sent(), 3);
     assert!(client.socket_ms() <= 5_000);
 
-    // A mismatched identity is refused by the ping check, not obeyed.
+    // A model this daemon cannot serve is still refused, by name: attaching is
+    // for models the daemon advertises, not for any id at all.
     let err = match RemoteEmbedder::connect(&socket, "stub-999", 999) {
-        Ok(_) => panic!("a mismatched model must be refused"),
+        Ok(_) => panic!("a model the daemon does not serve must be refused"),
         Err(e) => e,
     };
     let msg = format!("{err:#}");
-    assert!(msg.contains("serves model"), "{msg}");
+    assert!(msg.contains("cannot serve model 'stub-999'"), "{msg}");
+    assert!(
+        msg.contains(&format!("stub-{STUB_DIM}")),
+        "the refusal must name what the daemon DOES hold: {msg}"
+    );
 
     // Shut the daemon down over the wire and confirm the socket is gone.
     let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
@@ -582,4 +587,61 @@ fn short_error_is_one_bounded_line() {
         "{}",
         s.chars().count()
     );
+}
+
+/// THE DEFECT THIS FIXES, end to end: a daemon whose CONFIGURED default is one
+/// model must still accept a client holding another.
+///
+/// Reproduced before the fix: with an f2llm daemon running,
+/// `--judge embedder --embedder gemma` printed "serves model 'f2llm…', not
+/// 'gemma…' — starting one", could not spawn (bind is the mutex), and loaded
+/// gemma in-process at 2,428 ms. `ping` answered with `cfg.model_id` and nothing
+/// else, so a multi-model daemon was indistinguishable from a single-model one.
+///
+/// Here the default is a fake f2llm id and the client asks for the stub the
+/// daemon genuinely holds: the attach must succeed, and the embed must be served
+/// by the resident rather than refused. A model the daemon does NOT advertise is
+/// still refused by name (pinned next door).
+#[test]
+fn a_non_default_model_attaches_to_a_multi_model_daemon() {
+    let _env = crate::testlock::env();
+    let dir = tmp("attach");
+    let socket = dir.join("a.sock");
+    let Bound::Listening(listener) = server::bind(&socket).unwrap() else {
+        panic!("temp socket must bind");
+    };
+    // The daemon's DEFAULT is not the model the client wants — that is the whole
+    // shape of the bug. The resident table still holds the stub.
+    let cfg = server::Config {
+        socket: socket.clone(),
+        model_id: "f2llm-80m-q8:dead:beef".into(),
+        dim: 768,
+        idle: Duration::from_secs(5),
+    };
+    let handle = std::thread::spawn(move || {
+        server::serve(
+            listener,
+            cfg,
+            crate::daemon::residents::Residents::with_stub_embedder(Box::new(StubEmbedder::new(
+                STUB_DIM,
+            ))),
+        )
+    });
+
+    let stub = format!("stub-{STUB_DIM}");
+    let mut client = RemoteEmbedder::connect(&socket, &stub, STUB_DIM)
+        .expect("a model this daemon advertises must attach, even when it is not the default");
+    assert_eq!(client.model_id(), stub);
+    let texts: Vec<String> = vec!["alpha".into(), "beta".into()];
+    assert_eq!(
+        client.embed_batch(&texts).unwrap(),
+        StubEmbedder::new(STUB_DIM).embed_batch(&texts).unwrap(),
+        "the attached client must be served by the resident, bit-identically"
+    );
+
+    let mut s = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+    proto::write_frame(&mut s, proto::encode_request(&Request::Shutdown).as_bytes()).unwrap();
+    let _ = proto::read_frame(&mut s).unwrap();
+    handle.join().unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -60,7 +60,16 @@ impl RemoteScorer {
     /// one place means the two seats cannot disagree about whether a daemon is
     /// allowed.
     pub(crate) fn open(model_id: &str, name: &'static str) -> Result<Self> {
-        let socket = crate::daemon::socket::resolve(None)?;
+        // The SAME resolver the embedder uses (`--socket` flag, else
+        // `EGR_SOCKET`, else the default). This used to be `resolve(None)`,
+        // which ignored the override entirely: measured 2026-11-24 with a
+        // warmed daemon on `EGR_SOCKET=/tmp/opencode/probe.sock`, `quick`
+        // scored through a SECOND daemon spawned on the default path (the
+        // named one reported `requests_served: 0`), i.e. two daemons and two
+        // copies of the models for one query — the accident constraint 1
+        // forbids.
+        let socket =
+            crate::daemon::socket::resolve(crate::backend::socket_override(None).as_deref())?;
         // Reuse the embedder's spawn path so the daemon is started exactly one
         // way (idle timeout, detach, log file) rather than a second time with
         // subtly different flags.

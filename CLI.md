@@ -842,6 +842,28 @@ rewrites the vector file from the DB.
 
 JSON: `{"dropped","paths"}` or `{"dropped","scope":"all"}`.
 
+### `egr verify <PATH:LINE> --quote "…"`
+
+Checks a citation against live bytes: reads the file, locates the quote in its
+bytes and says where it is. No model, no index write — `~3 ms` on a small file
+most of which is process start (measured: 20 runs in 61 ms on this box).
+
+JSON: `{"found","byte_offset","line","crlf","stale"}`. `byte_offset` is a BYTE
+offset into the file as it is now; `line` is where the quote actually starts
+(not the line you asked for), `null` when not found. `crlf` is a fact about the
+file, not the quote: a citation taken from a CRLF file and re-checked against an
+LF one is a real difference and every line after the first has shifted.
+
+- `found:false` + `stale:"deleted"` when the file is gone — **a verification
+  answer, exit 0**, not a command failure. Only an unreadable file (EACCES, EIO)
+  is an error, because it says nothing about the citation.
+- a citation line past EOF is reported (`found:false`) with a stderr note naming
+the file's line count; a citation that is not `PATH:LINE` is a usage error
+(exit 2).
+- `stale` reuses the per-hit vocabulary (`fresh`/`changed`/`deleted`/`unknown`,
+  see `src/freshness.rs`) and is `unknown` when the root has no index — the file
+  is still verified against its bytes either way.
+
 ## Error contract (the part that matters for agents)
 
 With `--json`, **every** failure — including bad argv and flag validation —

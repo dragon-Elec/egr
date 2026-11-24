@@ -8,6 +8,8 @@
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
+use crate::commands;
+
 #[derive(Parser)]
 #[command(
     name = "egr",
@@ -258,6 +260,8 @@ pub(crate) enum Cmd {
         #[arg(long)]
         all: bool,
     },
+    /// Verify a quoted citation against live bytes: PATH:LINE --quote "…".
+    Verify(commands::VerifyArgs),
     /// Run the model daemon: hold one embedding session, serve vectors over a
     /// unix socket (SPEC §2.1, §7.0). Clients auto-spawn it; running this by
     /// hand is for foreground debugging or an explicit long-lived instance.

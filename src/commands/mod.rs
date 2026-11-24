@@ -29,6 +29,7 @@ mod index;
 mod quick;
 mod search;
 mod status;
+mod verify;
 
 pub(crate) use check_burn::check_burn;
 pub(crate) use drop::cmd_drop;
@@ -36,6 +37,7 @@ pub(crate) use index::cmd_index;
 pub(crate) use quick::{cmd_quick, resolve_judge, resolve_knobs, resolve_locator};
 pub(crate) use search::cmd_search;
 pub(crate) use status::{cmd_status, cmd_status_fleet};
+pub(crate) use verify::{VerifyArgs, cmd_verify};
 
 /// True when human chatter is suppressed: `--quiet` sets `EGR_QUIET`, and the
 /// MCP wrapper sets `EGR_MCP_QUIET` for callers that cannot pass argv. Same

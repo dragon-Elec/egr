@@ -12,8 +12,8 @@ use clap::Parser;
 use cli::{Cli, Cmd};
 
 use commands::{
-    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, default_hint,
-    json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
+    Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, cmd_verify,
+    default_hint, json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
 };
 
 fn main() -> Result<()> {
@@ -451,6 +451,25 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
+        Cmd::Verify(a) => {
+            // A citation that is not `PATH:LINE` is a malformed invocation, so
+            // it takes the usage class (exit 2, SPEC §7.4) — the same rule as
+            // `--detail`, not the command-failure exit a read error earns.
+            let ok = a
+                .path_line
+                .rsplit_once(':')
+                .is_some_and(|(_, l)| l.trim().parse::<usize>().is_ok());
+            if !ok {
+                commands::usage_fail(
+                    json_errors,
+                    &anyhow::anyhow!(
+                        "verify needs a PATH:LINE citation (got '{}') — e.g. src/main.rs:42",
+                        a.path_line
+                    ),
+                );
+            }
+            cmd_verify(&cwd, &a.path_line, &a.quote, cli.json)
+        }
         Cmd::Serve {
             detach,
             idle,

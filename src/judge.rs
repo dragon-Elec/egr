@@ -367,26 +367,48 @@ pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
         let spec = crate::models::registry::judge_spec();
         let rt = RuntimeKind::resolved()?;
         if !spec.ready(rt) {
-            let missing: Vec<String> = spec
+            // The runtime's OWN weights file must be in the list. `always_required`
+            // is the identity anchor and is runtime-independent (for hs1 it is the
+            // ONNX pair), so a `--infer-runtime burn` request against a directory
+            // holding only the ONNX was reporting `missing: ` — EMPTY — because
+            // every always_required file was present while `model.safetensors`
+            // was not. A refusal that names nothing is the worst shape: it tells
+            // the user they are missing nothing. Measured 2026-11-23 on a staged
+            // ONNX-only dir.
+            let mut missing: Vec<String> = spec
                 .always_required
                 .iter()
                 .chain(std::iter::once(&spec.tokenizer))
                 .map(|f| spec.dir().join(f).display().to_string())
                 .filter(|p| !std::path::Path::new(p).is_file())
                 .collect();
+            if let Some(w) = spec.weights_for(&spec.dir(), rt) {
+                let p = w.display().to_string();
+                if !w.is_file() && !missing.contains(&p) {
+                    missing.push(p);
+                }
+            }
             if explicit {
                 anyhow::bail!(
                     "--judge hs1 was requested but its artifacts are missing: {} \
                      — stage models/hs-rerank-1/ (model.onnx + model.onnx.data + \
-                     tokenizer.json), or run with --judge embedder to score with the \
+                     tokenizer.json{}), or run with --judge embedder to score with the \
                      configured embedder's cosine",
-                    missing.join(", ")
+                    missing.join(", "),
+                    // Name the burn-only file so a `--infer-runtime burn` user is
+                    // told which artifact their runtime needs, not just the ONNX.
+                    if rt == RuntimeKind::Burn {
+                        " + model.safetensors"
+                    } else {
+                        ""
+                    }
                 );
             }
             embedder::status_line(&format!(
-                "note: the default judge (hs1) is not staged — missing {}. Falling back \
-                 to `--judge embedder` (f2llm cosine). Stage models/hs-rerank-1/ for \
+                "note: the default judge (hs1) is not staged for {} — missing {}. Falling \
+                 back to `--judge embedder` (f2llm cosine). Stage models/hs-rerank-1/ for \
                  the measured-better judge.",
+                rt.as_str(),
                 missing.join(", ")
             ));
             return open_with(Choice::Embedder, false);

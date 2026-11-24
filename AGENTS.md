@@ -404,27 +404,31 @@ here, dated.
   vector cosine, because `numerics::GATE_MIN_COSINE` compares embeddings.
 - **hs1 on GPU is SHIPPED-SHAPE and measured (2026-11-24) — it wins on BOTH axes.**
   `--features burn-vulkan-full` + `EGR_BURN_DEVICE=vulkan` + `--infer-runtime burn`,
-  daemon-served, on `src/` with `"where are chunk boundaries decided"`, k=8:
+  daemon-served. Two shapes, both banked in `bench/hs-rerank-1/gpu-gate/`:
 
-  | arm | judge ms (warm) | total ms | daemon RSS | VRAM |
-  |---|---|---|---|---|
-  | ORT (shipped) | 1,516-1,615 | 1,865-1,961 | **585 MB** | 0 |
-  | burn-Vulkan | **274-286** | **619-637** | **253 MB** | +1.76 GB |
+  | shape | arm | judge ms (warm) | total ms |
+  |---|---|---|---|
+  | shipped 28-pair | ORT | 1,258-1,415 (med 1,299) | — |
+  | shipped 28-pair | burn-Vulkan | **316-324 (med 319)** | — |
+  | `quick` k=8, probe corpus | ORT | 830-891 | 919-981 |
+  | `quick` k=8, probe corpus | burn-Vulkan | **159-179** | **250-276** |
 
-  Ranking is IDENTICAL across 8 hits (same paths, same lines); logits differ by
-  up to 7.6e-2, which the gate traced to the ONNX's uint8 `tok_embeddings` vs the
-  safetensors' F16 — burn is the higher-precision side, not the drift. Gate
-  numbers: cosine 0.9999937, ranking 24/24 EXACT, on both flex and Vulkan.
-  So the judge is **5.9x faster** and the daemon holds **332 MB less system RAM**, which
-  is the resource every OOM on this box has been about.
-  **The one wart: a 14,899 ms FIRST call per daemon start** (steady state
-  274-286 ms). That is burn-wgpu's autotuner running per shape with
-  `persistence` OFF. Enabling it is the obvious next fix; do not read the cold
-  number as steady-state throughput, and do not "fix" it by capping shapes.
-  VRAM cost decomposition: ~455 MB is the f32 weight copy (113.8M x 4 B, no mmap
-  across PCIe, no fp16 compute on Polaris), the remaining ~1.3 GB is cubecl's
-  Adaptive pool holding peak-sized pages. Biggest lever if we need it back:
-  keep the embedding table uint8 (86% of the model) and dequantise on gather.
+  **~4-5x faster warm**, ranking identical. Numerics: logit cosine 0.9999937,
+  ranking 24/24 EXACT, on BOTH flex and Vulkan — the 7.6e-2 logit delta is the
+  ONNX's uint8 `tok_embeddings` against the safetensors' F16, so burn is the
+  higher-precision side.
+  **The RAM win is STEADY-STATE, not peak — state it that way.** Daemon RSS:
+  ORT 530 MB steady; burn-Vulkan **240 MB steady** but **`VmHWM` 896 MB** (the
+  load transient). So idle holding costs ~290 MB less, while a daemon that has
+  just loaded peaks ~366 MB higher before settling. Anyone quoting "less RAM"
+  must quote both, or the next OOM investigation will not find it.
+  VRAM +1,760 MB: ~455 MB is the f32 weight copy (no mmap across PCIe, no fp16
+  compute on Polaris), the rest is cubecl's Adaptive pool holding peak pages.
+  **Wart: 8.4-16.6 s first call per daemon start** (burn-wgpu's autotuner, per
+  shape, persistence off). Never read a cold number as throughput; the fix is
+  `docs/WORKORDER-gpu-judge-2.md` task B.
+  Method: RSS from the LISTENER pid (not the ~24 MB detach shim) and VRAM from
+  the daemon's drm fdinfo (not whole-card, which includes the desktop).
 - **`src/main.rs` is effectively OUT OF ROOM** (35,626 B, 214 B headroom), and
   `src/quick/mod.rs` is down to **908 B of headroom** (34,932 B) after the census
   fix. Any new flag or helper in either file must go somewhere else or pay for a

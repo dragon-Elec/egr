@@ -496,14 +496,16 @@ here, dated.
   auto-format is a no-op instead of a 13-file spread. `tests/serve.rs` is
   45,890 B — already over the 35,840 B cap before that work and left alone.
 - **Tests that read or write `EGR_EMBEDDER` / `EGR_NO_DAEMON` / `EGR_SOCKET`
-  must hold `testlock::env()`.** `src/testlock.rs` exists because a flaky test
-  is worse than none: it teaches people to rerun instead of read. 15 files use
-  it; several tests in `src/quick/tests.rs` and
-  `src/quick/locator_wiring_tests.rs` still call `set_var` bare, so they race a
-  process-global. Two lanes have seen them fail in parallel runs on tests they
-  never touched. NOT reproduced in 5 consecutive full parallel runs on this box
-  (159 passed each), so it is latent rather than chronic — but the missing
-  guards are real and the fix is one guard per test.
+  must hold the env lock.** `src/testlock.rs` exists because a flaky test is
+  worse than none: it teaches people to rerun instead of read. A test that calls
+  `set_var`/`remove_var` on an `EGR_*` variable takes `testlock::env()` (writer,
+  exclusive); a test that only *reaches* code that reads them — `quick::run`,
+  `retain_tree`, `backend::select`, the worker's `orphan_check_every` — takes
+  `testlock::env_shared()` (reader), because "reads" is a dependency on the
+  writers. **The split is load-bearing:** five `locator_wiring_tests` hold the
+  lock for 18.7 s / 5.7 s / … each, and an exclusive lock for readers doubled
+  the suite (50 s → 101 s, measured twice); readers can share, so they do
+  (68 s, 2026-11-24, all 15 previously unguarded tests now guarded).
 - **Over the 35 KB cap:** none in `src/`. `src/main.rs` is 22,337 B and
   `src/cli.rs` 14,321 B after the 2026-11-24 split.
   `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split

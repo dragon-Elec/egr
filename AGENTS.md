@@ -525,8 +525,8 @@ here, dated.
   vs `match.line`: a documented knob that quietly does nothing. The fix
   precedent is already in the tree: `EGR_EMBEDDER=hs1` exits 2 naming
   `--judge hs1`, so this should be a usage error naming `--judge embedder`.
-  **2. The multi-model daemon has a single-model client handshake.**
-  `Ping` answers `cfg.model_id` (`src/daemon/server.rs:297`), the daemon's own
+  **2. CLOSED (2026-11-24, `f164bb1` + `7363f94`).** Was: the daemon had a
+  single-model client handshake — `Ping` answered `cfg.model_id` alone, the daemon's own
   configured default, while `Residents` can hold several `(model_id, runtime)`
   pairs. `RemoteEmbedder::connect` requires
   `theirs == model_id` (`src/remote/embed.rs:118-122`), so a non-default model
@@ -536,7 +536,15 @@ here, dated.
   in-process at **2,428 ms** instead of attaching warm. The residency keying
   makes relaxing this safe — the request's `model_id` is the dispatch key, so
   a mismatched attach cannot write the wrong vector — but `index`'s swap gate
-  must keep refusing a genuinely different model. Needs its own lane.
+  must keep refusing a genuinely different model.
+  **RESOLVED:** `Ping` now carries `servable` (every embedder identity the build
+  could load, gated on the weights being on disk) and `residents` (what is
+  loaded now); `RemoteEmbedder::connect` attaches when the requested
+  `(model_id, runtime)` is advertised and refuses by name otherwise, falling back
+  to strict equality against a pre-fix daemon. Verified live: gemma attaches to
+  an f2llm-default daemon, no fallback line, `embedder_load: 0`, 179 ms warm;
+  `status --fleet` shows one pid with two residents carrying their own runtimes.
+  The swap gate is untouched (`src/store/mod.rs` not in the diff).
 - **Judge input shape: CLOSED (2026-11-20, extended 2026-11-22).** Judge is hs1
   (default); rerank unit is `slice_words(body, 110)` (now in
   `src/quick/slice.rs`), overridable via `--rerank-slice-words` (`0` = whole

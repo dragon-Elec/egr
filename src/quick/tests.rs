@@ -53,6 +53,9 @@ fn potion_no_truncation_is_in_effect() {
 
 #[test]
 fn slice_line_numbers_match_source() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let dir = tmp("lines");
     let file = dir.join("lines.txt");
     let mut text = String::new();
@@ -193,6 +196,9 @@ fn explicit_overrides_win_over_routing_for_both_shapes() {
 
 #[test]
 fn all_binary_tree_refuses_with_named_counts() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let dir = tmp("bin");
     let f = dir.join("blob.bin");
     let mut v = vec![0u8, 1, 2, 3];
@@ -207,6 +213,9 @@ fn all_binary_tree_refuses_with_named_counts() {
 
 #[test]
 fn budget_gate_refuses_oversize_tree_with_three_hints() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let dir = tmp("budget");
     // Tiny --budget trips the projection on a small tree; the gate must
     // fire in pass 1, before any body is read (see the sentinel test below
@@ -238,6 +247,9 @@ fn budget_gate_refuses_oversize_tree_with_three_hints() {
 ///      run did not hang (the 10 s harness timeout is the proof-by-hang).
 #[test]
 fn refusal_happens_before_any_body_is_retained() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let dir = tmp("sentinel");
     std::fs::write(dir.join("a.txt"), "text file one\n").unwrap();
     let fifo = dir.join("pipe.fifo");
@@ -281,6 +293,9 @@ unsafe fn libc_fifo_mkfifo(cpath: &std::ffi::CStr) -> i32 {
 /// NOT bypass a tiny --max-bytes; the refusal names --max-bytes.
 #[test]
 fn max_bytes_guard_fires_independently_of_budget() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let dir = tmp("maxbytes");
     std::fs::write(dir.join("a.txt"), "alpha beta gamma\n".repeat(64)).unwrap();
     let mut opts = opts_for("alpha", &dir, 10_000.0, true); // budget: never trips
@@ -297,6 +312,9 @@ fn max_bytes_guard_fires_independently_of_budget() {
 
 #[test]
 fn quick_writes_nothing_into_the_target_tree() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     if !potion::potion_dir().join("model_int8.onnx").is_file() {
         eprintln!("skipped: potion artifact absent");
         return;

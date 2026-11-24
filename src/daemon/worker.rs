@@ -510,6 +510,9 @@ mod tests {
     /// miniature: no reordering, no batching.
     #[test]
     fn worker_serves_queued_jobs_in_order_and_stops_on_close() {
+        // Reads process-global EGR_* knobs through the code under test, so it
+        // depends on the env writers: hold the READ lock (src/testlock.rs).
+        let _env = crate::testlock::env_shared();
         let dir = std::env::temp_dir().join(format!("egr-test-worker-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -576,6 +579,9 @@ mod tests {
     /// idle window when the queue is empty (hence the TICK clamp).
     #[test]
     fn worker_stops_on_idle_deadline() {
+        // Reads process-global EGR_* knobs through the code under test, so it
+        // depends on the env writers: hold the READ lock (src/testlock.rs).
+        let _env = crate::testlock::env_shared();
         let dir = std::env::temp_dir().join(format!("egr-test-idle-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -597,6 +603,9 @@ mod tests {
     /// without poisoning every other daemon in the same binary.
     #[test]
     fn worker_honours_shutdown() {
+        // Reads process-global EGR_* knobs through the code under test, so it
+        // depends on the env writers: hold the READ lock (src/testlock.rs).
+        let _env = crate::testlock::env_shared();
         let dir = std::env::temp_dir().join(format!("egr-test-flag-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -618,6 +627,9 @@ mod tests {
     /// is the difference between draining and aborting.
     #[test]
     fn shutdown_drains_queued_work() {
+        // Reads process-global EGR_* knobs through the code under test, so it
+        // depends on the env writers: hold the READ lock (src/testlock.rs).
+        let _env = crate::testlock::env_shared();
         let dir = std::env::temp_dir().join(format!("egr-test-drain-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

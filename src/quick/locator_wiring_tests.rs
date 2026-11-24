@@ -151,6 +151,9 @@ fn resolve_locator_rejects_junk_with_the_accepted_list() {
 /// locator off and on and compare the identity-carrying JSON keys.
 #[test]
 fn locator_does_not_change_judge_identity_fields() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let d = tmp("locator-judge-agnostic");
     std::fs::write(
         d.join("a.md"),
@@ -197,6 +200,9 @@ fn locator_does_not_change_judge_identity_fields() {
 /// "default stays byte-identical" pin for the shipped path.
 #[test]
 fn locator_off_does_not_pay_for_the_locator() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let d = tmp("locator-off-free");
     std::fs::write(d.join("a.md"), "some text about deployment rollouts").unwrap();
     let mut o = opts_for("deployment rollout", &d, 5.0, false);
@@ -217,6 +223,9 @@ fn locator_off_does_not_pay_for_the_locator() {
 /// `maxsim-rrf` must equal `candidates + windowed`, which is the formula.
 #[test]
 fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let d = tmp("locator-pair-formula");
     // Two chunks: one long enough to be windowed (>32 tokens), one short.
     let long: String = "the deployment rollout status shows the change took effect ".repeat(12);
@@ -255,6 +264,9 @@ fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
 /// so the pair count is unchanged from `off`.
 #[test]
 fn pick_costs_the_same_pairs_as_off() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let d = tmp("locator-pick-cost");
     let long: String = "deployment rollout status tells whether the change took effect ".repeat(12);
     std::fs::write(d.join("long.md"), &long).unwrap();
@@ -293,6 +305,9 @@ fn pick_costs_the_same_pairs_as_off() {
 /// when either is absent rather than failing on a machine without artifacts.
 #[test]
 fn pick_moves_the_fixture_queries_as_banked() {
+    // Reads process-global EGR_* knobs through the code under test, so it
+    // depends on the env writers: hold the READ lock (src/testlock.rs).
+    let _env = crate::testlock::env_shared();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let corpus = root.join("probe/corpus");
     let hs1 = root.join("models/hs-rerank-1/model.onnx");

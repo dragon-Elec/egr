@@ -48,6 +48,19 @@ egr serve --socket /run/me/egr.sock   # explicit path
   not comparable, so a burn client must never land on an ort resident. A
   `runtime` the model does not ship is refused naming the model; `burn` on a
   build without `burn-rt` is refused naming the feature.
+- **A client attaches to any model the daemon can SERVE, not only to its
+  configured default.** `ping` carries `servable` (every embedder identity this
+  build could load on demand, one row per model × runtime, gated on the weights
+  actually being on disk) and `residents` (what is loaded right now). So
+  `--embedder gemma` against a daemon whose default is f2llm **attaches** and
+  lazy-loads, instead of failing to spawn and paying the load in-process —
+  measured 2,428 ms before this, `embedder_load: 0` and 179 ms warm after.
+  `model_id`/`dim` on `ping` still name the daemon's *default*, because `status`,
+  `stop` and `--stop --all` use them to identify a daemon; they are not a
+  statement about what it can serve. A model the daemon does **not** advertise is
+  refused by name, listing what it holds: `socket … cannot serve model 'B' on
+  ort; it holds: …`. An older daemon that omits `servable` is treated as
+  single-model, which is the pre-existing strict equality rule.
 - **`egr status --json` reports what is resident**, with `model`, `kind`
   (`embedder`/`scorer`), `model_id`, `runtime` and `idle_s` per entry. With one
   socket this table is the only way to see that both backends are loaded. RSS

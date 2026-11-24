@@ -322,16 +322,22 @@ minutes**; a wedged process looks identical to a working one from inside the lan
   **2** (two `egr`-crate rustcs ≈ 2.3 GB); at 6 GB it is 4; drop to 1 ONLY below
   ~2.4 GB. A build that uses 1.3 GB while 3.5 GB sits idle is a scheduling bug,
   not caution.
-- **The sentinel's `--ceiling-ram` is an AVAILABLE-RAM FLOOR, not a usage cap**
-  (Ray, 2026-11-24). Setting it to 1200 makes a legitimate build look like a
-  runaway: avail 3.5 GB, a 2.5 GB SPIR-V build leaves 1.0 GB, and the sentinel
-  kills a build that was fine. Calibrate instead of defaulting:
-  **`--ceiling-ram 900`** for builds (kill only when the box is genuinely nearly
-  out), and gate the START on the arithmetic — a build should be allowed to
-  consume **>= 2 GB, 2.5 GB recommended**, so start when
-  `free -m` available >= 3,000 MB for a CubeCL/SPIR-V build (~1,852 MB rustc) or
-  >= 2,200 MB for a plain `egr` rebuild (~1,150 MB). Refusing to start while
-  3.5 GB sits free is the same failure as OOMing, just quieter.
+- **The sentinel's `--ceiling-ram` is a RESERVE, and it defaults to 2.5 GiB**
+  (2026-11-24). It is how much system RAM is kept AVAILABLE for everything else;
+  the child may use everything above it, and the start line now prints that
+  headroom (`child may use N MB`) so a build's budget is never a guess. The old
+  default was 700 MB and callers passed 1200, which killed healthy builds that
+  were legitimately using 2.5 GB. Do not pass `--ceiling-ram` at all unless you
+  have a reason; the default is now the calibrated one.
+  **Start gate = reserve + this build's measured peak**, so a build is allowed
+  its 2-2.5 GB: >= 4,400 MB available for a CubeCL/SPIR-V build (1,852 MB
+  rustc), >= 3,800 MB for a plain `egr` rebuild (1,150 MB), >= 4,600 MB for the
+  full test binary (2.0 GB). Refusing to start with 3.5 GB free is the same
+  failure as OOMing, just quieter — but so is starting a 1.85 GB build with only
+  1.8 GB of headroom.
+  `EGR_SENTINEL_RAM_MB` overrides it; a VRAM counter that cannot be read now
+  says so instead of quietly guarding only half the box (the path used to be
+  hardcoded to `card1`).
 - **Check the process table, not only memory.** The box idles ~2.2 GB from its
   ceiling, so a lane that trusts `free -h` alone can still OOM: the harness lands
   on top of an already-tight floor. `ps aux --sort=-rss` before you add to it.

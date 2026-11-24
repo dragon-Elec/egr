@@ -18,14 +18,22 @@ child is the one that gets wedged, the guard still runs.
 
 Usage
 -----
-    sentinel.py --ceiling-ram 700 --ceiling-vram 6500 -- <command> [args...]
+    sentinel.py [--ceiling-ram 2560] [--ceiling-vram 6500] -- <command> [args...]
+
+`--ceiling-ram` is a RESERVE, not a budget for the child: it is how much system
+RAM is kept AVAILABLE for everything else. The child may use everything above
+it. Default 2.5 GiB (2560 MB) — the desktop's own floor is ~2.2 GiB, so this is
+the smallest number that does not let a build squeeze the box into the OOM
+killer's lap. Before 2026-11-24 the default was 700 MB, which read as "leave
+almost nothing" and, combined with callers passing 1200, killed healthy builds
+that were legitimately using 2.5 GB. Ray's rule: a build is ALLOWED 2-2.5 GB.
 
 Exits with the child's exit code when the child finishes on its own. Exits 137
 when it had to kill the child (same code the kernel would have used, so callers
 already treat it as "killed, do not retry").
 
 Environment overrides (so a lane does not have to retype flags):
-    EGR_SENTINEL_RAM_MB    default 700   -- system RAM available floor
+    EGR_SENTINEL_RAM_MB    default 2560  -- system RAM available RESERVE (child may use the rest)
     EGR_SENTINEL_VRAM_MB   default 6500  -- GPU VRAM used ceiling
     EGR_SENTINEL_GRACE_S   default 20    -- a breach must persist this long
     EGR_SENTINEL_LOG       default /dev/stderr
@@ -42,7 +50,28 @@ import subprocess
 import sys
 import time
 
-VRAM_PATH = "/sys/class/drm/card1/device/mem_info_vram_used"
+# Resolved at startup rather than hardcoded: this used to be card1, which was
+# right on this box and silently disabled GPU monitoring anywhere else (a card
+# renumber, a second GPU, a different machine). A sentinel that cannot read VRAM
+# now says so out loud instead of guarding only half the box.
+VRAM_GLOB = "/sys/class/drm/card*/device/mem_info_vram_used"
+
+
+def resolve_vram_path():
+    import glob
+    best = None
+    best_used = -1
+    for path in sorted(glob.glob(VRAM_GLOB)):
+        try:
+            with open(path) as f:
+                used = int(f.read().strip())
+        except (OSError, ValueError):
+            continue
+        # Prefer the device with the most VRAM in use; ties go to the lowest
+        # card number so the choice is deterministic.
+        if used > best_used:
+            best, best_used = path, used
+    return best
 MEMINFO = "/proc/meminfo"
 
 
@@ -58,6 +87,8 @@ def read_available_mb():
 
 
 def read_vram_mb():
+    if VRAM_PATH is None:
+        return None
     try:
         with open(VRAM_PATH) as f:
             return int(f.read().strip()) // (1024 * 1024)
@@ -70,10 +101,13 @@ def log(msg, stream):
     stream.flush()
 
 
+VRAM_PATH = resolve_vram_path()
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--ceiling-ram", type=int,
-                    default=int(os.environ.get("EGR_SENTINEL_RAM_MB", "700")))
+                    default=int(os.environ.get("EGR_SENTINEL_RAM_MB", "2560")))
     ap.add_argument("--ceiling-vram", type=int,
                     default=int(os.environ.get("EGR_SENTINEL_VRAM_MB", "6500")))
     ap.add_argument("--grace", type=float,
@@ -95,8 +129,15 @@ def main():
 
     ram0, vram0 = read_available_mb(), read_vram_mb()
     log(f"guarding pid-group of: {' '.join(cmd[:3])}{' ...' if len(cmd) > 3 else ''}", stream)
-    log(f"start ram_avail {ram0} MB (floor {args.ceiling_ram}), "
-        f"vram_used {vram0} MB (ceiling {args.ceiling_vram}), grace {args.grace:.0f}s", stream)
+    headroom = None if ram0 is None else max(0, ram0 - args.ceiling_ram)
+    log(f"start ram_avail {ram0} MB, reserve {args.ceiling_ram} MB -> child may use "
+        f"{headroom} MB; vram_used {vram0} MB (ceiling {args.ceiling_vram}), "
+        f"grace {args.grace:.0f}s", stream)
+    if ram0 is not None and ram0 <= args.ceiling_ram:
+        log(f"WARNING: available {ram0} MB is already at or below the {args.ceiling_ram} MB "
+            f"reserve — the child will trip the guard as soon as it allocates anything", stream)
+    if VRAM_PATH is None:
+        log("WARNING: no readable Vulkan VRAM counter; guarding system RAM only", stream)
 
     # start_new_session puts the child in its own process group so one killpg
     # takes the whole tree (cargo -> rustc, or a shell -> probe). Without this,

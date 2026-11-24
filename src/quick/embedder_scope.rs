@@ -98,7 +98,12 @@ fn stage_two_uses_embedder(judge_explicit: bool, fast: bool) -> bool {
     if fast || judge_explicit {
         return false;
     }
-    match crate::infer::RuntimeKind::resolved() {
+    // The JUDGE's resolver, not the embedder's: since 2026-11-24 the judge seat
+    // defaults to burn/Vulkan, and on a box with only the ONNX it downgrades to
+    // ort (`judge::judge_runtime`). Asking `RuntimeKind::resolved()` here would
+    // answer a question about the embedder and reject `--embedder X` on a box
+    // where stage 2 really does fall back to the embedder.
+    match crate::judge::judge_runtime() {
         Ok(rt) => !crate::models::registry::judge_spec().ready(rt),
         Err(_) => true,
     }

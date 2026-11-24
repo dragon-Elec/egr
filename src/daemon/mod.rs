@@ -323,7 +323,11 @@ fn warm_judge(residents: &mut residents::Residents, quiet: bool, no_warm: bool) 
     if no_warm {
         return warm_skipped(quiet, "--no-warm");
     }
-    let kind = match crate::infer::RuntimeKind::resolved() {
+    // The JUDGE's default, not the embedder's: warming the ort seat while a
+    // `Score` defaults to burn would pay the load twice and warm the wrong one.
+    // `judge::judge_runtime` is the same resolver the request path uses, so a
+    // box with only the ONNX warms ort rather than failing to warm burn.
+    let kind = match crate::judge::judge_runtime() {
         Ok(k) => k,
         Err(e) => return warm_skipped(quiet, &format!("cannot resolve a runtime: {e:#}")),
     };

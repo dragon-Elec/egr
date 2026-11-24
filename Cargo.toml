@@ -66,9 +66,37 @@ cubecl-environment = { version = "0.11.4", default-features = false, features = 
 # root there alone was silently undone — measured 2026-11-24. Pinned to the
 # same 0.11.4 so cargo unifies it with the instance burn calls; no second copy.
 cubecl = { version = "0.11.4", default-features = false, optional = true }
+# Reachable directly ONLY for the GPU-capability probe (`src/infer/gpu.rs`).
+# cubecl's device init does `.expect("Unable to acquire wgpu device")` on a
+# client worker thread, so a machine with no Vulkan ICD exits 101 with empty
+# stdout (measured, docs/REPORT-T4.md §2.1) — the probe has to enumerate
+# adapters through the SAME wgpu instance cubecl links. This crate re-exports
+# that `wgpu` (`pub use wgpu`) and is ALREADY in the tree at the same pinned
+# version via burn-wgpu, so naming it adds no compile unit and no second copy;
+# it is named instead of `wgpu` for exactly that reason. `default-features =
+# false` because its needs are already met by burn-wgpu's edge on it: this edge
+# must add nothing to the feature graph.
+cubecl-wgpu = { version = "0.11.4", default-features = false, optional = true }
 
 [features]
-default = []
+# THE GPU JUDGE IS THE SHIPPED DEFAULT (2026-11-24).
+#
+# `quick`'s judge seat runs hs1, and on this stack it is 4-5x faster warm on
+# Vulkan than through ort (319 ms vs 1,299 ms on the shipped 28-pair shape) and
+# holds ~290 MB less system RSS at steady state — measured, banked in
+# bench/hs-rerank-1/gpu-gate/ and docs/REPORT-T4.md. Opting in used to take
+# THREE things (a non-default Cargo feature, `--infer-runtime burn`, and
+# `EGR_BURN_DEVICE=vulkan`), which is not a default, it is a scavenger hunt.
+#
+# What it costs, stated plainly: every build compiles the SPIR-V stack (one
+# rustc peaks ~1,852 MB, ~5 min cold — see AGENTS.md build discipline, the
+# memory arithmetic still applies), the binary grows 41 MB -> 178 MB, and the
+# daemon reserves ~1.76 GB of VRAM while it holds hs1. What protects the
+# 41 MB/ort experience is the fallback, not the build: `RuntimeKind::
+# resolved_judge` asks a non-panicking adapter probe and uses ort when there is
+# no GPU, `--infer-runtime ort` pins it, and the EMBEDDER seat stays ort either
+# way (index vectors are not runtime-keyed, so that flip is its own question).
+default = ["burn-vulkan-full"]
 # `--infer-runtime burn`. Additive: nothing else changes shape.
 burn-rt = ["dep:burn"]
 # The UNFUSED Vulkan GPU baseline (`EGR_BURN_DEVICE=vulkan`). Kept separate so
@@ -83,7 +111,7 @@ burn-rt = ["dep:burn"]
 # RSS at jobs=1/debug=0, avail floor 1,917 MB — memory #3272; ~2.6 GB on the
 # older unconstrained profile). Feature-gated: the DEFAULT binary never links
 # it — see AGENTS.md build discipline.
-burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu", "dep:cubecl-environment", "dep:cubecl"]
+burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu", "dep:cubecl-environment", "dep:cubecl", "dep:cubecl-wgpu"]
 # The FUSED-only arm: burn-wgpu's `fusion` WITHOUT `autotune`, so the four-arm
 # null test (baseline / fusion-only / autotune-only / full) attributes the
 # throughput delta to the right lever — the original burn-vulkan-fused enabled

@@ -102,7 +102,15 @@ impl RemoteScorer {
             model_id: Some(self.model_id.clone()),
             // A scorer is a model like any other: the daemon keys residency on
             // (model_id, runtime), so a burn judge must not land on an ort one.
-            runtime: Some(crate::infer::active_runtime_name().to_string()),
+            //
+            // `None` is the default and it means "your judge default, decided
+            // by the box that owns the GPU" — the daemon resolves it with
+            // `RuntimeKind::resolved_judge`, and a client that probed here
+            // would pay a wgpu instance on every `quick` run to answer a
+            // question the daemon already owns. An explicit
+            // `--infer-runtime`/`EGR_INFER_RUNTIME` is sent verbatim, so a pin
+            // (or a typo, which the daemon refuses by name) still decides.
+            runtime: crate::infer::judge_request_runtime(),
         });
         proto::write_frame(&mut stream, body.as_bytes())?;
         let reply = proto::read_frame(&mut stream)?;

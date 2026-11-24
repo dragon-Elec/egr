@@ -19,7 +19,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
 | `--no-daemon` | run in-process even if `egr serve` is available (`EGR_NO_DAEMON=1` does the same). |
-| `--infer-runtime ort\|burn` | which engine executes the forward (default `ort`). `burn` needs a `--features burn-rt` build (CPU/flex); the GPU arm is `--features burn-vulkan-full` + `EGR_BURN_DEVICE=vulkan`. On a default build it fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
+| `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the shipped build carries it) when a usable adapter is found; the index embedder stays `ort`. `--infer-runtime ort` pins the CPU seat back. `burn` needs a build with the GPU feature, and `EGR_BURN_DEVICE=flex` runs it on the CPU; an ort-only build fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
 | `--check-burn vs-ref\|vs-ort` | numerics gate between runtimes; whole-process mode, no subcommand. `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). |
 
 ## Commands
@@ -523,10 +523,14 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   `embedder` with one stderr note; an explicit `--judge hs1` fails naming the
   missing files.
 
-  **hs1 runs on either runtime** (`--infer-runtime ort|burn`). The burn path
-  reads the F16 `model.safetensors` (a second rendering of the SAME weights,
-  twice the bytes), needs a `--features burn-rt` build, and on a Vulkan build
-  is the GPU seat. It exists for **system RAM**, not speed — but it wins on both.
+  **hs1 runs on the GPU by default** (`--infer-runtime` overrides). The judge
+  seat resolves to burn + Vulkan when the shipped build carries it and a
+  Vulkan adapter is usable; otherwise it falls back to ort with one stderr
+  line naming the reason, never a panic and never a multi-second stall. The
+  burn path reads the F16 `model.safetensors` (a second rendering of the SAME
+  weights, twice the bytes). It was built for **system RAM**, not speed — but
+  it wins on both, which is why it is the default. `--infer-runtime ort` is
+  the escape hatch and `EGR_BURN_DEVICE=flex` runs burn on the CPU.
   Measured end-to-end on this box (`quick`, `probe/corpus`, `--k 8`, judge
   resident in one daemon, identical 8-hit ranking): **530 MB daemon RSS on ort**
   against **240 MB on burn-Vulkan**, at **+1760 MB of VRAM**, and the judge is

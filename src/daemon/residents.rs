@@ -541,6 +541,13 @@ impl Residents {
     /// judge is a CLIENT policy (`--judge`, which can fall back to the embedder
     /// when hs1 is unstaged), and a daemon that guessed would silently decide
     /// the ranking for a client that asked for something else.
+    ///
+    /// A missing `runtime` IS defaulted, to the judge's own default
+    /// (`RuntimeKind::resolved_judge`, GPU when one is usable). That is the
+    /// half of this request the DAEMON owns: the client does not probe its own
+    /// GPU to name a runtime for a process that may be on another machine's
+    /// socket, and the residency key still prevents a burn judge from landing
+    /// on an ort one.
     pub(super) fn scorer_request(
         &mut self,
         model_id: Option<&str>,
@@ -554,7 +561,9 @@ impl Residents {
             Some(r) => RuntimeKind::parse_public(r).with_context(|| {
                 format!("score request names runtime {r:?}, which is not `ort` or `burn`")
             })?,
-            None => RuntimeKind::resolved()?,
+            // The judge's own resolver (GPU when usable, downgraded to ort when
+            // only the ONNX is staged) — the SAME one `serve` warms with.
+            None => crate::judge::judge_runtime()?,
         };
         self.scorer(id, kind)
     }

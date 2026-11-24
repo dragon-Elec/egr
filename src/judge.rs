@@ -45,6 +45,43 @@ use crate::embedder::{self, Embedder, LoadTimings};
 use crate::infer::{self, LoadedScorer, RuntimeKind};
 use crate::limits::{self, Truncated};
 
+/// The runtime hs1 runs on, WEIGHTS-AWARE.
+///
+/// This exists so the GPU default cannot turn a staged ONNX into an embedder
+/// fallback. The two artifacts are different files: the identity anchor is the
+/// ONNX pair (`model.onnx` + `model.onnx.data`, what `SHA256SUMS` pins) and the
+/// burn seat reads a second rendering, `model.safetensors`. A box that staged
+/// only the ONNX used to work on ort; with the judge defaulting to Vulkan it
+/// would resolve burn, find no safetensors, and `open_with` would fall back to
+/// **cosine scoring** — a quality cliff dressed as a missing-file note.
+///
+/// So an UNPINNED GPU choice downgrades to ort when the burn weights are absent
+/// and the ort ones are there. A PINNED `--infer-runtime burn` is never
+/// downgraded: the user named the runtime, and the existing refusal (which
+/// names `model.safetensors`) is the right answer for them.
+///
+/// Called by the client AND by the daemon (`Score` with no `runtime`), so the
+/// seat cannot disagree with itself; one `Once` keeps the note from printing on
+/// every score request a daemon serves.
+pub(crate) fn judge_runtime() -> Result<RuntimeKind> {
+    let rt = RuntimeKind::resolved_judge()?;
+    if rt != RuntimeKind::Burn || std::env::var("EGR_INFER_RUNTIME").is_ok() {
+        return Ok(rt);
+    }
+    let spec = crate::models::registry::judge_spec();
+    if spec.ready(RuntimeKind::Burn) || !spec.ready(RuntimeKind::Ort) {
+        return Ok(rt);
+    }
+    static NOTED: std::sync::Once = std::sync::Once::new();
+    NOTED.call_once(|| {
+        embedder::status_line(
+            "note: hs1 has no `model.safetensors` (the burn rendering), so the judge runs on \
+             ort. Stage models/hs-rerank-1/model.safetensors for the GPU seat.",
+        );
+    });
+    Ok(RuntimeKind::Ort)
+}
+
 /// Which judge to use. `Hs1` is the default (measured better); `Embedder`
 /// is the rollback and the only arm that works without hs1's artifacts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,7 +402,10 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
     if choice == Choice::Hs1 {
         let spec = crate::models::registry::judge_spec();
-        let rt = RuntimeKind::resolved()?;
+        // The JUDGE's runtime, not the embedder's default: the GPU is the
+        // judge seat's default, downgraded to ort when only the ONNX is staged
+        // (see `judge_runtime`).
+        let rt = judge_runtime()?;
         if !spec.ready(rt) {
             // The runtime's OWN weights file must be in the list. `always_required`
             // is the identity anchor and is runtime-independent (for hs1 it is the
@@ -494,7 +534,7 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
     match choice {
         Choice::Hs1 => {
             let spec = crate::models::registry::judge_spec();
-            let rt = RuntimeKind::resolved()?;
+            let rt = judge_runtime()?;
             // The token cap THIS client resolved. The daemon resolves its own
             // when it loads the scorer, and the two can differ (a daemon
             // started with a different `--max-tokens` keeps it) — which is

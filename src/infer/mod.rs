@@ -32,6 +32,7 @@ use tokenizers::Encoding;
 use crate::embedder::{Embedder, LoadTimings};
 use crate::limits::{self, Truncated};
 
+pub mod gpu;
 #[cfg(feature = "burn-rt")]
 pub mod burn_device;
 #[cfg(feature = "burn-rt")]
@@ -76,8 +77,13 @@ pub enum RuntimeKind {
 }
 
 impl RuntimeKind {
-    /// `ort`, because a build without `burn-rt` must still work and because
-    /// ADR-001 keeps ort as the baseline while burn is gated.
+    /// The EMBEDDER seat's default: `ort`. Every index built so far was built
+    /// through it, and the runtime is not part of the index identity, so this
+    /// is a compatibility choice rather than a ranking one.
+    ///
+    /// The JUDGE seat does not use this: [`RuntimeKind::resolved_judge`] puts
+    /// it on the GPU by default. Two seats, two defaults — the embedder's
+    /// artifact is shared history, the judge's is one process's compute.
     pub const DEFAULT: RuntimeKind = RuntimeKind::Ort;
 
     pub fn as_str(self) -> &'static str {
@@ -111,6 +117,34 @@ impl RuntimeKind {
                 )
             }),
         }
+    }
+
+    /// The runtime the JUDGE seat runs on. THE GPU IS THE DEFAULT (2026-11-24).
+    ///
+    /// Measured on this box (`docs/REPORT-T4.md`): the hs1 judge is 4-5x faster
+    /// warm on Vulkan (319 ms vs 1,299 ms on the shipped 28-pair shape) and the
+    /// daemon holds ~290 MB less system RSS at steady state, so "slow by
+    /// default" was a choice nobody would make on purpose — it was the banner
+    /// on a feature that had to be opted into twice (`--infer-runtime burn`
+    /// AND `EGR_BURN_DEVICE=vulkan` AND a non-default Cargo feature).
+    ///
+    /// Resolved in this order, and each step is observable:
+    /// 1. `EGR_INFER_RUNTIME` set (flag/env/file) WINS — an explicit pin is
+    ///    never overridden, so `--infer-runtime ort` stays a real escape hatch
+    ///    and the burn/ort gate fixtures keep driving the arm they name.
+    /// 2. `burn-vulkan` compiled in AND [`gpu::vulkan_ready`] — the probe is
+    ///    the non-panicking one; without it this function would have to guess,
+    ///    and guessing wrong exits 101 (T4 §2.1).
+    /// 3. Otherwise `ort`: an ort-only build, or a machine with no usable
+    ///    Vulkan adapter. The caller that cares prints the reason.
+    pub fn resolved_judge() -> Result<Self> {
+        if std::env::var("EGR_INFER_RUNTIME").is_ok() {
+            return Self::resolved();
+        }
+        if cfg!(feature = "burn-vulkan") && gpu::vulkan_ready() {
+            return Ok(RuntimeKind::Burn);
+        }
+        Ok(RuntimeKind::Ort)
     }
 }
 
@@ -291,6 +325,21 @@ pub fn runtime(kind: RuntimeKind) -> Result<Box<dyn InferenceRuntime>> {
         rt.kind().as_str()
     );
     Ok(rt)
+}
+
+/// What a score request should carry in its `runtime` field.
+///
+/// `None` is not "unknown": it means *the daemon's judge default*, and the
+/// daemon resolves it with [`RuntimeKind::resolved_judge`] — on the box that
+/// owns the GPU, which is the only box whose answer matters. This is why the
+/// client does not probe: sending a name it guessed would let a client on one
+/// machine decide a daemon's backend, and the probe costs a wgpu device
+/// creation on EVERY `quick` invocation for an answer the daemon already has.
+///
+/// A PINNED runtime is sent verbatim (junk included) so the daemon refuses the
+/// typo by name rather than silently scoring on its own default.
+pub fn judge_request_runtime() -> Option<String> {
+    std::env::var("EGR_INFER_RUNTIME").ok()
 }
 
 /// The runtime's name for telemetry. A burn run must never be ambiguous with an

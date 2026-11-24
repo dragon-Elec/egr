@@ -99,7 +99,10 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 - **No new dependencies without justification** in the commit message. Direct
   deps today: clap, rusqlite (bundled SQLite + FTS5), memmap2, serde, blake3,
   sha2, anyhow, ort, ndarray, tokenizers, ignore, toml, plus optional burn /
-  burn-wgpu. `serde_json` arrives **transitively** through burn and is not used
+  burn-wgpu / cubecl / cubecl-environment / cubecl-wgpu (all four GPU-line
+  crates are already in the tree at pinned versions; `cubecl-wgpu` is named
+  only so `infer::gpu` can reach the wgpu cubecl links — no new compile unit,
+  no second copy). `serde_json` arrives **transitively** through burn and is not used
   by egr's own code — the wire format and `src/infer/safetensors.rs` are
   hand-rolled on std. Keeping that literal is a choice, not an accident.
 - **Tests must pass.** `cargo test --release`. Do not trust a number in this
@@ -289,8 +292,17 @@ any lane death; (d) a padded batch with one long chunk — see `EGR_ATTENTION_UN
 
 **Build flags that are not optional:** `CARGO_BUILD_JOBS=1`,
 `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_RELEASE_DEBUG=0`, and a target dir on
-`/media/ray/data` scratch. Feature-gate any backend you are not measuring — a
-flex-only default build never compiles the SPIR-V stack.
+`/media/ray/data` scratch.
+
+**The GPU judge is the DEFAULT FEATURE SET since 2026-11-24**
+(`default = ["burn-vulkan-full"]`), so a plain `cargo build --release` compiles
+the SPIR-V stack: one rustc at **1,852 MB** peak (`pliron_spirv`), ~5 min cold,
+a 178 MB binary instead of 41 MB. That is a deliberate cost — `quick`'s judge
+is 4-5x faster warm on the card and the daemon holds ~290 MB less system RSS —
+and the memory arithmetic above now applies to EVERY build, not just the GPU
+lane's. `--no-default-features` still yields the 41 MB ort-only binary, which
+is what the ort-vs-burn gates compare against; do not "simplify" the default
+back to `[]` without measuring what the judge costs on each axis again.
 
 **A second OOM at jobs=1 is a wall to report, never a retry.** Exit 137, a killed
 child, or a session dying without a result is STOP-AND-REPORT.
@@ -411,13 +423,23 @@ here, dated.
   - `burn` on the judge is a **scorer**, so the numerics gate is LOGITS, not
     vectors: rank agreement plus logit cosine against ORT on the banked pair
     fixtures. `numerics::GATE_MIN_COSINE` compares embeddings and does not fit.
-- **GPU is the TARGET for the judge, not a later phase (Ray, repeatedly — stop
-  treating flex as the development backend).** `burn_device.rs` defaults to
-  `Flex`, and that default has repeatedly been read as "develop on CPU, add GPU
-  later". Wrong. The judge work is GPU work: build against
-  `--features burn-vulkan-full` with `EGR_BURN_DEVICE=vulkan` from the first
-  gate, and treat flex only as the arm for a box with no Vulkan device. A
-  measurement taken on flex is a CPU measurement and must be labelled one.
+- **The GPU judge is the DEFAULT PATH (2026-11-24, Ray-directed: "not an
+  option ... especially for `egr quick`").** Two halves, and both are load
+  bearing:
+  - *The seat*: `RuntimeKind::resolved_judge` — an explicit `EGR_INFER_RUNTIME`
+    wins, else burn when `burn-vulkan` is compiled AND `infer::gpu::probe()`
+    finds a usable Vulkan adapter, else ort. The embedder seat keeps
+    `resolved()` = ort, because an index's vectors are not runtime-keyed and
+    that flip needs its own measurement.
+  - *The probe*: `src/infer/gpu.rs` ENUMERATES adapters through the wgpu that
+    cubecl links. It exists because cubecl's device init does
+    `.expect("Unable to acquire wgpu device")` on a client worker thread — a
+    machine with no ICD exits **101** with empty stdout, and `catch_unwind`
+    cannot see another thread's panic (T4 §2.1). Without the probe the default
+    would panic on every box without a working driver; with it, the fallback is
+    one stderr line and ort.
+  Any measurement taken on flex is a CPU measurement and must be labelled one;
+  `EGR_BURN_DEVICE=flex` is now the explicit null arm, not the default.
   The one real cost is the SPIR-V compile (`pliron_spirv`, measured **1,852 MB**
   rustc peak) and it is a SEQUENCING problem, not a reason to pick the wrong
   backend: `free -m` ≥ 3,000 MB, `pgrep -c rustc` = 0, no model loaded anywhere,
@@ -672,7 +694,8 @@ here, dated.
   §2.1), `Request::Score` so the hs1 judge stops paying ~820 ms in-process load
   per `quick` run, per-model idle timers.
 - **Model seats:** index embedder = f2llm-80m-q8 (ort CPU); `quick` judge = hs1
-  cross-encoder (registry `Role::Scorer`, `open_scorer`, `ceremony::pair`);
+  cross-encoder (registry `Role::Scorer`, `open_scorer`, `ceremony::pair`) on
+  the **GPU by default** since 2026-11-24 (`--infer-runtime ort` pins it back);
   static leg = potion-code-16M. Gemma-2-q8 serves the burn/GPU axis. Measured
   losers — do not re-audition without a new pre-registered gate: bekko-static
   (CoIR nDCG 0.4306 vs potion 0.5196), bekko-a25m (CoREB FAIL at native ctx),

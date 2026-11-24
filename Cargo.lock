@@ -2547,6 +2547,7 @@ dependencies = [
  "clap",
  "cubecl",
  "cubecl-environment",
+ "cubecl-wgpu",
  "ignore",
  "memmap2",
  "ndarray 0.17.2",

@@ -143,6 +143,12 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   no second copy). `serde_json` arrives **transitively** through burn and is not used
   by egr's own code — the wire format and `src/infer/safetensors.rs` are
   hand-rolled on std. Keeping that literal is a choice, not an accident.
+- **No agent builds a search index.** `egr index` pins every core for minutes
+  (measured ~8 min per 4 MB) and reads as a hung process. It is an operator
+  action from the CLI. Agents use `quick` (no index, no state) or `search`
+  against an index that already exists; check `egr status --root <path> --json`
+  first. This applies to every subagent, every harness and every script a lane
+  writes. The MCP surface does not expose `index` for the same reason.
 - **Tests must pass.** `cargo test --release`. Do not trust a number in this
   file — run it.
 - **Arm every command with a timeout.** A hung process looks identical to a

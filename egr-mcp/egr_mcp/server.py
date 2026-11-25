@@ -181,35 +181,11 @@ def create(client: EgrClient | None = None) -> FastMCP:
         except EgrError as exc:
             raise _fail("search failed", exc) from exc
 
-    @mcp.tool
-    def index(
-        path: str,
-        root: str | None = None,
-        force: bool = False,
-        no_ignore: bool = False,
-    ) -> dict:
-        """Index a file or folder so `search` can query it.
-
-        Incremental by size+mtime+content-hash and safe to re-run: it resumes,
-        so a re-run after a bulk edit only embeds what changed. Use it when you
-        will query the same tree repeatedly; for a one-off question use
-        `quick`, which needs no index at all.
-
-        Cost: ~8 minutes per 4 MB of source, so budget accordingly. The timeout
-        defaults to 1800 s (EGR_MCP_INDEX_TIMEOUT overrides). index is NEVER
-        retried automatically — a timed-out run is killed and leaves partial
-        state, and the same command resumes incrementally, so re-run it.
-
-        If root is omitted the index is written under <path>/egr, so pass the
-        same root to `search` afterwards. force=True rebuilds from scratch
-        (needed after a model swap); no_ignore=True bypasses .gitignore/.ignore.
-        Returns: files_seen, files_updated, files_unchanged, chunks, seconds,
-        model, pruned.
-        """
-        try:
-            return egr.index(path=path, root=root, force=force, no_ignore=no_ignore)
-        except EgrError as exc:
-            raise _fail("index failed", exc) from exc
+    # `index` is deliberately NOT a tool (Ray, 2026-11-25). Building an index
+    # pins every core for minutes (measured ~8 min per 4 MB), and an agent that
+    # calls it mid-conversation looks identical to a hung process. It stays a
+    # CLI/operator action: `egr index <path>`. Agents use `quick` (no index) or
+    # `search` (against an index that already exists).
 
     @mcp.tool
     def status(root: str | None = None, fleet: bool = False) -> dict:

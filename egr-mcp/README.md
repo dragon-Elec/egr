@@ -39,13 +39,16 @@ If none exists, every tool call returns a clear error naming `EGR_BIN`.
 |---|---|---|
 | **`quick`** | **no** | first contact with any tree; one shot, nothing written |
 | `search` | yes | repeat queries against an indexed tree |
-| `index` | — | build/maintain the index `search` needs |
 | `status` | no | is this root indexed? `fleet=True` for daemons |
 | `drop` | yes | remove a path or wipe the index |
 
 `quick` is the one to reach for first: it walks, chunks, ranks and returns
 without creating an index, a daemon, or any file. `search` is the cheaper
 repeat path once a tree is indexed.
+
+`index` is not exposed as a tool on purpose: a build pins every core for
+minutes and reads as a hang. Run it from the CLI, `egr index <path>`, as an
+operator action.
 
 ## Tool reference
 

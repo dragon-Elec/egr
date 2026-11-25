@@ -1,11 +1,11 @@
-"""The ``egr`` argument surface and the command dispatch that can run today.
+"""The ``egr`` argument surface and the dispatch that routes to each verb.
 
-The contract is ``CLI.md``. This module owns argv parsing, exit-code taxonomy
-and the JSON envelopes; the retrieval pipelines themselves belong to other
-migration lanes, so commands that need them fail with a named
-:class:`~pyegr.errors.UnsupportedError` rather than half-working. ``status``,
-``status --fleet``, ``status --check``, ``verify`` and the ``drop``/``index``
-argument checks are implemented here because they need no model.
+The contract is ``CLI.md``. This module owns argv parsing, the exit-code
+taxonomy and the dispatch table; the verb handlers live one per module under
+:mod:`pyegr.commands` (split out 2026-11-26 at the seam the file's own sections
+drew, after it reached 64,557 B against the 35,840 B cap). The one thing with no
+implementation here is the numerics gate behind ``--check-burn``, which needs the
+Rust inference lane and is refused by name.
 
 Exit codes (CLI.md "Error contract"): ``0`` success, ``1`` command failure,
 ``2`` usage. A usage failure is a rejected flag *name* or *value*: one class,

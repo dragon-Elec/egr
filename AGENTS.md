@@ -231,22 +231,21 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   for one regex.
 - **Modules stay small and acyclic.** Same seam discipline as the old Rust: one
   concern per module, imports point one way (cli -> core -> store).
-- **The type loop appears scoped to the session project root.** Measured
-  2026-11-25: writing five deliberate errors into `pyegr/_probe_bad.py` inside the
-  main checkout returned all five as diagnostics, while the same five errors
-  written in a `/media/ray/data/scratch/*` worktree returned nothing at all —
-  `aft_inspect` there resolves paths against the MAIN checkout and reports
-  "does not exist". A LSP-side test in a project AT the session root got full
-  feedback in a subagent, so the difference looks like path scope rather than a
-  missing delivery path; until that is settled, a lane in a scratch worktree runs
-  `ty check` itself and does not expect the loop to speak.
-- **The editor's type loop is not guaranteed inside a subagent session.** Measured
-  2026-11-25: the orchestrating session gets diagnostics back from a write (five
-  deliberate errors, each with a line and a reason), while a subagent lane doing
-  the same work reported only `+N/-M` diff summaries and learned about three real
-  errors only by running `ty check` by hand. So: **a lane runs `ty check` before it
-  reports**, and does not assume the loop spoke. `# type: ignore[...]` is inert
-  under ty; the suppression is `# ty: ignore[rule]`.
+- **The type loop follows the SESSION ROOT, and a lane must be moved into its
+  worktree.** Measured 2026-11-25, both directions: five deliberate errors written
+  from a session rooted at the main checkout came back in full; the identical file
+  written by a lane whose session was still rooted at the main checkout (while its
+  `pwd` was a `/media/ray/data/scratch/*` worktree) produced **nothing**, and
+  `aft_inspect` there resolved the path against the main checkout and said "does
+  not exist". After `session.move` to the worktree, the same lane got all five
+  diagnostics through the write tool, matching `ty check` one for one.
+  **So the lane procedure is: create the worktree, spawn the lane, `session.move`
+  it into the worktree, then hand over the task.** Verify with `pwd` plus one
+  probe write; the `aft_inspect` header does NOT echo the root path, so it cannot
+  be used to confirm the binding.
+- **A lane still runs `ty check` before reporting.** The loop's absence is silent,
+  so the belt stays on: a clean edit emits no status bar at all in a subagent, and
+  an out-of-root write says only "Created new file.".
 - **Tests are parity tests.** Ported layers are gated on byte-identical output
   against the Rust binary while it exists: `tests/test_*_parity.py`, with a
   committed golden fixture so the suite runs without the binary, plus a live run

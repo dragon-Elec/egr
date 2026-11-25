@@ -14,6 +14,17 @@
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 
 [build]
+# ONE target dir for every checkout, including every `git worktree add` lane.
+# Without this each worktree grows its own `./target` (measured: 2.7 GB in one, 1.9 GB
+# in another, 27 worktrees live at once) and re-pays the whole dependency compile for
+# a tree that differs by one branch. With it, a lane's first build is a fingerprint
+# hit against whatever the last build of that dependency set produced.
+#
+# Absolute on purpose: CARGO_TARGET_DIR still overrides it, and a relative path would
+# resolve inside each worktree, which is the thing being avoided. Machine-specific —
+# change this line on a different box.
+target-dir = "/media/ray/data/scratch/egr-target"
+
 # Compile through sccache; the cache lives on the big disk, not on `/`.
 rustc-wrapper = "sccache"
 

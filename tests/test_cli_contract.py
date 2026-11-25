@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -37,7 +38,7 @@ from pyegr import cli, render
 from pyegr.errors import EgrError
 
 FIXTURES = Path(__file__).parent / "fixtures"
-ORACLE_USAGE = json.loads((FIXTURES / "oracle_usage.json").read_text())
+ORACLE_USAGE: dict[str, Any] = json.loads((FIXTURES / "oracle_usage.json").read_text())
 EGR_BIN = os.environ.get("EGR_BIN")
 
 #: Cases whose oracle text comes from clap's own renderer. The wording is
@@ -59,7 +60,7 @@ def run_cli(argv: list[str]) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-def one_envelope(code: int, stdout: str) -> dict[str, object]:
+def one_envelope(code: int, stdout: str) -> dict[str, Any]:
     assert code in (1, 2), f"failure case exited {code}"
     assert stdout.count("\n") == 1, f"expected exactly one line, got {stdout!r}"
     obj = json.loads(stdout)
@@ -413,9 +414,11 @@ def test_status_fixture_key_sets() -> None:
 @pytest.mark.skipif(not EGR_BIN, reason="set EGR_BIN to the oracle binary")
 def test_live_oracle_usage_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    oracle = EGR_BIN
+    assert oracle is not None
     for name, record in ORACLE_USAGE.items():
         live = subprocess.run(
-            [EGR_BIN, *record["argv"]],
+            [oracle, *record["argv"]],
             text=True,
             capture_output=True,
             check=False,

@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from typing import Any
+
 import pytest
 
 from pyegr import errors, render
@@ -19,7 +21,7 @@ from pyegr import errors, render
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def load(name: str) -> dict[str, object]:
+def load(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES / name).read_text())
 
 
@@ -91,7 +93,7 @@ def test_quote_is_verbatim_and_preview_has_none() -> None:
 
 def test_stale_key_travels_on_search_hits_and_only_nonfresh_is_printed() -> None:
     doc = load("search_paths.json")
-    doc["results"][0]["stale"] = "changed"  # type: ignore[index]
+    doc["results"][0]["stale"] = "changed"
     rendered = render.render_search_human(doc, "paths")
     assert "    stale: changed\n" in rendered
     # fresh hits print no stale line at all.

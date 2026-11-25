@@ -186,6 +186,36 @@ trades tidiness for development speed, take speed.
   drift invalidates every measured number, and a wrong measurement is worse than
   a slow build.
 
+## Python practices
+
+Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
+`ty` (type checker) and `pydantic` 2 are installed; `pytest` is the test runner.
+
+- **Modern syntax, always.** `X | None`, not `Optional[X]`; `list[str]`, not
+  `List[str]`; `type Vec = list[float]` (PEP 695); `match` for multi-branch
+  dispatch; `f"{x=}"` when it helps; dataclasses with `slots=True, frozen=True`
+  for value types. No `from __future__ import annotations` needed at 3.12.
+- **Annotate every public function and every returned shape.** `ty` runs in the
+  editor, so an unannotated boundary is a hole in the feedback loop.
+- **pydantic at process boundaries only**: CLI arguments, JSON envelopes, wire
+  messages. Not for internal data — a `dataclass` is cheaper and clearer.
+- **Errors are typed and loud.** A specific exception class per failure family,
+  never a bare `except:`; the CLI's contract (one JSON object, `message` + `hint`,
+  exit 1/2) lives in one place and every command goes through it.
+- **stdlib first, then a dependency that removes work.** The alpha rule applies:
+  a package is cheap when it deletes code. Do not hand-roll what `sqlite3`,
+  `hashlib`, `pathlib`, `argparse` or `httpx` already do.
+- **Modules stay small and acyclic.** Same seam discipline as the old Rust: one
+  concern per module, imports point one way (cli -> core -> store).
+- **Tests are parity tests.** Ported layers are gated on byte-identical output
+  against the Rust binary while it exists: `tests/test_*_parity.py`, with a
+  committed golden fixture so the suite runs without the binary, plus a live run
+  when `$EGR_BIN` is set.
+- **No `print` in library code.** Output goes through the one renderer; debug
+  goes to stderr and is silenced by `--quiet`.
+- **Do not re-implement the chunker or the ceremony twice.** One implementation
+  each, or the numbers stop meaning anything.
+
 ## Hard rules for this repo
 
 - **The tool is `shell`, and there is no `bash` tool.** Run every command

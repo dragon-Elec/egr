@@ -12,6 +12,24 @@ git worktree add /media/ray/data/scratch/egr-<name> -b fix/<name>
 
 One lane, one worktree, disjoint files. Never two lanes in one tree.
 
+**Link the model weights in, file by file.** They are gitignored, so a worktree
+gets only the tracked README and SHA256SUMS, and every test that needs an
+artifact fails with a misleading "pre-existing" red. `ln -s <models>/<m> <wt>/models/<m>`
+does not work either — the directory already exists, so the link lands *inside*
+it as `<m>/<m>`. Link the files:
+
+```bash
+for m in f2llm80 embeddinggemma-2 hs-rerank-1 potion; do
+  src=/media/ray/data/maintainance/basic-RE/egr/models/$m
+  [ -d "$src" ] || continue
+  mkdir -p "$WT/models/$m"
+  for f in "$src"/*; do ln -sfn "$f" "$WT/models/$m/$(basename "$f")"; done
+done
+```
+
+Measured 2026-11-25: three `test_index_dryrun_parity` cases failed in two worktrees
+with `model_int8.onnx` missing, and passed once the files were linked.
+
 ## 2. Spawn with a throwaway prompt, then MOVE the session
 
 The type loop follows the session root. A lane whose `pwd` is a worktree but whose

@@ -496,6 +496,22 @@ def _cmd_index(
 # ---------------------------------------------------------------------------
 
 
+def _reject_no_daemon(ns: argparse.Namespace) -> None:
+    """`--no-daemon` cannot be honoured by this front end, so it must not be ignored.
+
+    The port has no in-process model: every embed goes to a daemon. Accepting the
+    flag and quietly using one anyway is the `--embedder` defect in a new coat —
+    a documented knob that does nothing. `index` already refuses it in
+    `index_embed.open_embedder`; `search` and `quick` reach the same refusal here.
+    """
+    if not getattr(ns, "no_daemon", False):
+        return
+    raise UsageError(
+        "--no-daemon needs an in-process model, which this front end does not have",
+        hint="drop --no-daemon (a daemon must serve the model), or run the Rust binary",
+    )
+
+
 def _cmd_search(
     ns: argparse.Namespace,
     root: Path,
@@ -504,6 +520,7 @@ def _cmd_search(
     out: TextIO,
     err: TextIO,
 ) -> int:
+    _reject_no_daemon(ns)
     started = time.perf_counter()
     k = _clamp_k(ns.k, err)
     detail = parse_detail(ns.detail)
@@ -876,6 +893,7 @@ def _cmd_quick(
     out: TextIO,
     err: TextIO,
 ) -> int:
+    _reject_no_daemon(ns)
     _clamp_k(ns.k, err)
 
     if ns.budget <= 0.0:

@@ -478,3 +478,24 @@ def test_errors_have_typed_families() -> None:
     assert issubclass(render.RenderError, EgrError)
     assert cli.EmptyQueryError.exit_code == 1
     assert cli.UsageError.exit_code == 2
+
+
+def test_no_daemon_is_refused_by_the_verbs_that_cannot_honour_it(tmp_path: Path) -> None:
+    """`--no-daemon` must not be accepted and ignored.
+
+    The port has no in-process model, so the flag can only mean "refuse". Being
+    silently ignored is the `--embedder` defect in a new coat: a documented knob
+    that changes nothing. `index` already refused it; `search` and `quick` did
+    not, so they used a daemon while the caller believed otherwise.
+    """
+    (tmp_path / "a.txt").write_text("needle\n", encoding="utf-8")
+    for argv in (
+        ["search", "needle", "--no-daemon", "--json", "--root", str(tmp_path)],
+        ["quick", "needle", str(tmp_path), "--no-daemon", "--json"],
+    ):
+        out = io.StringIO()
+        code = cli.main(argv, stdout=out)
+        assert code == 2, argv
+        payload = json.loads(out.getvalue())
+        assert "in-process" in payload["error"]["message"]
+        assert "--no-daemon" in payload["error"]["hint"]

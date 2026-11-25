@@ -398,7 +398,7 @@ def assemble(
     )
 
 
-def _wire(value: float | None, places: int) -> float | None:
+def _wire(value: float | None, places: int) -> object:
     """Render a float at the wire's precision (`{:.4}` / `{:.6}` / `{:.2}`).
 
     Same helper shape as `search._wire`: the oracle emits fixed decimal places,
@@ -406,7 +406,11 @@ def _wire(value: float | None, places: int) -> float | None:
     """
     if value is None:
         return None
-    return float(f"{value:.{places}f}")
+    # Fixed, not float: the value is right either way, but the TEXT has to carry
+    # the oracle's decimal places or a byte diff reads as a ranking change.
+    from .jsonout import Fixed
+
+    return Fixed(value, places)
 
 
 def to_json(

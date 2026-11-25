@@ -174,7 +174,11 @@ def encode_json(value: object) -> str:
     oracle emits them raw. Keys keep insertion order, which is why the
     callers build dicts in the documented order.
     """
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    # jsonout rather than json.dumps: it renders Fixed floats at the oracle's
+    # precision (-8.0210, not -8.021) and is otherwise the same compact writer.
+    from .jsonout import dumps as json_dumps
+
+    return json_dumps(value)
 
 
 def render_failure(

@@ -199,6 +199,12 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   editor, so an unannotated boundary is a hole in the feedback loop.
 - **pydantic at process boundaries only**: CLI arguments, JSON envelopes, wire
   messages. Not for internal data — a `dataclass` is cheaper and clearer.
+  **And know what it does not give you:** `BaseModel.__init__` is `(**data: Any)`,
+  so the editor's type loop cannot check field VALUES — measured, it catches a
+  missing required field and a nonexistent attribute, but accepts
+  `Hit(line="not an int")` silently, and constraints like `Field(gt=0)` never
+  appear statically. pydantic is RUNTIME validation: pair every boundary model
+  with a test, and put anything you want the editor to guard in a dataclass.
 - **Errors are typed and loud.** A specific exception class per failure family,
   never a bare `except:`; the CLI's contract (one JSON object, `message` + `hint`,
   exit 1/2) lives in one place and every command goes through it.

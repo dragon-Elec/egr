@@ -149,6 +149,24 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 10. **Every failure in `--json` mode is one JSON object on stdout** with
     `message` and an actionable `hint`. Exit 1 = command failure, 2 = usage.
 
+## Build architecture
+
+**Nothing recompiles that did not change.** If an edit forces an unrelated
+rebuild, that is an architecture bug, not a slow machine. The design and the
+reasoning are in `docs/ARCH-BUILD.md`; the short version:
+
+- one binary per heavy dependency family (`egr-daemon` links ort, `egr-gpu` links
+  burn/cubecl), so editing one never rebuilds the other
+- no Cargo features that select a backend in the shipped path; the backend is a
+  binary choice (`-p`), because a feature flag rewrites dependency flags and
+  costs a 20-30 minute dependency rebuild every time it flips
+- Python owns everything that does not call a model, so most edits compile nothing
+- `sccache` and a shared `CARGO_TARGET_DIR` in every lane
+- `lld`, the `iterate` profile (no LTO), and incremental compilation for
+  development work
+
+Do not add a patch for a build-time problem. Change the boundary.
+
 ## Stage: alpha, and what that means for decisions
 
 (Ray, 2026-11-25.) egr is alpha. Polishing is always later work. When a choice

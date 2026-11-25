@@ -18,6 +18,8 @@
 //! regression test is a shell-transcript-shaped fixture too — binary in,
 //! JSON object out, vectors.bin compared by bytes.
 
+mod support;
+
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -44,6 +46,20 @@ struct Env {
     dir: PathBuf,
     root: PathBuf,
     rt: PathBuf,
+}
+
+/// Kill whatever daemon this test left behind, then remove the tree.
+///
+/// `serve --stop` in a test body is an assertion about the graceful path; it is
+/// NOT cleanup. When it failed the daemon survived with ~295 MB RSS and (for
+/// the burn judge) ~880 MB of VRAM, invisible to `status --fleet` because it
+/// lived in a private runtime dir (DISPATCH-GPU-PIPELINE §1). Drop runs on
+/// unwind too, so a failing test cannot leak one either.
+impl Drop for Env {
+    fn drop(&mut self) {
+        support::reap_sockets_under(&self.dir);
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 fn tmp(tag: &str) -> Env {

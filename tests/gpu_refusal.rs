@@ -17,6 +17,8 @@
 //! whose driver otherwise works. Skips (rather than fails) on a build without
 //! the GPU arm, where there is no such refusal to test.
 
+mod support;
+
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -133,6 +135,12 @@ fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
     let root = tmp("daemondied");
     std::fs::write(root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
     let sock = root.join("test.sock");
+    // The client auto-spawns a daemon on this socket; the guard kills whatever
+    // ends up bound to it, by pid, and unlinks the node. `let _ = serve --stop`
+    // (what this replaced) was a request whose failure was discarded — exactly
+    // the `let _ =` on a `Result` that constraint 6 forbids, and the way an
+    // orphan daemon holding ~880 MB of VRAM used to survive a suite run.
+    let _guard = support::DaemonGuard::attach(&sock);
     let out = Command::new(exe())
         .args([
             "quick",
@@ -153,14 +161,6 @@ fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
         .current_dir(&root)
         .output()
         .expect("spawn egr");
-    // Best-effort cleanup: this test starts a real daemon on a private socket.
-    let _ = Command::new(exe())
-        .args(["serve", "--stop", "--socket"])
-        .arg(&sock)
-        .env_remove("ORT_DYLIB_PATH")
-        .env_remove("EGR_SOCKET")
-        .output();
-
     let so = stdout(&out);
     assert!(
         !so.is_empty(),

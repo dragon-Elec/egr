@@ -1,0 +1,81 @@
+fn f0() {
+fn f1() {
+fn f2() {
+fn f3() {
+fn f4() {
+fn f5() {
+fn f6() {
+fn f7() {
+fn f8() {
+fn f9() {
+fn f10() {
+fn f11() {
+fn f12() {
+fn f13() {
+fn f14() {
+fn f15() {
+fn f16() {
+fn f17() {
+fn f18() {
+fn f19() {
+fn f20() {
+fn f21() {
+fn f22() {
+fn f23() {
+fn f24() {
+fn f25() {
+fn f26() {
+fn f27() {
+fn f28() {
+fn f29() {
+fn f30() {
+fn f31() {
+fn f32() {
+fn f33() {
+fn f34() {
+fn f35() {
+fn f36() {
+fn f37() {
+fn f38() {
+fn f39() {
+fn f40() {
+fn f41() {
+fn f42() {
+fn f43() {
+fn f44() {
+fn f45() {
+fn f46() {
+fn f47() {
+fn f48() {
+fn f49() {
+fn f50() {
+fn f51() {
+fn f52() {
+fn f53() {
+fn f54() {
+fn f55() {
+fn f56() {
+fn f57() {
+fn f58() {
+fn f59() {
+fn f60() {
+fn f61() {
+fn f62() {
+fn f63() {
+fn f64() {
+fn f65() {
+fn f66() {
+fn f67() {
+fn f68() {
+fn f69() {
+} // end of block
+let a0 = 0;
+let a1 = 1;
+let a2 = 2;
+let a3 = 3;
+let a4 = 4;
+let a5 = 5;
+let a6 = 6;
+let a7 = 7;
+let a8 = 8;
+let a9 = 9;

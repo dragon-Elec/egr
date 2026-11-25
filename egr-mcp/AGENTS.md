@@ -7,8 +7,12 @@ binary applies here, since this package is a thin, honest shell around it.
 
 A [FastMCP](https://pypi.org/project/fastmcp/) server (stdio transport) exposing
 exactly five tools — `quick`, `search`, `index`, `status`, `drop` — to any MCP
-client. It shells out to the `egr` binary and shapes the JSON. It contains **no
-search logic, no model, no storage**.
+client. It shells out to an `egr` front end and shapes the JSON. It contains
+**no search logic, no model, no storage**.
+
+The front end is selectable: the Rust binary (the oracle) or the Python port
+(`python -m pyegr.cli`). Both get the same argv and the same error envelope;
+see `EGR_MCP_BACKEND` below.
 
 `quick` is the no-index path and the first call for a foreign tree; `search` is
 the incremental path over an index `index` built. Do not add a sixth tool
@@ -39,7 +43,15 @@ without deleting one: the surface is the product.
 - **Probe capabilities, do not trust the version string.** `egr --version`
   reports `0.7.0` across many milestones, so the version floor is coarse only;
   `check_capabilities()` runs `quick --help` (for `--judge`) and
-  `status --fleet --json` (for a parseable fleet envelope).
+  `status --fleet --json` (for a parseable fleet envelope) on the Rust backend,
+  and one bounded behavioural probe per verb on the pyegr backend (argv
+  presence is not implementation).
+- **Backend selection is per call.** `EGR_MCP_BACKEND` (`pyegr` | `rust`), or
+  `EGR_BIN` for the binary, else pyegr when `python -m pyegr.cli` imports. A
+  verb the selected backend cannot run raises `EgrError` with a message naming
+  the verb, the backend and the one that can serve it — never a
+  traceback. The pyegr child runs `sys.executable -P -m pyegr.cli` with the
+  checkout on `PYTHONPATH`; `-P` keeps the server's cwd from shadowing it.
 - **Never invent destructive intent.** `drop` requires exactly one of `path` or
   `all=true`; both or neither is rejected **here**, independently of the binary.
   Two independent guards is the point.
@@ -55,6 +67,7 @@ without deleting one: the surface is the product.
 
 ```
 egr_mcp/client.py    EgrClient — subprocess wrapper, MCP-free by design
+egr_mcp/backend.py   front-end selection, argv prefix, per-verb probes
 egr_mcp/shaping.py   raw JSON -> tool return value, pure, no binary needed
 egr_mcp/server.py    FastMCP tools, thin wrappers over the client
 tests/               pytest: shaping (no binary), live round trips (real binary)

@@ -33,6 +33,27 @@ The server locates the `egr` binary in this order:
 
 If none exists, every tool call returns a clear error naming `EGR_BIN`.
 
+### Backend selection
+
+The wrapper drives one of two front ends, chosen per call (`egr_mcp/backend.py`):
+
+1. `EGR_MCP_BACKEND=pyegr|rust` — an explicit pin.
+2. `$EGR_BIN` set → `rust` (that variable only ever named the executable).
+3. Otherwise `pyegr` when `python -m pyegr.cli` imports from this checkout, else
+   `rust`.
+
+The pyegr child is `sys.executable -P -m pyegr.cli`, given the same argv the
+binary would get, with the checkout on `PYTHONPATH`. `-P` matters: `python -m`
+otherwise puts the server's cwd first on `sys.path`, so a project that happens
+to contain a `pyegr/` directory would shadow the port.
+
+A verb one backend cannot serve fails with `EgrError`, whose
+message names the verb, the backend and the one that can serve it (with the
+`EGR_MCP_BACKEND=...` to set). The probe that decides this is behavioural, not
+`--help`-based: `quick`, `search`, `index`, `drop`, `status` and `verify` each
+run one bounded sentinel and an `UnsupportedError` from the port counts as
+"cannot serve". When a migration lane lands, the probe flips on its own.
+
 ## The five tools
 
 | tool | needs an index? | use it for |
@@ -145,8 +166,8 @@ one. `egr --version` reports `0.7.0` across many milestones, so a genuinely old
 installed 0.7.0 passes a 0.7.0 floor while lacking `quick` and `--judge`. A
 version comparison cannot answer "does this binary have the flag".
 
-So the wrapper **probes capabilities** once per binary, and raises an
-`EgrCapabilityError` naming the rebuild/install when a probe fails:
+So the wrapper **probes capabilities** once per front end, and raises an
+`EgrCapabilityError` naming the remedy when a probe fails. On the Rust backend:
 
 1. `egr quick --help` must mention `--judge` — one probe, two facts: the verb
    exists *and* it accepts the flag this wrapper forwards. A binary with
@@ -157,8 +178,14 @@ So the wrapper **probes capabilities** once per binary, and raises an
    wait. Parsing (rather than grepping help) also catches a malformed fleet
    envelope, which is what the agent's daemon view depends on.
 
-Both are `--help`/control-op probes: no model load, no index read, safe to run
-once per binary path.
+On the pyegr backend each of `quick`, `search`, `index`, `drop`, `status` and
+`verify` gets one bounded behavioural probe (a sentinel that fails in the
+verb's own validation, so it never walks or loads a model). A verb whose probe
+comes back as the port's `UnsupportedError` is reported unavailable, with the
+Rust binary named as the backend that serves it.
+
+All probes are cheap control ops: no model load, no index read, safe to run
+once per front end.
 
 The rule this falls out of: **a rename or removal in the binary bumps the
 floor; an addition does not.** Anything a release depends on by name is probed.

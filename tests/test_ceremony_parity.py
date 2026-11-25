@@ -209,11 +209,14 @@ def test_chunker_defaults_are_the_same_numbers() -> None:
 
 
 def _egr(args: list[str], env_extra: dict[str, str], timeout: int = 600) -> subprocess.CompletedProcess:
+    exe = _binary()
+    if exe is None:  # callers guard this; ty cannot see through the helper
+        raise RuntimeError("no egr binary to act as oracle")
     env = {k: v for k, v in os.environ.items() if k not in KNOBS and k != "ORT_DYLIB_PATH"}
     env.update(env_extra)
     env["EGR_NO_DAEMON"] = "1"
     return subprocess.run(
-        [_binary(), *args], capture_output=True, text=True, timeout=timeout, env=env
+        [exe, *args], capture_output=True, text=True, timeout=timeout, env=env
     )
 
 
@@ -227,10 +230,13 @@ def _write_tree(root: pathlib.Path) -> pathlib.Path:
     return tree
 
 
-def _read_index(root: pathlib.Path) -> tuple[str, dict[str, str], list[tuple[str, str]]]:
+def _read_index(root: pathlib.Path) -> tuple[str, set[str], list[tuple[str, str]]]:
     db = sqlite3.connect(root / "egr" / "index.db")
     try:
-        digest = db.execute("select distinct ceremony from files").fetchone()[0]
+        row = db.execute("select distinct ceremony from files").fetchone()
+        if row is None:
+            raise AssertionError(f"no ceremony rows in {root}/egr/index.db")
+        digest = row[0]
         keys = {k for (k,) in db.execute("select key from chunk_vectors")}
         rows = db.execute(
             "select c.path, f.c0 from chunks c join chunks_fts_content f on f.id=c.id order by c.id"
@@ -285,7 +291,7 @@ def test_live_f2llm_documents_and_digests(tmp_path: pathlib.Path) -> None:
         root = tmp_path / f"f2-{i}"
         root.mkdir(parents=True)
         if not _f2llm_index(root, tree, env_extra):
-            pytest.skip("f2llm weights are not on disk")
+            raise pytest.skip.Exception("f2llm weights are not on disk")
         digest, keys, rows = _read_index(root)
         # The binary's Config::apply() maps "none" to the backend's "" before
         # ceremony runs; the library reads the resolved value, so mirror that.

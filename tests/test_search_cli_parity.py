@@ -59,16 +59,13 @@ def _run_python(args: list[str], root: Path, *, env_extra: dict[str, str] | None
     )
 
 
-def _run_oracle(query: str, root: Path) -> dict:
+def _run_oracle(query: str, root: Path, scope: str | None = None) -> dict:
     env = _clean_env()
-    proc = subprocess.run(
-        [str(EGR_BIN), "search", query, "--root", str(root), "--json",
-         "--embedder", "stub"],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=120,
-    )
+    cmd = [str(EGR_BIN), "search", query, "--root", str(root), "--json",
+           "--embedder", "stub"]
+    if scope is not None:
+        cmd += ["--path", scope]
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
     assert proc.returncode == 0, (proc.stdout, proc.stderr)
     payload = json.loads(proc.stdout)
     payload.pop("timings_ms", None)
@@ -299,6 +296,102 @@ def test_snippet_detail_is_wired_and_locates_a_line(tmp_path: Path) -> None:
             assert isinstance(match["quote"], str)
 
 
+def test_path_scope_that_vanished_is_empty_with_a_warning(tmp_path: Path) -> None:
+    """S8: a scope that does not exist is a warning plus `results: []`, exit 0."""
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    proc = _run_python(
+        ["search", "token", "--embedder", "stub", "--path", "nope/missing"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"] == []
+    assert payload["files"] == 0
+    assert "--path nope/missing not accessible" in proc.stderr
+
+
+def test_path_scope_outside_the_root_is_empty_not_an_error(tmp_path: Path) -> None:
+    """An existing scope outside the root scopes to nothing: exit 0, `[]`."""
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    proc = _run_python(
+        ["search", "token", "--embedder", "stub", "--path", "/etc"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"] == []
+    assert payload["files"] == 0
+    assert "warning" not in proc.stderr
+
+
+@needs_index
+def test_path_scope_restricts_both_legs_and_keeps_the_order() -> None:
+    """A directory scope returns only descendants, in the unscoped order.
+
+    The gate on the real 790-chunk index: compare the scoped run against the
+    unscoped one filtered to the scope. A re-ranking would disagree on order.
+    """
+    scope = ORACLE_INDEX.parent / "src" / "quick"
+    assert scope.is_dir(), f"no {scope} to scope to"
+    query = "socket daemon model"
+    every = _run_python(["search", query, "--embedder", "stub", "--k", "100"], ORACLE_INDEX)
+    scoped = _run_python(
+        ["search", query, "--embedder", "stub", "--k", "100", "--path", str(scope)],
+        ORACLE_INDEX,
+    )
+    assert every.returncode == 0 and scoped.returncode == 0, (every.stderr, scoped.stderr)
+    all_hits = json.loads(every.stdout)["results"]
+    some_hits = json.loads(scoped.stdout)["results"]
+    assert some_hits, "the scope must contain chunks"
+    assert all(hit["path"].startswith(str(scope) + "/") for hit in some_hits)
+    expected = [
+        hit["path"] for hit in all_hits if hit["path"].startswith(str(scope) + "/")
+    ]
+    assert [hit["path"] for hit in some_hits][: len(expected)] == expected
+
+
+@needs_index
+def test_path_scope_single_file_and_directory_differ_by_exact_match() -> None:
+    """A FILE scope names one path; a DIRECTORY scope names its subtree."""
+    directory = ORACLE_INDEX.parent / "src" / "commands"
+    assert directory.is_dir(), f"no {directory} to scope to"
+    query = "socket daemon model"
+    by_dir = _run_python(
+        ["search", query, "--embedder", "stub", "--k", "100", "--path", str(directory)],
+        ORACLE_INDEX,
+    )
+    by_file = _run_python(
+        [
+            "search", query, "--embedder", "stub", "--k", "100",
+            "--path", str(directory / "search.rs"),
+        ],
+        ORACLE_INDEX,
+    )
+    assert by_dir.returncode == 0 and by_file.returncode == 0
+    dir_paths = {hit["path"] for hit in json.loads(by_dir.stdout)["results"]}
+    file_paths = {hit["path"] for hit in json.loads(by_file.stdout)["results"]}
+    assert file_paths == {str(directory / "search.rs")}
+    assert file_paths <= dir_paths
+    assert len(dir_paths) > 1, "a directory scope must span more than one file here"
+
+
+@needs_index
+@needs_binary
+def test_path_scope_matches_a_live_oracle_run() -> None:
+    scope_dir = ORACLE_INDEX.parent / "src"
+    assert scope_dir.is_dir(), f"no {scope_dir} to scope to"
+    for scope in (str(scope_dir), str(scope_dir / "search.rs")):
+        live = _run_oracle("socket daemon model", ORACLE_INDEX, scope)
+        proc = _run_python(
+            ["search", "socket daemon model", "--embedder", "stub", "--path", scope],
+            ORACLE_INDEX,
+        )
+        assert proc.returncode == 0, (proc.stdout, proc.stderr)
+        _assert_same(json.loads(proc.stdout), live, freshness=True)
+
+
+@needs_index
+@needs_binary
 def test_no_results_is_the_documented_success_shape(tmp_path: Path) -> None:
     """Exit 0 with `results: []`, never the bare text `no results` in JSON."""
     root = tmp_path / "tree"

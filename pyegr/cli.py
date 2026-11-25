@@ -495,6 +495,27 @@ def _cmd_search(
             ns, model_id=model_id, dim=dim, runtime=runtime, query_task=query_task, err=err
         )
 
+    # T6/S8: `--path` resolves against `--root` and canonicalizes; a vanished
+    # scope is an empty result set with a warning, never an error. Resolved
+    # AFTER the query embed because the oracle measures it there (its early
+    # return still carries `query_embed`), and both legs then see the scope.
+    scope: str | None = None
+    if ns.path is not None:
+        scope = _canonical_scope(str(ns.path), root)
+        if scope is None:
+            err.write(f"warning: --path {ns.path} not accessible — returning no results\n")
+            _emit_search(
+                to_json(
+                    SearchResult(
+                        query=ns.query, k=k, files=0, suppressed_same_file=0
+                    )
+                ),
+                detail,
+                json_mode=json_mode,
+                out=out,
+            )
+            return 0
+
     try:
         with SearchIndex.open_root(root) as index:
             result = index.search(
@@ -505,16 +526,42 @@ def _cmd_search(
                 vec_weight=vector_weight,
                 lex_weight=lexical_weight,
                 detail=detail,
+                scope=scope,
             )
             document = _search_document(result, index)
     except (SearchError, StoreError, sqlite3.Error) as exc:
         raise CommandError(str(exc)) from exc
 
+    _emit_search(document, detail, json_mode=json_mode, out=out)
+    return 0
+
+
+def _canonical_scope(raw: str, root: Path) -> str | None:
+    """`--path` as a canonical absolute path, or None when it is inaccessible.
+
+    A relative scope resolves against `--root`, not the cwd (T6). The oracle
+    canonicalizes, so a path that does not exist is a warning plus an empty
+    result set (S8), never an error. The scope is NOT required to be under the
+    root: an existing outside path canonicalizes and then matches no chunk, so
+    the answer is `results: []` at exit 0 — same shape as any empty fusion.
+    """
+    candidate = Path(raw)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    try:
+        return str(candidate.resolve(strict=True))
+    except OSError:
+        return None
+
+
+def _emit_search(
+    document: dict[str, Any], detail: str, *, json_mode: bool, out: TextIO
+) -> None:
+    """One emission point for both the normal and the vanished-scope return."""
     if json_mode:
         out.write(errors.encode_json(document) + "\n")
     else:
         out.write(render_search_human(document, detail))
-    return 0
 
 
 def _search_weight(

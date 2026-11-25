@@ -401,8 +401,79 @@ def test_snippet_reads_bodies_but_never_emits_them(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# detail validation
+# --path scoping
 # ---------------------------------------------------------------------------
+
+
+def _index_with_absolute_paths(tmp_path: Path) -> Path:
+    """The fixture index, but every stored path is a REAL absolute file.
+
+    `--path` canonicalizes before scoping (`fs::canonicalize` in the oracle), so
+    a scope only matches when the file exists on disk. The fixture's portable
+    relative paths cannot exercise that, which is exactly why this rewrites
+    them under an existing tree.
+    """
+    root = tmp_path / "tree"
+    root.mkdir()
+    for rel in ("alpha.rs", "docs/beta.md", "gamma.py", "delta.txt", "eps.log"):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("placeholder\n")
+    shutil.copytree(FIXTURE_INDEX, root / "egr")
+    conn = sqlite3.connect(root / "egr" / "index.db")
+    try:
+        for rel in ("alpha.rs", "docs/beta.md", "gamma.py", "delta.txt", "eps.log"):
+            conn.execute(
+                "UPDATE chunks SET path=? WHERE path=?", (str(root / rel), rel)
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return root
+
+
+def test_path_scope_directory_and_file_select_the_same_rows(tmp_path: Path) -> None:
+    root = _index_with_absolute_paths(tmp_path)
+    with SearchIndex(root / "egr") as idx:
+        every = idx.search("signing key rotation", query_vector("signing key rotation"))
+        by_file = idx.search(
+            "signing key rotation",
+            query_vector("signing key rotation"),
+            scope=str(root / "alpha.rs"),
+        )
+        by_dir = idx.search(
+            "signing key rotation",
+            query_vector("signing key rotation"),
+            scope=str(root / "docs"),
+        )
+    assert {h.path for h in by_file.results} == {str(root / "alpha.rs")}
+    assert {h.path for h in by_dir.results} == {str(root / "docs" / "beta.md")}
+    # Same RELATIVE order as the unscoped run: scoping removes candidates, it
+    # does not re-rank the survivors.
+    alpha_ranks = [h.rank for h in by_file.results]
+    alpha_ids = [h.chunk_id for h in by_file.results]
+    assert alpha_ids == [h.chunk_id for h in every.results if h.chunk_id in alpha_ids]
+    assert alpha_ranks == list(range(1, len(alpha_ids) + 1))
+
+
+def test_path_scope_outside_the_root_is_empty_not_an_error(tmp_path: Path) -> None:
+    """An existing scope that holds no chunk answers `results: []`, exit 0.
+
+    The oracle canonicalizes the scope and then matches it against stored
+    paths; an outside path is well formed and simply matches nothing (S8 is
+    about a VANISHED path, and that is the CLI's warning path).
+    """
+    root = _index_with_absolute_paths(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    with SearchIndex(root / "egr") as idx:
+        result = idx.search(
+            "signing key rotation",
+            query_vector("signing key rotation"),
+            scope=str(elsewhere),
+        )
+    assert result.results == []
+    assert result.files == 0
 
 
 def test_unknown_detail_is_refused(tmp_path: Path) -> None:

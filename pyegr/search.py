@@ -4,18 +4,18 @@ Ported from `src/search.rs` and `src/commands/search.rs` (the `search`
 behaviour, not `quick`'s drop-instead-of-backfill variant).
 
 Scope of this port:
-  * EGR2 scan (`pyegr.vectors`), exact brute force;
+  * EGR2 scan (`pyegr.vectors`), exact brute force, scoped or not;
   * the FTS5 lexical leg, query construction included (`fts_query`);
   * weighted RRF (K=60, leg weights 0..=4) and the per-file cap with backfill;
   * the `--detail` ladder: `paths`, `snippet` (`pyegr.snippet`) and `full`;
+  * `--path` scoping, applied to BOTH legs before fusion, like `cmd_search`;
   * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`, `match`
     and `body`.
 
-Not ported, deliberately: the `--path` scope filter, freshness
-(`stale`/`indexed_mtime`, added by the CLI layer), the daemon client, stage
-timings, and the CLI envelope. A caller that needs a query vector supplies one;
-`pyegr.stub_embedder` reproduces the oracle's stub backend so parity is
-checkable without a model.
+Not ported, deliberately: freshness (`stale`/`indexed_mtime`, added by the CLI
+layer), the daemon client, stage timings, and the CLI envelope. A caller that
+needs a query vector supplies one; `pyegr.stub_embedder` reproduces the
+oracle's stub backend so parity is checkable without a model.
 
 `cosine_source` belongs to the `quick` JSON, not `search`'s: `search` emits
 `cosine` as the vector leg's score and no provenance key. The field here names
@@ -114,22 +114,58 @@ _LEXICAL_SQL = (
     "WHERE chunks_fts MATCH ? ORDER BY rank LIMIT ?"
 )
 
+# Same statement with the scope predicate in the WHERE clause, not as a
+# post-filter: `LIMIT` must still yield `limit` IN-SCOPE rows (S2+S3+R4).
+_LEXICAL_SQL_SCOPED = (
+    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts "
+    "JOIN chunks c ON c.id = chunks_fts.rowid "
+    "WHERE chunks_fts MATCH ? "
+    "AND (c.path = ? OR c.path LIKE ? ESCAPE '~') "
+    "ORDER BY rank LIMIT ?"
+)
+
 
 def lexical_hits(
-    conn: sqlite3.Connection, fts_match: str, limit: int
+    conn: sqlite3.Connection,
+    fts_match: str,
+    limit: int,
+    *,
+    scope: str | None = None,
 ) -> list[tuple[int, float]]:
     """Run the sanitized MATCH and return `(chunk_id, bm25)` best-first.
 
     `ORDER BY rank` is FTS5's ascending bm25 (more negative = better), so
     negating it yields a positive score in descending relevance order.
+    `scope` is a canonical absolute path: an exact file match or a
+    separator-aware directory prefix, escaped so `x%` cannot match `xyz/`.
     """
     if not fts_match:
         return []
-    rows = conn.execute(_LEXICAL_SQL, (fts_match, limit)).fetchall()
+    if scope is None:
+        rows = conn.execute(_LEXICAL_SQL, (fts_match, limit)).fetchall()
+    else:
+        rows = conn.execute(
+            _LEXICAL_SQL_SCOPED,
+            (fts_match, scope, f"{escape_like(scope)}/%", limit),
+        ).fetchall()
     # Rust reads this column as f32 (`get::<_, f32>`), so cast: the wire's 4
     # decimals otherwise disagree at a rounding boundary (measured: a bm25 of
     # 8.69135006 prints 8.6913 from f32 and 8.6914 from f64).
     return [(int(cid), float(np.float32(score))) for cid, score in rows]
+
+
+def ids_under_scope(conn: sqlite3.Connection, scope: str) -> set[int]:
+    """Chunk ids whose path IS `scope` (a file) or sits under `scope/` (a dir).
+
+    The vector leg has no WHERE clause, so it needs the id set; the lexical leg
+    filters in SQL. One definition of the scope predicate, mirroring
+    `Store::ids_under_scope` (`src/store/chunks.rs:276`).
+    """
+    rows = conn.execute(
+        "SELECT id FROM chunks WHERE path = ? OR path LIKE ? ESCAPE '~'",
+        (scope, f"{escape_like(scope)}/%"),
+    ).fetchall()
+    return {int(r[0]) for r in rows}
 
 
 def normalize_query(q: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
@@ -148,6 +184,25 @@ def normalize_query(q: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
     if norm > 0.0:
         return (q / norm).astype(np.float32, copy=False)
     return q
+
+
+def _scan_scoped(
+    vi: VectorIndex, q: npt.NDArray[np.float32], fetch: int, allowed: set[int]
+) -> list[tuple[int, float]]:
+    """Rank only in-scope rows, keeping `scan`'s exact order and scores.
+
+    `scan_scoped` in Rust skips the dot product for out-of-scope rows; the
+    RESULT is the same ranking either way, because a score does not depend on
+    which other rows exist. Scoring every row and filtering afterwards trades
+    a wasted dot product per out-of-scope row for not reaching into
+    `pyegr.vectors`' private buffers — the same trade `search.scan` already
+    makes (`scan` dequantizes in blocks). Full-ranking-then-truncate also
+    keeps the `(score desc, row asc)` tie-break identical to the oracle's.
+    """
+    if not allowed:
+        return []
+    ranked = vi.scan(q, vi.count)
+    return [(cid, score) for cid, score in ranked if cid in allowed][:fetch]
 
 
 # ---------------------------------------------------------------------------
@@ -406,8 +461,15 @@ class SearchIndex:
         vec_weight: float = 1.0,
         lex_weight: float = 1.0,
         detail: str = "paths",
+        scope: str | None = None,
     ) -> SearchResult:
-        """Fuse the two legs and emit up to `k` hits."""
+        """Fuse the two legs and emit up to `k` hits.
+
+        `scope` is a CANONICAL absolute path (the CLI resolves and
+        canonicalizes it; a vanished scope is that layer's early return, S8).
+        It restricts BOTH legs before fusion — a post-fusion filter would be a
+        different ranking, not a narrower one.
+        """
         if not query.strip():
             raise EmptyQuery("empty query — provide search terms")
         k = min(max(k, 1), MAX_K)
@@ -428,6 +490,7 @@ class SearchIndex:
                 f"index inconsistent: DB has {db_count} chunks, vector file "
                 f"has {meta.count} — rerun `egr index`"
             )
+        allowed = ids_under_scope(self.conn, scope) if scope is not None else None
 
         vec_hits: list[tuple[int, float]] = []
         if vec_weight > 0.0:
@@ -442,12 +505,16 @@ class SearchIndex:
                 )
             q = normalize_query(q)
             fetch = max(1, min(k * OVERFETCH, db_count))
-            vec_hits = self.vectors.scan(q, fetch)
+            vec_hits = (
+                self.vectors.scan(q, fetch)
+                if allowed is None
+                else _scan_scoped(self.vectors, q, fetch, allowed)
+            )
 
         lex_hits: list[tuple[int, float]] = []
         if lex_weight > 0.0:
             lex_hits = lexical_hits(
-                self.conn, fts_query(query), k * OVERFETCH
+                self.conn, fts_query(query), k * OVERFETCH, scope=scope
             )
 
         fused = rrf_weighted(vec_hits, lex_hits, k, vec_weight, lex_weight)

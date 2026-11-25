@@ -204,9 +204,15 @@ impl RemoteScorer {
                 // `worker.rs` passes the transient string, and
                 // `residents::permanent_hint` the remedy.
                 if hint.contains("scores in-process") {
+                    // Transient: the daemon's own advice ("the client scores
+                    // in-process") is the actionable half, so it rides in the
+                    // message where a human reading stderr sees it.
                     anyhow::bail!("daemon refused the score request: {message} ({hint})")
                 }
-                anyhow::bail!("daemon refused the score request — permanent: {message} ({hint})")
+                // Permanent: the message already names the cause, and the JSON
+                // `hint` field carries the remedy from the class map. Appending
+                // it here printed it twice (measured 2026-11-25).
+                anyhow::bail!("daemon refused the score request — permanent: {message}")
             }
             other => anyhow::bail!("unexpected reply to a score request: {other:?}"),
         }

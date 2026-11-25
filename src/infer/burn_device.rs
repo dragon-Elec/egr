@@ -35,9 +35,10 @@ impl std::fmt::Display for NoAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "burn was asked for on Vulkan but this machine has no usable Vulkan adapter: {}. \
-             Run with `--infer-runtime ort` (the judge uses it on its own when no adapter is \
-             found), or set EGR_BURN_DEVICE=flex to run burn on the CPU.",
+            // The DIAGNOSIS only. The remedy travels in [`hint`](Self::hint) so
+            // a daemon round trip does not print it twice (message + `(hint)`),
+            // measured 2026-11-25.
+            "burn was asked for on Vulkan but this machine has no usable Vulkan adapter: {}",
             self.0
         )
     }

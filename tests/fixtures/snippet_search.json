@@ -1,0 +1,861 @@
+{
+ "family": "search",
+ "tree": "snippet_tree",
+ "queries": [
+  {
+   "query": "needle",
+   "results": [
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": true,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 5,
+      "text": "…026-11-25T10:00:02 kernel: usb 1-1: USB disconnect 2026-11-25T10:00:03 kernel: needle epilogue",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "2026-11-25T10:00:03 kernel: needle epilogue",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": true,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 2,
+      "text": "开头一行 needle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世…",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "needle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世",
+      "quote_truncated": true
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": true,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 7,
+      "text": "…E id = ?', user_id)  class HttpApiClient:     def __init__(self):         self.needle = 'needle value'",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "        self.needle = 'needle value'",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": true,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 3,
+      "text": "alpha beta gamma second line the needle is here tail line prefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "the needle is here",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "getUserById",
+   "results": [
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": true,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):     \"\"\"Fetch a user.\"\"\"     return db.query('SELECT * FROM users WHERE id = ?', user_id)  class HttpApiClient:     def __init__(self)…",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "def getUserById(user_id):",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": false,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": false,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 1,
+      "text": "alpha beta gamma",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "USB disconnect",
+   "results": [
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": true,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device   2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect 2026-11-25T10:00:03 kernel: needle epilogue",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": false,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": false,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 1,
+      "text": "alpha beta gamma",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "café",
+   "results": [
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": true,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 6,
+      "text": "…xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix café au lait needle lower",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "café au lait needle lower",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": false,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": false,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "world",
+   "results": [
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": false,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": false,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 1,
+      "text": "alpha beta gamma",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": false,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "crlfneedle",
+   "results": [
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": true,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 2,
+      "text": "crlf first  weird crlfneedle here  crlf third ",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "weird crlfneedle here",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": false,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": false,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 1,
+      "text": "alpha beta gamma",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": false,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "line",
+   "results": [
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": true,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 2,
+      "text": "alpha beta gamma second line the needle is here tail line prefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "second line",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": true,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 2,
+      "text": "plain semantic content without the target word another line of prose about databases and indexes",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "another line of prose about databases and indexes",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": false,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": false,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "NEEDLE",
+   "results": [
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": true,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 5,
+      "text": "…026-11-25T10:00:02 kernel: usb 1-1: USB disconnect 2026-11-25T10:00:03 kernel: needle epilogue",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "2026-11-25T10:00:03 kernel: needle epilogue",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": true,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 3,
+      "text": "alpha beta gamma second line the needle is here tail line prefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "the needle is here",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": true,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 2,
+      "text": "开头一行 needle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世…",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "needle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世",
+      "quote_truncated": true
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": true,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 7,
+      "text": "…E id = ?', user_id)  class HttpApiClient:     def __init__(self):         self.needle = 'needle value'",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "        self.needle = 'needle value'",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": false,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  },
+  {
+   "query": "plain",
+   "results": [
+    {
+     "path": "preview.txt",
+     "line": 1,
+     "line_end": 3,
+     "leg_lexical": true,
+     "body": "plain semantic content without the target word\nanother line of prose about databases and indexes",
+     "match": {
+      "line": 1,
+      "text": "plain semantic content without the target word another line of prose about databases and indexes",
+      "synthetic": false,
+      "locator": "term",
+      "quote": "plain semantic content without the target word",
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "alpha.txt",
+     "line": 1,
+     "line_end": 7,
+     "leg_lexical": false,
+     "body": "alpha beta gamma\nsecond line\nthe needle is here\ntail line\nprefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle suffix\ncafé au lait needle lower",
+     "match": {
+      "line": 1,
+      "text": "alpha beta gamma",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "unicode.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "开头一行\nneedle 世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世世\n结尾 needle 行",
+     "match": {
+      "line": 1,
+      "text": "开头一行",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "crlf.txt",
+     "line": 1,
+     "line_end": 4,
+     "leg_lexical": false,
+     "body": "crlf first\r\nweird crlfneedle here\r\ncrlf third\r",
+     "match": {
+      "line": 1,
+      "text": "crlf first",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "notes/log.txt",
+     "line": 1,
+     "line_end": 6,
+     "leg_lexical": false,
+     "body": "2026-11-25T10:00:00 kernel: usb 1-1: new device\n\n\n2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect\n2026-11-25T10:00:03 kernel: needle epilogue",
+     "match": {
+      "line": 1,
+      "text": "2026-11-25T10:00:00 kernel: usb 1-1: new device",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    },
+    {
+     "path": "sub/beta.txt",
+     "line": 1,
+     "line_end": 8,
+     "leg_lexical": false,
+     "body": "def getUserById(user_id):\n    \"\"\"Fetch a user.\"\"\"\n    return db.query('SELECT * FROM users WHERE id = ?', user_id)\n\nclass HttpApiClient:\n    def __init__(self):\n        self.needle = 'needle value'",
+     "match": {
+      "line": 1,
+      "text": "def getUserById(user_id):",
+      "synthetic": true,
+      "locator": "preview",
+      "quote": null,
+      "quote_truncated": false
+     }
+    }
+   ]
+  }
+ ]
+}

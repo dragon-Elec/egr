@@ -1,0 +1,5 @@
+2026-11-25T10:00:00 kernel: usb 1-1: new device
+
+
+2026-11-25T10:00:02 kernel: usb 1-1: USB disconnect
+2026-11-25T10:00:03 kernel: needle epilogue

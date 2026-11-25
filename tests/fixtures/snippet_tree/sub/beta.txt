@@ -1,0 +1,7 @@
+def getUserById(user_id):
+    """Fetch a user."""
+    return db.query('SELECT * FROM users WHERE id = ?', user_id)
+
+class HttpApiClient:
+    def __init__(self):
+        self.needle = 'needle value'

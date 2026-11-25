@@ -1,0 +1,2 @@
+plain semantic content without the target word
+another line of prose about databases and indexes

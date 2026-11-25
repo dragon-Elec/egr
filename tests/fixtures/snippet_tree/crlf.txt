@@ -1,0 +1,3 @@
+crlf first
+weird crlfneedle here
+crlf third

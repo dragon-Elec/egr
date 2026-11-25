@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Never, Sequence, TextIO
 
-from . import errors
+from . import errors, freshness
 from .errors import (
     CitationFormatError,
     CommandError,
@@ -902,9 +902,12 @@ def _cmd_verify(
             stale="deleted",
         )
     except OSError as exc:
+        # An unreadable file says nothing about the citation's truth, so it is a
+        # command failure (exit 1), never `deleted`. Wording mirrors the oracle.
+        reason = f"{exc.strerror} (os error {exc.errno})"
         raise CommandError(
-            f"cannot read {path} — the citation cannot be checked: {exc.strerror}",
-            hint="check the file is readable (permissions/IO), then retry",
+            f"cannot read {path} — the citation cannot be checked: {reason}",
+            hint=f"the citation cannot be checked: {reason}",
         ) from exc
     else:
         verdict = _verdict_in_bytes(raw, quote, requested_line)
@@ -1008,7 +1011,7 @@ def _freshness_for_file(root: Path, path: Path) -> str:
             ) from exc
     if row is None:
         return "unknown"
-    return _verdict(str(key), int(row[0]), int(row[1]))[0]
+    return freshness.freshness_for(str(key), int(row[0]), int(row[1])).stale
 
 
 # ---------------------------------------------------------------------------
@@ -1082,21 +1085,13 @@ def _verdict(
 ) -> tuple[str, int]:
     """Freshness for one stored path; ``unknown`` is a first-class answer.
 
-    A stat that fails for anything other than absence says nothing about the
-    citation, so it is never reported as ``fresh``. The reason goes to stderr.
+    Thin tuple view over :mod:`pyegr.freshness`, kept because ``status`` counts
+    verdicts by position. The one implementation lives there.
     """
-    try:
-        stat = os.stat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return "deleted", indexed_mtime
-    except OSError as exc:
-        if err is not None:
-            err.write(f"warning: {path}: stat failed ({exc}) — reporting stale=unknown\n")
-        return "unknown", indexed_mtime
-    live_mtime = int(stat.st_mtime)
-    if live_mtime == indexed_mtime and stat.st_size == indexed_size:
-        return "fresh", indexed_mtime
-    return "changed", indexed_mtime
+    verdict = freshness.freshness_for(
+        path, indexed_mtime, indexed_size, err=err
+    )
+    return verdict.stale, verdict.indexed_mtime
 
 
 def _canonical_or_self(path: Path) -> Path:
@@ -1269,14 +1264,24 @@ def _check_usize(flag: str, value: int) -> None:
 
 
 def _citation_is_well_formed(value: str) -> bool:
+    """``PATH:LINE`` where LINE parses as ``usize``, like the oracle's dispatch.
+
+    Rust's ``usize::from_str`` accepts a leading ``+`` and surrounding spaces
+    and rejects ``-1`` and non-digits; the oracle turns all of those into the
+    same exit-2 citation error, so this does too. ``str.isdigit`` alone would
+    accept non-ASCII digits, hence the ``isascii`` guard.
+    """
     head, sep, tail = value.rpartition(":")
     if not sep or not head:
         return False
-    try:
-        int(tail.strip())
-    except ValueError:
+    digits = tail.strip()
+    if digits.startswith("+"):
+        digits = digits[1:]
+    if not (digits.isascii() and digits.isdigit()):
         return False
-    return True
+    # A line number past usize is a parse failure in the oracle's dispatch, so
+    # it is the same usage error rather than a citation past EOF.
+    return int(digits) <= 2**64 - 1
 
 
 def _as_int(value: str) -> Any:

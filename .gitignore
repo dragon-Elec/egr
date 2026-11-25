@@ -89,3 +89,7 @@ egr-mcp/egr_mcp.egg-info/
 /bench/coir-qrels/
 # Python env: a directory in the main checkout, a symlink in a scratch worktree.
 .venv
+
+# Python bytecode and pytest caches for the ported tree at the repo root
+__pycache__/
+.pytest_cache/

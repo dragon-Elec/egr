@@ -24,6 +24,10 @@ pub(crate) use lifecycle::{
     DaemonInfo, StopAllOutcome, connect_or_spawn, disabled, identity, is_busy, is_timeout,
     scan_fleet, spawn, status_json, stop, stop_all,
 };
+/// The explicit-dir scan. Only tests need it today (they must never touch the
+/// developer's real fleet), and an unused re-export is a build warning.
+#[cfg(test)]
+pub(crate) use lifecycle::scan_fleet_dirs;
 pub(crate) use score::RemoteScorer;
 
 #[cfg(test)]

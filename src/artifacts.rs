@@ -220,6 +220,44 @@ pub(crate) fn verify_artifacts(dir: &std::path::Path) -> Result<ArtifactHashes> 
     Ok(hashes)
 }
 
+/// Verify the NAMED files against `SHA256SUMS` — the model-agnostic sibling of
+/// [`verify_artifacts`], whose identity-tracking rules are gemma's.
+///
+/// A static model (`potion`) has no `model_quantized.onnx_data`/`tokenizer.json`
+/// pair to key identity on, and its graph is read on EVERY `quick` run against a
+/// foreign tree: pinning the two files it loads is the SPEC §5.5 contract there,
+/// not a formality. Hashing is one pass per file, and `required` must be listed —
+/// "some file verified" is not the contract.
+pub(crate) fn verify_listed(dir: &std::path::Path, required: &[&str]) -> Result<()> {
+    let sums = dir.join("SHA256SUMS");
+    anyhow::ensure!(
+        sums.is_file(),
+        "{} missing — artifact integrity contract absent (SPEC §5)",
+        sums.display()
+    );
+    let listed = parse_sums(&sums)?;
+    for name in required {
+        let (expect, _) = listed
+            .iter()
+            .find(|(_, n)| n == name)
+            .ok_or_else(|| anyhow::anyhow!("{name} is not listed in {}", sums.display()))?;
+        let path = dir.join(name);
+        anyhow::ensure!(
+            path.is_file(),
+            "{} listed in SHA256SUMS is missing — redownload the model (SPEC §5)",
+            path.display()
+        );
+        let (sha, _) = hash_file(&path, false)?;
+        anyhow::ensure!(
+            sha.eq_ignore_ascii_case(expect),
+            "artifact checksum mismatch for {}: expected sha256 {expect}, got {sha} \
+             — redownload the model (SPEC §5)",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
 fn parse_sums(path: &std::path::Path) -> Result<Vec<(String, String)>> {
     let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     let mut out = Vec::new();

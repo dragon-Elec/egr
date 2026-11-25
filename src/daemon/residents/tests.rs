@@ -107,6 +107,7 @@ fn residency_keys_on_model_and_runtime() {
             model: Box::new(crate::embedder::StubEmbedder::new(8)),
             last_used: Instant::now(),
             label: "stub".into(),
+            role: "embedder",
         },
     );
     r.embedders.insert(
@@ -115,6 +116,7 @@ fn residency_keys_on_model_and_runtime() {
             model: Box::new(crate::embedder::StubEmbedder::new(8)),
             last_used: Instant::now(),
             label: "stub".into(),
+            role: "embedder",
         },
     );
     assert_eq!(r.embedders.len(), 2, "two runtimes are two residents");
@@ -136,6 +138,7 @@ fn eviction_is_per_resident_and_zero_disables_it() {
             model: Box::new(crate::embedder::StubEmbedder::new(8)),
             last_used: Instant::now(),
             label: "busy".into(),
+            role: "embedder",
         },
     );
     r.scorers.insert(
@@ -144,6 +147,7 @@ fn eviction_is_per_resident_and_zero_disables_it() {
             model: Box::new(StubScorer),
             last_used: Instant::now() - Duration::from_secs(600),
             label: "quiet".into(),
+            role: "scorer",
         },
     );
 

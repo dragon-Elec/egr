@@ -58,6 +58,11 @@ pub enum Role {
     /// Produces one relevance score per `(query, document)` pair: `quick`'s
     /// rerank. NEVER auto-detected and never accepted by `EGR_EMBEDDER`.
     Judge,
+    /// A STATIC filter: `quick`'s stage 1 (`potion-code-16m-v2`). The daemon
+    /// holds and serves it like any other model, but it must never write
+    /// `vectors.bin`, so [`pick`] and `EGR_EMBEDDER` filter it out exactly as
+    /// they filter a judge.
+    Static,
 }
 /// Derives `(model_id, dim)` WITHOUT loading a model — the daemon client needs
 /// this to name a socket and open a store.
@@ -264,6 +269,37 @@ pub static MODELS: &[ModelSpec] = &[
         identity: identity_hs1,
     },
     ModelSpec {
+        name: "potion-code-16m-v2",
+        cli_name: "potion",
+        dir_env: Some("EGR_POTION_DIR"),
+        default_dir: "models/potion",
+        tokenizer: "tok_onnx.json",
+        // One artifact, one runtime: the ORT arm reads this graph. There is no
+        // second encoding to keep in sync — a burn arm would read the SAME
+        // uint8 table out of the same file.
+        weights: &[(RuntimeKind::Ort, "model_int8.onnx")],
+        always_required: &["model_int8.onnx", "tok_onnx.json", "SHA256SUMS"],
+        dim: 256,
+        // Raw both ways, and NO token cap (`limits::table` returns `None`): the
+        // shipped tokenizer's `max_length=512` would hide ~28% of tokens.
+        ceremony: Kind::Static,
+        // The graph already pooled and normalised; a runtime must not repeat
+        // either (`Pooling::GraphVector`).
+        pooling: Pooling::GraphVector,
+        graph: GraphInputs {
+            position_ids: false,
+            zero_multimodal: false,
+        },
+        runtimes: &[RuntimeKind::Ort],
+        // Never auto-detected: it cannot fill an index, and detection answers
+        // "what fills the index".
+        auto_detect: false,
+        role: Role::Static,
+        open: open_potion,
+        open_scorer: None,
+        identity: identity_potion,
+    },
+    ModelSpec {
         name: "stub",
         cli_name: "stub",
         dir_env: None,
@@ -421,6 +457,39 @@ fn open_gemma(
     }
 }
 
+fn open_potion(
+    spec: &'static ModelSpec,
+    kind: RuntimeKind,
+) -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    // The registry entry is the ONE statement of this model's ceremony, pooling
+    // and weights; the module builds the `Embedder` from it (same shape as
+    // `open_f2llm`), so a ceremony change never becomes a backend edit.
+    let (e, t) = crate::potion::PotionEmbedder::open_in_timed(spec, kind)?;
+    Ok((Box::new(e), t))
+}
+
+fn identity_potion(spec: &'static ModelSpec) -> Result<(String, u32)> {
+    let dir = spec.dir();
+    for f in spec.always_required {
+        anyhow::ensure!(
+            dir.join(f).is_file(),
+            "potion artifacts are missing from {} ({f} absent) — stage models/potion/ \
+             (model_int8.onnx + tok_onnx.json + SHA256SUMS); `egr quick` needs it, \
+             index/search do not",
+            dir.display()
+        );
+    }
+    // The ONNX carries BOTH the graph and the uint8 table, and the tokenizer
+    // decides the ids, so hashing these two covers every vector this model can
+    // produce on any runtime.
+    let w = crate::embedder::cached_identity(&dir.join("model_int8.onnx"))?;
+    let t = crate::embedder::cached_identity(&spec.tokenizer_path(&dir))?;
+    Ok((
+        format!("potion-code-16m-v2:{}:{}", &w[..16], &t[..16]),
+        spec.dim,
+    ))
+}
+
 /// hs1 is not an embedder, and this is where that becomes an error instead of
 /// a comment. Reaching here means something asked the registry to EMBED with
 /// the cross-encoder — which would either fail deep inside ORT (no vector
@@ -499,203 +568,4 @@ fn identity_gemma(spec: &'static ModelSpec) -> Result<(String, u32)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::infer::RuntimeKind;
-
-    /// The registry is the single constructor path, so its invariants are the
-    /// contract every command depends on. Checked here rather than in a command
-    /// test because this is where a new model would break them.
-    #[test]
-    fn registry_invariants_hold() {
-        // The stub is present, is last, and is not auto-detected.
-        let stub = stub_spec();
-        assert_eq!(stub.cli_name, "stub");
-        assert!(!stub.auto_detect, "the stub is a fallback, not a detection");
-        assert_eq!(MODELS.last().map(|s| s.cli_name), Some("stub"));
-
-        // Names are unique and non-empty — a duplicate would make `--embedder`
-        // ambiguous, and `cli_names()` is an error message.
-        let mut names: Vec<&str> = MODELS.iter().map(|s| s.cli_name).collect();
-        names.sort_unstable();
-        let before = names.len();
-        names.dedup();
-        assert_eq!(before, names.len(), "duplicate cli_name in the registry");
-        assert!(MODELS.iter().all(|s| !s.cli_name.is_empty()));
-
-        // Every auto-detectable model must ship a tokenizer and at least one
-        // runtime weight, or `ready()` would claim it and `open` would fail
-        // after the status line already said it was chosen.
-        for spec in MODELS.iter().filter(|s| s.auto_detect) {
-            assert!(!spec.tokenizer.is_empty(), "{}: no tokenizer", spec.name);
-            assert!(!spec.weights.is_empty(), "{}: no weights", spec.name);
-            assert!(!spec.runtimes.is_empty(), "{}: no runtimes", spec.name);
-            for (rt, _) in spec.weights {
-                assert!(
-                    spec.runtimes.contains(rt),
-                    "{} ships weights for a runtime it does not support: {}",
-                    spec.name,
-                    rt.as_str()
-                );
-            }
-        }
-
-        // f2llm supports both runtimes and pins its identity anchor under BOTH —
-        // that is what keeps `model_id` runtime-independent.
-        let f2 = by_cli_name("f2llm").expect("f2llm entry");
-        assert!(f2.runtimes.contains(&RuntimeKind::Ort));
-        assert!(f2.runtimes.contains(&RuntimeKind::Burn));
-        assert!(f2.always_required.contains(&"model_int8.onnx"));
-        assert_eq!(f2.dim, 320);
-
-        // gemma claims BOTH runtimes: ort's q8 graph (the shipped baseline) and
-        // burn's bf16 safetensors port. Both must ship their own weight file and
-        // the boarding anchor must be runtime-free, or `pick`/`ready` would
-        // advertise a runtime whose weights are absent.
-        let gemma = by_cli_name("gemma").expect("gemma entry");
-        assert!(gemma.runtimes.contains(&RuntimeKind::Ort));
-        assert!(gemma.runtimes.contains(&RuntimeKind::Burn));
-        assert_eq!(
-            gemma.pooling,
-            crate::infer::Pooling::Mean,
-            "gemma's burn arm pools in Rust; the registry must state the operation"
-        );
-        assert!(
-            gemma
-                .weights_for(std::path::Path::new("/x"), RuntimeKind::Burn)
-                .is_some_and(|p| p.ends_with("model.safetensors")),
-            "gemma must name its burn weight file"
-        );
-        // The identity anchor is the ONNX blob, which is what keeps `model_id`
-        // (and therefore the swap gate) identical across a runtime switch.
-        assert!(gemma.always_required.contains(&"model_quantized.onnx"));
-
-        // Every identity fn must be callable without loading a model: the stub
-        // always answers, which is the property `remote::identity` relies on.
-        let (id, dim) = (stub.identity)(stub).expect("stub identity is infallible");
-        assert_eq!(id, format!("stub-{dim}"));
-    }
-
-    /// `EGR_GEMMA_GQA` / `EGR_BURN_DEVICE` parsers refuse junk instead of
-    /// defaulting: a typo must not silently pick a different kernel or device
-    /// (that is how an afternoon of measurements gets mislabelled).
-    #[test]
-    fn burn_knob_parsers_are_explicit() {
-        #[cfg(feature = "burn-rt")]
-        {
-            use crate::infer::gemma2_rt::GqaMode;
-            assert_eq!(GqaMode::parse("expand"), Some(GqaMode::Expand));
-            assert_eq!(GqaMode::parse(" Grouped "), Some(GqaMode::Grouped));
-            assert_eq!(GqaMode::parse("fused"), None);
-            assert_eq!(GqaMode::parse(""), None);
-        }
-    }
-
-    /// `--embedder <typo>` must fail naming every valid value, not just the
-    /// first: the message is the whole affordance. Every EMBEDDER, that is —
-    /// a judge is deliberately absent, because offering `hs1` as an
-    /// `--embedder` value would invite the one swap this registry refuses.
-    #[test]
-    fn cli_names_covers_every_embedder_and_no_judge() {
-        let names = cli_names();
-        for spec in MODELS.iter().filter(|s| s.role == Role::Embedder) {
-            assert!(
-                names.contains(spec.cli_name),
-                "cli_names() omits {}: {names}",
-                spec.cli_name
-            );
-        }
-        for spec in MODELS.iter().filter(|s| s.role == Role::Judge) {
-            assert!(
-                !names.contains(spec.cli_name),
-                "cli_names() must not offer the judge {}: {names}",
-                spec.cli_name
-            );
-            assert!(
-                embedder_by_cli_name(spec.cli_name).is_none(),
-                "a judge must not resolve through the embedder lookup"
-            );
-        }
-        assert!(by_cli_name("nope").is_none());
-    }
-
-    /// Role invariants: an embedder declares a width and an embed
-    /// constructor; a judge declares neither a width nor an embedder
-    /// constructor, and the judge entry exists with a scorer constructor.
-    /// These are the registry-side half of "hs1 can never fill the index".
-    #[test]
-    fn roles_are_structurally_separated() {
-        for spec in MODELS {
-            match spec.role {
-                Role::Embedder => {
-                    assert!(spec.dim > 0, "{}: an embedder needs a width", spec.name);
-                    assert!(
-                        spec.open_scorer.is_none(),
-                        "{}: an embedder must not claim a scorer",
-                        spec.name
-                    );
-                }
-                Role::Judge => {
-                    assert!(
-                        !spec.auto_detect,
-                        "{}: a judge is never detected",
-                        spec.name
-                    );
-                    assert!(spec.dim == 0, "{}: a judge has no width", spec.name);
-                    assert!(
-                        spec.open_scorer.is_some(),
-                        "{}: a judge needs a scorer constructor",
-                        spec.name
-                    );
-                }
-            }
-        }
-        let hs1 = judge_spec();
-        assert_eq!(hs1.role, Role::Judge);
-        assert_eq!(hs1.ceremony, crate::ceremony::Kind::Judge);
-        assert_eq!(
-            hs1.pooling,
-            crate::infer::Pooling::GraphScalar,
-            "a cross-encoder's graph emits the scalar; the runtime pools nothing"
-        );
-        // The external-data blob is part of the artifact, not an optional
-        // extra: ORT resolves it relative to the graph.
-        assert!(hs1.always_required.contains(&"model.onnx.data"));
-        assert!(
-            !hs1.always_required.contains(&"model_int8.onnx"),
-            "hs1 is not the index model and must not name its anchor"
-        );
-    }
-
-    /// The runtime parser refuses junk instead of defaulting, and accepts the
-    /// documented spellings.
-    #[test]
-    fn runtime_parser_is_explicit() {
-        assert_eq!(RuntimeKind::parse_public("ORT"), Some(RuntimeKind::Ort));
-        assert_eq!(RuntimeKind::parse_public(" burn "), Some(RuntimeKind::Burn));
-        assert_eq!(RuntimeKind::parse_public("cuda"), None);
-        assert_eq!(RuntimeKind::parse_public(""), None);
-    }
-
-    /// Asking for burn must never be a silent fallback: on a build without the
-    /// feature it is an error whose text names the build flag (constraints 6
-    /// and 10).
-    #[test]
-    fn burn_request_names_the_build_feature_when_absent() {
-        let res = crate::infer::runtime(RuntimeKind::Burn);
-        if cfg!(feature = "burn-rt") {
-            assert!(
-                res.is_ok(),
-                "a feature build must construct the burn runtime"
-            );
-            assert_eq!(res.unwrap().kind(), RuntimeKind::Burn);
-        } else {
-            let err = res.err().expect("a default build must refuse burn");
-            let msg = format!("{err:#}");
-            assert!(
-                msg.contains("burn-rt"),
-                "the refusal must name the build feature: {msg}"
-            );
-        }
-    }
-}
+mod tests;

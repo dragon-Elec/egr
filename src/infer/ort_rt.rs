@@ -7,7 +7,7 @@
 //! evidence live in `infer::embed_all`, which is why an ort run and a burn run
 //! differ only in the kernel.
 //!
-//! Scope: only [`Pooling::LastToken`] models are served here. Gemma's
+//! Scope: [`Pooling::LastToken`] and [`Pooling::GraphVector`] models. Gemma's
 //! graph-pooled + MRL-truncating session keeps its own dedicated path in
 //! `embedder.rs`; pretending this generic loader covers it would mean
 //! reimplementing a graph's pooling semantics in Rust, which is exactly the
@@ -58,9 +58,10 @@ impl InferenceRuntime for OrtRuntime {
 
     fn load(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedModel>> {
         anyhow::ensure!(
-            req.pooling == Pooling::LastToken,
-            "the generic ort runtime serves last-token-pooled models; `{}` declares {:?} \
-             pooling and keeps its dedicated session path (embedder.rs)",
+            matches!(req.pooling, Pooling::LastToken | Pooling::GraphVector),
+            "the generic ort runtime serves last-token-pooled models and graph-pooled \
+             vector models; `{}` declares {:?} pooling and keeps its dedicated session \
+             path (embedder.rs)",
             req.model_name,
             req.pooling
         );
@@ -87,6 +88,7 @@ impl InferenceRuntime for OrtRuntime {
             session,
             dim: req.dim as usize,
             position_ids: req.graph.position_ids,
+            pooling: req.pooling,
             output: req.output,
         }))
     }
@@ -134,6 +136,7 @@ struct OrtModel {
     session: Session,
     dim: usize,
     position_ids: bool,
+    pooling: Pooling,
     output: &'static str,
 }
 
@@ -212,6 +215,32 @@ impl LoadedModel for OrtModel {
             .with_context(|| format!("extract {}", self.output))?;
         let shape = hidden.0.to_vec();
         let data = hidden.1;
+
+        // PASS-THROUGH: the graph already pooled and normalised (potion's
+        // Gather -> masked ReduceSum -> ReduceL2). Re-pooling `[batch, dim]` as
+        // if it were `[batch, seq, dim]` would average each vector's own
+        // components — right shape, wrong meaning, no error.
+        if self.pooling == Pooling::GraphVector {
+            anyhow::ensure!(
+                shape.len() == 2 && shape[0] as usize == batch && shape[1] as usize == self.dim,
+                "unexpected {} shape {shape:?}, expected [{batch},{}] — a graph-pooled \
+                 export emits one vector per row",
+                self.output,
+                self.dim
+            );
+            let mut out = Vec::with_capacity(batch);
+            for row in 0..batch {
+                let v: Vec<f32> = data[row * self.dim..(row + 1) * self.dim].to_vec();
+                anyhow::ensure!(
+                    v.iter().all(|x| x.is_finite()),
+                    "graph-pooled row {row} from the ort runtime is non-finite — refusing \
+                     to hand it on (SPEC §2.5)"
+                );
+                out.push(v);
+            }
+            return Ok(BatchOutput { vectors: out });
+        }
+
         anyhow::ensure!(
             shape.len() == 3
                 && shape[0] as usize == batch

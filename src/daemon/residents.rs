@@ -158,6 +158,7 @@ impl ResidentInfo {
             // a newer daemon look emptier than it is.
             kind: match get("kind") {
                 Some("scorer") => "scorer",
+                Some("static") => "static",
                 Some("embedder") => "embedder",
                 _ => "resident",
             },
@@ -278,7 +279,13 @@ pub(crate) fn servable_models() -> Vec<ServableModel> {
     for kind in kinds {
         for spec in registry::MODELS
             .iter()
-            .filter(|s| s.role == registry::Role::Embedder && s.runtimes.contains(&kind))
+            // Static too: `quick`'s stage 1 attaches through this list, and a
+            // model the daemon cannot advertise is a model the client loads
+            // in-process — the 273 MB defect this seat exists to remove.
+            .filter(|s| {
+                matches!(s.role, registry::Role::Embedder | registry::Role::Static)
+                    && s.runtimes.contains(&kind)
+            })
         {
             // The stub ships no weight files at all; every other embedder must
             // have this runtime's weights before it can be advertised.
@@ -320,6 +327,21 @@ struct Resident<T> {
     /// Recorded so eviction and `stats` can name it without a reverse lookup
     /// through the registry (which would need the `ModelSpec` to still exist).
     label: String,
+    /// What KIND of model this is (`embedder` / `scorer` / `static`). Stored,
+    /// not derived from which map it sits in: a static filter lives in the
+    /// embedder table (it produces vectors) but is NOT an index embedder, and
+    /// `status --fleet` calling it one would be the lie `Role` exists to stop.
+    role: &'static str,
+}
+
+/// The `ResidentInfo.kind` string for a role. One owner, so the encoder and
+/// the decoder cannot disagree.
+fn role_label(role: registry::Role) -> &'static str {
+    match role {
+        registry::Role::Embedder => "embedder",
+        registry::Role::Judge => "scorer",
+        registry::Role::Static => "static",
+    }
 }
 
 /// Everything resident in one daemon, keyed by `(model_id, runtime)`.
@@ -374,6 +396,7 @@ impl Residents {
                 label: id,
                 model,
                 last_used: Instant::now(),
+                role: "embedder",
             },
         );
         r
@@ -406,6 +429,7 @@ impl Residents {
                     model,
                     last_used: Instant::now(),
                     label: spec.name.to_string(),
+                    role: role_label(spec.role),
                 },
             );
         }
@@ -439,6 +463,7 @@ impl Residents {
                     model,
                     last_used: Instant::now(),
                     label: spec.name.to_string(),
+                    role: role_label(spec.role),
                 },
             );
         }
@@ -482,14 +507,14 @@ impl Residents {
         self.embedders.retain(|_, r| {
             let keep = r.last_used.elapsed() < idle;
             if !keep {
-                dropped.push(format!("embedder {}", r.label));
+                dropped.push(format!("{} {}", r.role, r.label));
             }
             keep
         });
         self.scorers.retain(|_, r| {
             let keep = r.last_used.elapsed() < idle;
             if !keep {
-                dropped.push(format!("scorer {}", r.label));
+                dropped.push(format!("{} {}", r.role, r.label));
             }
             keep
         });
@@ -593,7 +618,7 @@ impl Residents {
         for ((id, kind), r) in &self.embedders {
             out.push(ResidentInfo {
                 label: r.label.clone(),
-                kind: "embedder",
+                kind: r.role,
                 model_id: id.clone(),
                 runtime: kind.as_str(),
                 idle_s: r.last_used.elapsed().as_secs(),
@@ -602,7 +627,7 @@ impl Residents {
         for ((id, kind), r) in &self.scorers {
             out.push(ResidentInfo {
                 label: r.label.clone(),
-                kind: "scorer",
+                kind: r.role,
                 model_id: id.clone(),
                 runtime: kind.as_str(),
                 idle_s: r.last_used.elapsed().as_secs(),
@@ -624,7 +649,9 @@ fn resolve_embedder(model_id: &str, kind: RuntimeKind) -> Result<&'static regist
     let mut known = Vec::new();
     for spec in registry::MODELS
         .iter()
-        .filter(|s| s.role == registry::Role::Embedder)
+        // Role::Static is here so the daemon can hold potion; it is NOT in
+        // `pick`, so no index path can ever select it (see the Role doc).
+        .filter(|s| matches!(s.role, registry::Role::Embedder | registry::Role::Static))
     {
         if matches!((spec.identity)(spec), Ok((id, _)) if id == model_id) {
             // Found the model — but can it run on the requested backend? A

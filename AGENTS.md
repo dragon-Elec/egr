@@ -321,7 +321,13 @@ Two rules follow:
   There is no `bash` tool to call, so a lane that "uses the bash tool" is
   writing a call that does not exist and wasting a turn discovering it. If you
   catch yourself about to name a `bash` tool, that is the mistake: use `shell`.
-- **Hard cap 35 KB (35,840 B) per source file; aim ~30 KB.** Split at a natural
+- **Hard cap 35 KB (35,840 B) per source file; aim ~30 KB.** This applies to
+  PYTHON too, and for a different reason than in Rust: not compile time, but the
+  fact that a reviewer reads the whole file. `egr_mcp/egr_mcp/client.py` is the
+  live example — a backend selector pushed it to 38,253 B, so something had to
+  leave; the honest answer is the smallest thing that unblocks it, not the largest
+  thing that could be rationalised.
+  Split at a natural
   seam, one file per commit, public API unchanged (`pub use` re-exports). A test
   edit during a pure split means the seam is wrong. **No file is currently over
   cap.** `src/main.rs` was split again on 2026-11-24: the clap surface (`Cli`,

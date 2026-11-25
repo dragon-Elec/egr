@@ -1,0 +1,23 @@
+[package]
+name = "egr-gpu"
+version = "0.9.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+egr-core = { path = "../egr-core" }
+egr-proto = { path = "../egr-proto" }
+anyhow = "1"
+tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
+ndarray = { version = "0.17", features = ["std"] }
+# The GPU dependency family, declared unconditionally: this crate EXISTS to link
+# it, so a feature that switches it on would be the flag-that-rewrites-deps
+# docs/ARCH-BUILD.md forbids. `cargo build -p egr-gpu` is the choice.
+burn = { version = "0.22", default-features = false, features = ["std", "flex", "vulkan"] }
+# `fusion` and `autotune` are named on burn-wgpu directly because burn-core pulls
+# it with `default-features = false`, so its own defaults never apply (measured
+# 2026-11-17, the four-arm null test).
+burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan", "fusion", "autotune", "persistence"] }
+cubecl-environment = { version = "0.11.4", default-features = false, features = ["std"] }
+cubecl = { version = "0.11.4", default-features = false }
+cubecl-wgpu = { version = "0.11.4", default-features = false }

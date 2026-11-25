@@ -2542,12 +2542,20 @@ version = "0.9.1"
 dependencies = [
  "anyhow",
  "blake3",
- "burn",
- "burn-wgpu",
  "clap",
- "cubecl",
- "cubecl-environment",
- "cubecl-wgpu",
+ "egr-core",
+ "egr-gpu",
+ "rusqlite",
+]
+
+[[package]]
+name = "egr-core"
+version = "0.9.1"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "egr-proto",
  "ignore",
  "memmap2",
  "ndarray 0.17.2",
@@ -2557,6 +2565,33 @@ dependencies = [
  "sha2",
  "tokenizers",
  "toml",
+]
+
+[[package]]
+name = "egr-daemon"
+version = "0.9.1"
+
+[[package]]
+name = "egr-gpu"
+version = "0.9.1"
+dependencies = [
+ "anyhow",
+ "burn",
+ "burn-wgpu",
+ "cubecl",
+ "cubecl-environment",
+ "cubecl-wgpu",
+ "egr-core",
+ "egr-proto",
+ "ndarray 0.17.2",
+ "tokenizers",
+]
+
+[[package]]
+name = "egr-proto"
+version = "0.9.1"
+dependencies = [
+ "anyhow",
 ]
 
 [[package]]

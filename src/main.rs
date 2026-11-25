@@ -11,12 +11,20 @@ use clap::Parser;
 
 use cli::{Cli, Cmd};
 
-use commands::{
+use egr_core::{backend, commands, config, daemon, infer, limits, quick};
+use egr_core::commands::{
     Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, cmd_verify,
     default_hint, hint_from_chain, json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
 };
 
 fn main() -> Result<()> {
+    // ONE link from core to the heavy backend crates. It runs before argv is
+    // parsed and before any command can resolve a runtime, so no seat can see
+    // a half-installed process. A second install is a bug and is reported.
+    if let Err(e) = egr_gpu::install() {
+        eprintln!("backend: {e:#}");
+        std::process::exit(1);
+    }
     // `Cli::parse()` exits the process itself on bad argv (clap's behaviour)
     // and its message is plain text. That is fine for a human and hostile to
     // an agent that asked for --json. Detect --json from raw argv first so
@@ -156,7 +164,7 @@ fn main() -> Result<()> {
                 flag_err.get_or_insert_with(|| {
                     anyhow::anyhow!(
                         "--embedder must be one of: {} (got '{v}')",
-                        crate::models::registry::cli_names()
+                        egr_core::models::registry::cli_names()
                     )
                 });
             }
@@ -318,7 +326,7 @@ fn main() -> Result<()> {
         // SAFETY: single-threaded, before any embedder exists; the daemon must
         // not serve one side of a numerics comparison.
         unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
-        return commands::check_burn(mode, cli.json);
+        return egr_gpu::check_burn(mode, cli.json);
     }
 
     let Some(cmd) = cli.cmd else {
@@ -621,29 +629,6 @@ fn install_json_panic_hook() {
     }));
 }
 
-// module refs
-mod artifacts;
-mod backend;
-mod ceremony;
-mod chunker;
+// `cli` stays here: it is the argv surface, and nothing below this crate
+// parses argv.
 mod cli;
-mod commands;
-mod config;
-mod daemon;
-mod embedder;
-mod f2llm;
-mod freshness;
-mod infer;
-mod judge;
-mod limits;
-mod models;
-mod ortenv;
-mod potion;
-mod proto;
-mod quick;
-mod remote;
-mod search;
-mod snippet;
-mod store;
-#[cfg(test)]
-mod testlock;

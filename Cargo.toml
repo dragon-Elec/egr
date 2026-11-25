@@ -5,152 +5,26 @@ edition = "2024"
 description = "embedding grep: hybrid BM25+vector semantic search over any text on disk"
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
-rusqlite = { version = "0.32", features = ["bundled"] }   # bundled SQLite + FTS5, zero system deps
-memmap2 = "0.9"
-serde = { version = "1", features = ["derive"] }
-blake3 = "1"
-sha2 = "0.10"
+egr-core = { path = "crates/egr-core" }
+egr-gpu = { path = "crates/egr-gpu" }
 anyhow = "1"
-# milestone 2 — real embedder. ort: default-features off would kill std
-# (commit_from_file), api-31 (ORT 1.31 API set) and tracing — all needed;
-# download-binaries pulls pyke's static ORT 1.31 (needs AVX2 — SPEC §1.3).
-# ndarray std forced additively (ort rc.15 packaging bug: NdFloat gated
-# behind std, but ort turns ndarray defaults off).
-# tokenizers: stable 0.22 line AFT proved (1.0 is RC).
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-31", "tracing", "download-binaries", "tls-rustls"] }
-ndarray = { version = "0.17", features = ["std"] }
-tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
-ignore = "0.4.34"
-toml = "1.2.1"
-
-# The burn runtime, OPTIONAL: the default build gains zero compile-time weight
-# (ADR-001: burn is gated until its gates pass; the ort path stays the
-# baseline). `flex` is the pure-Rust CPU backend — the ONLY one this lane
-# enables. Do NOT add `vulkan` here: the CubeCL/SPIR-V stack behind it peaked a
-# single rustc at ~2.6 GB and OOM-killed this box twice on 2026-11-16 (the GPU
-# lane builds it separately, one time).
-#
-# Justification for the dependency, per AGENTS.md: ADR-001 §1 adopts burn as the
-# GPU path and §3 verified it links into a static binary with no runtime guest;
-# it sits behind a feature so the SHIPPED default binary's graph is unchanged.
-#
-# Honest dependency accounting: burn pulls `serde_json` transitively. egr's OWN
-# code still does not — the safetensors header is parsed with `proto::parse`
-# (src/infer/safetensors.rs) — so the "no serde_json" rule holds literally for
-# this crate; the transitive appearance is burn's, not ours.
-burn = { version = "0.22", default-features = false, features = ["std", "flex"], optional = true }
-# The FUSED GPU arm. Declared DIRECTLY, not only through `burn`, because this is
-# a silent-no-op trap worth spelling out: burn-core pulls burn-wgpu with
-# `default-features = false`, so burn-wgpu's own default set — `std`,
-# `autotune`, `fusion` — NEVER applies no matter what `burn` is asked for. A
-# `fusion` feature on the `burn` crate is a different feature from `fusion` on
-# `burn-wgpu`. Naming them here is what actually puts them on the backend.
-# Verified against the 0.22.1 registry sources: burn-wgpu 0.22.1
-# `features.default = [std, autotune, fusion, burn-cubecl/default, cubecl/default]`
-# and burn-core 0.22.1 `[dependencies.burn-wgpu] default-features = false`.
-# Cost: this stack compiles pliron_spirv (~2.6 GB peak per rustc, OOM-killed this
-# box twice on 2026-11-16). It is feature-gated, so the DEFAULT binary never
-# links it — see AGENTS.md build discipline.
-burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan"], optional = true }
-# Reachable as a direct dep ONLY so the tile/config caches can be given a home
-# (`environment::set_root`). It is already in the tree transitively via
-# burn-wgpu -> burn-cubecl -> cubecl; pinning the same 0.11.4 is what makes cargo
-# unify it with the instance burn actually calls, so this adds no second copy.
-cubecl-environment = { version = "0.11.4", default-features = false, features = ["std"], optional = true }
-# Reachable as a direct dep for the SAME reason as `cubecl-environment`, and it
-# is the half that actually decides where the caches live: `CubeClRuntimeConfig`
-# (cubecl-runtime::config) is what `on_loaded()` uses to re-apply the
-# environment name/root and to gate `compilation.cache`. `cubecl-environment`
-# owns the environment but not the config that overrides it, so setting the
-# root there alone was silently undone — measured 2026-11-24. Pinned to the
-# same 0.11.4 so cargo unifies it with the instance burn calls; no second copy.
-cubecl = { version = "0.11.4", default-features = false, optional = true }
-# Reachable directly ONLY for the GPU-capability probe (`src/infer/gpu.rs`).
-# cubecl's device init does `.expect("Unable to acquire wgpu device")` on a
-# client worker thread, so a machine with no Vulkan ICD exits 101 with empty
-# stdout (measured, docs/REPORT-T4.md §2.1) — the probe has to enumerate
-# adapters through the SAME wgpu instance cubecl links. This crate re-exports
-# that `wgpu` (`pub use wgpu`) and is ALREADY in the tree at the same pinned
-# version via burn-wgpu, so naming it adds no compile unit and no second copy;
-# it is named instead of `wgpu` for exactly that reason. `default-features =
-# false` because its needs are already met by burn-wgpu's edge on it: this edge
-# must add nothing to the feature graph.
-cubecl-wgpu = { version = "0.11.4", default-features = false, optional = true }
-
-[features]
-# THE GPU JUDGE IS THE SHIPPED DEFAULT (2026-11-24).
-#
-# `quick`'s judge seat runs hs1, and on this stack it is 4-5x faster warm on
-# Vulkan than through ort (319 ms vs 1,299 ms on the shipped 28-pair shape) and
-# holds ~290 MB less system RSS at steady state — measured, banked in
-# bench/hs-rerank-1/gpu-gate/ and docs/REPORT-T4.md. Opting in used to take
-# THREE things (a non-default Cargo feature, `--infer-runtime burn`, and
-# `EGR_BURN_DEVICE=vulkan`), which is not a default, it is a scavenger hunt.
-#
-# What it costs, stated plainly: every build compiles the SPIR-V stack (one
-# rustc peaks ~1,852 MB, ~5 min cold — see AGENTS.md build discipline, the
-# memory arithmetic still applies), the binary grows 41 MB -> 178 MB, and the
-# daemon reserves ~1.76 GB of VRAM while it holds hs1. What protects the
-# 41 MB/ort experience is the fallback, not the build: `RuntimeKind::
-# resolved_judge` asks a non-panicking adapter probe and uses ort when there is
-# no GPU, `--infer-runtime ort` pins it, and the EMBEDDER seat stays ort either
-# way (index vectors are not runtime-keyed, so that flip is its own question).
-default = ["burn-vulkan-full"]
-# `--infer-runtime burn`. Additive: nothing else changes shape.
-burn-rt = ["dep:burn"]
-# The UNFUSED Vulkan GPU baseline (`EGR_BURN_DEVICE=vulkan`). Kept separate so
-# the default and `burn-rt` builds never compile the CubeCL/SPIR-V stack.
-# `burn/vulkan` routes through burn-core; `dep:burn-wgpu` is the explicit,
-# verifiable declaration of the backend. fusion/autotune are deliberately NOT
-# here: this arm is the null-test baseline, and a partly-fused baseline would
-# invalidate the fused-vs-unfused A/B (sentinel order, 2026-11-17).
-# `burn/fusion` is NOT here either — it belongs only on the fused arm below;
-# leaving it on the baseline would make it partly fused through the burn-core
-# route. Cost: this stack compiles pliron_spirv (measured 1,852 MB peak rustc
-# RSS at jobs=1/debug=0, avail floor 1,917 MB — memory #3272; ~2.6 GB on the
-# older unconstrained profile). Feature-gated: the DEFAULT binary never links
-# it — see AGENTS.md build discipline.
-burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu", "dep:cubecl-environment", "dep:cubecl", "dep:cubecl-wgpu"]
-# The FUSED-only arm: burn-wgpu's `fusion` WITHOUT `autotune`, so the four-arm
-# null test (baseline / fusion-only / autotune-only / full) attributes the
-# throughput delta to the right lever — the original burn-vulkan-fused enabled
-# both and confounded the variables (sentinel correction, 2026-11-17). This is
-# where the fusion-optimizer feature graph actually engages (burn-cubecl-fusion:
-# "Fuse matmul operation followed by elemwise operations into a single kernel").
-burn-vulkan-fused = ["burn-vulkan", "burn-wgpu/fusion"]
-# The AUTOTUNE-only arm: burn-wgpu's `autotune` WITHOUT `fusion`, completing the
-# four-arm attribution matrix.
-burn-vulkan-autotuned = ["burn-vulkan", "burn-wgpu/autotune"]
-# The FULL arm: feature COMPOSITION, not direct burn-wgpu feature enabling.
-# burn-vulkan-full must pull burn-vulkan-fused and burn-vulkan-autotuned so the
-# cfg!(feature=...) flags the announce() strings key on are set by the SAME
-# declaration that enables burn-wgpu/fusion and burn-wgpu/autotune — otherwise
-# the binary announces 'fusion off' on the arm that has everything on, which
-# is worse than the original mislabel (sentinel catch, 2026-11-17). Rule: the
-# cfg! flags and the burn-wgpu features are set together or the announce
-# reports a different truth than the build. Cargo dedups features, so the
-# transitive enables arrive exactly once. The 2026-11-17 binary sha 9968e8dc
-# at 35a85c3 was built with this feature SET (both wgpu features on) but UNDER
-# THE OLD NAME — it is the full-arm MEASUREMENT only; its announce line predates
-# the honest strings.
-# PERSISTENCE belongs ONLY here, on the arm that ships. It makes the autotune
-# cache file-backed instead of per-process: measured 2026-11-24, a daemon's first
-# query paid 8.4-16.6 s while cubecl tuned each shape, then 274-319 ms warm. The
-# chain is `burn-wgpu/persistence` -> `burn-cubecl/persistence` ->
-# `cubecl/persistence` -> `cubecl-runtime`'s `TuneCache` seeded from disk at
-# `Tuner::new` (verified in the pinned 0.22.1/0.11.4 registry sources, not the
-# 0.23-dev clone). Deliberately NOT on `burn-vulkan-fused` / `-autotuned` /
-# `-vulkan`: those three are the four-arm A/B and a persisted cache would carry
-# one arm's tuning into the next, which is exactly the confound that feature
-# split exists to avoid.
-burn-vulkan-full = ["burn-vulkan-fused", "burn-vulkan-autotuned", "burn-wgpu/persistence"]
+clap = { version = "4", features = ["derive"] }
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the
 # binary uses, no new dependency.
 [dev-dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
+# tests/serve.rs compares the hash the daemon answered against the local file
+# (the artifact-integrity contract), so the test needs the same hasher.
+blake3 = "1"
+
+[workspace]
+members = ["crates/egr-proto", "crates/egr-core", "crates/egr-daemon", "crates/egr-gpu"]
+# Edition 2024 packages: workspace resolver defaults to "1" unless named, and
+# resolver 1 merges features across build/test edges (the 20-30 min rebuild trap
+# docs/ARCH-BUILD.md names).
+resolver = "3"
 
 [profile.release]
 opt-level = 3

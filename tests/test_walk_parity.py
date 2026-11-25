@@ -368,3 +368,44 @@ def test_dry_run_writes_nothing_and_uses_the_ported_chunker(tmp_path: Path) -> N
     expected = len(chunk((tree / "a.txt").read_text()))
     assert result.chunks == expected
     assert result.bytes == sum(len(c.text.encode()) for c in chunk((tree / "a.txt").read_text()))
+
+
+def test_ancestor_ignore_files_apply_to_a_named_subtree(tmp_path: Path) -> None:
+    (tmp_path / ".ignore").write_text("*.log\n")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x\n")
+    (sub / "b.log").write_text("x\n")
+    assert _walk_names(sub) == ["a.txt"]
+
+
+def test_git_info_exclude_applies_inside_a_repo(tmp_path: Path) -> None:
+    (tmp_path / ".git" / "info").mkdir(parents=True)
+    (tmp_path / ".git" / "info" / "exclude").write_text("*.tmp\n")
+    (tmp_path / "a.txt").write_text("x\n")
+    (tmp_path / "b.tmp").write_text("x\n")
+    assert _walk_names(tmp_path) == ["a.txt"]
+
+
+def test_nested_repo_boundary_stops_parent_gitignore(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".gitignore").write_text("*.log\n")
+    inner = tmp_path / "inner"
+    (inner / ".git").mkdir(parents=True)
+    (inner / ".gitignore").write_text("*.tmp\n")
+    (tmp_path / "outer.log").write_text("x\n")
+    (tmp_path / "keep.txt").write_text("x\n")
+    (inner / "inner.log").write_text("x\n")  # the parent rule must not reach in
+    (inner / "x.tmp").write_text("x\n")
+    assert _walk_names(tmp_path) == [
+        ".gitignore",
+        "inner/.gitignore",
+        "inner/inner.log",
+        "keep.txt",
+    ]
+
+
+def test_symlinks_are_not_followed(tmp_path: Path) -> None:
+    (tmp_path / "real.txt").write_text("x\n")
+    (tmp_path / "link.txt").symlink_to(tmp_path / "real.txt")
+    assert _walk_names(tmp_path) == ["real.txt"]

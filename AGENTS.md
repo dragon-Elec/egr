@@ -230,6 +230,13 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   for one regex.
 - **Modules stay small and acyclic.** Same seam discipline as the old Rust: one
   concern per module, imports point one way (cli -> core -> store).
+- **The editor's type loop is not guaranteed inside a subagent session.** Measured
+  2026-11-25: the orchestrating session gets diagnostics back from a write (five
+  deliberate errors, each with a line and a reason), while a subagent lane doing
+  the same work reported only `+N/-M` diff summaries and learned about three real
+  errors only by running `ty check` by hand. So: **a lane runs `ty check` before it
+  reports**, and does not assume the loop spoke. `# type: ignore[...]` is inert
+  under ty; the suppression is `# ty: ignore[rule]`.
 - **Tests are parity tests.** Ported layers are gated on byte-identical output
   against the Rust binary while it exists: `tests/test_*_parity.py`, with a
   committed golden fixture so the suite runs without the binary, plus a live run

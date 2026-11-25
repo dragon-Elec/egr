@@ -236,6 +236,12 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   in about a second against Rust's minutes. Use it only for a profiled hot kernel
   that numpy cannot express. `ctypes`/`cffi` over a plain shared library is even
   cheaper when the call is coarse-grained.
+- **None of the three has an "interface tax".** C, Cython and PyO3 all end up
+  calling the same `PyObject` C API, so the runtime cost of a call is the same
+  class for all three (tens of nanoseconds). What differs is the build step, the
+  syntax, and how many values cross the boundary per call — converting a Python
+  list to a C array is O(n) whatever wrote the extension, which is exactly why a
+  single numpy call over a contiguous buffer beats any loop.
 - **No Cython.** It adds a non-Python dialect plus a build step for loops that
   `numpy` usually already vectorises; the measured scan (20k rows, 256 dims) is
   3.7 ms in numpy against 470 ms pure Python, so the case for a transpiled loop

@@ -156,9 +156,11 @@ class VectorIndex:
         return int(self.rowids()[row])
 
     def raw_row(self, row: int) -> npt.NDArray[np.int8]:
+        """A copy: a view would keep the mmap exported and make `close()` raise
+        BufferError for a caller that merely held a row."""
         if not 0 <= row < self.count:
             raise VectorFileError(f"row {row} out of range (count {self.count})")
-        return self._raw[row]
+        return self._raw[row].copy()
 
     def dequant_row(self, row: int) -> npt.NDArray[np.float32]:
         """Diagnostics and tests only — the scan dequantizes a block at a time."""

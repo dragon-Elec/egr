@@ -279,6 +279,24 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
 - **Do not re-implement the chunker or the ceremony twice.** One implementation
   each, or the numbers stop meaning anything.
 
+## Daemons belong to the lane that started them
+
+(Ray, 2026-11-26.) A lane must never use the default socket. Measured: a daemon on
+`/run/user/1000/egr/daemon.sock` sat at **119% CPU and 939 MB RSS for 31 minutes**
+while lanes ran, and the box OOM'd with it resident. It was started by something
+that did not clean up.
+
+Rules:
+
+- Start daemons with an explicit `--socket /tmp/opencode/<lane>/d.sock`.
+- Stop the daemon you started before you report; `--idle 120` is the backstop, not
+  the plan.
+- After any lane, check `pgrep -af "egr serve"` and kill what you own. A daemon
+  with `--no-warm` and an explicit socket is cheap; a default-socket one is shared
+  state and other work inherits its cost.
+- `status --fleet` does not sweep explicit sockets, so a private daemon is invisible
+  to it — say its path in the report.
+
 ## Lane concurrency, and the OOM it caused
 
 (Ray, 2026-11-26.) **Two lanes at a time, never four.** Four concurrent lanes —

@@ -163,12 +163,42 @@ pub(crate) struct SearchTimingsForJson {
 }
 
 /// Actionable next step for error classes that do not phrase it inline.
+/// The hint carried ON the error, when the failing type knows its own remedy.
+///
+/// Preferred over [`default_hint`] because the type is beside the refusal: the
+/// flag name cannot drift from the message that names it. Only the two typed
+/// refusals exist today; everything else falls to the class map.
+pub(crate) fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
+    #[cfg(feature = "burn-rt")]
+    if let Some(na) = e
+        .chain()
+        .find_map(|c| c.downcast_ref::<crate::infer::burn_device::NoAdapter>())
+    {
+        return Some(na.hint().to_string());
+    }
+    // The daemon's permanent refusals already carry their remedy out of band;
+    // `is_daemon_loss` also refuses to classify them transient.
+    crate::daemon::residents::permanent_hint(e).map(str::to_string)
+}
+
 pub(crate) fn default_hint(message: &str) -> String {
     let m = message.to_ascii_lowercase();
     if m.contains("empty query") {
         "pass real search terms".into()
     } else if m.contains("nothing can match") {
         "set at least one of --vector-weight / --lexical-weight above 0".into()
+    } else if m.contains("no usable vulkan adapter") {
+        // A missing adapter is an environment fact, and `--no-daemon` — the
+        // hint this class used to get — leads into the exit-101 panic.
+        "pass --infer-runtime ort (or EGR_BURN_DEVICE=flex), or install a working \
+         Vulkan ICD"
+            .into()
+    } else if m.contains("the daemon exited while scoring") {
+        // The daemon DIED; `retry; --no-daemon` is the wrong advice (T4 §2.1:
+        // that is how the same failure becomes exit 101 with empty stdout).
+        "read the last line of the daemon log named here — it says why the daemon \
+         died, and the same command in-process fails the same way"
+            .into()
     } else if is_daemon_loss(&m) {
         // A daemon that died, refused, or never came up mid-request is a
         // SPEC §7.0 daemon problem, not a usage mistake: the model is fine and
@@ -198,6 +228,11 @@ pub(crate) fn default_hint(message: &str) -> String {
 /// daemon refusal. Kept as one predicate so `default_hint` and any future
 /// caller classify the class identically.
 fn is_daemon_loss(m: &str) -> bool {
+    // A DAEMON DEATH is its own class (handled before this predicate) and so is
+    // a missing Vulkan adapter.
+    if m.contains("the daemon exited while scoring") || m.contains("no usable vulkan adapter") {
+        return false;
+    }
     // A PERMANENT refusal is not a daemon loss, even though it arrives in a
     // "daemon refused ..." envelope. The daemon answered correctly and the
     // same command in-process fails identically, so the transient hint

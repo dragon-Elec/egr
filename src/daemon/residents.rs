@@ -741,6 +741,31 @@ fn resolve_scorer(model_id: &str, kind: RuntimeKind) -> Result<&'static registry
     )
 }
 
+/// Re-shape an [`NoAdapter`](crate::infer::burn_device::NoAdapter) failure into a
+/// [`PermanentRefusal`], so the client is told the remedy instead of "retry" and
+/// "the client scores in-process" (both false for a missing driver).
+///
+/// Walks the whole chain: `load_scorer` wraps it in `with_context`, so the
+/// nearest error is a plain string.
+///
+/// `burn_device` is `burn-rt`-gated, so the downcast is too — an ort-only build
+/// has no GPU arm to refuse and must still compile.
+fn no_adapter_is_permanent(e: anyhow::Error) -> anyhow::Error {
+    #[cfg(feature = "burn-rt")]
+    {
+        if let Some(na) = e
+            .chain()
+            .find_map(|c| c.downcast_ref::<crate::infer::burn_device::NoAdapter>())
+        {
+            // Copy the text before `e` is consumed: `na` borrows from it.
+            let message = format!("{e:#}");
+            let hint = na.hint().to_string();
+            return permanent(message, &hint);
+        }
+    }
+    e
+}
+
 fn load_embedder(
     spec: &'static registry::ModelSpec,
     kind: RuntimeKind,
@@ -774,7 +799,12 @@ fn load_scorer(
         .with_context(|| format!("`{}` is registered without a scorer constructor", spec.name))?;
     let t = Instant::now();
     let (model, _load) = open(spec, kind)
-        .with_context(|| format!("load scorer `{}` on {}", spec.name, kind.as_str()))?;
+        .with_context(|| format!("load scorer `{}` on {}", spec.name, kind.as_str()))
+        // A missing Vulkan adapter is permanent: in-process fails identically,
+        // so "the client scores in-process" would be false. `.context()` keeps
+        // the source in the chain, so the downcast still reaches it (measured
+        // 2026-11-25: without this the client got the transient hint).
+        .map_err(|e| no_adapter_is_permanent(e))?;
     let ms = t.elapsed().as_millis() as u64;
     eprintln!("serve: loaded scorer {} ({ms} ms)", spec.name);
     Ok((model, ms))

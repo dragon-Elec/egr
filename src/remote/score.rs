@@ -44,6 +44,56 @@ pub(crate) struct RemoteScorer {
     truncated: u64,
 }
 
+/// Turn a transport symptom into the diagnosis.
+///
+/// `read frame length: Connection reset by peer (os error 104)` names the wire,
+/// not the cause, and its hint (`--no-daemon`) used to lead straight into the
+/// exit-101 panic of the bug this fixes (REPORT-T4 §2.1). So: check whether the
+/// daemon is still there, and when it is gone say so with the log path and its
+/// last line — the panic or refusal that actually killed it.
+///
+/// Bounded: one `connect` on the already-resolved socket, then a tail read. A
+/// live daemon that dropped the connection keeps the plain error, with the
+/// distinction stated, because "the daemon died" would be false there.
+fn daemon_death(e: anyhow::Error, socket: &std::path::Path) -> anyhow::Error {
+    // A connect that succeeds means the listener is still up: the request was
+    // dropped, not the daemon. (The accept loop handles one connection at a
+    // time, so a reset here is also how a wedged worker looks.)
+    let alive = std::os::unix::net::UnixStream::connect(socket).is_ok();
+    if alive {
+        return e.context(format!(
+            "the daemon at {} is still listening but dropped this score request",
+            socket.display()
+        ));
+    }
+    let log = crate::daemon::socket::log_path()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| "(no log path)".to_string());
+    let last = last_log_line().unwrap_or_else(|| "(log is empty)".to_string());
+    e.context(format!(
+        "the daemon exited while scoring — log {log}, last line: {last}"
+    ))
+}
+
+/// The last non-empty line of the serve log, bounded to the file's final 16 KB
+/// (a daemon that has been up for hours can have a large log, and this runs on
+/// an error path).
+fn last_log_line() -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let path = crate::daemon::socket::log_path().ok()?;
+    let mut f = std::fs::File::open(&path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let start = len.saturating_sub(16 * 1024);
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut buf = String::new();
+    f.read_to_string(&mut buf).ok()?;
+    buf.lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|l| l.chars().take(400).collect())
+}
+
 impl RemoteScorer {
     /// Pairs the daemon's token cap cut so far. The caller owns the policy
     /// (`limits::enforce_truncated`), exactly as `RemoteEmbedder` does — this
@@ -113,7 +163,7 @@ impl RemoteScorer {
             runtime: crate::infer::judge_request_runtime(),
         });
         proto::write_frame(&mut stream, body.as_bytes())?;
-        let reply = proto::read_frame(&mut stream)?;
+        let reply = proto::read_frame(&mut stream).map_err(|e| daemon_death(e, &self.socket))?;
         match proto::decode_response(&reply)? {
             Response::Score { scores, truncated } => {
                 anyhow::ensure!(

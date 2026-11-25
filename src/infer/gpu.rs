@@ -41,12 +41,6 @@ pub(crate) fn probe() -> Result<(), String> {
     PROBE.get_or_init(probe_uncached).clone()
 }
 
-/// The one question the resolver asks. A build without the GPU arm answers
-/// `false` without touching a driver.
-pub(crate) fn vulkan_ready() -> bool {
-    probe().is_ok()
-}
-
 #[cfg(feature = "burn-vulkan")]
 fn probe_uncached() -> Result<(), String> {
     // The `wgpu` this crate compiles is the one cubecl links (`pub use wgpu`),
@@ -85,10 +79,7 @@ fn probe_uncached() -> Result<(), String> {
             format!("{} ({:?})", i.name, i.device_type)
         })
         .collect();
-    eprintln!(
-        "[gpu] vulkan probe {probe_ms} ms: {}",
-        names.join(", ")
-    );
+    eprintln!("[gpu] vulkan probe {probe_ms} ms: {}", names.join(", "));
     Ok(())
 }
 
@@ -126,8 +117,8 @@ mod tests {
     /// with itself would let one path pick burn while another picked ort.
     #[test]
     fn the_probe_is_cached_and_stable() {
-        let a = vulkan_ready();
-        let b = vulkan_ready();
+        let a = probe().is_ok();
+        let b = probe().is_ok();
         assert_eq!(a, b);
         // The reason is available whether the answer is yes or no, so a
         // fallback line always has something to print.
@@ -147,7 +138,7 @@ mod tests {
     #[cfg(feature = "burn-vulkan")]
     #[test]
     fn a_vulkan_build_reports_a_usable_adapter_on_this_box() {
-        if !vulkan_ready() {
+        if probe().is_err() {
             eprintln!(
                 "skipping: no usable Vulkan adapter here ({})",
                 probe().unwrap_err()
@@ -155,7 +146,7 @@ mod tests {
             return;
         }
         let t = std::time::Instant::now();
-        assert!(vulkan_ready());
+        assert!(probe().is_ok());
         eprintln!("gpu probe: cached answer in {} µs", t.elapsed().as_micros());
     }
 }

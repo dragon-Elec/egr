@@ -32,7 +32,6 @@ use tokenizers::Encoding;
 use crate::embedder::{Embedder, LoadTimings};
 use crate::limits::{self, Truncated};
 
-pub mod gpu;
 #[cfg(feature = "burn-rt")]
 pub mod burn_device;
 #[cfg(feature = "burn-rt")]
@@ -43,6 +42,7 @@ pub mod gemma2_rope;
 pub mod gemma2_rt;
 #[cfg(feature = "burn-rt")]
 pub mod gemma2_seam;
+pub mod gpu;
 /// The hs1 cross-encoder on burn. `burn-rt`-gated like every other burn port.
 #[cfg(feature = "burn-rt")]
 pub mod modernbert_scorer;
@@ -132,7 +132,7 @@ impl RuntimeKind {
     /// 1. `EGR_INFER_RUNTIME` set (flag/env/file) WINS — an explicit pin is
     ///    never overridden, so `--infer-runtime ort` stays a real escape hatch
     ///    and the burn/ort gate fixtures keep driving the arm they name.
-    /// 2. `burn-vulkan` compiled in AND [`gpu::vulkan_ready`] — the probe is
+    /// 2. `burn-vulkan` compiled in AND [`gpu::probe`] — the probe is
     ///    the non-panicking one; without it this function would have to guess,
     ///    and guessing wrong exits 101 (T4 §2.1).
     /// 3. Otherwise `ort`: an ort-only build, or a machine with no usable
@@ -141,8 +141,25 @@ impl RuntimeKind {
         if std::env::var("EGR_INFER_RUNTIME").is_ok() {
             return Self::resolved();
         }
-        if cfg!(feature = "burn-vulkan") && gpu::vulkan_ready() {
-            return Ok(RuntimeKind::Burn);
+        if cfg!(feature = "burn-vulkan") {
+            match gpu::probe() {
+                Ok(()) => return Ok(RuntimeKind::Burn),
+                Err(why) => {
+                    // Requirement D: an AUTO resolution that cannot use the GPU
+                    // falls back LOUDLY, once per process — a silent CPU judge
+                    // reads as a GPU number. `--quiet` suppresses via
+                    // `status_line`. A PINNED burn never reaches here; it gets
+                    // `burn_device::NoAdapter` by name.
+                    static NOTED: std::sync::Once = std::sync::Once::new();
+                    NOTED.call_once(|| {
+                        crate::embedder::status_line(&format!(
+                            "note: the judge is on ort — no usable Vulkan adapter ({why}). \
+                             Fix the driver for the GPU seat (4-5x faster warm), or pin \
+                             `--infer-runtime burn` to be told instead of downgraded."
+                        ));
+                    });
+                }
+            }
         }
         Ok(RuntimeKind::Ort)
     }

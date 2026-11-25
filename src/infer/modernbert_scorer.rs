@@ -431,8 +431,13 @@ pub(crate) fn open(req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
         req.pooling
     );
     let device_kind = crate::infer::burn_device::BurnDevice::from_env()?;
-    device_kind.announce();
+    // Device BEFORE announce: the line names the backend that came UP, so a
+    // refused `EGR_BURN_DEVICE=vulkan` must not print "vulkan (fused GPU)"
+    // first (measured 2026-11-24 — it was the only line a human saw above the
+    // error). The refusal is `NoAdapter`, which the daemon turns into a
+    // permanent refusal naming the missing adapter.
     let device = device_kind.device()?;
+    device_kind.announce();
     let path = req
         .weights
         .to_str()

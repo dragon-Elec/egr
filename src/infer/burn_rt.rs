@@ -92,8 +92,10 @@ impl InferenceRuntime for BurnRuntime {
 
     fn load(&self, req: &LoadRequest<'_>) -> Result<Box<dyn LoadedModel>> {
         let device_kind = BurnDevice::from_env()?;
-        device_kind.announce();
+        // Device first, then the line: see `BurnDevice::device` — a refused
+        // Vulkan request must not announce a GPU it never opened.
         let device = device_kind.device()?;
+        device_kind.announce();
         let path = req.weights.to_str().with_context(|| {
             format!("weight path is not valid UTF-8: {}", req.weights.display())
         })?;

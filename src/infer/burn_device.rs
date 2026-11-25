@@ -22,6 +22,38 @@
 use anyhow::Result;
 use burn::tensor::Device;
 
+/// A requested Vulkan device on a machine with no usable adapter.
+///
+/// An environment fact (missing/broken ICD; repro `VK_ICD_FILENAMES=/dev/null`),
+/// so no retry fixes it. A distinct type because the DAEMON must reach the same
+/// verdict several frames away: `residents` turns it into a permanent refusal,
+/// else the client is told "scores in-process" for a run that fails there too.
+#[derive(Debug)]
+pub(crate) struct NoAdapter(pub(crate) String);
+
+impl std::fmt::Display for NoAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "burn was asked for on Vulkan but this machine has no usable Vulkan adapter: {}. \
+             Run with `--infer-runtime ort` (the judge uses it on its own when no adapter is \
+             found), or set EGR_BURN_DEVICE=flex to run burn on the CPU.",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for NoAdapter {}
+
+impl NoAdapter {
+    /// The remedy for the JSON `hint`, carried on the error so the CLI does not
+    /// mine the message for it.
+    pub(crate) fn hint(&self) -> &'static str {
+        "pass --infer-runtime ort (the judge's own default when no adapter is found), \
+         or set EGR_BURN_DEVICE=flex to run burn on the CPU"
+    }
+}
+
 /// Where a burn forward runs.
 ///
 /// `flex` is the default and the only device linked into a `burn-rt` build;
@@ -56,7 +88,7 @@ impl BurnDevice {
     /// exact mislabel `announce` exists to prevent.
     pub(crate) fn from_env() -> Result<Self> {
         match std::env::var("EGR_BURN_DEVICE") {
-            Err(_) => Ok(Self::default_device()),
+            Err(_) => Self::default_device(),
             Ok(v) => BurnDevice::parse(&v).ok_or_else(|| {
                 anyhow::anyhow!(
                     "EGR_BURN_DEVICE={v:?} is not a burn device — use `flex` (pure-Rust CPU) or \
@@ -66,22 +98,30 @@ impl BurnDevice {
         }
     }
 
-    /// The unset-env default: GPU if this binary has the arm and a usable
-    /// adapter, else flex with one line saying which it is and why.
-    fn default_device() -> Self {
+    /// The unset-env default: GPU when this build has the arm and an adapter
+    /// exists, else CPU.
+    ///
+    /// Split decided 2026-11-24 (REPORT-T4 §3.1): an EXPLICIT burn pin gets a
+    /// hard [`NoAdapter`] error — a flex run labelled GPU is the mislabel
+    /// `announce` prevents. An unpinned caller falls back to flex and says so
+    /// on stderr (`--quiet` suppresses).
+    fn default_device() -> Result<Self> {
         if !cfg!(feature = "burn-vulkan") {
-            return BurnDevice::Flex;
+            return Ok(BurnDevice::Flex);
         }
         match crate::infer::gpu::probe() {
-            Ok(()) => BurnDevice::Vulkan,
+            Ok(()) => Ok(BurnDevice::Vulkan),
             Err(why) => {
-                // Weird path, so it is logged (AGENTS: debug lines with the
-                // code). One line per burn load, not per forward.
-                eprintln!(
-                    "[burn] no Vulkan device ({why}) — running the flex CPU backend. \
-                     The judge is 4-5x slower here; fix the driver to get the GPU arm."
-                );
-                BurnDevice::Flex
+                if burn_runtime_is_pinned() {
+                    // Explicit: an environment fact the caller can act on.
+                    return Err(anyhow::Error::new(NoAdapter(why)));
+                }
+                crate::embedder::status_line(&format!(
+                    "[burn] no Vulkan adapter ({why}) — using the flex CPU backend. The judge \
+                     is 4-5x slower here; fix the driver for the GPU arm, or pin \
+                     `--infer-runtime ort` to skip burn entirely."
+                ));
+                Ok(BurnDevice::Flex)
             }
         }
     }
@@ -135,12 +175,23 @@ impl BurnDevice {
     /// backend config, not a device pick — the returned handle is what every
     /// tensor is pinned to (the bekko probe's heterogeneous-device bug was
     /// mixing an `Auto` handle with a Vulkan one).
+    ///
+    /// Call this BEFORE [`announce`](Self::announce): a refused run printed
+    /// `vulkan (fused + autotuned GPU)` first (measured 2026-11-24), and that
+    /// line was the only thing a human saw above the error.
     pub(crate) fn device(self) -> Result<Device> {
         match self {
             BurnDevice::Flex => Ok(Device::flex()),
             BurnDevice::Vulkan => {
                 #[cfg(feature = "burn-vulkan")]
                 {
+                    // Probe BEFORE the device exists: cubecl's init does
+                    // `.expect("Unable to acquire wgpu device")` on its own
+                    // thread, so a missing adapter is an uncatchable panic and
+                    // exit 101 with empty stdout (T4 §2.1).
+                    if let Err(why) = crate::infer::gpu::probe() {
+                        return Err(anyhow::Error::new(NoAdapter(why)));
+                    }
                     // cubecl's device init PANICS on a missing adapter, on its
                     // own worker thread (T4 §2.1 / `gpu.rs`), so the refusal
                     // has to happen here, before any tensor exists. Reachable
@@ -261,7 +312,9 @@ mod tune_cache {
     fn dirs_cache() -> Option<std::path::PathBuf> {
         let base = std::env::var_os("XDG_CACHE_HOME")
             .map(std::path::PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
+            .or_else(|| {
+                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache"))
+            })
             .unwrap_or_else(std::env::temp_dir);
         Some(base.join("egr").join("cubecl"))
     }
@@ -269,3 +322,14 @@ mod tune_cache {
 
 #[cfg(feature = "burn-vulkan")]
 use tune_cache::init as init_tune_cache;
+
+/// Did this process NAME burn (`--infer-runtime burn` / `EGR_INFER_RUNTIME=burn`)?
+///
+/// Decides hard-error vs named fallback when no adapter exists.
+/// `EGR_BURN_DEVICE=vulkan` does not ask: `device()` refuses for it.
+fn burn_runtime_is_pinned() -> bool {
+    matches!(
+        std::env::var("EGR_INFER_RUNTIME").ok().as_deref(),
+        Some(v) if v.trim().eq_ignore_ascii_case("burn")
+    )
+}

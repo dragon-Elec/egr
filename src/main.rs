@@ -13,7 +13,7 @@ use cli::{Cli, Cmd};
 
 use commands::{
     Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, cmd_verify,
-    default_hint, json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
+    default_hint, hint_from_chain, json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
 };
 
 fn main() -> Result<()> {
@@ -27,6 +27,15 @@ fn main() -> Result<()> {
     // which exits 2 — the exit-code taxonomy is not derivable from `main`'s
     // signature alone; the discipline is "never `?` a usage-class check".
     let wants_json = std::env::args().any(|a| a == "--json");
+    // BACKSTOP, not the fix (constraint 10). A panic anywhere in the process —
+    // including cubecl's `expect("Unable to acquire wgpu device")`, which runs on
+    // ITS worker thread and so cannot be caught by `catch_unwind` — would
+    // otherwise exit 101 with empty stdout. The named refusals
+    // (`burn_device::NoAdapter`, `residents::permanent`) are the fix; this only
+    // guarantees a `--json` caller is never answered with silence.
+    if wants_json {
+        install_json_panic_hook();
+    }
     let cli = match Cli::try_parse() {
         Ok(c) => c,
         Err(e) => {
@@ -518,7 +527,8 @@ fn main() -> Result<()> {
                 Err(e) => {
                     if json_errors {
                         let full = format!("{e:#}");
-                        let class_hint = default_hint(&full);
+                        let class_hint =
+                            hint_from_chain(&e).unwrap_or_else(|| default_hint(&full));
                         let hint = if class_hint.starts_with("run with --help") {
                             full.rsplit_once(" — ")
                                 .map(|(_, h)| h.to_string())
@@ -544,11 +554,10 @@ fn main() -> Result<()> {
             // what a caller needs; `hint` is the actionable half when the
             // message follows our "… — run `egr index <path>`" convention.
             let full = format!("{e:#}");
-            // Prefer the class-based hint: our messages already carry a
-            // "— do X" tail, but the class map produces consistent wording
-            // across commands (e.g. "pass real search terms" vs the
-            // command-specific phrasing).
-            let class_hint = default_hint(&full);
+            // Prefer the hint the failing TYPE carries (beside the refusal it
+            // belongs to), then the class map, then the message's own "— do X"
+            // tail. The class map produces consistent wording across commands.
+            let class_hint = hint_from_chain(e).unwrap_or_else(|| default_hint(&full));
             let hint = if class_hint.starts_with("run with --help") {
                 full.rsplit_once(" — ")
                     .map(|(_, h)| h.to_string())
@@ -563,6 +572,53 @@ fn main() -> Result<()> {
             );
         }
     })
+}
+
+/// A `--json` run must never end with an empty stdout and exit 101 (constraint 10).
+///
+/// BACKSTOP only. The real fixes are the named refusals; this catches the shapes
+/// they cannot cover — chiefly cubecl's device init, which does `.expect(..)` on
+/// its own client thread, so the panic never crosses this thread's
+/// `catch_unwind` (T4 §2.1, measured 2026-11-24: exit 101, 0 bytes on stdout).
+///
+/// The envelope is printed from the hook, then the process exits 1 in it. A
+/// panic message is not a `{:#}` anyhow chain, so it is also printed to stderr
+/// (the JSON stream is the contract; the backtrace stays where a human looks).
+fn install_json_panic_hook() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        // Keep the default rendering (file:line, payload, backtrace hint) so
+        // nothing a developer relies on is lost.
+        prev(info);
+        let msg = match info.payload().downcast_ref::<&str>() {
+            Some(s) => (*s).to_string(),
+            None => match info.payload().downcast_ref::<String>() {
+                Some(s) => s.clone(),
+                None => "panic (non-string payload)".to_string(),
+            },
+        };
+        // The panicking thread, by name where it has one: cubecl's `expect`
+        // runs on `egr-embed`-style workers, and knowing that is what separates
+        // "our bug" from "the backend's init refused".
+        let thread = std::thread::current().name().unwrap_or("<unnamed>").to_string();
+        let envelope = format!(
+            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+            json_str(&format!(
+                "internal panic on thread `{thread}`: {msg} — this is a bug, not a \
+                 usage error; the JSON contract still holds so a caller is not left \
+                 guessing"
+            )),
+            json_str("re-run with the same arguments; if it repeats, this is an egr bug — \
+                      `RUST_BACKTRACE=1` and the stderr trace will place it")
+        );
+        println!("{envelope}");
+        // Flush before exiting: `std::process::exit` does not run destructors,
+        // and an unflushed line buffer is exactly the empty stdout this exists
+        // to prevent.
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        std::process::exit(1);
+    }));
 }
 
 // module refs

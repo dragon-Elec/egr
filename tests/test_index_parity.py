@@ -340,6 +340,80 @@ def test_force_restores_the_previous_index_when_the_rebuild_fails(
     assert after["vectors_sha256"] == before["vectors_sha256"]
 
 
+def test_doc_title_change_rekeys_without_reembedding(tree: pathlib.Path) -> None:
+    """`--doc-title` is part of the ceremony digest, so it must re-chunk — and
+    only re-chunk: the stub embeds raw bodies, so every text is already cached.
+
+    The oracle then reading that index as fully warm is the proof the digest we
+    wrote is the digest it computes (the bug class is a knob that silently does
+    nothing, the way `--embedder` did under `quick`).
+    """
+    _run_ours(tree)
+    report = _run_ours(tree, "--doc-title", "parent")
+    assert report["files_updated"] == 42
+    assert report["files_unchanged"] == 0
+    assert report["chunks"] == 50
+    assert report["cache_hits"] == 50
+    assert report["cache_misses"] == 0
+    assert report["embed_calls"] == 0
+
+    exe = _binary()
+    if exe is None:
+        return
+    out = subprocess.run(
+        [exe, "index", str(tree), "--embedder", "stub", "--doc-title", "parent",
+         "--json"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        cwd=REPO,
+        env=_cli_env(),
+    )
+    assert out.returncode == 0, out.stderr
+    theirs = json.loads(out.stdout)
+    assert theirs["files_unchanged"] == 42
+    assert theirs["cache_misses"] == 0
+
+
+def _daemon_serves(model_prefix: str) -> bool:
+    """Whether a live daemon advertises an embedder this test can use."""
+    from pyegr.daemon import Daemon, DaemonError
+
+    try:
+        ping = Daemon.default().probe()
+    except DaemonError:
+        return False
+    return any(
+        row.model_id.startswith(model_prefix) and row.runtime == "ort"
+        for row in ping.servable
+    )
+
+
+@pytest.mark.skipif(
+    not _daemon_serves("f2llm-80m-q8"),
+    reason="needs a live daemon advertising f2llm on ort",
+)
+def test_force_rebuilds_across_a_model_swap(tree: pathlib.Path) -> None:
+    """The park's headline use: the swap gate refuses a different model unless
+    the old identity is moved aside first, and the rebuild then stands."""
+    _run_ours(tree)
+    out = subprocess.run(
+        [sys.executable, "-m", "pyegr.cli", "index", str(tree), "--embedder",
+         "f2llm", "--force", "--json"],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        cwd=REPO,
+        env=_cli_env(),
+    )
+    assert out.returncode == 0, f"stdout={out.stdout}\nstderr={out.stderr}"
+    report = json.loads(out.stdout)
+    assert report["model"].startswith("f2llm-80m-q8:")
+    assert report["files_updated"] == 42
+    assert report["chunks"] == 50
+    assert not (tree / "egr.force-parked").exists()
+
+
 def test_a_named_file_indexes_into_its_parent(tmp_path: pathlib.Path) -> None:
     """`index <file>` puts `<parent>/egr` there — `<file>/egr` cannot exist."""
     directory = tmp_path / "one"

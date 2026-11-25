@@ -146,9 +146,11 @@ def _preflight(backend: str, cap_chars: int, *, via_daemon: bool) -> int | None:
         f"{body_tokens} tokens, + {CEREMONY_TOKENS} tokens of ceremony = {total} > "
         f"{limit}-token limit. Remedies: lower --chunk-max-chars to <= {max_safe} "
         f"chars; raise the limit with --max-tokens/{_TOKEN_LIMIT_ENV} (<= {ceiling}, "
-        f"{name}'s max_position_embeddings); or opt into lossy embedding with "
+        f"{name}'s max_position_embeddings — note that attention cost grows with "
+        "the SQUARE of sequence length and --attention-units bounds the batch a row "
+        "is packed into, not one oversized row); or opt into lossy embedding with "
         "--allow-truncation, which reports the count in `index --json` as "
-        f'"truncated".{daemon_note}',
+        f'"truncated". A large chunk cap never silently raises a model\'s budget.{daemon_note}',
         hint="lower --chunk-max-chars, raise --max-tokens, or pass --allow-truncation",
     )
 

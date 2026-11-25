@@ -975,6 +975,19 @@ here, dated.
   reachable at the `Tensor::from_data` seam — 256000×384×4 = 393 MB f32 plus a
   ~279 MB baseline is a ~720 MB floor; going lower needs banded
   `Tensor::zeros` + `slice_assign` upload. Steady RSS unchanged (272 MB).
+- **The port matches the binary on CoREB too, and today's top-1 is 66/120**
+  (2026-11-26). `bench/coreb/quick_parity.py` runs the same 120 queries through both
+  front ends: **112/120 found@10 and 66/120 top-1 on both**, zero disagreements in
+  either direction, 118 of 120 responses byte-identical once `timings_ms` is
+  removed. Two cosines differ in the 4th decimal on a rounding boundary
+  (`float_precision`, named not dropped; ~2 of 1,200 printed values, which is what a
+  ~1e-6 logit difference predicts).
+  The banked `ship_cond_a1.json` says 64 top-1. Both moved queries are rank 2 → 1
+  under burn and reproduce as 2 under `--infer-runtime ort`: the banked run predates
+  the 2026-11-24 GPU-judge default, so the GPU judge is worth **+2 top-1** here.
+- **The binary builds the transient FTS leg even when `bm25-quota` is 0** — measured
+  44-69 ms on all 120 CoREB queries, with identical output. The port skips the build
+  and is faster for it. A ~50 ms/query win sitting in the Rust `quick` path.
 - **The probe's `45/48` is a REPLICA denominator, and the binary gives `46/49`**
   (2026-11-26). The Python `quick` port reproduces the binary exactly — 50/50
   queries at the same rank, identical top-10 lists, both sides **36/49 top-1 and

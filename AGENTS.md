@@ -206,9 +206,14 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   `pathlib`, `argparse`, `json` in the stdlib; then a package, if it deletes
   real code. A hand-written protobuf walk, gitignore matcher, retry loop, CSV
   dialect or JSON encoder is a bug farm we would maintain forever.
-- **But a dependency must earn its bytes.** Two tests, both cheap: (1) installed
+- **Anything already on the box is free.** The stdlib, distro packages
+  (`python3-numpy`, `python3-pydantic`), and system libraries (`libsqlite3`,
+  `zlib`, `openssl`, `libcurl`, `libxml2`) cost nothing to adopt: they are
+  installed, patched and shipped by the OS. Use them without ceremony.
+- **The size test is for wheels WE add.** Two checks, both cheap: (1) installed
   size plus its transitive tree, measured with `pip download --no-deps <pkg>`;
-  (2) what it removes. Rule of thumb: under ~5 MB with no heavy transitive tree
+  (2) what it removes. Exotic or heavy packages are the only thing this rule
+  guards against. Rule of thumb: under ~5 MB with no heavy transitive tree
   is free; 5-50 MB needs the payoff named in the commit; over ~50 MB needs a
   measurement showing it is the only way (pandas, scipy, torch-class packages
   are usually the wrong tool for a 3 ms code path).

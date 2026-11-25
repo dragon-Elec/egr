@@ -37,7 +37,6 @@ from pathlib import Path
 from typing import Callable
 
 import pathspec
-from pathspec.patterns.gitignore.spec import GitIgnoreSpecPattern
 
 from pyegr.budget import (
     DEFAULT_BUDGET_SECONDS,
@@ -212,7 +211,7 @@ def under_index_dir(root: Path, path: Path) -> bool:
 class _IgnoreFile:
     kind: int
     base: Path
-    patterns: tuple[GitIgnoreSpecPattern, ...]
+    patterns: tuple[pathspec.Pattern, ...]
     dir_only: tuple[bool, ...]
 
     def decide(self, path: Path, is_dir: bool) -> bool | None:

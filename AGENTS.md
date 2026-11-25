@@ -297,6 +297,25 @@ Rules:
 - `status --fleet` does not sweep explicit sockets, so a private daemon is invisible
   to it — say its path in the report.
 
+## MCP servers leak one process per use, and it is the harness, not us
+
+(2026-11-26, twice in one night.) `opencode serve` spawns a fresh MCP server per
+session/tool use and never reaps the old ones. Measured: **15 `egr-mcp` processes at
+85 MB each (1.27 GB)**, and separately six `free-search-mcp` python processes at
+126-127 MB each — all children of the same `opencode serve` pid, none exiting.
+
+That aggregate was the deficit behind the OOM that the kernel blamed on rustc.
+
+What we control, and what we do not:
+
+- The wrapper cannot fix it: the parent owns the lifecycle. An idle-exit would only
+  trade a leak for a dead server mid-session.
+- The sweep does work: `pkill -9 -f "egr-mcp/.venv/bin"` and
+  `pkill -9 -f "free-search-mcp/bin/python"` returned ~550 MB in one go.
+- `pgrep -cf egr-mcp` counts your own shell's command line. Count with
+  `ps -eo args | grep "/egr-mcp/.venv/bin" | grep -v grep | wc -l`.
+- Report it upstream. Until then, sweep before starting anything heavy.
+
 ## Lane concurrency, and the OOM it caused
 
 (Ray, 2026-11-26.) **Two lanes at a time, never four.** Four concurrent lanes —

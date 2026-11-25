@@ -22,9 +22,14 @@ import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Never, Sequence, TextIO
+from typing import Any, Never, Sequence, TextIO, cast
 
-from . import errors
+import numpy as np
+import numpy.typing as npt
+
+from . import ceremony, errors
+from .ceremony import Kind
+from .daemon import Daemon
 from .errors import (
     CitationFormatError,
     CommandError,
@@ -36,8 +41,10 @@ from .errors import (
     UnsupportedError,
     UsageError,
 )
-from .render import parse_detail
+from .render import parse_detail, render_search_human
+from .search import SearchError, SearchIndex, SearchResult, to_json
 from .store import Store, StoreError
+from .stub_embedder import query_vector
 
 VERSION = "egr 0.9.1"
 
@@ -394,33 +401,273 @@ def _cmd_search(
         detail = "full"
     _check_usize("--per-file", ns.per_file)
 
-    vector_weight = getattr(ns, "vector_weight", None)
-    lexical_weight = getattr(ns, "lexical_weight", None)
-    if vector_weight is not None:
-        clamped = min(4.0, max(0.0, vector_weight))
-        if clamped != vector_weight:
-            err.write(f"warning: --vector-weight clamped {vector_weight} -> {clamped}\n")
-        vector_weight = clamped
-    if lexical_weight is not None:
-        clamped = min(4.0, max(0.0, lexical_weight))
-        if clamped != lexical_weight:
-            err.write(f"warning: --lexical-weight clamped {lexical_weight} -> {clamped}\n")
-        lexical_weight = clamped
+    vector_weight = _search_weight(
+        "--vector-weight", "EGR_VECTOR_WEIGHT", getattr(ns, "vector_weight", None), err
+    )
+    lexical_weight = _search_weight(
+        "--lexical-weight", "EGR_LEXICAL_WEIGHT", getattr(ns, "lexical_weight", None), err
+    )
 
     # The oracle checks the query before the index: an empty query is a caller
     # bug, not "no results", and it must never reach the store.
     if ns.query.strip() == "":
         raise EmptyQueryError("empty query — provide search terms")
-    if vector_weight == 0.0 and lexical_weight == 0.0:
+    if vector_weight <= 0.0 and lexical_weight <= 0.0:
         raise CommandError("--vector-weight and --lexical-weight are both 0 — nothing can match")
     if not (root / "egr" / "index.db").is_file():
         raise NotIndexedError(f"not indexed: {root} — run `egr index <path>` first")
+    if detail == "snippet":
+        # `pyegr.search` ports the vector/lexical legs and the RRF, not the
+        # snippet locator; inventing a match line would be the one thing
+        # render.py exists to prevent. Named, not silently downgraded.
+        raise UnsupportedError(
+            "--detail snippet needs the snippet/locator lane, which is not in this tree yet",
+            hint="use --detail paths or --detail full until the snippet module lands",
+        )
 
-    raise UnsupportedError(
-        "search needs the Python store/search lanes, which are not in this tree yet",
-        hint=f"validated query and detail={detail}, k={k}; use the Rust oracle until the "
-        "retrieval lanes land",
+    model_id, dim, db_count, index_task = _open_index_meta(root)
+    runtime = _search_runtime(ns)
+    _check_model_gate(model_id, dim, ns)
+    query_task = ns.query_task or os.environ.get("EGR_QUERY_TASK") or "code retrieval"
+    if index_task is not None and index_task != query_task:
+        # Not an error (mixed use is legitimate), but silent recall loss is not
+        # (SPEC §7.3): the index was embedded under a different query task.
+        err.write(
+            f"warning: query task {query_task!r} differs from the index's recorded "
+            f"{index_task!r} — the index was embedded under that task; mixed use is "
+            "allowed but may change recall\n"
+        )
+
+    qvec: npt.NDArray[np.float32] | None = None
+    if vector_weight > 0.0:
+        qvec = _query_vector(
+            ns, model_id=model_id, dim=dim, runtime=runtime, query_task=query_task, err=err
+        )
+
+    try:
+        with SearchIndex.open_root(root) as index:
+            result = index.search(
+                ns.query,
+                qvec,
+                k=k,
+                per_file=ns.per_file,
+                vec_weight=vector_weight,
+                lex_weight=lexical_weight,
+                detail=detail,
+            )
+            document = _search_document(result, index)
+    except (SearchError, StoreError, sqlite3.Error) as exc:
+        raise CommandError(str(exc)) from exc
+
+    if json_mode:
+        out.write(errors.encode_json(document) + "\n")
+    else:
+        out.write(render_search_human(document, detail))
+    return 0
+
+
+def _search_weight(
+    flag: str, env_key: str, flag_value: float | None, err: TextIO
+) -> float:
+    """One fusion weight: flag, then env, then 1.0; clamped 0..=4.
+
+    The flag path is the config layer's (already validated); the env path is
+    hand-edited, so an unparseable value warns and keeps the default rather
+    than failing the search (``src/commands/search.rs::weight``).
+    """
+    if flag_value is not None:
+        raw: float = flag_value
+    else:
+        text = os.environ.get(env_key)
+        if text is None:
+            return 1.0
+        try:
+            raw = float(text)
+        except ValueError:
+            err.write(f"warning: {env_key}={text!r} is not a number — using default 1\n")
+            return 1.0
+    clamped = min(4.0, max(0.0, raw))
+    if clamped != raw:
+        err.write(f"warning: {flag} clamped {raw} -> {clamped}\n")
+    return clamped
+
+
+def _search_runtime(ns: argparse.Namespace) -> str:
+    """The embedder's runtime name, as the Rust client resolves it.
+
+    ``RuntimeKind::resolved()`` for the EMBEDDER seat is ``ort`` unless
+    ``EGR_INFER_RUNTIME`` says otherwise (an index's vectors are not
+    runtime-keyed, so that flip needs its own measurement). Residency is keyed
+    ``(model_id, runtime)``, so the request has to name it.
+    """
+    explicit = getattr(ns, "infer_runtime", None) or os.environ.get("EGR_INFER_RUNTIME")
+    return str(explicit) if explicit else "ort"
+
+
+def _open_index_meta(root: Path) -> tuple[str, int, int, str | None]:
+    """``(model_id, dim, chunk_count, query_task)`` from the index meta.
+
+    ``Store.open_existing`` is the read path (constraint 7): it never creates
+    ``<root>/egr/``, and the model/dim gate is applied here instead of through
+    ``Store.open`` so the message can name the flag that disagreed.
+    """
+    try:
+        store = Store.open_existing(root)
+    except (StoreError, sqlite3.Error) as exc:
+        raise CommandError(f"open index {root / 'egr' / 'index.db'}: {exc}") from exc
+    if store is None:
+        raise NotIndexedError(f"not indexed: {root} — run `egr index <path>` first")
+    with store:
+        try:
+            model_id, dim_text = store.stored_backend()
+            count = store.count()
+            task = store.get_meta("query_task")
+            meta = store.vec_meta()
+        except (StoreError, sqlite3.Error) as exc:
+            raise CommandError(f"read index {root}: {exc}") from exc
+    if count == 0:
+        raise CommandError("index empty — run `egr index <path>` first")
+    if meta.count != count:
+        raise CommandError(
+            f"index inconsistent: DB has {count} chunks, vector file has {meta.count} "
+            "— rerun `egr index`"
+        )
+    try:
+        dim = int(dim_text)
+    except ValueError as exc:
+        raise CommandError(
+            f"index meta dim {dim_text!r} is not a number (corrupt index?)"
+        ) from exc
+    return model_id, dim, count, task
+
+
+def _check_model_gate(model_id: str, dim: int, ns: argparse.Namespace) -> None:
+    """Refuse to search an index with a different model family than asked for.
+
+    The index's own ``model_id`` is the hashed artifact identity (weights +
+    tokenizer, SPEC §2.5) and Python cannot recompute it, so the request always
+    carries the id the index recorded. What can still disagree is the *family*
+    the caller named, and then the honest answer is the oracle's swap gate.
+    """
+    requested = getattr(ns, "embedder", None) or os.environ.get("EGR_EMBEDDER")
+    if requested is None or requested == "auto" or model_id.startswith(requested):
+        return
+    raise CommandError(
+        f"index built with model '{model_id}' dim {dim}; refusing to mix with "
+        f"--embedder {requested}. Run `egr index --force` against the same root to "
+        "rebuild.",
+        hint="re-run `egr index --force` to rebuild with the current model",
     )
+
+
+def _query_vector(
+    ns: argparse.Namespace,
+    *,
+    model_id: str,
+    dim: int,
+    runtime: str,
+    query_task: str,
+    err: TextIO,
+) -> npt.NDArray[np.float32]:
+    """Embed the query for the index's model, through the daemon when needed.
+
+    The stub needs no daemon: its query ceremony is identity, so
+    ``pyegr.stub_embedder`` is the same function the indexer used (already
+    parity-gated by the committed search golden). A real model's query text is
+    ceremony-decorated CLIENT side — the daemon must see exactly the string the
+    §9.1 cache key was built from.
+    """
+    kind = Kind.from_model_id(model_id)
+    if kind is Kind.Stub:
+        return query_vector(ns.query)
+    text = ceremony.query(kind, query_task, ns.query)
+    daemon = Daemon.default()
+    ping = daemon.ping()
+    if not ping.can_serve(model_id, runtime):
+        held = ", ".join(ping.servable_labels()) or "nothing"
+        raise CommandError(
+            f"socket {daemon.socket_path} cannot serve model '{model_id}' on {runtime}; "
+            f"it holds: {held}",
+            hint="start a daemon that can load that model (`egr serve`), or search "
+            "the Rust oracle instead",
+        )
+    reply = daemon.embed((text,), kind="query", model_id=model_id, runtime=runtime)
+    if reply.dim != dim:
+        raise CommandError(
+            f"daemon answered dim {reply.dim}, expected {dim} for '{model_id}' — "
+            "the daemon's model does not match the index",
+            hint="check `egr status` and restart the daemon with the index's model",
+        )
+    if reply.truncated:
+        if not getattr(ns, "allow_truncation", False):
+            raise CommandError(
+                "the query was cut by the daemon's token cap — it would search for a "
+                "different string than you typed (§9.8)",
+                hint="pass --allow-truncation to accept the cut, or shorten the query",
+            )
+        err.write(f"warning: daemon truncated the query ({reply.truncated} text)\n")
+    return np.asarray(reply.vectors[0], dtype=np.float32)
+
+
+def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]:
+    """The oracle's hit objects, in the oracle's key order, plus freshness.
+
+    ``pyegr.search.to_json`` is the ported writer; it deliberately omits
+    ``stale``/``indexed_mtime`` and this command needs them, because
+    ``render_search_human`` refuses a hit that cannot prove its citation is
+    still there. One ``stat`` per emitted row, compared in whole seconds
+    (``src/freshness.rs``).
+    """
+    document = cast(dict[str, Any], to_json(result))
+    hits = cast(list[Any], document["results"])
+    index_ids = [hit.chunk_id for hit in result.results]
+    facts: dict[int, tuple[int, int]] = {}
+    if index_ids:
+        placeholders = ",".join("?" * len(index_ids))
+        rows = index.conn.execute(
+            f"SELECT id, mtime, size FROM chunks WHERE id IN ({placeholders})", index_ids
+        ).fetchall()
+        facts = {int(row[0]): (int(row[1]), int(row[2])) for row in rows}
+    rebuilt: list[dict[str, Any]] = []
+    for hit, raw in zip(result.results, hits):
+        indexed_mtime, indexed_size = facts.get(hit.chunk_id, (0, 0))
+        stale = _freshness(hit.path, indexed_mtime, indexed_size)
+        entry: dict[str, Any] = {
+            "rank": raw["rank"],
+            "path": raw["path"],
+            "line": raw["line"],
+            "line_end": raw["line_end"],
+            "stale": stale,
+            "indexed_mtime": indexed_mtime,
+            "legs": raw["legs"],
+            "cosine": raw["cosine"],
+            "bm25": raw["bm25"],
+            "rrf": raw["rrf"],
+        }
+        if "body" in raw:
+            entry["body"] = raw["body"]
+        rebuilt.append(entry)
+    document["results"] = rebuilt
+    return document
+
+
+def _freshness(path: str, indexed_mtime: int, indexed_size: int) -> str:
+    """One citation's verdict: fresh / changed / deleted / unknown.
+
+    mtime is compared in whole seconds because the index stores unix seconds;
+    full precision would call every file written inside one second `changed`.
+    A stat that fails for anything but absence is `unknown`, never `fresh`
+    (SPEC §2.6: no claim the facts cannot back).
+    """
+    try:
+        info = os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return "deleted"
+    except OSError:
+        return "unknown"
+    if int(info.st_mtime) == indexed_mtime and info.st_size == indexed_size:
+        return "fresh"
+    return "changed"
 
 
 # ---------------------------------------------------------------------------

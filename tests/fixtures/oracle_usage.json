@@ -1,0 +1,381 @@
+{
+ "no_query": {
+  "argv": [
+   "search",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"error: the following required arguments were not provided:\\n  <QUERY>\\n\\nUsage: egr search --json <QUERY>\\n\\nFor more information, try '--help'.\\n\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "empty_query": {
+  "argv": [
+   "search",
+   "",
+   "--json"
+  ],
+  "exit": 1,
+  "stdout": "{\"error\":{\"message\":\"empty query \u2014 provide search terms\",\"hint\":\"pass real search terms\"}}\n",
+  "stderr": "Error: empty query \u2014 provide search terms\n"
+ },
+ "no_subcommand": {
+  "argv": [
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"a subcommand is required\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "unknown_flag": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--bogus",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"error: unexpected argument '--bogus' found\\n\\n  tip: to pass '--bogus' as a value, use '-- --bogus'\\n\\nUsage: egr quick <QUERY> <PATH>\\n\\nFor more information, try '--help'.\\n\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "unknown_verb": {
+  "argv": [
+   "bogus",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"error: unrecognized subcommand 'bogus'\\n\\nUsage: egr [OPTIONS] [COMMAND]\\n\\nFor more information, try '--help'.\\n\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "drop_neither": {
+  "argv": [
+   "drop",
+   "--json"
+  ],
+  "exit": 1,
+  "stdout": "{\"error\":{\"message\":\"specify a path or --all\",\"hint\":\"run with --help for usage\"}}\n",
+  "stderr": "Error: specify a path or --all\n"
+ },
+ "drop_both": {
+  "argv": [
+   "drop",
+   "x",
+   "--all",
+   "--json"
+  ],
+  "exit": 1,
+  "stdout": "{\"error\":{\"message\":\"drop takes either a path or --all, not both\",\"hint\":\"run with --help for usage\"}}\n",
+  "stderr": "Error: drop takes either a path or --all, not both\n"
+ },
+ "force_dry": {
+  "argv": [
+   "index",
+   ".",
+   "--force",
+   "--dry-run",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--force has nothing to wipe under --dry-run (drop one of them)\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "verify_not_citation": {
+  "argv": [
+   "verify",
+   "nope",
+   "--quote",
+   "hi",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"verify needs a PATH:LINE citation (got 'nope') \u2014 e.g. src/main.rs:42\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "verify_bad_line": {
+  "argv": [
+   "verify",
+   "a:xx",
+   "--quote",
+   "hi",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"verify needs a PATH:LINE citation (got 'a:xx') \u2014 e.g. src/main.rs:42\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "verify_missing_quote": {
+  "argv": [
+   "verify",
+   "a:1",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"error: the following required arguments were not provided:\\n  --quote <QUOTE>\\n\\nUsage: egr verify --quote <QUOTE> --json <PATH_LINE>\\n\\nFor more information, try '--help'.\\n\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_embedder": {
+  "argv": [
+   "--embedder",
+   "bogus",
+   "search",
+   "x",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--embedder must be one of: f2llm, gemma, stub (got 'bogus')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_runtime": {
+  "argv": [
+   "--infer-runtime",
+   "bogus",
+   "search",
+   "x",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--infer-runtime must be ort or burn (got 'bogus')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_threads": {
+  "argv": [
+   "--threads",
+   "0",
+   "status",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--threads must be 1..=32 (got 0)\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_attention": {
+  "argv": [
+   "--attention-units",
+   "12",
+   "status",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--attention-units must be >= 10000 (got 12); smaller than one short chunk and the batcher would loop forever\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_max_tokens": {
+  "argv": [
+   "--max-tokens",
+   "0",
+   "search",
+   "x",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--max-tokens must be 1..=262144 for backend 'auto' (got 0) \u2014 the ceiling is that model's max_position_embeddings, and attention cost grows with the SQUARE of sequence length\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_overlap": {
+  "argv": [
+   "--chunk-overlap-lines",
+   "21",
+   "status",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--chunk-overlap-lines must be 0..=20 (got 21)\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_doc_title": {
+  "argv": [
+   "index",
+   ".",
+   "--doc-title",
+   "bogus",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--doc-title must be none, file or parent (got 'bogus')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "both_weights_zero": {
+  "argv": [
+   "search",
+   "q",
+   "--vector-weight",
+   "0",
+   "--lexical-weight",
+   "0",
+   "--json"
+  ],
+  "exit": 1,
+  "stdout": "{\"error\":{\"message\":\"--vector-weight and --lexical-weight are both 0 \u2014 nothing can match\",\"hint\":\"set at least one of --vector-weight / --lexical-weight above 0\"}}\n",
+  "stderr": "Error: --vector-weight and --lexical-weight are both 0 \u2014 nothing can match\n"
+ },
+ "bad_detail_search": {
+  "argv": [
+   "search",
+   "q",
+   "--detail",
+   "zzz",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--detail must be paths, snippet or full (got 'zzz')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_detail_quick": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--detail",
+   "zzz",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--detail must be paths, snippet or full (got 'zzz')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_budget": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--budget",
+   "0",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--budget must be > 0 (got 0)\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_max_bytes": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--max-bytes",
+   "0",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--max-bytes must be > 0 (got 0)\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_union": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--union-cap",
+   "0",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--union-cap must be 1..=200 (got 0); below 1 the candidate set is empty (nothing can be reranked), above 200 the union grows without the rerank's 28-slot design budget\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_static_depth": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--static-depth",
+   "0",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--static-depth must be >= 1 or `auto` (got 0); `auto` selects the query-shape default\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_bm25": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--bm25-quota",
+   "half",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--bm25-quota must be an integer or `auto` (got 'half')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_judge": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--judge",
+   "bogus",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--judge must be hs1 or embedder (got 'bogus')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_locator": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--locator",
+   "bogus",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--locator must be one of: off (default), pick, maxsim-rrf (got 'bogus')\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "bad_slice": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--rerank-slice-words=-1",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--rerank-slice-words must be >= 0 (got -1); 0 means use the whole chunk (no slicing), a positive value keeps the first N words\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "quick_embedder_mismatch": {
+  "argv": [
+   "quick",
+   "q",
+   ".",
+   "--embedder",
+   "gemma",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"--embedder gemma has no effect on `quick`: stage 1 is the fixed potion static filter and stage 2 is the hs1 judge, so --embedder only selects the model for --judge embedder\",\"hint\":\"pass --judge embedder to rank with that embedder, or drop --embedder\"}}\n",
+  "stderr": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\n"
+ },
+ "bad_root": {
+  "argv": [
+   "--root",
+   "/nonexistent/xyz",
+   "status",
+   "--json"
+  ],
+  "exit": 1,
+  "stdout": "{\"error\":{\"message\":\"--root not accessible: /nonexistent/xyz: No such file or directory (os error 2)\",\"hint\":\"check the path exists and is readable\"}}\n",
+  "stderr": "Error: --root not accessible: /nonexistent/xyz\n\nCaused by:\n    No such file or directory (os error 2)\n"
+ },
+ "index_missing_path": {
+  "argv": [
+   "index",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"error: the following required arguments were not provided:\\n  <PATH>\\n\\nUsage: egr index --json <PATH>\\n\\nFor more information, try '--help'.\\n\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ },
+ "search_missing_query": {
+  "argv": [
+   "search",
+   "--json"
+  ],
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"error: the following required arguments were not provided:\\n  <QUERY>\\n\\nUsage: egr search --json <QUERY>\\n\\nFor more information, try '--help'.\\n\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n",
+  "stderr": ""
+ }
+}

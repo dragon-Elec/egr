@@ -1,0 +1,1 @@
+{"dry_run":true,"wrote":false,"root":"/tmp/opencode/cli-parity/fresh","target":"/tmp/opencode/cli-parity/fresh","model":"f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc","files_seen":4,"files_would_update":3,"files_unchanged":0,"chunks":3,"bytes":93,"cached_vectors":0,"est_seconds":0.00,"skipped":{"binary":1,"too_big":0,"non_utf8":0,"failed":0},"timings_ms":{"walk":0,"total":0}}

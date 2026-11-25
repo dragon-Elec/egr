@@ -1,0 +1,12 @@
+ 1. 0.033 /tmp/opencode/cli-parity/tree/a.txt:1-4
+    | alpha beta gamma
+    | second line
+    | the needle is here
+ 2. 0.016 /tmp/opencode/cli-parity/tree/sub/b.txt:1-4
+    | one
+    | two
+    | three
+ 3. 0.016 /tmp/opencode/cli-parity/tree/c.txt:1-4
+    | delta epsilon
+    | zeta eta
+    | theta iota

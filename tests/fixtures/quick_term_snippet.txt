@@ -1,0 +1,6 @@
+ 1. /tmp/opencode/cli-parity/tree/a.txt:1-4 (score   0.3190)
+    > 3: alpha beta gamma second line the needle is here
+ 2. /tmp/opencode/cli-parity/tree/c.txt:1-4 (score   0.0306)
+    ~ 1: delta epsilon
+ 3. /tmp/opencode/cli-parity/tree/sub/b.txt:1-4 (score   0.0002)
+    ~ 1: one

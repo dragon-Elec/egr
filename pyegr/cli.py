@@ -439,7 +439,21 @@ def _cmd_index(
             err=err,
         )
 
-    model = known_model_id(getattr(ns, "embedder", None) or default_embedder(), REPO_ROOT)
+    backend = getattr(ns, "embedder", None) or default_embedder()
+    model = known_model_id(backend, REPO_ROOT)
+
+    # The real run refuses a chunk cap the model cannot attend to; a dry run that
+    # predicted a cap the run would refuse is the same class of lie as a read
+    # creating state. Same check, same message, same exit.
+    #
+    # The MESSAGE is byte-identical to the binary; the HINT is not. The oracle's
+    # hint here is a suffix of its own message ("note that attention cost grows
+    # …"), because its `default_hint` falls through to the else arm and something
+    # upstream re-splits the text. Ours names the three real remedies, which is
+    # what the field is for.
+    from . import index_embed
+
+    index_embed.preflight(backend, chunk_max or 2000, via_daemon=False)
     started = time.perf_counter()
     plan = walk.dry_run(index_root, target, no_ignore=bool(ns.no_ignore))
     walk_ms = int((time.perf_counter() - started) * 1000)

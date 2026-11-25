@@ -14,10 +14,17 @@ import pathlib
 import shutil
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from tests.clihelpers import CliResult, run_cli  # noqa: E402
+
+if TYPE_CHECKING:
+    from tests.conftest import StubIndexCache
+
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = REPO / "probe" / "corpus"
@@ -35,13 +42,6 @@ def _tree(tmp_path: pathlib.Path, name: str) -> pathlib.Path:
     return tree
 
 
-def _index(exe: str, tree: pathlib.Path) -> None:
-    subprocess.run(
-        [exe, "index", str(tree), "--root", str(tree), "--embedder", "stub", "--json"],
-        check=True, capture_output=True, timeout=600,
-    )
-
-
 def _oracle_drop(exe: str, tree: pathlib.Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [exe, "drop", *args, "--root", str(tree), "--json"],
@@ -49,22 +49,26 @@ def _oracle_drop(exe: str, tree: pathlib.Path, *args: str) -> subprocess.Complet
     )
 
 
-def _port_drop(tree: pathlib.Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "pyegr.cli", "drop", *args, "--root", str(tree), "--json"],
-        capture_output=True, text=True, timeout=300, cwd=REPO,
-    )
+def _port_drop(tree: pathlib.Path, *args: str) -> CliResult:
+    """The port, in process: same argv, same exit code, no spawn."""
+    return run_cli(["drop", *args, "--root", str(tree), "--json"])
+
+
+def _indexed(source: pathlib.Path, stub_index: StubIndexCache, dest: pathlib.Path) -> pathlib.Path:
+    """An oracle-built stub index over ``source``, from the session cache."""
+    return stub_index.copy(source, dest, builder="oracle")
 
 
 @pytest.mark.skipif(_binary() is None, reason="needs the egr binary as oracle")
 @pytest.mark.parametrize("target", ["file", "dir", "all"])
-def test_drop_matches_the_oracle(tmp_path: pathlib.Path, target: str) -> None:
+def test_drop_matches_the_oracle(
+    tmp_path: pathlib.Path, target: str, stub_index: StubIndexCache
+) -> None:
     exe = _binary()
     assert exe is not None
-    mine_tree = _tree(tmp_path, "mine")
-    ref_tree = _tree(tmp_path, "ref")
-    _index(exe, mine_tree)
-    _index(exe, ref_tree)
+    source = _tree(tmp_path, "source")
+    mine_tree = _indexed(source, stub_index, tmp_path / "mine")
+    ref_tree = _indexed(source, stub_index, tmp_path / "ref")
 
     first = sorted(p.name for p in ref_tree.iterdir() if p.suffix == ".rs")[0]
     match target:
@@ -93,11 +97,12 @@ def test_drop_matches_the_oracle(tmp_path: pathlib.Path, target: str) -> None:
 
 
 @pytest.mark.skipif(_binary() is None, reason="needs the egr binary as oracle")
-def test_unknown_path_is_a_command_failure(tmp_path: pathlib.Path) -> None:
+def test_unknown_path_is_a_command_failure(
+    tmp_path: pathlib.Path, stub_index: StubIndexCache
+) -> None:
     exe = _binary()
     assert exe is not None
-    tree = _tree(tmp_path, "unknown")
-    _index(exe, tree)
+    tree = _indexed(_tree(tmp_path, "unknown-source"), stub_index, tmp_path / "unknown")
     missing = str(tmp_path / "not-in-index.txt")
 
     theirs = _oracle_drop(exe, tree, missing)

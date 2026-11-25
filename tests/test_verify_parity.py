@@ -13,11 +13,14 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from pyegr import cli
+
+if TYPE_CHECKING:
+    from tests.conftest import StubIndexCache
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TREE = FIXTURES / "snippet_tree"
@@ -137,18 +140,20 @@ def test_unreadable_file_is_a_command_failure(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_live_table_matches_the_oracle(tmp_path: Path) -> None:
+def test_live_table_matches_the_oracle(
+    tmp_path: Path, stub_index: StubIndexCache
+) -> None:
     binary = os.environ.get("EGR_BIN")
     if not binary:
         raise pytest.skip.Exception("set EGR_BIN to the oracle binary for the live half")
-    prepare(tmp_path)
-    index = subprocess.run(
-        [binary, "index", "--embedder", "stub", "--json", "."],
-        cwd=tmp_path, capture_output=True, text=True, timeout=120,
-    )
-    assert index.returncode == 0, index.stderr
+    source = tmp_path / "source"
+    source.mkdir()
+    prepare(source)
+    # Oracle-built, from the session cache: every case below mutates mtimes or
+    # permissions on the tree and re-reads, never re-indexes.
+    root = stub_index.copy(source, tmp_path / "tree", builder="oracle")
 
-    alpha = tmp_path / "alpha.txt"
+    alpha = root / "alpha.txt"
     original_mtime = alpha.stat().st_mtime_ns
     checked = 0
     for row in rows():
@@ -158,7 +163,7 @@ def test_live_table_matches_the_oracle(tmp_path: Path) -> None:
             os.utime(alpha, ns=(bumped, bumped))
         if case == "unreadable":
             os.chmod(alpha, 0o000)
-        argv = ["--root", str(tmp_path), "verify", str(row["citation"]),
+        argv = ["--root", str(root), "verify", str(row["citation"]),
                 "--quote", str(row["quote"]), "--json"]
         oracle = subprocess.run(
             [binary, *argv], capture_output=True, text=True, timeout=60

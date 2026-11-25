@@ -27,13 +27,17 @@ import sqlite3
 import struct
 import subprocess
 import sys
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from pyegr import index as index_mod  # noqa: E402
+from tests.clihelpers import run_cli  # noqa: E402
+
+if TYPE_CHECKING:
+    from tests.conftest import StubIndexCache
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = REPO / "probe" / "corpus"
@@ -50,24 +54,13 @@ def _cli_env() -> dict[str, str]:
 
 
 def _run_ours(root: pathlib.Path, *extra: str, force: bool = False) -> dict:
-    argv = [
-        sys.executable,
-        "-m",
-        "pyegr.cli",
-        "index",
-        str(root),
-        "--embedder",
-        "stub",
-        "--json",
-        *extra,
-    ]
+    """The port, in process: same argv, same JSON, no spawn."""
+    argv = ["index", str(root), "--embedder", "stub", "--json", *extra]
     if force:
         argv.append("--force")
-    out = subprocess.run(
-        argv, capture_output=True, text=True, timeout=300, cwd=REPO, env=_cli_env()
-    )
-    assert out.returncode == 0, f"stdout={out.stdout}\nstderr={out.stderr}"
-    return json.loads(out.stdout)
+    done = run_cli(argv)
+    assert done.returncode == 0, f"stdout={done.stdout}\nstderr={done.stderr}"
+    return json.loads(done.stdout)
 
 
 def _run_theirs(root: pathlib.Path) -> dict:
@@ -161,7 +154,24 @@ def tree(tmp_path: pathlib.Path) -> pathlib.Path:
     return dest
 
 
-def test_stub_index_matches_the_committed_golden(tree: pathlib.Path) -> None:
+@pytest.fixture()
+def indexed(
+    tmp_path: pathlib.Path, stub_index: StubIndexCache
+) -> tuple[pathlib.Path, dict]:
+    """The corpus with the port's stub index already in it, plus its report.
+
+    Built once per session and copied: ``test_stub_index_matches_the_committed_
+    golden`` compares the copy against the committed bytes, so a cache that had
+    drifted from a real build fails that gate rather than passing silently.
+    """
+    dest = tmp_path / "corpus"
+    stub_index.copy(CORPUS, dest)
+    return dest, stub_index.report(CORPUS)
+
+
+def test_stub_index_matches_the_committed_golden(
+    indexed: tuple[pathlib.Path, dict],
+) -> None:
     """The gate that runs without the binary.
 
     Everything in the golden is path-independent: relative paths, chunk bodies
@@ -169,7 +179,7 @@ def test_stub_index_matches_the_committed_golden(tree: pathlib.Path) -> None:
     ``vectors.bin``. A chunker, ceremony, quantizer or cache-key drift moves at
     least one of them.
     """
-    report = _run_ours(tree)
+    tree, report = indexed
     assert report["files_seen"] == 42
     assert report["files_updated"] == 42
     assert report["chunks"] == 50
@@ -221,9 +231,9 @@ def test_stub_index_matches_the_oracle_live(
         assert b[key] == a[key], f"{key} drifted from the oracle"
 
 
-def test_incremental_rerun_embeds_nothing(tree: pathlib.Path) -> None:
+def test_incremental_rerun_embeds_nothing(indexed: tuple[pathlib.Path, dict]) -> None:
     """A warm tree: every file unchanged, every chunk a cache hit, zero embeds."""
-    first = _run_ours(tree)
+    tree, first = indexed
     assert first["files_updated"] == 42
 
     again = _run_ours(tree)
@@ -254,9 +264,11 @@ def test_incremental_rerun_embeds_nothing(tree: pathlib.Path) -> None:
 
 
 @pytest.mark.skipif(_binary() is None, reason="needs the egr binary as oracle")
-def test_the_binary_searches_a_python_written_index(tree: pathlib.Path) -> None:
+def test_the_binary_searches_a_python_written_index(
+    indexed: tuple[pathlib.Path, dict],
+) -> None:
     """The swap gate, the schema and every byte it reads came from the port."""
-    _run_ours(tree)
+    tree, _ = indexed
     exe = _binary()
     assert exe is not None
     out = subprocess.run(
@@ -287,9 +299,11 @@ def test_the_binary_searches_a_python_written_index(tree: pathlib.Path) -> None:
     assert first["legs"]["vector"] is not None or first["legs"]["lexical"] is not None
 
 
-def test_force_reclaims_the_park_and_rebuilds(tree: pathlib.Path) -> None:
+def test_force_reclaims_the_park_and_rebuilds(
+    indexed: tuple[pathlib.Path, dict],
+) -> None:
     """The success path: the old bytes are released, the new index is complete."""
-    _run_ours(tree)
+    tree, _ = indexed
     report = _run_ours(tree, force=True)
     assert report["files_updated"] == 42
     assert report["chunks"] == 50
@@ -298,7 +312,7 @@ def test_force_reclaims_the_park_and_rebuilds(tree: pathlib.Path) -> None:
 
 
 def test_force_restores_the_previous_index_when_the_rebuild_fails(
-    tree: pathlib.Path,
+    indexed: tuple[pathlib.Path, dict],
 ) -> None:
     """The defect `--force` used to have: a failed run must not cost the index.
 
@@ -307,7 +321,7 @@ def test_force_restores_the_previous_index_when_the_rebuild_fails(
     bytes are compared by content hash, not by existence: a partial rebuild
     could leave a directory that looks fine and holds nothing.
     """
-    _run_ours(tree)
+    tree, _ = indexed
     before = _artifact(tree)
 
     def explode(*args: object, **kwargs: object) -> index_mod.CacheStats:
@@ -340,7 +354,9 @@ def test_force_restores_the_previous_index_when_the_rebuild_fails(
     assert after["vectors_sha256"] == before["vectors_sha256"]
 
 
-def test_doc_title_change_rekeys_without_reembedding(tree: pathlib.Path) -> None:
+def test_doc_title_change_rekeys_without_reembedding(
+    indexed: tuple[pathlib.Path, dict],
+) -> None:
     """`--doc-title` is part of the ceremony digest, so it must re-chunk — and
     only re-chunk: the stub embeds raw bodies, so every text is already cached.
 
@@ -348,7 +364,7 @@ def test_doc_title_change_rekeys_without_reembedding(tree: pathlib.Path) -> None
     wrote is the digest it computes (the bug class is a knob that silently does
     nothing, the way `--embedder` did under `quick`).
     """
-    _run_ours(tree)
+    tree, _ = indexed
     report = _run_ours(tree, "--doc-title", "parent")
     assert report["files_updated"] == 42
     assert report["files_unchanged"] == 0
@@ -393,18 +409,14 @@ def _daemon_serves(model_prefix: str) -> bool:
     not _daemon_serves("f2llm-80m-q8"),
     reason="needs a live daemon advertising f2llm on ort",
 )
-def test_force_rebuilds_across_a_model_swap(tree: pathlib.Path) -> None:
+def test_force_rebuilds_across_a_model_swap(
+    indexed: tuple[pathlib.Path, dict],
+) -> None:
     """The park's headline use: the swap gate refuses a different model unless
     the old identity is moved aside first, and the rebuild then stands."""
-    _run_ours(tree)
-    out = subprocess.run(
-        [sys.executable, "-m", "pyegr.cli", "index", str(tree), "--embedder",
-         "f2llm", "--force", "--json"],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        cwd=REPO,
-        env=_cli_env(),
+    tree, _ = indexed
+    out = run_cli(
+        ["index", str(tree), "--embedder", "f2llm", "--force", "--json"]
     )
     assert out.returncode == 0, f"stdout={out.stdout}\nstderr={out.stderr}"
     report = json.loads(out.stdout)

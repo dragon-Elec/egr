@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -29,6 +29,9 @@ from pyegr.snippet import (
     quote_of_line,
     snippet_for,
 )
+
+if TYPE_CHECKING:
+    from tests.conftest import StubIndexCache
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TREE = FIXTURES / "snippet_tree"
@@ -259,29 +262,30 @@ def test_empty_tokens_fall_back_to_preview() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_live_search_matches_the_oracle(tmp_path: Path) -> None:
+def test_live_search_matches_the_oracle(
+    tmp_path: Path, stub_index: StubIndexCache
+) -> None:
     import os
     import subprocess
 
     binary = os.environ.get("EGR_BIN")
     if not binary:
         raise pytest.skip.Exception("set EGR_BIN to the oracle binary for the live half")
+    source = tmp_path / "source"
+    source.mkdir()
     for rel, body in (
         ("alpha.txt", "intro\nneedle on line two\n" + "x" * 250 + " needle tail\n"),
         ("beta.txt", "no target token here\njust prose\n"),
     ):
-        (tmp_path / rel).write_bytes(body.encode())
-    index = subprocess.run(
-        [binary, "index", "--embedder", "stub", "--json", "."],
-        cwd=tmp_path, capture_output=True, text=True, timeout=120,
-    )
-    assert index.returncode == 0, index.stderr
+        (source / rel).write_bytes(body.encode())
+    # Oracle-built, from the session cache: this test only reads the index.
+    tree = stub_index.copy(source, tmp_path / "tree", builder="oracle")
 
     def run(detail: str) -> dict[str, Any]:
         done = subprocess.run(
             [binary, "search", "needle", "--embedder", "stub", "--detail", detail,
              "--k", "10", "--json"],
-            cwd=tmp_path, capture_output=True, text=True, timeout=120,
+            cwd=tree, capture_output=True, text=True, timeout=120,
         )
         assert done.returncode == 0, done.stderr
         return json.loads(done.stdout)

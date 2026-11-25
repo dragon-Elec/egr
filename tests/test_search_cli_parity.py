@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.clihelpers import CliResult, run_cli
+
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE = REPO / "tests" / "fixtures"
 SEARCH_FIXTURE = FIXTURE / "search"
@@ -63,18 +65,11 @@ def _clean_env() -> dict[str, str]:
     return env
 
 
-def _run_python(args: list[str], root: Path, *, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    env = _clean_env()
-    if env_extra:
-        env.update(env_extra)
-    return subprocess.run(
-        [sys.executable, "-m", "pyegr", *args, "--root", str(root), "--json"],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO),
-        env=env,
-        timeout=180,
-    )
+def _run_python(
+    args: list[str], root: Path, *, env_extra: dict[str, str] | None = None
+) -> CliResult:
+    """The port, in process (``_clean_env`` is applied by ``run_cli``)."""
+    return run_cli([*args, "--root", str(root), "--json"], env_extra=env_extra)
 
 
 def _run_oracle(query: str, root: Path, scope: str | None = None) -> dict:
@@ -196,14 +191,9 @@ def test_human_output_matches_the_oracle(detail: str) -> None:
         timeout=120,
     )
     assert oracle.returncode == 0, oracle.stderr
-    ours = subprocess.run(
-        [sys.executable, "-m", "pyegr", "search", query, "--root", str(ORACLE_INDEX),
-         "--embedder", "stub", "--quiet", "--detail", detail],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO),
-        env=env,
-        timeout=180,
+    ours = run_cli(
+        ["search", query, "--root", str(ORACLE_INDEX), "--embedder", "stub",
+         "--quiet", "--detail", detail],
     )
     assert ours.returncode == 0, ours.stderr
     assert ours.stdout == oracle.stdout
@@ -254,10 +244,28 @@ def test_model_family_mismatch_uses_the_swap_gate(tmp_path: Path) -> None:
     assert payload["error"]["hint"] == "re-run `egr index --force` to rebuild with the current model"
 
 
+def _run_python_spawned(args: list[str], root: Path) -> subprocess.CompletedProcess[str]:
+    """The port through ``python -m pyegr``: argv, process, exit code, bytes.
+
+    Everything else in this file runs in process; this one exists so the module
+    entry point (``pyegr/__main__.py``) and the real stdout/exit contract keep a
+    witness. One spawn of ~0.15 s, deliberately.
+    """
+    env = _clean_env()
+    return subprocess.run(
+        [sys.executable, "-m", "pyegr", *args, "--root", str(root), "--json"],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO),
+        env=env,
+        timeout=180,
+    )
+
+
 def test_unindexed_root_fails_without_creating_state(tmp_path: Path) -> None:
     root = tmp_path / "empty"
     root.mkdir()
-    proc = _run_python(["search", "token", "--embedder", "stub"], root)
+    proc = _run_python_spawned(["search", "token", "--embedder", "stub"], root)
     assert proc.returncode == 1
     assert "not indexed" in json.loads(proc.stdout)["error"]["message"]
     assert not (root / "egr").exists(), "a read must never create <root>/egr/"

@@ -3,6 +3,15 @@ name = "egr"
 version = "0.9.1"
 edition = "2024"
 description = "embedding grep: hybrid BM25+vector semantic search over any text on disk"
+# The binary is declared, not discovered. `src/bin/` holds an untracked bench
+# harness that links `ort` directly; with auto-discovery it is compiled as a bin of
+# THIS crate, which after the split no longer depends on ort, so every check failed
+# on it. Explicit [[bin]] keeps the shipped binary the only one built from here.
+autobins = false
+
+[[bin]]
+name = "egr"
+path = "src/main.rs"
 
 [dependencies]
 egr-core = { path = "crates/egr-core" }

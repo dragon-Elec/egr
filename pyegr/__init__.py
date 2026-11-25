@@ -2,8 +2,12 @@
 
 Layers ported so far: `chunker`, `ceremony`, `store` (SQLite schema, FTS5, the
 EGR2 vector file), `search` (int8 scan, BM25 leg, weighted RRF, per-file cap),
-and the citation layer: `freshness` (per-hit stale verdicts) and `snippet`
-(verbatim `quote` + the `term`/`occurrence`/`preview` locator).
+the citation layer: `freshness` (per-hit stale verdicts) and `snippet`
+(verbatim `quote` + the `term`/`occurrence`/`preview` locator), and `quick`'s
+pure core in `route` (shape predicate, depth/quota plan) and `quick` (union,
+strict per-file cap, `slice_words`, `--json` envelope). Those two are imported
+by module rather than re-exported: both carry a `to_json`-shaped name that
+would collide with `search`'s.
 """
 
 from .freshness import (

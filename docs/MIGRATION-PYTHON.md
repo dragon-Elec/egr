@@ -45,6 +45,16 @@ purpose.
 5. **`quick` orchestration.** Walk, static call to the daemon, union, slices,
    judge call, render. Gate: 45/48 found and 36/48 top-1 on the probe, 112/120 on
    CoREB, same hits in the same order.
+
+   **Landed 2026-11-25: the pure core only** — `pyegr/route.py` (the shape
+   predicate, `plan_with` with the deep threshold at `2 *` the cap the deep
+   route selects, the lexical three-way state) and `pyegr/quick.py`
+   (`slice_words`, `assemble` over already-scored legs, the strict per-file cap,
+   the `--json` envelope). Its gates are shaped, not ranked: the probe replays
+   13 identifier / 37 NL and CoREB's picked 120 replays 0 / 120, and the
+   envelope's key order matches the 0.9.1 binary. Walk, potion, the judge and
+   `_cmd_quick` are still to come; the ranking gate above cannot run until they
+   are.
 6. **CLI surface.** Every verb, flag, exit code and JSON envelope, including the
    error contract. Gate: the CLI contract tests in `src/commands/*_tests.rs` are
    ported to pytest and pass.

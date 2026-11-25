@@ -199,12 +199,13 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   editor, so an unannotated boundary is a hole in the feedback loop.
 - **pydantic at process boundaries only**: CLI arguments, JSON envelopes, wire
   messages. Not for internal data — a `dataclass` is cheaper and clearer.
-  **And know what it does not give you:** `BaseModel.__init__` is `(**data: Any)`,
-  so the editor's type loop cannot check field VALUES — measured, it catches a
-  missing required field and a nonexistent attribute, but accepts
-  `Hit(line="not an int")` silently, and constraints like `Field(gt=0)` never
-  appear statically. pydantic is RUNTIME validation: pair every boundary model
-  with a test, and put anything you want the editor to guard in a dataclass.
+  **Set `model_config = ConfigDict(strict=True, extra="forbid")`.** Measured
+  2026-11-25 (ty 0.0.110, pydantic 2.14): ty DOES apply pydantic v2's
+  dataclass-transform — it reports `missing-argument` and pydantic-aware
+  `LaxInt`/`LaxStr` expected types — but in the default LAX mode `LaxInt` accepts
+  any `str`, so `line="not an int"` passes the editor and only fails at runtime.
+  Under `strict=True` the same file errors correctly. Constraints like
+  `Field(gt=0)` are runtime validation and no checker sees them, by design.
 - **Errors are typed and loud.** A specific exception class per failure family,
   never a bare `except:`; the CLI's contract (one JSON object, `message` + `hint`,
   exit 1/2) lives in one place and every command goes through it.
@@ -230,13 +231,15 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   for one regex.
 - **Modules stay small and acyclic.** Same seam discipline as the old Rust: one
   concern per module, imports point one way (cli -> core -> store).
-- **The type loop only covers files under the session project root.** Measured
+- **The type loop appears scoped to the session project root.** Measured
   2026-11-25: writing five deliberate errors into `pyegr/_probe_bad.py` inside the
   main checkout returned all five as diagnostics, while the same five errors
   written in a `/media/ray/data/scratch/*` worktree returned nothing at all —
   `aft_inspect` there resolves paths against the MAIN checkout and reports
-  "does not exist". So every lane working in a scratch worktree is structurally
-  blind, which is why lanes run `ty check` themselves.
+  "does not exist". A LSP-side test in a project AT the session root got full
+  feedback in a subagent, so the difference looks like path scope rather than a
+  missing delivery path; until that is settled, a lane in a scratch worktree runs
+  `ty check` itself and does not expect the loop to speak.
 - **The editor's type loop is not guaranteed inside a subagent session.** Measured
   2026-11-25: the orchestrating session gets diagnostics back from a write (five
   deliberate errors, each with a line and a reason), while a subagent lane doing

@@ -380,6 +380,7 @@ def _cmd_index(
         raise UsageError("--force has nothing to wipe under --dry-run (drop one of them)")
 
     chunk_max = ns.chunk_max_chars
+    clamped = None
     if chunk_max is not None:
         clamped = min(20_000, max(500, chunk_max))
         if clamped != chunk_max:
@@ -391,18 +392,52 @@ def _cmd_index(
         )
 
     target = walk.canonical(Path(ns.path))
-    # `--root` absent means the index lives beside the target, which is what the
-    # oracle prints: root == target (both canonical).
-    index_root = root if getattr(ns, "root", None) is not None else target
+    # `--root` absent means the index lives beside the target: the target
+    # itself for a directory, its PARENT for a named file (`<file>/egr` cannot
+    # exist). Same rule as `Cmd::Index` in the oracle's main.rs.
+    if getattr(ns, "root", None) is not None:
+        index_root = root
+    else:
+        index_root = target if target.is_dir() else target.parent
+
+    # The chunker, the ceremony digest and the embedder all read these from the
+    # environment; the oracle's Config::apply has written the resolved value
+    # before dispatch. Setting them in ONE place keeps the dry run and the real
+    # run on one value, and makes `--doc-title none` actually re-key the index
+    # (the digest reads EGR_DOC_TITLE, not argv).
+    if clamped is not None:
+        os.environ["EGR_CHUNK_MAX_CHARS"] = str(clamped)
+    if doc_title is not None:
+        os.environ["EGR_DOC_TITLE"] = {
+            "none": "",
+            "file": "file",
+            "parent": "parent",
+        }[doc_title]
+    if getattr(ns, "allow_truncation", False):
+        os.environ["EGR_ALLOW_TRUNCATION"] = "1"
+    max_tokens = getattr(ns, "max_tokens", None)
+    if max_tokens is not None:
+        os.environ["EGR_MAX_TOKENS"] = str(max_tokens)
 
     if not dry_run:
-        raise UnsupportedError(
-            "index writes need the store and embedder lanes wired end to end",
-            hint="run `index --dry-run` for the prediction, or use the Rust oracle",
-        )
+        # Local import: this pulls numpy and the ETL path, which a dry run and
+        # every other read verb must not pay for at start-up.
+        from . import index as index_cmd
 
-    if chunk_max is not None:
-        os.environ["EGR_CHUNK_MAX_CHARS"] = str(chunk_max)
+        return index_cmd.run(
+            target=target,
+            root=index_root,
+            force=force,
+            no_ignore=bool(ns.no_ignore),
+            backend=getattr(ns, "embedder", None) or default_embedder(),
+            runtime=getattr(ns, "infer_runtime", None),
+            no_daemon=bool(getattr(ns, "no_daemon", False)),
+            repo_root=REPO_ROOT,
+            json_mode=json_mode,
+            quiet=bool(getattr(ns, "quiet", False)),
+            out=out,
+            err=err,
+        )
 
     model = known_model_id(getattr(ns, "embedder", None) or default_embedder(), REPO_ROOT)
     started = time.perf_counter()

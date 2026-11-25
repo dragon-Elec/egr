@@ -85,7 +85,7 @@ pub(crate) struct Plan {
 /// (i.e. `auto`). An explicit value overrides the router for BOTH query
 /// shapes — that is the point of exposing the knob.
 #[derive(Default, Debug)]
-pub(crate) struct Overrides {
+pub struct Overrides {
     pub static_depth: Option<usize>,
     pub bm25_quota: Option<usize>,
     pub union_cap: Option<usize>,

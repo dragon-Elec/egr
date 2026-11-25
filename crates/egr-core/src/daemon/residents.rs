@@ -95,7 +95,7 @@ pub(crate) fn is_transient(e: &anyhow::Error) -> bool {
 /// weights are mmap'd, so a per-model RSS figure would be a fabrication. The
 /// daemon reports the process total plus this table of what is loaded.
 #[derive(Clone, Debug)]
-pub(crate) struct ResidentInfo {
+pub struct ResidentInfo {
     pub label: String,
     pub kind: &'static str,
     pub model_id: String,
@@ -191,7 +191,7 @@ impl ResidentInfo {
 /// `(model_id, runtime)`: advertising gemma on `ort` to a client that resolved
 /// `burn` would promise a resident that must not be reused.
 #[derive(Clone, Debug)]
-pub(crate) struct ServableModel {
+pub struct ServableModel {
     pub model_id: String,
     pub dim: u32,
     pub runtime: &'static str,

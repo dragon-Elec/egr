@@ -89,7 +89,7 @@ fn verdict(vec_path: &Path, db_dim: &str, total: u64) -> (&'static str, Option<S
     }
 }
 
-pub(crate) fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
+pub fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
     // SPEC §7.0: the daemon object is part of every status answer, and its
     // absence is a normal value (`running:false`), never an error. Computed
     // first so even the "not indexed" arm reports it — an agent asking "is the
@@ -225,7 +225,7 @@ pub(crate) fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
 /// an explicit `--socket` outside the default dirs are not listed (a
 /// filesystem-wide scan would be slow and permission-noisy); help text and
 /// CLI.md say so.
-pub(crate) fn cmd_status_fleet(json: bool) -> Result<()> {
+pub fn cmd_status_fleet(json: bool) -> Result<()> {
     let fleet = crate::remote::scan_fleet();
     let running: Vec<(&PathBuf, &DaemonInfo)> = fleet
         .iter()

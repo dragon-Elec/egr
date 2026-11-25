@@ -51,7 +51,7 @@
 //! BEFORE any body is retained (never subsampled — a recall lie), and an
 //! all-binary tree exits 1 with counts named.
 
-pub(crate) mod embedder_scope;
+pub mod embedder_scope;
 mod fts;
 // `pub(crate)`: `potion`'s numeric gate reads the uint8 table through it, so the
 // graph and the table can be scored from ONE arm without a second parser.
@@ -71,7 +71,7 @@ mod lex_state_tests;
 mod locator_wiring_tests;
 mod potion;
 pub(crate) mod render;
-pub(crate) mod route;
+pub mod route;
 #[cfg(test)]
 mod tests;
 
@@ -101,7 +101,7 @@ pub(crate) const SLICE_WORDS: usize = 110;
 /// (path/line/index rows) ≈ well under 150 MB of process overhead while
 /// still being ~30× the reference 2 MB corpus. A 15 GB tree trips this
 /// instantly and OOM becomes impossible on any machine with ≥512 MB free.
-pub(crate) const DEFAULT_MAX_BYTES: u64 = 64 * 1024 * 1024;
+pub const DEFAULT_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 /// One `egr quick` invocation, after argv massaging (k already clamped,
 /// budget/max-bytes already validated > 0).
@@ -140,7 +140,7 @@ pub(crate) struct QuickOptions<'a> {
 /// reasoning that keeps `--union-cap` and `--rerank-slice-words` out: a knob
 /// that reorders candidates cannot make an index stale).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum LocatorMode {
+pub enum LocatorMode {
     /// Today's behaviour: judged slices, ordered by judge score.
     #[default]
     Off,

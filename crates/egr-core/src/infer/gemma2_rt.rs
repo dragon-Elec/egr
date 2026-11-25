@@ -113,7 +113,7 @@ pub const SLIDING_WINDOW: usize = 512;
 /// A `--flag` twin can come later if this survives; env-only is enough for the
 /// A/B, and a junk value is a loud error at load rather than a silent default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum GqaMode {
+pub enum GqaMode {
     /// Repeat each KV head to the query head count, one `attention` call.
     Expand,
     /// One `attention` call per KV head over that head's query block.

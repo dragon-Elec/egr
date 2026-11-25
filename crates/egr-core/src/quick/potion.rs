@@ -42,7 +42,7 @@ pub(crate) fn potion_dir() -> std::path::PathBuf {
     if let Ok(dir) = std::env::var("EGR_POTION_DIR") {
         return dir.into();
     }
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/potion")
+    std::path::Path::new(env!("EGR_REPO_ROOT")).join("models/potion")
 }
 
 pub(crate) struct PotionEmbedder {

@@ -19,7 +19,7 @@ use crate::quick::{self, QuickOptions};
 /// `--rerank-slice-words` is exempt from the digest even though it changes
 /// the text reaching the embedder — `quick` persists nothing).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn resolve_knobs(
+pub fn resolve_knobs(
     rerank_slice_words: Option<i64>,
     union_cap: Option<usize>,
     static_depth: Option<String>,
@@ -120,7 +120,7 @@ fn parse_auto_usize(
     Ok(Some(n))
 }
 
-pub(crate) fn cmd_quick(
+pub fn cmd_quick(
     query: &str,
     target: &Path,
     k_in: usize,
@@ -230,7 +230,7 @@ pub(crate) fn cmd_quick(
 /// `off` (default), `pick`, `maxsim-rrf`. Junk is a usage-class error (exit 2)
 /// with the accepted list, rather than a silent fallback to `off` — a knob
 /// that quietly ignores a typo is a knob that lies about what ran.
-pub(crate) fn resolve_locator(flag: Option<&str>) -> Result<crate::quick::LocatorMode> {
+pub fn resolve_locator(flag: Option<&str>) -> Result<crate::quick::LocatorMode> {
     let raw = match flag {
         Some(v) => v.to_string(),
         None => match std::env::var("EGR_LOCATOR") {
@@ -248,7 +248,7 @@ pub(crate) fn resolve_locator(flag: Option<&str>) -> Result<crate::quick::Locato
     }
 }
 
-pub(crate) fn resolve_judge(flag: Option<&str>) -> Result<(crate::judge::Choice, bool)> {
+pub fn resolve_judge(flag: Option<&str>) -> Result<(crate::judge::Choice, bool)> {
     if let Some(v) = flag {
         let c = crate::judge::Choice::parse(v)
             .ok_or_else(|| anyhow::anyhow!("--judge must be hs1 or embedder (got '{v}')"))?;

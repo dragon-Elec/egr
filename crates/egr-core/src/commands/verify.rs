@@ -31,7 +31,7 @@ use crate::store;
 /// The `egr verify` argv. Lives here rather than in `main.rs` because that file
 /// is at its 35,840 B cap; the flag docs belong next to the code they govern.
 #[derive(clap::Args)]
-pub(crate) struct VerifyArgs {
+pub struct VerifyArgs {
     /// The citation, as `PATH:LINE` (e.g. `src/main.rs:42`).
     pub path_line: String,
     /// The quoted text to locate in the live file, byte-for-byte.
@@ -101,7 +101,7 @@ pub(crate) fn verdict_in_bytes(bytes: &[u8], quote: &str, requested_line: usize)
     }
 }
 
-pub(crate) fn cmd_verify(root: &Path, path_line: &str, quote: &str, json: bool) -> Result<()> {
+pub fn cmd_verify(root: &Path, path_line: &str, quote: &str, json: bool) -> Result<()> {
     let (path_str, line_str) = path_line.rsplit_once(':').ok_or_else(|| {
         anyhow::anyhow!("citation must be PATH:LINE (got '{path_line}') — e.g. src/main.rs:42")
     })?;

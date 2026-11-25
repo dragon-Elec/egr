@@ -332,7 +332,7 @@ fn trim_allocator() {
 }
 
 fn fixture_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    std::path::Path::new(env!("EGR_REPO_ROOT"))
         .join("bench/hs-rerank-1/results/hs1_ort_logits.json")
 }
 

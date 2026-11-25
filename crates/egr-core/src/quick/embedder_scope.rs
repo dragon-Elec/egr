@@ -156,7 +156,7 @@ pub(crate) fn standing(
 
 /// The `main` entry point: decide, then emit. Kept as ONE call so the argv layer
 /// stays readable and the rule (and its measurements) live here.
-pub(crate) fn check(
+pub fn check(
     explicit: Option<&str>,
     env: Option<&str>,
     backend: Backend,

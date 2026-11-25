@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Arguments of `egr serve`, already parsed by `main`.
-pub(crate) struct ServeArgs {
+pub struct ServeArgs {
     pub detach: bool,
     pub idle_s: u64,
     pub stop: bool,
@@ -56,7 +56,7 @@ pub(crate) struct ServeArgs {
 /// Entry point for `egr serve`. Returns the process exit code: `Ok(0)` is the
 /// normal outcome even when a daemon was already running, because the caller's
 /// request ("have a daemon for this model") is satisfied either way.
-pub(crate) fn run(args: ServeArgs, quiet: bool) -> Result<i32> {
+pub fn run(args: ServeArgs, quiet: bool) -> Result<i32> {
     if args.stop {
         if args.stop_all {
             // --socket is clap-refused next to --all; the note guards the

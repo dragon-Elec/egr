@@ -11,7 +11,7 @@ use crate::{ceremony, chunker, store};
 use super::fs::{MAX_FILE_BYTES, canonical, collect_files, is_noise_dir, under_index_dir};
 use super::{FileStats, json_str};
 
-pub(crate) fn cmd_index(
+pub fn cmd_index(
     root: &Path,
     target_in: &Path,
     force: bool,

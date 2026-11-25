@@ -8,7 +8,7 @@
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
-use crate::commands;
+use egr_core::commands;
 
 #[derive(Parser)]
 #[command(
@@ -205,7 +205,7 @@ pub(crate) enum Cmd {
         /// reading bodies when the tree's text exceeds it. The MEMORY guard —
         /// independent of --budget because time and RAM are different
         /// failure modes. Peak RSS is O(this + model).
-        #[arg(long, value_name = "BYTES", default_value_t = crate::quick::DEFAULT_MAX_BYTES)]
+        #[arg(long, value_name = "BYTES", default_value_t = egr_core::quick::DEFAULT_MAX_BYTES)]
         max_bytes: u64,
         /// Ignore .gitignore/.ignore rules (search everything).
         #[arg(long)]

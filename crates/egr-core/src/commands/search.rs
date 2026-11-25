@@ -110,7 +110,7 @@ fn weight(name: &str, default: f32) -> f32 {
     }
 }
 
-pub(crate) fn cmd_search(
+pub fn cmd_search(
     root: &Path,
     query: &str,
     path_filter: Option<&str>,

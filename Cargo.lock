@@ -2541,6 +2541,16 @@ name = "egr"
 version = "0.9.1"
 dependencies = [
  "anyhow",
+ "clap",
+ "egr-core",
+ "rusqlite",
+]
+
+[[package]]
+name = "egr-core"
+version = "0.9.1"
+dependencies = [
+ "anyhow",
  "blake3",
  "burn",
  "burn-wgpu",
@@ -2558,6 +2568,18 @@ dependencies = [
  "tokenizers",
  "toml",
 ]
+
+[[package]]
+name = "egr-daemon"
+version = "0.9.1"
+
+[[package]]
+name = "egr-gpu"
+version = "0.9.1"
+
+[[package]]
+name = "egr-proto"
+version = "0.9.1"
 
 [[package]]
 name = "either"

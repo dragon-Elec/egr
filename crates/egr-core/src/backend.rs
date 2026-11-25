@@ -280,7 +280,7 @@ impl Embedder for Backend {
 /// Resolve the socket override: `--socket` flag, else `EGR_SOCKET`, else the
 /// default resolution in `daemon::socket`. One function so `serve`, `search`,
 /// `index` and `status` cannot disagree about which socket they mean.
-pub(crate) fn socket_override(flag: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+pub fn socket_override(flag: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
     if let Some(p) = flag {
         return Some(p.to_path_buf());
     }

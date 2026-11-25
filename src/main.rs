@@ -11,7 +11,8 @@ use clap::Parser;
 
 use cli::{Cli, Cmd};
 
-use commands::{
+use egr_core::{backend, commands, config, daemon, infer, limits, quick};
+use egr_core::commands::{
     Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, cmd_verify,
     default_hint, hint_from_chain, json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
 };
@@ -156,7 +157,7 @@ fn main() -> Result<()> {
                 flag_err.get_or_insert_with(|| {
                     anyhow::anyhow!(
                         "--embedder must be one of: {} (got '{v}')",
-                        crate::models::registry::cli_names()
+                        egr_core::models::registry::cli_names()
                     )
                 });
             }
@@ -621,29 +622,6 @@ fn install_json_panic_hook() {
     }));
 }
 
-// module refs
-mod artifacts;
-mod backend;
-mod ceremony;
-mod chunker;
+// `cli` stays here: it is the argv surface, and nothing below this crate
+// parses argv.
 mod cli;
-mod commands;
-mod config;
-mod daemon;
-mod embedder;
-mod f2llm;
-mod freshness;
-mod infer;
-mod judge;
-mod limits;
-mod models;
-mod ortenv;
-mod potion;
-mod proto;
-mod quick;
-mod remote;
-mod search;
-mod snippet;
-mod store;
-#[cfg(test)]
-mod testlock;

@@ -32,13 +32,13 @@ mod search;
 mod status;
 mod verify;
 
-pub(crate) use check_burn::check_burn;
-pub(crate) use drop::cmd_drop;
-pub(crate) use index::cmd_index;
-pub(crate) use quick::{cmd_quick, resolve_judge, resolve_knobs, resolve_locator};
-pub(crate) use search::cmd_search;
-pub(crate) use status::{cmd_status, cmd_status_fleet};
-pub(crate) use verify::{VerifyArgs, cmd_verify};
+pub use check_burn::check_burn;
+pub use drop::cmd_drop;
+pub use index::cmd_index;
+pub use quick::{cmd_quick, resolve_judge, resolve_knobs, resolve_locator};
+pub use search::cmd_search;
+pub use status::{cmd_status, cmd_status_fleet};
+pub use verify::{VerifyArgs, cmd_verify};
 
 /// True when human chatter is suppressed: `--quiet` sets `EGR_QUIET`, and the
 /// MCP wrapper sets `EGR_MCP_QUIET` for callers that cannot pass argv. Same
@@ -52,7 +52,7 @@ pub(crate) fn quiet() -> bool {
 /// `quick`; a rejected value is a usage error handled by the caller — exit 2,
 /// per SPEC §7.4). Lives beside `Detail` so the parser and the enum cannot
 /// drift; `main` re-imports it.
-pub(crate) fn parse_detail(s: &str) -> anyhow::Result<Detail> {
+pub fn parse_detail(s: &str) -> anyhow::Result<Detail> {
     match s {
         "paths" => Ok(Detail::Paths),
         "snippet" => Ok(Detail::Snippet),
@@ -68,7 +68,7 @@ pub(crate) fn parse_detail(s: &str) -> anyhow::Result<Detail> {
 /// `full` is the legacy `--show` behaviour (whole chunk body, ≤2000 chars per
 /// hit — roughly 5K tokens at k=10).
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Detail {
+pub enum Detail {
     Paths,
     Snippet,
     Full,
@@ -91,7 +91,7 @@ pub(crate) struct FileStats {
 /// Minimal JSON string escaper. Paths can contain quotes/backslashes and we
 /// refuse to emit invalid JSON for a filename — that would break every
 /// downstream parser silently.
-pub(crate) fn json_str(s: &str) -> String {
+pub fn json_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
@@ -168,7 +168,7 @@ pub(crate) struct SearchTimingsForJson {
 /// Preferred over [`default_hint`] because the type is beside the refusal: the
 /// flag name cannot drift from the message that names it. Only the two typed
 /// refusals exist today; everything else falls to the class map.
-pub(crate) fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
+pub fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
     #[cfg(feature = "burn-rt")]
     if let Some(na) = e
         .chain()
@@ -181,7 +181,7 @@ pub(crate) fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
     crate::daemon::residents::permanent_hint(e).map(str::to_string)
 }
 
-pub(crate) fn default_hint(message: &str) -> String {
+pub fn default_hint(message: &str) -> String {
     let m = message.to_ascii_lowercase();
     if m.contains("empty query") {
         "pass real search terms".into()
@@ -306,7 +306,7 @@ mod cli_tests;
 /// an agent that branches on it must see the SAME code whether clap or the
 /// value validator caught the mistake — before v0.7.1 value errors exited 1
 /// and misrouted exactly that agent.
-pub(crate) fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
+pub fn usage_fail(json_errors: bool, e: &anyhow::Error) -> ! {
     if json_errors {
         let msg = format!("{e:#}");
         println!(

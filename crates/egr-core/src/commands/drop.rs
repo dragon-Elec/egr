@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::store;
 
-pub(crate) fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -> Result<()> {
+pub fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -> Result<()> {
     // Destructive intent must be unambiguous: `egr drop x --all` used to
     // silently prefer --all and wipe everything, discarding the path the
     // caller named. Same rule the MCP layer enforces; now the binary does too.

@@ -156,6 +156,14 @@ def test_slice_zero_is_the_whole_chunk() -> None:
     assert slice_words(_n_words(500), 0) == _n_words(500)
 
 
+def test_slice_splits_on_rust_whitespace_not_python_whitespace() -> None:
+    # U+001C..U+001F are whitespace to `str.split()` and NOT to Rust's
+    # `split_whitespace()`, so `str.split()` would hand the judge different
+    # text for a body carrying ASCII record separators.
+    assert slice_words("a\x1cb", SLICE_WORDS) == "a\x1cb"
+    assert slice_words("a\x0cb", SLICE_WORDS) == "a b"  # form feed is shared
+
+
 def test_slice_collapses_internal_whitespace() -> None:
     assert slice_words("one\ttwo\n  three   four\n", SLICE_WORDS) == "one two three four"
     assert slice_words("", SLICE_WORDS) == ""
@@ -221,6 +229,23 @@ def test_assemble_caps_and_counts_files() -> None:
     assert [r.cosine for r in out.results] == [0.9, 0.7, 0.6]
     assert {r.cosine_source for r in out.results} == {"static"}
     assert [r.leg_vec for r in out.results] == [1, 3, 4]
+
+
+def test_default_per_file_is_one() -> None:
+    # `--per-file` defaults to 1 for quick (3 for search): a second chunk of a
+    # file already in the list is a duplicate answer, not extra recall.
+    chunks = _chunks()
+    out = assemble(
+        chunks=chunks,
+        static_hits=[(1, 0.9), (2, 0.8)],
+        bm25_hits=[],
+        plan=_plan(len(chunks)),
+        fts_q="",
+        k=10,
+        est_chunks=len(chunks),
+    )
+    assert [r.line for r in out.results] == [1]
+    assert out.suppressed_same_file == 1
 
 
 def test_assemble_k_truncates_after_the_cap() -> None:

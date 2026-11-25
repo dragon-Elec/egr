@@ -16,12 +16,17 @@ Two port notes, both deliberate:
 * `str.isalnum()` stands in for Rust's `char::is_alphanumeric()`. They differ
   only on non-ASCII combining marks; every probe and CoREB query is ASCII, so
   no measured verdict moves (see `tests/test_quick_route.py`).
+* `words_of()` is `str::split_whitespace()`, NOT `str.split()`. Python counts
+  U+001C..U+001F as whitespace and Rust does not, so a body carrying the ASCII
+  record separators would slice into different words here than in the oracle.
+  `str.split()` is never used on query or body text in this package.
 * `Overrides` fields are `None` for "auto". Never use `or` on them: `0` is a
   legal `bm25_quota` (it disables the leg) and is falsy in Python.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 #: Cap on the deduped union of static | BM25 candidates (the shipped default;
@@ -54,6 +59,19 @@ MAX_IDENT_WORDS = 6
 #: depending on its alphabet). 40 is reasoned, not measured: it bounds the
 #: 6-word gate's overreach.
 SCREAMING_MAX_CHARS = 40
+
+#: Rust's `White_Space` property, which is what `str::split_whitespace()` uses.
+#: `str.split()` also breaks on U+001C..U+001F, so a log body carrying those
+#: record separators would split differently here than in the oracle.
+_WHITE_SPACE = (
+    "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"
+)
+_NON_SPACE = re.compile(f"[^{_WHITE_SPACE}]+")
+
+
+def words_of(text: str) -> list[str]:
+    """`str::split_whitespace()`: no empty tokens, Rust's whitespace set."""
+    return _NON_SPACE.findall(text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,7 +130,7 @@ def identifierish(q: str) -> bool:
     t = q.strip()
     if not t:
         return False
-    words = t.split()
+    words = words_of(t)
     # THE SHAPE GATE. A sentence is NL however many identifiers it mentions.
     if len(words) > MAX_IDENT_WORDS:
         return False

@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 from .budget import projected_seconds
 from .render import parse_detail
-from .route import LEXICAL_STATES, Plan, lexical_state
+from .route import LEXICAL_STATES, Plan, lexical_state, words_of
 from .search import FusedHit, fts_tokens, rrf_weighted
 from .snippet import snippet_for
 
@@ -41,6 +41,11 @@ from .snippet import snippet_for
 #: padding around the signal). Slices are cut from the chunk head. `0` means
 #: "use the whole chunk".
 SLICE_WORDS = 110
+
+#: `--per-file` default for `quick`: 1, not `search`'s 3. At most one chunk per
+#: distinct path, because a second chunk of a file already in the list is a
+#: duplicate answer, not extra recall. `0` disables the cap.
+DEFAULT_PER_FILE = 1
 
 #: `"static+rerank"` (the judge ran) | `"static-only"` (`--fast`, or no
 #: semantic judge exists -- reranking with stub hash noise can only hurt).
@@ -67,7 +72,7 @@ def slice_words(body: str, words: int) -> str:
     """
     if words == 0:
         return body
-    return " ".join(body.split()[:words])
+    return " ".join(words_of(body)[:words])
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,8 +290,8 @@ def assemble(
     plan: Plan,
     fts_q: str,
     k: int,
-    per_file: int,
     est_chunks: float,
+    per_file: int = DEFAULT_PER_FILE,
     rerank: Rerank | None = None,
     skips: Skips | None = None,
     timings: QuickTimings | None = None,

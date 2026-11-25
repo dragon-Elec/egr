@@ -230,6 +230,20 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   when `$EGR_BIN` is set.
 - **No `print` in library code.** Output goes through the one renderer; debug
   goes to stderr and is silenced by `--quiet`.
+- **Extension strategy: pure Python, then C, then nothing.** CPython's native
+  interface IS the C API — every Python object is a `PyObject*` — so a C
+  extension is the shortest path between the two languages, and a C file compiles
+  in about a second against Rust's minutes. Use it only for a profiled hot kernel
+  that numpy cannot express. `ctypes`/`cffi` over a plain shared library is even
+  cheaper when the call is coarse-grained.
+- **No Cython.** It adds a non-Python dialect plus a build step for loops that
+  `numpy` usually already vectorises; the measured scan (20k rows, 256 dims) is
+  3.7 ms in numpy against 470 ms pure Python, so the case for a transpiled loop
+  has not appeared.
+- **Rust stays only where its crates are.** burn, cubecl and ort have no
+  equivalent in C, so the inference daemons are Rust and nothing else is. PyO3 is
+  a thin wrapper over the same C API, not a slower bridge; the argument against
+  it here is build time, not call overhead.
 - **Do not re-implement the chunker or the ceremony twice.** One implementation
   each, or the numbers stop meaning anything.
 

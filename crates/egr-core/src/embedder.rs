@@ -162,7 +162,7 @@ impl Embedder for StubEmbedder {
 /// Re-normalizing is mandatory, not cosmetic: truncation shrinks the norm, and
 /// the index scores on unit vectors (measured 6/7 top-1 retention through the
 /// slice on the probe corpus).
-pub(crate) fn mrl_truncate(v: &[f32], dim: usize) -> Result<Vec<f32>> {
+pub fn mrl_truncate(v: &[f32], dim: usize) -> Result<Vec<f32>> {
     anyhow::ensure!(
         v.len() >= dim && dim > 0,
         "MRL slice wants {dim} of {} components",
@@ -200,7 +200,7 @@ pub fn model_dir() -> std::path::PathBuf {
 /// arbitrary prefix is not a supported Matryoshka point, and `EGR_MRL_DIM=300`
 /// silently answered with 300 dims would produce vectors no query was trained
 /// to match.
-pub(crate) fn gemma_mrl_dim() -> Result<usize> {
+pub fn gemma_mrl_dim() -> Result<usize> {
     match std::env::var("EGR_MRL_DIM") {
         Ok(v) => {
             let d: usize = v.parse().with_context(|| format!("EGR_MRL_DIM={v:?}"))?;
@@ -589,10 +589,10 @@ pub fn build_embedder() -> Result<(Box<dyn Embedder>, LoadTimings)> {
 
     let runtime = RuntimeKind::resolved()?;
     // Validate the runtime's availability BEFORE the model choice, so
-    // `--infer-runtime burn` on a build without the feature fails with the
-    // build-feature message rather than a model-not-found one.
+    // `--infer-runtime burn` on a build without the GPU backend fails with the
+    // backend message rather than a model-not-found one.
     let runtime_name = runtime.as_str();
-    if runtime == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
+    if runtime == RuntimeKind::Burn && !crate::provider::supports(RuntimeKind::Burn) {
         // Force the one-message path in `infer::runtime`.
         crate::infer::runtime(runtime)?;
         unreachable!("runtime() must refuse burn on a build without the feature");

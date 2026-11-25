@@ -7,7 +7,7 @@
 
 use super::*;
 
-/// A burn request on a build without `burn-rt` names the missing feature and
+/// A burn request on a build without the GPU backend names the missing backend and
 /// says what the daemon *can* do. The alternative — loading ort instead — would
 /// hand the caller vectors from a different kernel under the runtime they asked
 /// for, which is the cross-runtime contamination the socket split used to
@@ -16,8 +16,8 @@ use super::*;
 fn burn_request_on_a_non_burn_build_names_the_feature() {
     // Only meaningful on a build that genuinely lacks the feature; the burn
     // build is expected to *succeed* here, so skip rather than lie.
-    if cfg!(feature = "burn-rt") {
-        eprintln!("skipping: this build has burn-rt");
+    if crate::provider::supports(RuntimeKind::Burn) {
+        eprintln!("skipping: this build links the GPU backend");
         return;
     }
     // A model that DOES declare burn support, so the failure is attributable
@@ -33,7 +33,7 @@ fn burn_request_on_a_non_burn_build_names_the_feature() {
         Err(e) => e.to_string(),
         Ok(_) => panic!("a burn request must not resolve on a non-burn build"),
     };
-    assert!(err.contains("burn-rt"), "must name the feature: {err}");
+    assert!(err.contains("egr-gpu"), "must name the backend: {err}");
     assert!(
         err.contains("ort only"),
         "must say what this build can do: {err}"
@@ -188,8 +188,8 @@ impl Scorer for StubScorer {
 /// shape.
 #[test]
 fn a_permanent_refusal_is_not_advertised_as_recoverable() {
-    if cfg!(feature = "burn-rt") {
-        eprintln!("skipping: this build has burn-rt");
+    if crate::provider::supports(RuntimeKind::Burn) {
+        eprintln!("skipping: this build links the GPU backend");
         return;
     }
     let spec = registry::MODELS
@@ -215,7 +215,7 @@ fn a_permanent_refusal_is_not_advertised_as_recoverable() {
     // And the hint tells the caller what to DO.
     let hint = permanent_hint(&err).expect("a permanent refusal carries its own hint");
     assert!(
-        hint.contains("burn-rt"),
+        hint.contains("egr-gpu"),
         "the hint must name the rebuild: {hint}"
     );
 }

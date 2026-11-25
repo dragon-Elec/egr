@@ -68,7 +68,7 @@ pub fn check_burn(mode: &str, json: bool) -> Result<()> {
             crate::models::registry::by_cli_name("f2llm").expect("the registry carries f2llm");
         // The probe corpus is the documented gate input (AGENTS.md: "for any
         // retrieval-quality probe, use these queries and these files").
-        let corpus = std::path::Path::new(env!("EGR_REPO_ROOT")).join("probe/corpus");
+        let corpus = std::path::Path::new(egr_core::REPO_ROOT).join("probe/corpus");
         let mut texts: Vec<String> = Vec::new();
         let mut skipped = 0usize;
         let mut stack = vec![corpus.clone()];
@@ -217,7 +217,7 @@ pub fn check_burn(mode: &str, json: bool) -> Result<()> {
         // safetensors and the same token ids, so this side of the gate has no
         // tokenizer or wiring in common with the Rust path.
         if mode == "vs-ref" {
-            let path = std::path::Path::new(env!("EGR_REPO_ROOT"))
+            let path = std::path::Path::new(egr_core::REPO_ROOT)
                 .join("bench/f2llm-burn/f2llm-f32-ref.json");
             let raw = std::fs::read_to_string(&path)
                 .with_context(|| format!("read golden reference {}", path.display()))?;
@@ -488,7 +488,7 @@ fn check_burn_gemma(mode: &str, json: bool) -> Result<()> {
 fn check_burn_gemma_vs_port(texts: &[String], json: bool) -> Result<()> {
     use anyhow::Context;
 
-    let path = std::path::Path::new(env!("EGR_REPO_ROOT"))
+    let path = std::path::Path::new(egr_core::REPO_ROOT)
         .join("bench/embeddinggemma-2/burn-port/ref-768.json");
     if !path.is_file() {
         // LOUD skip. Exit 0 because this is a missing INPUT, not a failing
@@ -597,7 +597,7 @@ fn check_burn_gemma_vs_port(texts: &[String], json: bool) -> Result<()> {
 /// identical text.
 #[cfg(feature = "burn-rt")]
 fn probe_texts() -> Result<Vec<String>> {
-    let corpus = std::path::Path::new(env!("EGR_REPO_ROOT")).join("probe/corpus");
+    let corpus = std::path::Path::new(egr_core::REPO_ROOT).join("probe/corpus");
     let mut texts: Vec<String> = Vec::new();
     let mut skipped = 0usize;
     let mut stack = vec![corpus];

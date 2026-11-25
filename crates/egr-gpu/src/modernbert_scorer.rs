@@ -51,7 +51,7 @@ use burn::tensor::activation::{gelu_approximate, softmax};
 use burn::tensor::{Bool, Device, Int, Tensor, TensorData};
 use tokenizers::Encoding;
 
-use crate::infer::safetensors::SafetensorsFile;
+use crate::safetensors::SafetensorsFile;
 use crate::infer::{LoadRequest, LoadedScorer, RuntimeKind, ScoredOutput};
 
 // --- architecture constants, from the header + config.json -------------------
@@ -430,7 +430,7 @@ pub(crate) fn open(req: &LoadRequest<'_>) -> Result<Box<dyn LoadedScorer>> {
         req.model_name,
         req.pooling
     );
-    let device_kind = crate::infer::burn_device::BurnDevice::from_env()?;
+    let device_kind = crate::burn_device::BurnDevice::from_env()?;
     // Device BEFORE announce: the line names the backend that came UP, so a
     // refused `EGR_BURN_DEVICE=vulkan` must not print "vulkan (fused GPU)"
     // first (measured 2026-11-24 — it was the only line a human saw above the

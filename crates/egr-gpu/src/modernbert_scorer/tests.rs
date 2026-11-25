@@ -332,7 +332,7 @@ fn trim_allocator() {
 }
 
 fn fixture_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("EGR_REPO_ROOT"))
+    std::path::Path::new(egr_core::REPO_ROOT)
         .join("bench/hs-rerank-1/results/hs1_ort_logits.json")
 }
 
@@ -348,8 +348,8 @@ fn weights_path() -> std::path::PathBuf {
 /// `EGR_BURN_DEVICE=vulkan` against a flex-only build is refused correctly, and
 /// turning that refusal into a test failure would teach people to ignore a red
 /// gate. Same rule as a missing artifact — skip loudly, never silently pass.
-fn open_device() -> Option<(crate::infer::burn_device::BurnDevice, Device)> {
-    let kind = match crate::infer::burn_device::BurnDevice::from_env() {
+fn open_device() -> Option<(crate::burn_device::BurnDevice, Device)> {
+    let kind = match crate::burn_device::BurnDevice::from_env() {
         Ok(k) => k,
         Err(e) => {
             eprintln!("SKIP burn device: {e:#}");
@@ -563,7 +563,7 @@ fn window_mask_is_true_outside_the_band() {
 #[test]
 fn layer_zero_is_the_one_without_attn_norm() {
     let Some(reason) = skip_reason() else {
-        let st = crate::infer::safetensors::SafetensorsFile::open(&weights_path())
+        let st = crate::safetensors::SafetensorsFile::open(&weights_path())
             .expect("open hs1 safetensors");
         let has = |i: usize| {
             st.shape(&format!("model.layers.{i}.attn_norm.weight"))

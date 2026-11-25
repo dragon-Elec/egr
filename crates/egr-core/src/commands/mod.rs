@@ -15,9 +15,6 @@
 //! more than one command (and by `main()`'s dispatch), so they live here and
 //! are re-exported by this module; `main.rs` imports them from `commands::`.
 
-#[cfg(feature = "burn-rt")]
-mod burn_bench;
-mod check_burn;
 mod drop;
 // `quick` (in `src/quick/`) reuses `index`'s walker — one walker, one set of
 // ignore rules, so the two commands cannot drift (§2.7). `pub(crate) mod`
@@ -32,7 +29,6 @@ mod search;
 mod status;
 mod verify;
 
-pub use check_burn::check_burn;
 pub use drop::cmd_drop;
 pub use index::cmd_index;
 pub use quick::{cmd_quick, resolve_judge, resolve_knobs, resolve_locator};
@@ -44,7 +40,7 @@ pub use verify::{VerifyArgs, cmd_verify};
 /// MCP wrapper sets `EGR_MCP_QUIET` for callers that cannot pass argv. Same
 /// predicate as `embedder::status_line`; kept here so a NEW telemetry line
 /// cannot invent its own notion of quiet and leak into a machine run.
-pub(crate) fn quiet() -> bool {
+pub fn quiet() -> bool {
     std::env::var_os("EGR_QUIET").is_some() || std::env::var_os("EGR_MCP_QUIET").is_some()
 }
 
@@ -152,10 +148,9 @@ pub(crate) struct SearchTimingsForJson {
 /// flag name cannot drift from the message that names it. Only the two typed
 /// refusals exist today; everything else falls to the class map.
 pub fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
-    #[cfg(feature = "burn-rt")]
     if let Some(na) = e
         .chain()
-        .find_map(|c| c.downcast_ref::<crate::infer::burn_device::NoAdapter>())
+        .find_map(|c| c.downcast_ref::<crate::infer::NoAdapter>())
     {
         return Some(na.hint().to_string());
     }

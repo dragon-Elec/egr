@@ -18,7 +18,7 @@
 //!      *faster* than `-inf` (1935 vs 1903 tok/s) because ORT avoids its
 //!      inf-handling paths.
 //!
-//! BURN path (`--features burn-rt --infer-runtime burn`) reads the official fp32
+//! BURN path (the `egr-gpu` backend, `--infer-runtime burn`) reads the official fp32
 //! safetensors instead; the two artifacts are two encodings of the same model,
 //! which is why `model_id` hashes the ONNX blob under BOTH runtimes (see
 //! `models/registry.rs`): a runtime must not invalidate an index.

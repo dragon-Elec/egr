@@ -21,7 +21,7 @@ use burn::tensor::{Bool, Device, Int, Tensor, TensorData};
 
 use crate::infer::BatchOutput;
 
-use super::gemma2_rt::{EMBED_DIM, Model};
+use crate::gemma2_rt::{EMBED_DIM, Model};
 
 // ---------------------------------------------------------------------------
 // The seam adapter

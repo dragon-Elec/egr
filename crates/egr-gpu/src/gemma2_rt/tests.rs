@@ -196,7 +196,7 @@ fn gqa_paths_agree_on_real_weights() {
 #[test]
 #[ignore = "requires the 542 MB safetensors + bench/embeddinggemma-2/burn-port/ref-768.json"]
 fn matches_the_probe_reference_at_768() {
-    let path = std::path::Path::new(env!("EGR_REPO_ROOT"))
+    let path = std::path::Path::new(egr_core::REPO_ROOT)
         .join("bench/embeddinggemma-2/burn-port/ref-768.json");
     if !path.is_file() {
         eprintln!(

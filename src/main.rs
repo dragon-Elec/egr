@@ -18,6 +18,13 @@ use egr_core::commands::{
 };
 
 fn main() -> Result<()> {
+    // ONE link from core to the heavy backend crates. It runs before argv is
+    // parsed and before any command can resolve a runtime, so no seat can see
+    // a half-installed process. A second install is a bug and is reported.
+    if let Err(e) = egr_gpu::install() {
+        eprintln!("backend: {e:#}");
+        std::process::exit(1);
+    }
     // `Cli::parse()` exits the process itself on bad argv (clap's behaviour)
     // and its message is plain text. That is fine for a human and hostile to
     // an agent that asked for --json. Detect --json from raw argv first so
@@ -319,7 +326,7 @@ fn main() -> Result<()> {
         // SAFETY: single-threaded, before any embedder exists; the daemon must
         // not serve one side of a numerics comparison.
         unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
-        return commands::check_burn(mode, cli.json);
+        return egr_gpu::check_burn(mode, cli.json);
     }
 
     let Some(cmd) = cli.cmd else {

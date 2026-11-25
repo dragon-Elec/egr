@@ -125,11 +125,10 @@ pub(crate) fn is_runtime_specific(name: &str) -> bool {
 /// the weight file `verify_artifacts` deliberately skips (see
 /// [`is_runtime_specific`]).
 ///
-/// `cfg(feature = "burn-rt")` because the only caller is the burn gemma loader;
+/// Shared with `egr-gpu`'s gemma loader, so it is unconditional now.
 /// on a default build there is no runtime that reads `model.safetensors`, so the
 /// check has nothing to guard.
-#[cfg(feature = "burn-rt")]
-pub(crate) fn verify_one(dir: &std::path::Path, name: &str) -> Result<()> {
+pub fn verify_one(dir: &std::path::Path, name: &str) -> Result<()> {
     let sums = dir.join("SHA256SUMS");
     let listed = parse_sums(&sums)?;
     let (expect, _) = listed

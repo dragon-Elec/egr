@@ -76,18 +76,6 @@ fn registry_invariants_hold() {
     assert_eq!(id, format!("stub-{dim}"));
 }
 
-#[test]
-fn burn_knob_parsers_are_explicit() {
-    #[cfg(feature = "burn-rt")]
-    {
-        use crate::infer::gemma2_rt::GqaMode;
-        assert_eq!(GqaMode::parse("expand"), Some(GqaMode::Expand));
-        assert_eq!(GqaMode::parse(" Grouped "), Some(GqaMode::Grouped));
-        assert_eq!(GqaMode::parse("fused"), None);
-        assert_eq!(GqaMode::parse(""), None);
-    }
-}
-
 /// `--embedder <typo>` must fail naming every valid value, not just the first:
 /// the message is the whole affordance. Every EMBEDDER, that is — a judge and a
 /// static filter are deliberately absent, because offering either as an
@@ -257,18 +245,15 @@ fn runtime_parser_is_explicit() {
 #[test]
 fn burn_request_names_the_build_feature_when_absent() {
     let res = crate::infer::runtime(RuntimeKind::Burn);
-    if cfg!(feature = "burn-rt") {
-        assert!(
-            res.is_ok(),
-            "a feature build must construct the burn runtime"
-        );
+    if crate::provider::supports(RuntimeKind::Burn) {
+        assert!(res.is_ok(), "a GPU build must construct the burn runtime");
         assert_eq!(res.unwrap().kind(), RuntimeKind::Burn);
     } else {
-        let err = res.err().expect("a default build must refuse burn");
+        let err = res.err().expect("an ort-only build must refuse burn");
         let msg = format!("{err:#}");
         assert!(
-            msg.contains("burn-rt"),
-            "the refusal must name the build feature: {msg}"
+            msg.contains("egr-gpu"),
+            "the refusal must name the backend: {msg}"
         );
     }
 }

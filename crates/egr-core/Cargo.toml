@@ -25,31 +25,10 @@ tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-
 ignore = "0.4.34"
 toml = "1.2.1"
 
-# The burn runtime, OPTIONAL (see the root Cargo.toml history and ADR-001:
-# burn is the GPU path). `flex` is the pure-Rust CPU backend; the CubeCL/Vulkan
-# stack is named separately because burn-core pulls burn-wgpu with
-# `default-features = false`, so burn-wgpu's own defaults never apply.
-burn = { version = "0.22", default-features = false, features = ["std", "flex"], optional = true }
-burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "vulkan"], optional = true }
-# Direct only so the tile/config caches have a home (`environment::set_root`);
-# already in the tree via burn-wgpu -> burn-cubecl -> cubecl at the same pin.
-cubecl-environment = { version = "0.11.4", default-features = false, features = ["std"], optional = true }
-# Same reason: `CubeClRuntimeConfig` is what `on_loaded()` uses to re-apply the
-# environment root and gate `compilation.cache`.
-cubecl = { version = "0.11.4", default-features = false, optional = true }
-# Direct only for the GPU-capability probe (`infer/gpu.rs`), which must enumerate
-# adapters through the SAME wgpu instance cubecl links.
-cubecl-wgpu = { version = "0.11.4", default-features = false, optional = true }
-
-[features]
-# Preserved verbatim for pass 1 (the split must not change the shipped graph);
-# pass 4 moves backend selection to `-p` and drops these.
-default = ["burn-vulkan-full"]
-burn-rt = ["dep:burn"]
-burn-vulkan = ["burn-rt", "burn/vulkan", "dep:burn-wgpu", "dep:cubecl-environment", "dep:cubecl", "dep:cubecl-wgpu"]
-burn-vulkan-fused = ["burn-vulkan", "burn-wgpu/fusion"]
-burn-vulkan-autotuned = ["burn-vulkan", "burn-wgpu/autotune"]
-burn-vulkan-full = ["burn-vulkan-fused", "burn-vulkan-autotuned", "burn-wgpu/persistence"]
+# The burn/CubeCL family is NOT here: it lives in `egr-gpu`, which is a
+# separate crate precisely so an edit in this one never recompiles SPIR-V. Core
+# reaches it through `provider` (one table of fn pointers installed at start).
+# `ort` stays until the daemon split's second half (see docs/ARCH-BUILD.md).
 
 [dev-dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }

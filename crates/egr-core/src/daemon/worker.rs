@@ -294,7 +294,7 @@ fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &Atom
                 // Two shapes, because the truth differs. A TRANSIENT failure
                 // (busy, timed out, artifacts just staged) really does fall
                 // back in-process, and saying so is useful. A PERMANENT one
-                // (no burn-rt, unknown id, unsupported runtime) fails the same
+                // (no GPU backend, unknown id, unsupported runtime) fails the same
                 // way in-process, so promising a fallback would be false and
                 // "retry" would waste the user's time.
                 Err(e) if super::residents::is_transient(&e) => Response::error(

@@ -31,7 +31,7 @@ use std::sync::Mutex;
 
 use burn::tensor::{Device, Tensor, TensorData};
 
-use super::gemma2_rt::{HEAD_DIM_GLOBAL, HEAD_DIM_LOCAL};
+use crate::gemma2_rt::{HEAD_DIM_GLOBAL, HEAD_DIM_LOCAL};
 
 /// Smallest table length built. Covers the shipped chunk cap (~510 tokens) so
 /// the common run never rebuilds, and keeps the first allocation trivial

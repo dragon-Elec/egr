@@ -116,7 +116,7 @@ pub use egr_proto::{ResidentInfo, ServableModel};
 /// identified is named on stderr (constraint 6: an error is never swallowed).
 pub(crate) fn servable_models() -> Vec<ServableModel> {
     let mut kinds = vec![RuntimeKind::Ort];
-    if cfg!(feature = "burn-rt") {
+    if crate::provider::supports(RuntimeKind::Burn) {
         kinds.push(RuntimeKind::Burn);
     }
     let mut out = Vec::new();
@@ -255,7 +255,7 @@ impl Residents {
     /// did not ask for and put them in an index under the wrong identity.
     ///
     /// A runtime the model does not support is refused too, and so is a burn
-    /// request on a build without `burn-rt` — loudly, naming the feature.
+    /// request on a build without the GPU backend — loudly, naming the backend.
     pub(super) fn embedder(
         &mut self,
         model_id: &str,
@@ -527,19 +527,18 @@ fn resolve_embedder(model_id: &str, kind: RuntimeKind) -> Result<&'static regist
             }
             // And can THIS BINARY run burn at all? `open_model` says so too,
             // but checking here names the missing feature before allocating.
-            if kind == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
+            if kind == RuntimeKind::Burn && !crate::provider::supports(RuntimeKind::Burn) {
                 // Permanent: a missing Cargo feature is a build property. The
                 // message already names the fix, so the dispatcher must NOT add
                 // "falls back in-process" or a `retry` hint.
                 return Err(permanent(
                     format!(
-                        "`{}` on burn needs a binary built with the `burn-rt` feature, and \
-                         this one was not. This daemon holds: {}",
+                        "`{}` on burn needs the `egr-gpu` backend, and this binary does \
+                         not link it. This daemon holds: {}",
                         spec.name,
                         self_label()
                     ),
-                    "rebuild with `cargo build --release --features burn-rt`, \
-                     or ask for `runtime: ort`",
+                    "build with `-p egr-gpu`, or ask for `runtime: ort`",
                 ));
             }
             return Ok(spec);
@@ -567,10 +566,10 @@ fn resolve_embedder(model_id: &str, kind: RuntimeKind) -> Result<&'static regist
 
 /// What this build can hold, for a refusal that names it.
 fn self_label() -> String {
-    if cfg!(feature = "burn-rt") {
-        "ort + burn (this build has burn-rt)".to_string()
+    if crate::provider::supports(RuntimeKind::Burn) {
+        "ort + burn (the GPU backend is linked)".to_string()
     } else {
-        "ort only (this build has no burn-rt feature)".to_string()
+        "ort only (no GPU backend linked)".to_string()
     }
 }
 
@@ -592,10 +591,10 @@ fn resolve_scorer(model_id: &str, kind: RuntimeKind) -> Result<&'static registry
                     .collect::<Vec<_>>()
                     .join(", ")
             );
-            if kind == RuntimeKind::Burn && !cfg!(feature = "burn-rt") {
+            if kind == RuntimeKind::Burn && !crate::provider::supports(RuntimeKind::Burn) {
                 anyhow::bail!(
-                    "scorer `{}` on burn needs a binary built with the `burn-rt` feature, and \
-                     this one was not. This daemon holds: {}",
+                    "scorer `{}` on burn needs the `egr-gpu` backend, and this binary \
+                     does not link it. This daemon holds: {}",
                     spec.name,
                     self_label()
                 );
@@ -612,21 +611,20 @@ fn resolve_scorer(model_id: &str, kind: RuntimeKind) -> Result<&'static registry
     )
 }
 
-/// Re-shape an [`NoAdapter`](crate::infer::burn_device::NoAdapter) failure into a
+/// Re-shape an [`NoAdapter`](crate::infer::NoAdapter) failure into a
 /// [`PermanentRefusal`], so the client is told the remedy instead of "retry" and
 /// "the client scores in-process" (both false for a missing driver).
 ///
 /// Walks the whole chain: `load_scorer` wraps it in `with_context`, so the
 /// nearest error is a plain string.
 ///
-/// `burn_device` is `burn-rt`-gated, so the downcast is too — an ort-only build
-/// has no GPU arm to refuse and must still compile.
+/// The type lives in core, so the downcast is unconditional; only a burn build
+/// can produce it, and an ort-only build simply never matches.
 fn no_adapter_is_permanent(e: anyhow::Error) -> anyhow::Error {
-    #[cfg(feature = "burn-rt")]
     {
         if let Some(na) = e
             .chain()
-            .find_map(|c| c.downcast_ref::<crate::infer::burn_device::NoAdapter>())
+            .find_map(|c| c.downcast_ref::<crate::infer::NoAdapter>())
         {
             // Copy the text before `e` is consumed: `na` borrows from it.
             let message = format!("{e:#}");

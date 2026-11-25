@@ -87,8 +87,8 @@ use burn::tensor::module::attention;
 use burn::tensor::ops::AttentionModuleOptions;
 use burn::tensor::{Bool, Device, Int, Tensor, TensorData};
 
-use crate::infer::gemma2_rope::{Rope, RopeCache, apply_rope};
-use crate::infer::safetensors::SafetensorsFile;
+use crate::gemma2_rope::{Rope, RopeCache, apply_rope};
+use crate::safetensors::SafetensorsFile;
 
 pub const HIDDEN: usize = 512;
 pub const NUM_LAYERS: usize = 24;
@@ -143,7 +143,7 @@ impl GqaMode {
 ///
 /// Resolved once at load and used as a REFUSAL bound, not as an allocation
 /// size: the tables themselves grow to the sequence actually forwarded (see
-/// [`crate::infer::gemma2_rope`]). The error from `limits::resolve` (a junk
+/// [`crate::gemma2_rope`]). The error from `limits::resolve` (a junk
 /// `EGR_MAX_TOKENS`, or one above gemma's 262144 ceiling) propagates: a model
 /// that quietly picked a length different from the one the tokenizer enforces
 /// would be the exact "two sources of truth" bug `limits.rs` exists to kill.

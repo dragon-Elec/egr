@@ -418,11 +418,7 @@ fn identity_f2llm(spec: &'static ModelSpec) -> Result<(String, u32)> {
 }
 
 fn open_gemma(
-    // `_spec`: only the burn arm reads it (the ort arm's constructor resolves
-    // the directory itself). Named with the underscore so the default build,
-    // where that arm is compiled out, stays warning-free without an
-    // allow(unused) that would also hide a future real dead parameter.
-    _spec: &'static ModelSpec,
+    spec: &'static ModelSpec,
     kind: RuntimeKind,
 ) -> Result<(Box<dyn Embedder>, LoadTimings)> {
     match kind {
@@ -435,25 +431,18 @@ fn open_gemma(
         // The burn arm: same weights (official bf16 safetensors), same
         // ceremony/limits/MRL helpers, different kernel. Its dispatch lives in
         // `infer::burn_rt` (Pooling::Mean -> gemma2_rt).
-        RuntimeKind::Burn => {
-            #[cfg(feature = "burn-rt")]
-            {
-                let (e, t) = crate::infer::gemma2_seam::GemmaBurnEmbedder::open_timed(_spec, kind)?;
-                Ok((Box::new(e), t))
-            }
-            #[cfg(not(feature = "burn-rt"))]
-            {
-                // Unreachable through `open_model` (the runtime list is
-                // feature-independent, but `infer::runtime` refuses burn on
-                // this build first). Named anyway so the arm cannot become a
-                // silent `Ort` load if that ordering ever changes.
-                anyhow::bail!(
-                    "gemma on the burn runtime needs `--features burn-rt`; this binary was not \
-                     built with it ({} requested)",
-                    kind.as_str()
-                )
-            }
-        }
+        // The burn arm is the one constructor the registry cannot hold: it
+        // needs `egr-gpu`'s crates, and core must not link them. The provider
+        // table is the seam (`egr-gpu::install`).
+        RuntimeKind::Burn => match crate::provider::constructor("gemma") {
+            Some(open) => open(spec, kind),
+            None => anyhow::bail!(
+                "gemma on the burn runtime needs the `egr-gpu` backend, and this binary does \
+                 not link it ({} requested). Build with `-p egr-gpu`, or use \
+                 `--infer-runtime ort` for the onnxruntime arm.",
+                kind.as_str()
+            ),
+        },
     }
 }
 

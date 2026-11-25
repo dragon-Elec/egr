@@ -32,28 +32,43 @@ use tokenizers::Encoding;
 use crate::embedder::{Embedder, LoadTimings};
 use crate::limits::{self, Truncated};
 
-#[cfg(feature = "burn-rt")]
-pub mod burn_device;
-#[cfg(feature = "burn-rt")]
-pub mod burn_rt;
-#[cfg(feature = "burn-rt")]
-pub mod gemma2_rope;
-#[cfg(feature = "burn-rt")]
-pub mod gemma2_rt;
-#[cfg(feature = "burn-rt")]
-pub mod gemma2_seam;
-pub mod gpu;
-/// The hs1 cross-encoder on burn. `burn-rt`-gated like every other burn port.
-#[cfg(feature = "burn-rt")]
-pub mod modernbert_scorer;
-#[cfg(any(feature = "burn-rt", test))]
+/// The burn ports (`burn_rt`, `burn_device`, `gemma2_*`, `modernbert_scorer`,
+/// `safetensors`, the adapter probe) live in `egr-gpu`. This crate keeps the
+/// traits, the ort runtime and the policy, and reaches burn through
+/// [`crate::provider`] — so editing anything here never recompiles SPIR-V.
 pub mod numerics;
 pub mod ort_rt;
-// Compiled for tests too: the header parser is the piece that can fail
-// silently, so its own test must run in the DEFAULT build as well as the
-// feature build. `burn_rt` is the only consumer, hence the gate.
-#[cfg(any(feature = "burn-rt", test))]
-pub mod safetensors;
+
+
+/// A requested Vulkan device on a machine with no usable adapter.
+///
+/// An environment fact (missing/broken ICD; repro `VK_ICD_FILENAMES=/dev/null`),
+/// so no retry fixes it. Lives in core rather than with the burn backend because
+/// the error CLASSIFICATION is core's: `commands::default_hint` downcasts it and
+/// the daemon turns it into a permanent refusal.
+#[derive(Debug)]
+pub struct NoAdapter(pub String);
+
+impl std::fmt::Display for NoAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "burn was asked for on Vulkan but this machine has no usable Vulkan adapter: {}",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for NoAdapter {}
+
+impl NoAdapter {
+    /// The remedy for the JSON `hint`, carried on the error so the CLI does not
+    /// mine the message for it.
+    pub fn hint(&self) -> &'static str {
+        "pass --infer-runtime ort (the judge's own default when no adapter is found), \
+         or set EGR_BURN_DEVICE=flex to run burn on the CPU"
+    }
+}
 
 /// Which inference runtime executes the forward.
 ///
@@ -70,7 +85,7 @@ pub enum RuntimeKind {
     /// onnxruntime (pyke's static 1.31). The regression baseline and the
     /// default: every index built so far was built through it.
     Ort,
-    /// burn + cubecl. Compiled only under `--features burn-rt`; requesting it
+    /// burn + cubecl. Lives in `egr-gpu`; requesting it in a build that does not link that crate
     /// on a default build is a loud error naming the feature, never a silent
     /// fallback (constraint 6).
     Burn,
@@ -141,8 +156,10 @@ impl RuntimeKind {
         if std::env::var("EGR_INFER_RUNTIME").is_ok() {
             return Self::resolved();
         }
-        if cfg!(feature = "burn-vulkan") {
-            match gpu::probe() {
+        // `None` = this build has no GPU-capable backend at all (an ort-only
+        // build), which is silent on purpose: nothing was downgraded.
+        if let Some(probe) = crate::provider::probe() {
+            match probe {
                 Ok(()) => return Ok(RuntimeKind::Burn),
                 Err(why) => {
                     // Requirement D: an AUTO resolution that cannot use the GPU
@@ -279,21 +296,15 @@ pub struct ScoredOutput {
 pub fn runtime(kind: RuntimeKind) -> Result<Box<dyn InferenceRuntime>> {
     let rt: Box<dyn InferenceRuntime> = match kind {
         RuntimeKind::Ort => Box::new(ort_rt::OrtRuntime),
-        RuntimeKind::Burn => {
-            #[cfg(feature = "burn-rt")]
-            {
-                Box::new(burn_rt::BurnRuntime)
-            }
-            #[cfg(not(feature = "burn-rt"))]
-            {
-                anyhow::bail!(
-                    "--infer-runtime burn needs a binary built with the `burn-rt` feature, \
-                     and this one was not (EGR_INFER_RUNTIME=burn). Rebuild with \
-                     `cargo build --release --features burn-rt`, or run with \
-                     `--infer-runtime ort` for the onnxruntime path."
-                )
-            }
-        }
+        // Owned by `egr-gpu`. A build without that crate (or one whose GPU
+        // probe would fail) answers here, before any model is touched.
+        RuntimeKind::Burn => crate::provider::runtime(RuntimeKind::Burn).ok_or_else(|| {
+            anyhow::anyhow!(
+                "--infer-runtime burn needs the `egr-gpu` backend, and this binary does \
+                 not link it (EGR_INFER_RUNTIME=burn). Build with `-p egr-gpu` (or the \
+                 workspace) and run again, or use `--infer-runtime ort`."
+            )
+        })?,
     };
     // The impl must report the runtime it was asked for: a mismatch would make
     // every telemetry line a lie while the numbers looked fine.
@@ -542,7 +553,7 @@ pub fn score_all(
 /// The runtime/model compatibility check happens here, before `open`, so an
 /// unsupported pair fails naming both sides and the supported set instead of
 /// whatever error the constructor would have produced.
-pub(crate) fn open_model(
+pub fn open_model(
     spec: &'static crate::models::registry::ModelSpec,
     kind: RuntimeKind,
 ) -> Result<(Box<dyn Embedder>, LoadTimings)> {
@@ -573,7 +584,7 @@ pub(crate) fn open_model(
 /// embed, so no caller can accidentally route a score into the index (see
 /// [`LoadedScorer`]). The registry's `open_scorer` fn pointer is what a
 /// command calls; this is the mechanism under it.
-pub(crate) fn load_scorer(
+pub fn load_scorer(
     spec: &'static crate::models::registry::ModelSpec,
     kind: RuntimeKind,
 ) -> Result<Box<dyn LoadedScorer>> {

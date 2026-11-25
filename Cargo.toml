@@ -6,24 +6,18 @@ description = "embedding grep: hybrid BM25+vector semantic search over any text 
 
 [dependencies]
 egr-core = { path = "crates/egr-core" }
+egr-gpu = { path = "crates/egr-gpu" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-
-[features]
-# Pass 1 forwards the pre-split feature set unchanged, so the shipped graph is
-# identical until pass 4 moves backend selection to the owning crate.
-default = ["burn-vulkan-full"]
-burn-rt = ["egr-core/burn-rt"]
-burn-vulkan = ["burn-rt", "egr-core/burn-vulkan"]
-burn-vulkan-fused = ["burn-vulkan", "egr-core/burn-vulkan-fused"]
-burn-vulkan-autotuned = ["burn-vulkan", "egr-core/burn-vulkan-autotuned"]
-burn-vulkan-full = ["burn-vulkan-fused", "egr-core/burn-vulkan-full"]
 
 # tests/serve.rs needs to rewrite index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the
 # binary uses, no new dependency.
 [dev-dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
+# tests/serve.rs compares the hash the daemon answered against the local file
+# (the artifact-integrity contract), so the test needs the same hasher.
+blake3 = "1"
 
 [workspace]
 members = ["crates/egr-proto", "crates/egr-core", "crates/egr-daemon", "crates/egr-gpu"]

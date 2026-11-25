@@ -2541,8 +2541,10 @@ name = "egr"
 version = "0.9.1"
 dependencies = [
  "anyhow",
+ "blake3",
  "clap",
  "egr-core",
+ "egr-gpu",
  "rusqlite",
 ]
 
@@ -2552,12 +2554,7 @@ version = "0.9.1"
 dependencies = [
  "anyhow",
  "blake3",
- "burn",
- "burn-wgpu",
  "clap",
- "cubecl",
- "cubecl-environment",
- "cubecl-wgpu",
  "egr-proto",
  "ignore",
  "memmap2",
@@ -2577,6 +2574,18 @@ version = "0.9.1"
 [[package]]
 name = "egr-gpu"
 version = "0.9.1"
+dependencies = [
+ "anyhow",
+ "burn",
+ "burn-wgpu",
+ "cubecl",
+ "cubecl-environment",
+ "cubecl-wgpu",
+ "egr-core",
+ "egr-proto",
+ "ndarray 0.17.2",
+ "tokenizers",
+]
 
 [[package]]
 name = "egr-proto"

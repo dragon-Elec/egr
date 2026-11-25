@@ -10,7 +10,7 @@
 //! on a feature nobody would find. `flex` remains the arm for a machine with no
 //! Vulkan adapter and the explicit CPU/null-test arm. What is NOT allowed is
 //! either one silently standing in for the other: the device is chosen by the
-//! non-panicking probe in [`crate::infer::gpu`], announced on stderr, and an
+//! non-panicking probe in [`crate::gpu`], announced on stderr, and an
 //! explicit `EGR_BURN_DEVICE=vulkan` on a box with no adapter is a named error
 //! (constraint 6) rather than a CPU run labelled GPU.
 //!
@@ -22,38 +22,9 @@
 use anyhow::Result;
 use burn::tensor::Device;
 
-/// A requested Vulkan device on a machine with no usable adapter.
-///
-/// An environment fact (missing/broken ICD; repro `VK_ICD_FILENAMES=/dev/null`),
-/// so no retry fixes it. A distinct type because the DAEMON must reach the same
-/// verdict several frames away: `residents` turns it into a permanent refusal,
-/// else the client is told "scores in-process" for a run that fails there too.
-#[derive(Debug)]
-pub(crate) struct NoAdapter(pub(crate) String);
-
-impl std::fmt::Display for NoAdapter {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            // The DIAGNOSIS only. The remedy travels in [`hint`](Self::hint) so
-            // a daemon round trip does not print it twice (message + `(hint)`),
-            // measured 2026-11-25.
-            "burn was asked for on Vulkan but this machine has no usable Vulkan adapter: {}",
-            self.0
-        )
-    }
-}
-
-impl std::error::Error for NoAdapter {}
-
-impl NoAdapter {
-    /// The remedy for the JSON `hint`, carried on the error so the CLI does not
-    /// mine the message for it.
-    pub(crate) fn hint(&self) -> &'static str {
-        "pass --infer-runtime ort (the judge's own default when no adapter is found), \
-         or set EGR_BURN_DEVICE=flex to run burn on the CPU"
-    }
-}
+// One definition, in core: the CLI and the daemon classify this error type
+// several frames from where it is raised, so both sides must name the same one.
+pub use egr_core::infer::NoAdapter;
 
 /// Where a burn forward runs.
 ///
@@ -110,7 +81,7 @@ impl BurnDevice {
         if !cfg!(feature = "burn-vulkan") {
             return Ok(BurnDevice::Flex);
         }
-        match crate::infer::gpu::probe() {
+        match crate::gpu::probe() {
             Ok(()) => Ok(BurnDevice::Vulkan),
             Err(why) => {
                 if burn_runtime_is_pinned() {
@@ -190,7 +161,7 @@ impl BurnDevice {
                     // `.expect("Unable to acquire wgpu device")` on its own
                     // thread, so a missing adapter is an uncatchable panic and
                     // exit 101 with empty stdout (T4 §2.1).
-                    if let Err(why) = crate::infer::gpu::probe() {
+                    if let Err(why) = crate::gpu::probe() {
                         return Err(anyhow::Error::new(NoAdapter(why)));
                     }
                     // The tune cache MUST be given a home before the first

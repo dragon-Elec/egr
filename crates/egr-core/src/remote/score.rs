@@ -198,7 +198,7 @@ impl RemoteScorer {
                 // Two shapes, and the difference decides the client's advice.
                 // A TRANSIENT refusal (busy, artifacts just staged) really can
                 // be retried or embedded in-process; a PERMANENT one (no
-                // adapter, no burn-rt) fails identically there, so "retry;
+                // adapter, no GPU backend) fails identically there, so "retry;
                 // --no-daemon" would send the caller into the worse failure
                 // (T4 §2.1). The daemon states which via the hint it sends —
                 // `worker.rs` passes the transient string, and

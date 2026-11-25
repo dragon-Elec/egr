@@ -31,6 +31,7 @@ pub mod limits;
 pub mod models;
 pub mod ortenv;
 pub mod potion;
+pub mod provider;
 /// The wire protocol lives in its own crate: it is the only thing both the
 /// client and the daemon must agree on, and it has no dependency heavier than
 /// `anyhow`. `crate::proto::…` keeps resolving through this re-export.

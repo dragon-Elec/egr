@@ -28,7 +28,7 @@ from typing import Any, Never, Sequence, TextIO, cast
 import numpy as np
 import numpy.typing as npt
 
-from . import ceremony, drop as drop_mod, errors, freshness, walk
+from . import ceremony, drop as drop_mod, errors, freshness, quick_run, walk
 from .ceremony import Kind
 from .daemon import Daemon
 from .errors import (
@@ -43,7 +43,7 @@ from .errors import (
     UsageError,
 )
 from .identity import IdentityError, known_model_id
-from .render import parse_detail, render_search_human
+from .render import parse_detail, render_quick_human, render_search_human
 from .search import (
     SearchError,
     SearchIndex,
@@ -886,9 +886,9 @@ def _cmd_quick(
     _check_usize("--per-file", ns.per_file)
     parse_detail(ns.detail)
 
-    _resolve_quick_knobs(ns)
+    slice_words, depth, quota, union_cap = _resolve_quick_knobs(ns)
     judge, judge_explicit = _resolve_judge(ns.judge)
-    _resolve_locator(ns.locator)
+    locator = _resolve_locator(ns.locator)
     _embedder_scope(
         explicit=getattr(ns, "embedder", None),
         judge=judge,
@@ -898,26 +898,52 @@ def _cmd_quick(
         err=err,
     )
 
+    # Constraint 9, and the oracle's order: an empty query is refused before
+    # the tree is touched (`quick::run` bails above `canonical`).
+    if ns.query.strip() == "":
+        raise EmptyQueryError("quick failed: empty query — provide search terms")
     target = Path(ns.path)
     if not target.exists():
         raise CommandError(
             f"path not accessible: {target} — check the path exists and is readable"
         )
-    if ns.query.strip() == "":
-        raise EmptyQueryError("empty query — provide search terms")
 
-    raise UnsupportedError(
-        "quick needs the Python walker/chunker/static/judge lanes, which are not in this tree yet",
-        hint="use the Rust oracle for `quick` until docs/MIGRATION-PYTHON.md steps 1-5 land",
+    opts = quick_run.RunOptions(
+        query=ns.query,
+        target=target,
+        k=ns.k,
+        detail=ns.detail,
+        per_file=ns.per_file,
+        fast=bool(ns.fast),
+        slice_words=slice_words,
+        static_depth=depth,
+        bm25_quota=quota,
+        union_cap=union_cap,
+        judge=judge,
+        judge_explicit=judge_explicit,
+        locator=locator,
+        no_ignore=bool(ns.no_ignore),
+        budget_seconds=ns.budget,
+        max_bytes=ns.max_bytes,
+        embedder=getattr(ns, "embedder", None),
+        quiet=quiet,
     )
+    document = quick_run.run(opts, err=err)
+    if json_mode:
+        out.write(errors.encode_json(document) + "\n")
+    else:
+        out.write(render_quick_human(document, ns.detail))
+    return 0
 
 
-def _resolve_quick_knobs(ns: argparse.Namespace) -> tuple[int, int | None, int | None]:
+def _resolve_quick_knobs(
+    ns: argparse.Namespace,
+) -> tuple[int, int | None, int | None, int | None]:
     """Validate the four ranking knobs with the oracle's messages.
 
-    Returns ``(slice_words, static_depth, bm25_quota)``; ``None`` means
-    ``auto`` (route by query shape). ``union_cap`` is validated and dropped —
-    this front end has no router to consume it yet.
+    Returns ``(slice_words, static_depth, bm25_quota, union_cap)``; ``None``
+    means ``auto`` (route by query shape). The union cap is consumed twice —
+    by the pass-1 census projection and by ``quick_run``'s plan.
     """
     raw_slice = ns.rerank_slice_words
     if raw_slice is None:
@@ -961,7 +987,7 @@ def _resolve_quick_knobs(ns: argparse.Namespace) -> tuple[int, int | None, int |
     quota = _parse_auto_usize(
         "--bm25-quota", ns.bm25_quota, "EGR_BM25_QUOTA", allow_zero=True
     )
-    return raw_slice, depth, quota
+    return raw_slice, depth, quota, union
 
 
 def _parse_auto_usize(

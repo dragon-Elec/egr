@@ -1,0 +1,625 @@
+"""The model-dependent half of `quick`: walk, static leg, BM25 leg, judge.
+
+`pyegr.quick` owns the decision-and-assembly layer (union, per-file cap,
+envelope) and needs no model. This module is the driver that feeds it, in the
+oracle's order (`src/quick/mod.rs`):
+
+1. pass-1 census over the tree, refusing on time/bytes before any body is read;
+2. pass-2 walk + chunk, keeping the skip counters the JSON reports;
+3. potion static scores for EVERY chunk, over the daemon, paged at 64 rows;
+4. a transient in-memory FTS5 leg when the router's quota is non-zero;
+5. `slice_words`, then one batched judge call (hs1 via `Score`, or the
+   configured embedder's cosine as the rollback arm);
+6. `quick.assemble` + `quick.to_json`.
+
+Two boundaries this module keeps:
+
+* **No in-process model.** Stage 1 and the judge are `Daemon.embed` /
+  `Daemon.score` requests. A missing daemon is a typed error naming the
+  socket, never a silent in-process load (the Python front end has no model).
+* **The oracle's float arithmetic.** The static score is a SEQUENTIAL f32 dot
+  of the query vector and a graph-normalized row, and the query vector is
+  re-normalized sequentially (`src/quick/slice.rs`). numpy's pairwise sum
+  lands on the other side of a rounding boundary often enough to move a
+  printed cosine, so the accumulation order is part of the port.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TextIO
+
+import numpy as np
+import numpy.typing as npt
+
+from . import ceremony, walk
+from .budget import Refusal
+from .ceremony import Kind
+from .chunker import chunk
+from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
+from .errors import CommandError, UnsupportedError
+from .identity import IdentityError, model_id_for
+from .index_embed import servable_choice
+from .quick import (
+    MODE_RERANK,
+    QuickChunk,
+    QuickTimings,
+    Rerank,
+    Skips,
+    assemble,
+    slice_words,
+    to_json,
+)
+from .route import UNION_CAP, Overrides, Plan, plan_with
+from .search import fts_query, lexical_hits
+from .wire import PingReply
+
+#: The static filter's registry prefix. `quick` is the only command that loads
+#: it, and the daemon advertises it under this name (`Role::Static`).
+POTION_PREFIX = "potion-code-16m-v2"
+#: The rerank unit's registry prefix (`Role::Scorer`), never an index embedder.
+HS1_PREFIX = "hs-rerank-1"
+#: `potion::POTION_BATCH_ROWS`: rows per forward. Paging at the DAEMON is what
+#: turns 900 chunks into 15 round trips instead of 900.
+STATIC_BATCH_ROWS = 64
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+
+_DETAIL_NAMES = ("paths", "snippet", "full")
+
+
+@dataclass(frozen=True, slots=True)
+class RunOptions:
+    """Everything `quick` resolved at the CLI boundary, already validated."""
+
+    query: str
+    target: Path
+    k: int
+    detail: str
+    per_file: int
+    fast: bool
+    slice_words: int
+    static_depth: int | None
+    bm25_quota: int | None
+    union_cap: int | None
+    judge: str
+    judge_explicit: bool
+    locator: str
+    no_ignore: bool
+    budget_seconds: float
+    max_bytes: int
+    embedder: str | None
+    quiet: bool
+
+
+@dataclass(frozen=True, slots=True)
+class JudgeSeat:
+    """The model that will order the candidates, as `quick.assemble` needs it.
+
+    `kind == "none"` is the stub arm: the oracle SKIPS the rerank for a
+    non-semantic judge (hash noise can only reorder away good static hits), so
+    the run reports `mode: "static-only"` and `judge: null`.
+    """
+
+    kind: str  # "hs1" | "embedder" | "none"
+    model_id: str
+    dim: int
+    name: str
+
+
+def _ms_since(start: float) -> int:
+    """Truncating milliseconds, as `Instant::elapsed().as_millis()`."""
+    return int((time.perf_counter() - start) * 1000)
+
+
+def _refused(exc: Refusal) -> CommandError:
+    """A budget/memory gate is a command failure with its own actionable hint.
+
+    The oracle wraps `quick`'s body in `context("quick failed")`, so the JSON
+    message carries that prefix while the hint stays the gate's remedy.
+    """
+    return CommandError(f"quick failed: {exc.message}", hint=exc.hint)
+
+
+def _daemon_failure(exc: DaemonError, *, doing: str) -> CommandError:
+    return CommandError(f"{doing}: {exc.message}", hint=exc.hint)
+
+
+def _normalize(v: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
+    """Unit-normalize with SEQUENTIAL f32 accumulation (`slice::normalize`)."""
+    acc = np.float32(0.0)
+    for x in v:
+        acc = np.float32(acc + np.float32(x * x))
+    norm = np.float32(np.sqrt(acc))
+    if norm > 0.0:
+        return (v / norm).astype(np.float32, copy=False)
+    return v
+
+
+def _dot(a: npt.NDArray[np.float32], b: npt.NDArray[np.float32]) -> float:
+    """`slice::dot`: sequential f32 multiply-accumulate, not a BLAS dot."""
+    if a.shape[0] != b.shape[0]:
+        raise DaemonProtocol(
+            f"vector width mismatch {a.shape[0]} != {b.shape[0]}",
+            hint="the daemon answered a mixed-width vector; restart it and retry",
+        )
+    acc = np.float32(0.0)
+    for x, y in zip(a, b):
+        acc = np.float32(acc + np.float32(np.float32(x) * np.float32(y)))
+    return float(acc)
+
+
+# ---------------------------------------------------------------------------
+# daemon: identity of the two seats
+# ---------------------------------------------------------------------------
+
+
+def _potion_row(ping: PingReply) -> tuple[str, int] | None:
+    """`(model_id, dim)` for the static filter on the runtime `quick` uses.
+
+    The static seat is ort: an index's vectors are not runtime-keyed, and the
+    oracle's static leg has never had a GPU arm.
+    """
+    for row in ping.servable:
+        if row.runtime == "ort" and row.model_id.startswith(POTION_PREFIX):
+            return row.model_id, int(row.dim)
+    return None
+
+
+def _hs1_model_id(repo_root: Path = _REPO_ROOT) -> str | None:
+    """The judge's hashed identity, or `None` when its artifacts are absent.
+
+    `identity_hs1` hashes the ONNX GRAPH and the tokenizer, not the 160 MB
+    external-data blob: the graph pins the weights and hashing the blob on
+    every `quick` would cost more than the rerank.
+    """
+    raw = os.environ.get("EGR_HS1_DIR")
+    directory = Path(raw) if raw else repo_root / "models" / "hs-rerank-1"
+    try:
+        return model_id_for(directory, "model.onnx", "tokenizer.json", HS1_PREFIX)
+    except IdentityError:
+        return None
+
+
+def _hs1_missing(repo_root: Path = _REPO_ROOT) -> list[str]:
+    raw = os.environ.get("EGR_HS1_DIR")
+    directory = Path(raw) if raw else repo_root / "models" / "hs-rerank-1"
+    return [
+        str(directory / name)
+        for name in ("model.onnx", "model.onnx.data", "tokenizer.json")
+        if not (directory / name).is_file()
+    ]
+
+
+def _embedder_backend(opts: RunOptions) -> str:
+    """The `--judge embedder` backend: flag, then env, then the shipped default."""
+    return opts.embedder or os.environ.get("EGR_EMBEDDER") or "f2llm"
+
+
+def _judge_seat(
+    ping: PingReply, opts: RunOptions, *, err: TextIO
+) -> JudgeSeat:
+    """Resolve the stage-2 model, including the hs1 -> embedder fallback.
+
+    The fallback is the oracle's `judge::open_with`: an UNSTAGED hs1 with no
+    explicit `--judge` downgrades to the configured embedder with one stderr
+    line; an explicit `--judge hs1` fails naming the missing files.
+    """
+    if opts.judge == "hs1":
+        hid = _hs1_model_id()
+        if hid is not None:
+            return JudgeSeat("hs1", hid, 0, HS1_PREFIX)
+        missing = ", ".join(_hs1_missing())
+        if opts.judge_explicit:
+            raise CommandError(
+                "--judge hs1 was requested but its artifacts are missing: "
+                f"{missing} — stage models/hs-rerank-1/ (model.onnx + "
+                "model.onnx.data + tokenizer.json), or run with --judge embedder "
+                "to score with the configured embedder's cosine"
+            )
+        if not opts.quiet:
+            err.write(
+                "note: the default judge (hs1) is not staged — missing "
+                f"{missing}. Falling back to `--judge embedder` (f2llm cosine). "
+                "Stage models/hs-rerank-1/ for the measured-better judge.\n"
+            )
+    backend = _embedder_backend(opts)
+    if backend == "stub":
+        # `CosineJudge::semantic()` is false for a stub id: the oracle skips
+        # the rerank rather than ordering by hash noise.
+        if not opts.quiet:
+            err.write(
+                "note: judge is stub-256 (no semantic model) — ranking by the "
+                "static leg only\n"
+            )
+        return JudgeSeat("none", "stub-256", 0, "stub-256")
+    chosen = servable_choice(backend, ping, "ort")
+    if chosen is None:
+        labels = ", ".join(ping.servable_labels()) or "(none)"
+        raise CommandError(
+            f"daemon serves no '{backend}' on runtime 'ort' for --judge embedder "
+            f"(advertises: {labels})",
+            hint="start a daemon for that model, or pass --judge hs1",
+        )
+    model_id, dim = chosen
+    model_id = str(model_id)
+    return JudgeSeat("embedder", model_id, int(dim), model_id)
+
+
+# ---------------------------------------------------------------------------
+# pass 2 and the legs
+# ---------------------------------------------------------------------------
+
+
+def _retain(
+    target: Path, opts: RunOptions
+) -> tuple[list[QuickChunk], walk.FileStats]:
+    """Pass 2: walk, read, chunk, and count every skip exactly once."""
+    stats = walk.FileStats()
+    chunks: list[QuickChunk] = []
+    for path in walk.collect_files(target, target, stats, opts.no_ignore):
+        loaded = walk.indexable(path, stats)
+        if loaded is None:
+            continue
+        text, _meta = loaded
+        for c in chunk(text):
+            chunks.append(
+                QuickChunk(
+                    path=str(path),
+                    line=c.start_line,
+                    line_end=c.end_line,
+                    body=c.text,
+                )
+            )
+    return chunks, stats
+
+
+def _static_scores(
+    daemon: Daemon,
+    model_id: str,
+    dim: int,
+    query: str,
+    chunks: list[QuickChunk],
+) -> list[tuple[int, float]]:
+    """Score every chunk, one paged embed request per 64 rows.
+
+    Returns `(chunk index, cosine)`. The daemon's graph output is already
+    L2-normalized, so the score is a dot with the normalized query.
+    """
+    qrow = daemon.embed([query], kind="query", model_id=model_id, runtime="ort")
+    if qrow.truncated:
+        raise CommandError(
+            f"the static filter cut the query at its token cap "
+            f"({qrow.truncated} text) — refusing to rank a shortened query",
+            hint="shorten the query, or run the Rust oracle",
+        )
+    qv = _normalize(np.asarray(qrow.vectors[0], dtype=np.float32).reshape(-1))
+    scored: list[tuple[int, float]] = []
+    for start in range(0, len(chunks), STATIC_BATCH_ROWS):
+        page = chunks[start : start + STATIC_BATCH_ROWS]
+        reply = daemon.embed(
+            [c.body for c in page],
+            kind="document",
+            model_id=model_id,
+            runtime="ort",
+        )
+        if reply.truncated:
+            raise CommandError(
+                f"the static filter cut {reply.truncated} chunk(s) at a token "
+                f"cap — potion has no cap, so this daemon is misconfigured",
+                hint="restart the daemon from the potion-capable binary",
+            )
+        if reply.dim != dim:
+            raise DaemonProtocol(
+                f"daemon answered dim {reply.dim}, expected {dim} for {model_id}",
+                hint="stop the daemon (`egr serve --stop`) and retry",
+            )
+        for slot, row in enumerate(reply.vectors):
+            v = np.asarray(row, dtype=np.float32).reshape(-1)
+            scored.append((start + slot, _dot(v, qv)))
+    return scored
+
+
+def _union_order(
+    static_hits: list[tuple[int, float]],
+    bm25_hits: list[tuple[int, float]],
+    union_cap: int,
+) -> list[int]:
+    """The candidate order the judge sees: static first, BM25 while short.
+
+    Same loop as `quick.assemble` (static uncapped, BM25 only while the union
+    is short, one truncation). It lives here because the judge must be handed
+    the union BEFORE `assemble` runs; `tests/test_quick_run.py` pins the two
+    implementations to the same order.
+    """
+    seen: set[int] = set()
+    order: list[int] = []
+    for cid, _score in static_hits:
+        idx = cid - 1
+        if idx not in seen:
+            seen.add(idx)
+            order.append(idx)
+    for cid, _score in bm25_hits:
+        idx = cid - 1
+        fresh = idx not in seen
+        seen.add(idx)
+        if fresh and len(order) < union_cap:
+            order.append(idx)
+    del order[union_cap:]
+    return order
+
+
+def _build_fts(chunks: list[QuickChunk]) -> sqlite3.Connection:
+    """The transient BM25 leg, in `:memory:` and discarded at exit.
+
+    The schema (including the `chunks` table `lexical_hits` JOINs) and the
+    `porter unicode61` tokenizer are copied from `src/quick/fts.rs`; rowids are
+    1-based chunk ordinals, the same convention the static leg uses.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE VIRTUAL TABLE chunks_fts USING fts5(body, tokenize='porter unicode61')"
+    )
+    conn.execute(
+        "CREATE TABLE chunks(id INTEGER PRIMARY KEY, path TEXT NOT NULL, "
+        "start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, mtime INTEGER NOT NULL, "
+        "size INTEGER NOT NULL, hash TEXT NOT NULL)"
+    )
+    conn.executemany(
+        "INSERT INTO chunks(id,path,start_line,end_line,mtime,size,hash) "
+        "VALUES (?,?,?,?,0,0,'')",
+        [(i + 1, c.path, c.line, c.line_end) for i, c in enumerate(chunks)],
+    )
+    conn.executemany(
+        "INSERT INTO chunks_fts(rowid, body) VALUES (?,?)",
+        [(i + 1, c.body) for i, c in enumerate(chunks)],
+    )
+    return conn
+
+
+def _rank_by(order: list[int], scores: list[float]) -> list[int]:
+    """Reorder chunk indexes by score descending; ties keep the union order.
+
+    `sort_by` in Rust is stable and the union order is deterministic, so a
+    Python stable sort over slots is the same permutation.
+    """
+    slots = sorted(range(len(order)), key=lambda slot: -scores[slot])
+    return [order[slot] for slot in slots]
+
+
+def _score_hs1(
+    daemon: Daemon, seat: JudgeSeat, query: str, slices: list[str]
+) -> tuple[list[float], int]:
+    """One batched `Score` request; returns `(logits, round-trip ms)`."""
+    started = time.perf_counter()
+    try:
+        reply = daemon.score(query, slices, model_id=seat.model_id)
+    except DaemonError:
+        raise
+    elapsed = _ms_since(started)
+    if reply.truncated:
+        raise CommandError(
+            f"judge `{seat.name}` cut {reply.truncated} text(s) at the token cap "
+            "it was started with — refusing to rank a truncated query or slice",
+            hint="shorten the query or lower --rerank-slice-words",
+        )
+    return [float(s) for s in reply.scores], elapsed
+
+
+def _score_embedder(
+    daemon: Daemon, seat: JudgeSeat, query: str, slices: list[str], chunks_by_slot: list[QuickChunk]
+) -> tuple[list[float], int]:
+    """The rollback judge: one `[query] + all slices` embed, then cosines.
+
+    `CosineJudge::score` sends the batch in ONE call and normalizes only the
+    query; the documents carry their own graph/ceremony normalization.
+    """
+    kind = Kind.from_model_id(seat.model_id)
+    task = os.environ.get("EGR_QUERY_TASK", "code retrieval")
+    title = os.environ.get("EGR_DOC_TITLE", "file")
+    texts = [ceremony.query(kind, task, query)]
+    texts.extend(
+        ceremony.document(kind, title, c.path, s)
+        for c, s in zip(chunks_by_slot, slices)
+    )
+    started = time.perf_counter()
+    reply = daemon.embed(texts, kind="document", model_id=seat.model_id, runtime="ort")
+    elapsed = _ms_since(started)
+    if reply.truncated:
+        raise CommandError(
+            f"judge `{seat.name}` cut {reply.truncated} text(s) at a token cap — "
+            "refusing to rank a truncated query or slice",
+            hint="shorten the query or lower --rerank-slice-words",
+        )
+    qv = _normalize(np.asarray(reply.vectors[0], dtype=np.float32).reshape(-1))
+    scores = [
+        _dot(np.asarray(row, dtype=np.float32).reshape(-1), qv)
+        for row in reply.vectors[1:]
+    ]
+    return scores, elapsed
+
+
+# ---------------------------------------------------------------------------
+# the run
+# ---------------------------------------------------------------------------
+
+
+def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[str, object]:
+    """Execute one `quick` run and return its `--json` document."""
+    started = time.perf_counter()
+    timings = QuickTimings()
+
+    if opts.locator != "off":
+        raise UnsupportedError(
+            f"--locator {opts.locator} needs the Python locator lane, which is not "
+            "in this tree yet",
+            hint="pass --locator off, or run the Rust oracle for the locator arms",
+        )
+    if opts.detail not in _DETAIL_NAMES:
+        raise CommandError(f"--detail must be paths, snippet or full (got '{opts.detail}')")
+
+    try:
+        target = walk.canonical(opts.target)
+    except walk.WalkError as exc:
+        raise CommandError(
+            str(exc).split(" (os error")[0] + " — check the path exists and is readable",
+            hint="check the path exists and is readable",
+        ) from exc
+
+    # ---- pass 1: census, nothing retained --------------------------------
+    gate_union_cap = opts.union_cap if opts.union_cap is not None else UNION_CAP
+    try:
+        census = walk.census(
+            target,
+            no_ignore=opts.no_ignore,
+            budget_remaining=opts.budget_seconds,
+            max_bytes=opts.max_bytes,
+            rerank=not opts.fast,
+            union_cap=gate_union_cap,
+        )
+        walk.refuse_empty(census)
+    except Refusal as exc:
+        raise _refused(exc) from exc
+    except walk.WalkError as exc:
+        raise CommandError(str(exc)) from exc
+
+    # ---- pass 2: retain + chunk ------------------------------------------
+    t = time.perf_counter()
+    chunks, stats = _retain(target, opts)
+    timings = replace(timings, walk=_ms_since(t))
+    if not chunks:
+        raise CommandError(
+            "quick failed: no text chunks survived the read pass "
+            f"({census.files} files walked, {stats.failed} failed)"
+        )
+
+    plan: Plan = plan_with(
+        opts.query,
+        fast=opts.fast,
+        overrides=Overrides(
+            static_depth=opts.static_depth,
+            bm25_quota=opts.bm25_quota,
+            union_cap=opts.union_cap,
+        ),
+        n_chunks=len(chunks),
+    )
+
+    # ---- daemon: both seats are requests, never an in-process load -------
+    daemon = Daemon.default()
+    try:
+        ping = daemon.ping()
+    except DaemonUnavailable as exc:
+        raise CommandError(
+            f"no daemon for `quick`: {exc.message}",
+            hint="start one with `egr serve --detach`, or run the Rust oracle",
+        ) from exc
+    except DaemonError as exc:
+        raise CommandError(exc.message, hint=exc.hint) from exc
+
+    potion = _potion_row(ping)
+    if potion is None:
+        labels = ", ".join(ping.servable_labels()) or "(none advertised)"
+        raise CommandError(
+            f"quick needs the '{POTION_PREFIX}' static filter and the daemon at "
+            f"{daemon.socket_path} does not advertise it (advertises: {labels})",
+            hint="start the potion-capable daemon, or run the Rust oracle",
+        )
+    potion_id, potion_dim = potion
+
+    # ---- static leg -------------------------------------------------------
+    t = time.perf_counter()
+    try:
+        scored = _static_scores(daemon, potion_id, potion_dim, opts.query, chunks)
+    except DaemonError as exc:
+        raise _daemon_failure(exc, doing="static filter failed") from exc
+    timings = replace(timings, static=_ms_since(t))
+    depth = min(plan.static_depth, len(scored))
+    ranked = sorted(scored, key=lambda pair: (-pair[1], pair[0]))[:depth]
+    static_hits: list[tuple[int, float]] = [(idx + 1, score) for idx, score in ranked]
+
+    # ---- transient BM25 leg ----------------------------------------------
+    t = time.perf_counter()
+    fts_q = fts_query(opts.query)
+    bm25_hits: list[tuple[int, float]] = []
+    if plan.bm25_quota > 0:
+        conn = _build_fts(chunks)
+        try:
+            bm25_hits = lexical_hits(conn, fts_q, plan.bm25_quota)
+        finally:
+            conn.close()
+    timings = replace(timings, fts=_ms_since(t))
+
+    order = _union_order(static_hits, bm25_hits, plan.union_cap)
+    slices = [slice_words(chunks[i].body, opts.slice_words) for i in order]
+
+    # ---- stage 2: the judge ----------------------------------------------
+    t = time.perf_counter()
+    rerank = Rerank()
+    if plan.rerank:
+        try:
+            seat = _judge_seat(ping, opts, err=err)
+        except DaemonError as exc:
+            raise _daemon_failure(exc, doing="judge resolution failed") from exc
+        if seat.kind != "none" and order:
+            try:
+                if seat.kind == "hs1":
+                    scores, judge_ms = _score_hs1(daemon, seat, opts.query, slices)
+                    source = "rerank"
+                else:
+                    scores, judge_ms = _score_embedder(
+                        daemon, seat, opts.query, slices, [chunks[i] for i in order]
+                    )
+                    source = "rerank_cosine"
+            except DaemonError as exc:
+                raise _daemon_failure(exc, doing="judge failed") from exc
+            if len(scores) != len(slices):
+                raise DaemonProtocol(
+                    f"judge `{seat.name}` returned {len(scores)} scores for "
+                    f"{len(slices)} candidates",
+                    hint="this is a daemon bug; restart it and retry",
+                )
+            ordered = _rank_by(order, scores)
+            rerank = Rerank(
+                order=tuple(ordered),
+                scores={order[slot]: scores[slot] for slot in range(len(order))},
+                mode=MODE_RERANK,
+                judge=seat.name,
+                judge_source=source,
+                pairs=len(slices),
+            )
+            timings = replace(
+                timings,
+                judge=judge_ms,
+                daemon=judge_ms,
+                via_daemon=True,
+                judge_pairs=len(slices),
+            )
+    timings = replace(timings, rerank=_ms_since(t))
+
+    outcome = assemble(
+        chunks=chunks,
+        static_hits=static_hits,
+        bm25_hits=bm25_hits,
+        plan=plan,
+        fts_q=fts_q,
+        k=opts.k,
+        est_chunks=census.est_chunks,
+        per_file=opts.per_file,
+        rerank=rerank,
+        skips=Skips(
+            binary=stats.binary,
+            too_big=stats.too_big,
+            non_utf8=stats.non_utf8,
+            failed=stats.failed,
+        ),
+        timings=replace(timings, total=_ms_since(started)),
+        locator=None,
+    )
+    return to_json(outcome, query=opts.query, k=opts.k, detail=opts.detail)
+
+
+__all__ = ["JudgeSeat", "RunOptions", "run"]

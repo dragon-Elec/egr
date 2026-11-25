@@ -47,7 +47,9 @@ def test_dry_run_matches_the_oracle(extra: list[str]) -> None:
     ours = _run(
         [sys.executable, "-m", "pyegr.cli", "index", "--dry-run", str(CORPUS), "--json", *extra]
     )
-    theirs = _run([_binary(), "index", "--dry-run", str(CORPUS), "--json", *extra])
+    exe = _binary()
+    assert exe is not None  # the skipif above guarantees it
+    theirs = _run([exe, "index", "--dry-run", str(CORPUS), "--json", *extra])
 
     assert list(ours) == list(theirs), f"key order differs: {list(ours)} vs {list(theirs)}"
     assert ours["timings_ms"].keys() == theirs["timings_ms"].keys()

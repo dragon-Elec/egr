@@ -101,8 +101,10 @@ def test_model_id_matches_the_binary() -> None:
     # `index --dry-run` is the cheapest command that reports the identity: it
     # hashes without loading a model. `status` only names a model for an index
     # that already exists.
+    exe = _binary()
+    assert exe is not None  # the skipif above guarantees it
     out = subprocess.run(
-        [_binary(), "--embedder", "f2llm", "index", "--dry-run", "probe/corpus", "--json"],
+        [exe, "--embedder", "f2llm", "index", "--dry-run", "probe/corpus", "--json"],
         capture_output=True, text=True, timeout=300, cwd=REPO,
     )
     assert out.returncode == 0, out.stderr

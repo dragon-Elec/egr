@@ -114,6 +114,29 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 - **Comment the *why*, cite the spec section, record measurements.** A comment
   that restates the code is noise; one recording "measured 4.2×, here is how"
   prevents a regression.
+- **Comments are TERSE and DENSE: telegraphic lines, numbers over adjectives.**
+  (Ray, 2026-11-25.) A comment earns its lines by carrying facts the code cannot
+  — a measurement, a trap, a rejected alternative — and pays for them in as few
+  words as possible. No narrating what the next line does, no "this is
+  important", no story arc. Cut every sentence that survives deleting its
+  adjectives.
+  ```rust
+  // BAD — 40 words, one fact, restates the code
+  // We need to be careful here because the environment may have been set up
+  // already by the time the device gets created, which would mean that our
+  // configuration is silently ignored and the cache ends up somewhere else.
+  if !Config::try_set(cfg) { ... }
+
+  // GOOD — 18 words, three facts: the order, the trap, the measurement
+  // Must precede device creation: on_loaded() re-applies its own defaults and
+  // silently ignores set_root. Measured: cache landed in target/, 2.86 s cold.
+  if !Config::try_set(cfg) { ... }
+  ```
+  Long reasoning belongs in `AGENTS.md`, `SPEC.md` or a `bench/` report, which
+  are read once and searched; a code comment is read on every scroll. If a
+  comment needs a paragraph, the paragraph is a doc and the comment is a pointer.
+  Corollary: a terse comment that omits the *number* is worse than a wordy one
+  that includes it — density, not brevity, is the goal.
 
 ## Rust practices
 

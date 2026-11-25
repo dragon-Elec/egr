@@ -257,7 +257,7 @@
     "docs/api.md",
     "tests/cache_test.rs"
    ],
-   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
    "exit": {
     "mine": 0,
     "oracle": 0
@@ -537,7 +537,7 @@
     "scraper.py",
     "ops/deploy.sh"
    ],
-   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
    "exit": {
     "mine": 0,
     "oracle": 0
@@ -1098,7 +1098,7 @@
     "tests/cache_test.rs",
     "docs/faq.md"
    ],
-   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
    "exit": {
     "mine": 0,
     "oracle": 0
@@ -1138,7 +1138,7 @@
     "tests/slug_test.rs",
     "docs/faq.md"
    ],
-   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
    "exit": {
     "mine": 0,
     "oracle": 0
@@ -1456,7 +1456,7 @@
     "data/metrics.csv",
     "bundle.min.js"
    ],
-   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
    "exit": {
     "mine": 0,
     "oracle": 0

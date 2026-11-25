@@ -41,7 +41,6 @@ pub(crate) fn probe() -> Result<(), String> {
     PROBE.get_or_init(probe_uncached).clone()
 }
 
-#[cfg(feature = "burn-vulkan")]
 fn probe_uncached() -> Result<(), String> {
     // The `wgpu` this crate compiles is the one cubecl links (`pub use wgpu`),
     // so this list is the list cubecl will see — not a second opinion about
@@ -90,7 +89,6 @@ fn probe_uncached() -> Result<(), String> {
 /// the loop runs once. A `Pending` result would spin — bounded here by a
 /// yield, which is enough because there is no executor that could ever wake a
 /// no-op waker, and a hang is a worse failure than a wrong fallback.
-#[cfg(feature = "burn-vulkan")]
 fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     use std::task::{Context, Poll};
     let mut fut = std::pin::pin!(fut);
@@ -103,7 +101,9 @@ fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     }
 }
 
-#[cfg(not(feature = "burn-vulkan"))]
+// The "backend not compiled" arm is unreachable: burn is a
+// plain dependency of this crate.
+#[cfg(any())]
 fn probe_uncached() -> Result<(), String> {
     Err("this binary has no `burn-vulkan` feature, so it has no GPU arm".to_string())
 }
@@ -135,7 +135,6 @@ mod tests {
     /// machine whose driver works — that is the silent-CPU regression the flip
     /// exists to avoid. Conditional on the box: a machine with no adapter
     /// legitimately answers false, and `docs/REPORT-T4.md` records that case.
-    #[cfg(feature = "burn-vulkan")]
     #[test]
     fn a_vulkan_build_reports_a_usable_adapter_on_this_box() {
         if probe().is_err() {

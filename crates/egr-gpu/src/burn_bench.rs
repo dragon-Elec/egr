@@ -24,13 +24,11 @@
 //!     be compared at cosine >= 0.999. Fusion must change launch count, never
 //!     arithmetic.
 
-#[cfg(feature = "burn-rt")]
 use anyhow::{Context, Result};
 
 /// Default shapes the benchmark runs when `EGR_BENCH_SHAPES` is unset. 32x160 is
 /// the shape egr actually issues for a quick query batch; 32x700 is an indexing
 /// batch; 8x700 a small one.
-#[cfg(feature = "burn-rt")]
 const SHAPES: &[(usize, usize)] = &[(32, 160), (32, 700), (8, 700)];
 
 /// Shape list override: `EGR_BENCH_SHAPES="28:160,64:160,128:160"`.
@@ -42,7 +40,6 @@ const SHAPES: &[(usize, usize)] = &[(32, 160), (32, 700), (8, 700)];
 /// TRUE slice count — neither can be reached by editing a const for every
 /// trial. Invalid entries are refused rather than silently skipped: a typo in
 /// a sweep list must not read as a shape that produced no row.
-#[cfg(feature = "burn-rt")]
 fn bench_shapes() -> Result<Vec<(usize, usize)>> {
     let Ok(raw) = std::env::var("EGR_BENCH_SHAPES") else {
         return Ok(SHAPES.to_vec());
@@ -77,7 +74,6 @@ fn bench_shapes() -> Result<Vec<(usize, usize)>> {
     Ok(out)
 }
 
-#[cfg(feature = "burn-rt")]
 pub(crate) fn gemma_bench(json: bool) -> Result<()> {
     use crate::infer::RuntimeKind;
 
@@ -184,7 +180,6 @@ pub(crate) fn gemma_bench(json: bool) -> Result<()> {
 /// Ids, not characters, are what the shapes are really about; a word-per-token
 /// approximation is enough to land near `seq` tokens and is identical in both
 /// builds, which is what the comparison needs.
-#[cfg(feature = "burn-rt")]
 fn fixed_texts(rows: usize, seq: usize) -> Vec<String> {
     let body = "token ".repeat(seq);
     let text = format!("title: bench | text: {body}");

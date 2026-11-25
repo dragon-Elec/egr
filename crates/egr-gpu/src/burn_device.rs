@@ -78,7 +78,7 @@ impl BurnDevice {
     /// `announce` prevents. An unpinned caller falls back to flex and says so
     /// on stderr (`--quiet` suppresses).
     fn default_device() -> Result<Self> {
-        if !cfg!(feature = "burn-vulkan") {
+        if !true {
             return Ok(BurnDevice::Flex);
         }
         match crate::gpu::probe() {
@@ -124,9 +124,9 @@ impl BurnDevice {
         // which every GPU build enables.
         let gpu = match (
             self,
-            cfg!(feature = "burn-vulkan"),
-            cfg!(feature = "burn-vulkan-fused"),
-            cfg!(feature = "burn-vulkan-autotuned"),
+            true,
+            true,
+            true,
         ) {
             (BurnDevice::Vulkan, true, false, false) => "vulkan (GPU, fusion off)".to_string(),
             (BurnDevice::Vulkan, true, true, false) => "vulkan (fused GPU, autotune off)".to_string(),
@@ -155,7 +155,6 @@ impl BurnDevice {
         match self {
             BurnDevice::Flex => Ok(Device::flex()),
             BurnDevice::Vulkan => {
-                #[cfg(feature = "burn-vulkan")]
                 {
                     // Probe BEFORE the device exists: cubecl's init does
                     // `.expect("Unable to acquire wgpu device")` on its own
@@ -175,7 +174,9 @@ impl BurnDevice {
                     init_tune_cache();
                     Ok(Device::vulkan(Default::default()))
                 }
-                #[cfg(not(feature = "burn-vulkan"))]
+                // The "backend not compiled" arm is unreachable: burn is a
+                // plain dependency of this crate.
+                #[cfg(any())]
                 {
                     // Not linked in at all on a flex build, so a request for it
                     // must fail loudly rather than fall back to CPU and produce
@@ -192,7 +193,6 @@ impl BurnDevice {
     }
 }
 
-#[cfg(feature = "burn-vulkan")]
 mod tune_cache {
     use std::sync::Once;
 
@@ -279,7 +279,6 @@ mod tune_cache {
     }
 }
 
-#[cfg(feature = "burn-vulkan")]
 use tune_cache::init as init_tune_cache;
 
 /// Did this process NAME burn (`--infer-runtime burn` / `EGR_INFER_RUNTIME=burn`)?

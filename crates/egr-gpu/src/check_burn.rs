@@ -15,11 +15,9 @@
 //!     quantization error. Reported, exit 0; a regression is still visible as a
 //!     number. (`bench/f2llm-burn/README.md` has the full ledger.)
 
-#[cfg(feature = "burn-rt")]
 use anyhow::Context;
 use anyhow::Result;
 
-#[cfg(feature = "burn-rt")]
 fn format_vec(v: &[f32]) -> String {
     let mut s = String::from("[");
     for (i, x) in v.iter().enumerate() {
@@ -41,7 +39,9 @@ pub fn check_burn(mode: &str, json: bool) -> Result<()> {
         "--check-burn supports `vs-ort`, `vs-ref` (f2llm) and `gemma-vs-ort`, \
          `gemma-vs-port`, `gemma-bench` (gemma) — got '{mode}'"
     );
-    #[cfg(not(feature = "burn-rt"))]
+    // The "backend not compiled" arm is unreachable: burn is a
+    // plain dependency of this crate.
+    #[cfg(any())]
     {
         // `json` is read only on the feature path; the refusal is the same
         // envelope either way, so the parameter stays named.
@@ -51,7 +51,6 @@ pub fn check_burn(mode: &str, json: bool) -> Result<()> {
              one was not. Rebuild with `cargo build --release --features burn-rt`."
         );
     }
-    #[cfg(feature = "burn-rt")]
     {
         use crate::infer::RuntimeKind;
 
@@ -405,7 +404,6 @@ pub fn check_burn(mode: &str, json: bool) -> Result<()> {
 ///     is a LOUD skip with exit 0 and an explicit message: the file is produced
 ///     by another lane, and a gate that silently does nothing is worse than no
 ///     gate (constraint 6).
-#[cfg(feature = "burn-rt")]
 fn check_burn_gemma(mode: &str, json: bool) -> Result<()> {
     use crate::infer::RuntimeKind;
 
@@ -484,7 +482,6 @@ fn check_burn_gemma(mode: &str, json: bool) -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "burn-rt")]
 fn check_burn_gemma_vs_port(texts: &[String], json: bool) -> Result<()> {
     use anyhow::Context;
 
@@ -595,7 +592,6 @@ fn check_burn_gemma_vs_port(texts: &[String], json: bool) -> Result<()> {
 /// The probe corpus as gate input: first chunk per file, sorted, capped — the
 /// same selection the f2llm gate uses, so the two models are compared on
 /// identical text.
-#[cfg(feature = "burn-rt")]
 fn probe_texts() -> Result<Vec<String>> {
     let corpus = std::path::Path::new(egr_core::REPO_ROOT).join("probe/corpus");
     let mut texts: Vec<String> = Vec::new();
@@ -641,7 +637,6 @@ fn probe_texts() -> Result<Vec<String>> {
 }
 
 /// Peak RSS in MB. One reader, used by every arm of every gate.
-#[cfg(feature = "burn-rt")]
 pub(super) fn check_burn_hwm_mb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()

@@ -21,14 +21,3 @@ burn-wgpu = { version = "0.22.1", default-features = false, features = ["std", "
 cubecl-environment = { version = "0.11.4", default-features = false, features = ["std"] }
 cubecl = { version = "0.11.4", default-features = false }
 cubecl-wgpu = { version = "0.11.4", default-features = false }
-
-[features]
-# Staging only: the moved code still carries `cfg(feature = "burn-rt")` /
-# `cfg(feature = "burn-vulkan")` attributes from the pre-split crate. Both are
-# on by default here, so the code compiles verbatim; pass 4 strips the
-# attributes and deletes these.
-default = ["burn-rt", "burn-vulkan", "burn-vulkan-fused", "burn-vulkan-autotuned"]
-burn-rt = []
-burn-vulkan = []
-burn-vulkan-fused = []
-burn-vulkan-autotuned = []

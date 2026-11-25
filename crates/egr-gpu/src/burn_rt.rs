@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(BurnDevice::parse(""), None);
         // On a build without the feature, asking for vulkan must be a loud
         // error naming the build flag, not a silent flex fallback.
-        if !cfg!(feature = "burn-vulkan") {
+        if !true {
             let err = BurnDevice::Vulkan
                 .device()
                 .err()

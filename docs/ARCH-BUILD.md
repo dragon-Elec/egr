@@ -76,6 +76,35 @@ Rules that follow from it:
 Steps 1-3 are pure build work and change nothing observable. Step 4 changes
 packaging. Step 5 is the port.
 
+## Landed 2026-11-25: the five-crate split
+
+What exists now (branch `fix/split`), and how it differs from the target above:
+
+```
+egr-proto   wire types + frame codec          (anyhow only)
+   |
+egr-core    chunker, ceremony, store, search, quick, commands, daemon
+   |        supervisor, remote client, registry metadata, ort models
+   +--> egr-gpu   burn + CubeCL: the judge, gemma-on-burn, safetensors
+   |
+  egr       argv + dispatch, links core + gpu, installs the backend
+```
+
+- **`egr-daemon` is still a placeholder.** Ort models are still inside
+  `egr-core`, because `egr serve` lives in the binary and `quick`'s potion leg
+  and `check_burn` construct ort sessions directly. Moving them means the
+  daemon owns `serve`, which changes CLI behaviour; that is the next pass, not
+  a pure move.
+- **`burn-vulkan-full` no longer exists as a feature.** The GPU family is a
+  plain dependency of `egr-gpu`; the backend is chosen by building `-p egr-gpu`.
+  No crate in this workspace declares any feature now.
+- **Python is not yet the front end.** `pyegr/` exists and the port order is in
+  `docs/MIGRATION-PYTHON.md`; the binary in this workspace is still the oracle.
+- **The static-link relink remains.** `egr` links `egr-gpu`, so an argv edit
+  still relinks a binary containing the CUDA-free Vulkan stack. Killing that
+  needs the front end to stop linking the model crates, which is the two-daemon
+  shape above.
+
 ## What this costs
 
 Two daemons instead of one, so a `quick` call may need both sockets alive: the

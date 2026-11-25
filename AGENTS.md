@@ -572,13 +572,18 @@ the start — a reading from two minutes ago says nothing about a compile that i
 mid-flight. **Kill and diagnose anything whose log stops advancing for 2
 minutes**; a wedged process looks identical to a working one from inside the lane.
 
-- **`CARGO_BUILD_JOBS` defaults to 2, and is not a knob to leave at 1.**
-  Single-job builds of this tree take 20+ minutes; Ray has called that out more
-  than once. Pick the number by arithmetic on `free -m`'s AVAILABLE figure:
-  `jobs = clamp(1, 4, (avail_mb - 800) / 1200)`. With 3-4.5 GB available that is
-  **2** (two `egr`-crate rustcs ≈ 2.3 GB); at 6 GB it is 4; drop to 1 ONLY below
-  ~2.4 GB. A build that uses 1.3 GB while 3.5 GB sits idle is a scheduling bug,
-  not caution.
+- **A build uses the RAM that is free, not a cautious default.** (Ray,
+  2026-11-25, twice: "eat the ram during build", "every build must consume
+  maximum ram to get the build done faster".) `jobs = min(physical_cores,
+  (avail_mb - 800) / 1200)` — one job per ~1.2 GB of `egr`-crate rustc, with
+  ~800 MB kept back for the desktop. At 3.7 GB available that is 2-3 jobs, at
+  6 GB it is 4, and 1 is only for under ~2.4 GB. A build that uses 1.3 GB while
+  3.5 GB sits idle is a scheduling bug, not caution.
+- **No build at all while the architecture work is open.** Until the workspace
+  split and the build-optimisation pass land, a lane verifies with
+  `cargo check` (a few seconds) and reports anything it could not verify without
+  a full build. Release builds are the thing being fixed; paying 302 s to prove a
+  registry entry is the behaviour under repair.
 - **The sentinel's `--ceiling-ram` is a RESERVE, and it defaults to 2.5 GiB**
   (2026-11-24). It is how much system RAM is kept AVAILABLE for everything else;
   the child may use everything above it, and the start line now prints that

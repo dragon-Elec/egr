@@ -843,9 +843,12 @@ def _cmd_verify(
             stale="deleted",
         )
     except OSError as exc:
+        # An unreadable file says nothing about the citation's truth, so it is a
+        # command failure (exit 1), never `deleted`. Wording mirrors the oracle.
+        reason = f"{exc.strerror} (os error {exc.errno})"
         raise CommandError(
-            f"cannot read {path} — the citation cannot be checked: {exc.strerror}",
-            hint="check the file is readable (permissions/IO), then retry",
+            f"cannot read {path} — the citation cannot be checked: {reason}",
+            hint=f"the citation cannot be checked: {reason}",
         ) from exc
     else:
         verdict = _verdict_in_bytes(raw, quote, requested_line)
@@ -1202,14 +1205,24 @@ def _check_usize(flag: str, value: int) -> None:
 
 
 def _citation_is_well_formed(value: str) -> bool:
+    """``PATH:LINE`` where LINE parses as ``usize``, like the oracle's dispatch.
+
+    Rust's ``usize::from_str`` accepts a leading ``+`` and surrounding spaces
+    and rejects ``-1`` and non-digits; the oracle turns all of those into the
+    same exit-2 citation error, so this does too. ``str.isdigit`` alone would
+    accept non-ASCII digits, hence the ``isascii`` guard.
+    """
     head, sep, tail = value.rpartition(":")
     if not sep or not head:
         return False
-    try:
-        int(tail.strip())
-    except ValueError:
+    digits = tail.strip()
+    if digits.startswith("+"):
+        digits = digits[1:]
+    if not (digits.isascii() and digits.isdigit()):
         return False
-    return True
+    # A line number past usize is a parse failure in the oracle's dispatch, so
+    # it is the same usage error rather than a citation past EOF.
+    return int(digits) <= 2**64 - 1
 
 
 def _as_int(value: str) -> Any:

@@ -1,0 +1,79 @@
+[
+ {
+  "case": "good",
+  "citation": "alpha.txt:3",
+  "quote": "the needle is here",
+  "exit": 0,
+  "stdout": "{\"found\":true,\"byte_offset\":29,\"line\":3,\"crlf\":false,\"stale\":\"fresh\"}\n"
+ },
+ {
+  "case": "stale",
+  "citation": "alpha.txt:3",
+  "quote": "the needle is here",
+  "exit": 0,
+  "stdout": "{\"found\":true,\"byte_offset\":29,\"line\":3,\"crlf\":false,\"stale\":\"changed\"}\n"
+ },
+ {
+  "case": "deleted",
+  "citation": "gone.txt:1",
+  "quote": "x",
+  "exit": 0,
+  "stdout": "{\"found\":false,\"byte_offset\":null,\"line\":null,\"crlf\":false,\"stale\":\"deleted\"}\n"
+ },
+ {
+  "case": "past_eof",
+  "citation": "alpha.txt:999",
+  "quote": "needle",
+  "exit": 0,
+  "stdout": "{\"found\":false,\"byte_offset\":null,\"line\":null,\"crlf\":false,\"stale\":\"fresh\"}\n"
+ },
+ {
+  "case": "not_found",
+  "citation": "alpha.txt:3",
+  "quote": "no such words",
+  "exit": 0,
+  "stdout": "{\"found\":false,\"byte_offset\":null,\"line\":null,\"crlf\":false,\"stale\":\"fresh\"}\n"
+ },
+ {
+  "case": "crlf",
+  "citation": "crlf.txt:2",
+  "quote": "crlfneedle",
+  "exit": 0,
+  "stdout": "{\"found\":true,\"byte_offset\":18,\"line\":2,\"crlf\":true,\"stale\":\"fresh\"}\n"
+ },
+ {
+  "case": "unreadable",
+  "citation": "alpha.txt:3",
+  "quote": "needle",
+  "exit": 1,
+  "stdout": "{\"error\":{\"message\":\"cannot read /tmp/opencode/egr-citation/fresh/tree/alpha.txt \u2014 the citation cannot be checked: Permission denied (os error 13)\",\"hint\":\"the citation cannot be checked: Permission denied (os error 13)\"}}\n"
+ },
+ {
+  "case": "malformed_path",
+  "citation": "alpha.txt",
+  "quote": "x",
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"verify needs a PATH:LINE citation (got 'alpha.txt') \u2014 e.g. src/main.rs:42\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n"
+ },
+ {
+  "case": "malformed_line",
+  "citation": "alpha.txt:abc",
+  "quote": "x",
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"verify needs a PATH:LINE citation (got 'alpha.txt:abc') \u2014 e.g. src/main.rs:42\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n"
+ },
+ {
+  "case": "malformed_negative",
+  "citation": "alpha.txt:-1",
+  "quote": "x",
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"verify needs a PATH:LINE citation (got 'alpha.txt:-1') \u2014 e.g. src/main.rs:42\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n"
+ },
+ {
+  "case": "malformed_huge",
+  "citation": "alpha.txt:99999999999999999999999999",
+  "quote": "x",
+  "exit": 2,
+  "stdout": "{\"error\":{\"message\":\"verify needs a PATH:LINE citation (got 'alpha.txt:99999999999999999999999999') \u2014 e.g. src/main.rs:42\",\"hint\":\"fix the arguments; see `egr --help`\"}}\n"
+ }
+]

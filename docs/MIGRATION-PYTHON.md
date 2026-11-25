@@ -1,0 +1,77 @@
+# Migration: Python owns egr, Rust owns inference
+
+Ray, 2026-11-25: "move everything to Python, keep only what really has to be in
+Rust."
+
+This is the plan. It is ordered so every step is verifiable against the current
+binary, which stays as the oracle until the port is done.
+
+---
+
+## What stays Rust, and nothing else
+
+| piece | stays Rust | why |
+|---|---|---|
+| model load and forward pass (ort, burn, cubecl) | **yes** | the only code that needs these crates |
+| the daemon that holds them and serves over a socket | **yes** | same |
+| a vector-scan kernel, *if measured necessary* | maybe, PyO3 | the only hot path Python cannot reach parity on (see risk 1) |
+
+Everything else moves: CLI, argument parsing, tree walk, chunker, ceremony,
+SQLite store, FTS5, vector file, RRF fusion, `search`, `quick` orchestration,
+`index`, `status`, `drop`, `verify`, `--dry-run`, the MCP wrapper.
+
+Expected Rust surface afterwards: about 2-3k lines (`src/infer/`, `src/models/`,
+`src/daemon/`, `src/proto/`). Expected Python: 5-7k lines.
+
+## Order, each step gated on identical output
+
+The oracle is the current `egr` binary at HEAD. Every layer is ported, then both
+run on the same input and the outputs are compared byte for byte. A layer is done
+when the comparison is exact, or when a difference is explained and accepted on
+purpose.
+
+1. **Chunker.** `python -m egr.chunker` over `probe/corpus` and `src/`, emitting
+   `(path, start_line, end_line, text)`. Gate: byte-identical chunk text and
+   boundaries. This is the highest-risk port because every measurement in the
+   repo depends on it.
+2. **Ceremony.** Query and document text, plus the digest. Gate: identical
+   strings for both `--doc-title` settings, and a digest that changes exactly
+   when the Rust one does.
+3. **Store.** SQLite schema, FTS5 index, `vectors.bin` (EGR2). Gate: a store
+   written by Python opens in Rust and vice versa, and a search over it returns
+   the same rows.
+4. **Search.** Vector scan, BM25 leg, RRF fusion, per-file cap. Gate: identical
+   hit lists on the probe and CoREB.
+5. **`quick` orchestration.** Walk, static call to the daemon, union, slices,
+   judge call, render. Gate: 45/48 found and 36/48 top-1 on the probe, 112/120 on
+   CoREB, same hits in the same order.
+6. **CLI surface.** Every verb, flag, exit code and JSON envelope, including the
+   error contract. Gate: the CLI contract tests in `src/commands/*_tests.rs` are
+   ported to pytest and pass.
+
+Each step lands as one commit, in this order, with the Rust code it replaces
+deleted in the same commit or the next one.
+
+## Risks, named
+
+**Warm `search` latency.** Rust does the int8 scan at 4-6 ms. numpy on the same
+data is slower: int8 dot products do not vectorise as well, and mmap plus numpy
+adds overhead. This is the one place where a thin PyO3 kernel may be justified.
+Measure before deciding; do not assume.
+
+**Start-up.** A Python process costs 25-40 ms before it does anything. `quick`
+runs at 300-600 ms, so this is noise there. `search` at 6 ms becomes 30-45 ms,
+which is a visible regression. That is risk 1 again, with a different cause.
+
+**Two chunkers.** Forbidden. The moment Python chunks and Rust also chunks, the
+numbers stop meaning anything. Port the chunker first and delete the Rust one, or
+have the daemon chunk for both paths.
+
+**Losing the oracle.** The Rust binary must keep building until the port is
+verified. Do not delete `src/` wholesale before the equivalence gates pass.
+
+## What this buys
+
+The 302 s edit loop becomes zero for everything except the daemon. That daemon
+changes when models, runtimes or kernels change, which is rare. The 5-minute wall
+would stop being part of daily work.

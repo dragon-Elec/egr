@@ -16,6 +16,23 @@ is the cost that mattered and the artifact count was never worth it.
 An MCP wrapper (FastMCP over stdio) lives in `egr-mcp/` and is a thin subprocess
 shim over `egr --json`.
 
+**The target shape is Python-first: a Python tool with a Rust inference daemon.**
+(Ray, 2026-11-25, in these words: "move everything to Python, keep only what
+really has to be in Rust.") Today the tree is still Rust-heavy; it is being ported
+layer by layer against the current binary as the oracle, and the order plus the
+gates are in `docs/MIGRATION-PYTHON.md`. Do not add new non-inference code in
+Rust. Do not propose a Rust rewrite of something that already works; do not defend
+a language choice on principle.
+
+Why: build time, not taste. A one-file edit costs **302 s** under the shipped
+`--release` profile (thin LTO over a 178 MB binary) and **4.8 s** for `cargo
+check`. Every hour of work pays that. The Rust daemon keeps the models and
+changes rarely; everything else should be Python, where a change costs nothing.
+
+What Rust keeps, and nothing else: model load and forward passes (ort, burn,
+cubecl), the daemon that holds them, the wire protocol, and — only if measured
+necessary — a vector-scan kernel exposed through PyO3.
+
 Models come from a **registry** (`src/models/registry.rs`) with two independent
 axes: which model (`f2llm-80m-q8` default, `gemma-2-q8` quality) and which
 runtime (`ort`, or `burn` behind a Cargo feature). Adding a model is one table

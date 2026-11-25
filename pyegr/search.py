@@ -9,13 +9,13 @@ Scope of this port:
   * weighted RRF (K=60, leg weights 0..=4) and the per-file cap with backfill;
   * the `--detail` ladder: `paths`, `snippet` (`pyegr.snippet`) and `full`;
   * `--path` scoping, applied to BOTH legs before fusion, like `cmd_search`;
-  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`, `match`
-    and `body`.
+  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`, `match`,
+    `body`, and the `timings_ms` stage split.
 
 Not ported, deliberately: freshness (`stale`/`indexed_mtime`, added by the CLI
-layer), the daemon client, stage timings, and the CLI envelope. A caller that
-needs a query vector supplies one; `pyegr.stub_embedder` reproduces the
-oracle's stub backend so parity is checkable without a model.
+layer), the daemon client's socket-cost counters, and the CLI envelope. A
+caller that needs a query vector supplies one; `pyegr.stub_embedder` reproduces
+the oracle's stub backend so parity is checkable without a model.
 
 `cosine_source` belongs to the `quick` JSON, not `search`'s: `search` emits
 `cosine` as the vector leg's score and no provenance key. The field here names
@@ -23,6 +23,7 @@ the leg anyway, because a reader of the dataclass needs it.
 """
 
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Self, Sequence
@@ -186,6 +187,11 @@ def normalize_query(q: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
     return q
 
 
+def _elapsed_ms(start: float) -> int:
+    """Truncating milliseconds, as `Instant::elapsed().as_millis()`."""
+    return int((time.perf_counter() - start) * 1000)
+
+
 def _scan_scoped(
     vi: VectorIndex, q: npt.NDArray[np.float32], fetch: int, allowed: set[int]
 ) -> list[tuple[int, float]]:
@@ -295,6 +301,51 @@ def per_file_cap(
 
 
 @dataclass(frozen=True, slots=True)
+class SearchTimings:
+    """The oracle's `timings_ms` split, key for key (SPEC §2.5).
+
+    Zeros are a CLAIM, not a gap: a stage reports 0 when it did not run, so
+    "the model did not load" and "FTS did not run" are facts on the wire. The
+    vector/lexical/resolve stages are measured here; the CLI layer fills in
+    what only it can see (`store_open`, `query_embed`, `total`) with
+    :func:`dataclasses.replace`.
+
+    `via_daemon` is a bool and `fallback_pages` a count — the oracle emits
+    them in the same object under the same names.
+    """
+
+    embedder_load: int = 0
+    session_load: int = 0
+    tokenizer_load: int = 0
+    store_open: int = 0
+    query_embed: int = 0
+    vector_scan: int = 0
+    lexical: int = 0
+    resolve: int = 0
+    daemon: int = 0
+    fallback_pages: int = 0
+    via_daemon: bool = False
+    total: int = 0
+
+    def as_json(self) -> dict[str, int | bool]:
+        """Wire object in the ORACLE's key order (byte parity, not just keys)."""
+        return {
+            "embedder_load": self.embedder_load,
+            "session_load": self.session_load,
+            "tokenizer_load": self.tokenizer_load,
+            "store_open": self.store_open,
+            "query_embed": self.query_embed,
+            "vector_scan": self.vector_scan,
+            "lexical": self.lexical,
+            "resolve": self.resolve,
+            "daemon": self.daemon,
+            "fallback_pages": self.fallback_pages,
+            "via_daemon": self.via_daemon,
+            "total": self.total,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class SearchHit:
     rank: int
     chunk_id: int
@@ -322,6 +373,7 @@ class SearchResult:
     files: int
     suppressed_same_file: int
     results: list[SearchHit] = field(default_factory=list)
+    timings: SearchTimings = field(default_factory=SearchTimings)
 
 
 def _wire(value: float | None, places: int) -> float | None:
@@ -336,7 +388,8 @@ def to_json(result: SearchResult) -> dict[str, object]:
 
     `match` appears only at `--detail snippet`, `body` only at `full`, and in
     that order after `rrf` — the oracle's key order is the contract, so a
-    caller diffing bytes sees none.
+    caller diffing bytes sees none. `timings_ms` is always present with all 12
+    keys; a stage that did not run reports 0 rather than vanishing.
     """
     hits: list[dict[str, object]] = []
     for h in result.results:
@@ -368,6 +421,7 @@ def to_json(result: SearchResult) -> dict[str, object]:
         "files": result.files,
         "suppressed_same_file": result.suppressed_same_file,
         "results": hits,
+        "timings_ms": result.timings.as_json(),
     }
 
 
@@ -493,6 +547,7 @@ class SearchIndex:
         allowed = ids_under_scope(self.conn, scope) if scope is not None else None
 
         vec_hits: list[tuple[int, float]] = []
+        vector_scan_ms = 0
         if vec_weight > 0.0:
             if query_vector is None:
                 raise SearchError(
@@ -505,24 +560,42 @@ class SearchIndex:
                 )
             q = normalize_query(q)
             fetch = max(1, min(k * OVERFETCH, db_count))
+            t_scan = time.perf_counter()
             vec_hits = (
                 self.vectors.scan(q, fetch)
                 if allowed is None
                 else _scan_scoped(self.vectors, q, fetch, allowed)
             )
+            vector_scan_ms = _elapsed_ms(t_scan)
 
         lex_hits: list[tuple[int, float]] = []
+        lexical_ms = 0
         if lex_weight > 0.0:
+            t_lex = time.perf_counter()
             lex_hits = lexical_hits(
                 self.conn, fts_query(query), k * OVERFETCH, scope=scope
             )
+            lexical_ms = _elapsed_ms(t_lex)
 
         fused = rrf_weighted(vec_hits, lex_hits, k, vec_weight, lex_weight)
         if not fused:
+            # No hits, but the stages that DID run keep their numbers: the
+            # zeros contract is a proof, not decoration (§2.5).
             return SearchResult(
-                query=query, k=k, files=0, suppressed_same_file=0, results=[]
+                query=query,
+                k=k,
+                files=0,
+                suppressed_same_file=0,
+                results=[],
+                timings=SearchTimings(
+                    vector_scan=vector_scan_ms, lexical=lexical_ms
+                ),
             )
 
+        # `resolve` covers id→row, the per-file cap's lookups and the body
+        # reads, exactly as `cmd_search`'s `t_resolve` does: the stage is "turn
+        # chunk ids into printable rows".
+        t_resolve = time.perf_counter()
         all_ids = [h.id for h in fused]
         resolved_all = self._resolve(all_ids)
         path_of = {c.id: c.path for c in resolved_all}
@@ -536,6 +609,7 @@ class SearchIndex:
         bodies: dict[int, str] = {}
         if detail != "paths":
             bodies = {c.id: self._body(c.id) for c in resolved}
+        resolve_ms = _elapsed_ms(t_resolve)
 
         # Query tokens for snippet centring: the FTS leg's own tokenization, so
         # the locator claims exactly the terms the lexical leg matched.
@@ -587,6 +661,11 @@ class SearchIndex:
             files=len({c.path for c in resolved}),
             suppressed_same_file=suppressed,
             results=hits,
+            timings=SearchTimings(
+                vector_scan=vector_scan_ms,
+                lexical=lexical_ms,
+                resolve=resolve_ms,
+            ),
         )
 
     def close(self) -> None:

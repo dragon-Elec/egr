@@ -36,6 +36,24 @@ ORACLE_INDEX = Path(os.environ.get("EGR_ORACLE_INDEX", "/tmp/opencode/oracle2/id
 RETRIEVAL_FIELDS = ("rank", "path", "line", "line_end", "legs", "cosine", "bm25", "rrf")
 FRESHNESS_FIELDS = ("stale", "indexed_mtime")
 
+#: The oracle's `timings_ms` key set, in its order. A stage that did not run
+#: reports 0; a MISSING key is the regression this pins.
+TIMINGS_KEYS = [
+    "embedder_load",
+    "session_load",
+    "tokenizer_load",
+    "store_open",
+    "query_embed",
+    "vector_scan",
+    "lexical",
+    "resolve",
+    "daemon",
+    "fallback_pages",
+    "via_daemon",
+    "total",
+]
+
+
 def _clean_env() -> dict[str, str]:
     """The caller's environment minus the knobs that would change the answer."""
     env = dict(os.environ)
@@ -307,6 +325,7 @@ def test_path_scope_that_vanished_is_empty_with_a_warning(tmp_path: Path) -> Non
     payload = json.loads(proc.stdout)
     assert payload["results"] == []
     assert payload["files"] == 0
+    assert list(payload["timings_ms"]) == TIMINGS_KEYS
     assert "--path nope/missing not accessible" in proc.stderr
 
 
@@ -392,6 +411,64 @@ def test_path_scope_matches_a_live_oracle_run() -> None:
 
 @needs_index
 @needs_binary
+def test_timings_key_set_matches_a_live_oracle_run() -> None:
+    """Key SET and ORDER from the oracle itself, not just from the constant."""
+    env = _clean_env()
+    live = subprocess.run(
+        [str(EGR_BIN), "search", "socket daemon model", "--root", str(ORACLE_INDEX),
+         "--json", "--embedder", "stub"],
+        capture_output=True, text=True, env=env, timeout=120,
+    )
+    assert live.returncode == 0, live.stderr
+    ours = _run_python(["search", "socket daemon model", "--embedder", "stub"], ORACLE_INDEX)
+    assert ours.returncode == 0, (ours.stdout, ours.stderr)
+    mine = json.loads(ours.stdout)["timings_ms"]
+    theirs = json.loads(live.stdout)["timings_ms"]
+    assert list(mine) == list(theirs) == TIMINGS_KEYS
+    # `via_daemon` legitimately differs: the oracle's stub backend goes through
+    # a daemon, and this port's stub needs none (the port reports the truth for
+    # its own path rather than copying the oracle's). Values are not the gate;
+    # the key set is.
+
+
+def test_timings_ms_key_set_is_the_oracle_shape(tmp_path: Path) -> None:
+    """All 12 keys, always, at every detail level and on a no-result run.
+
+    The set is the contract (SPEC §2.5): a stage that did not run reports 0, so
+    "the model did not load" is machine-checkable. A missing key is the bug; a
+    zero is a fact.
+    """
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    for args in (
+        ["search", "token", "--embedder", "stub"],
+        ["search", "token", "--embedder", "stub", "--detail", "snippet"],
+        ["search", "token", "--embedder", "stub", "--detail", "full"],
+        ["search", "zzzqqq", "--embedder", "stub", "--vector-weight", "0"],
+        ["search", "token", "--embedder", "stub", "--path", "nope"],
+    ):
+        proc = _run_python(args, root)
+        assert proc.returncode == 0, (proc.stdout, proc.stderr)
+        timings = json.loads(proc.stdout)["timings_ms"]
+        assert list(timings) == TIMINGS_KEYS, args
+        assert isinstance(timings["via_daemon"], bool)
+        assert all(
+            isinstance(timings[key], int) for key in TIMINGS_KEYS if key != "via_daemon"
+        )
+    # A lexical-only run must prove the model did not load and the scan did not
+    # run: zeros are the proof, not an omission.
+    lexical = json.loads(
+        _run_python(
+            ["search", "token", "--embedder", "stub", "--vector-weight", "0"], root
+        ).stdout
+    )["timings_ms"]
+    assert lexical["embedder_load"] == 0
+    assert lexical["query_embed"] == 0
+    assert lexical["vector_scan"] == 0
+    assert lexical["lexical"] >= 0
+    assert lexical["via_daemon"] is False
+
+
 def test_no_results_is_the_documented_success_shape(tmp_path: Path) -> None:
     """Exit 0 with `results: []`, never the bare text `no results` in JSON."""
     root = tmp_path / "tree"

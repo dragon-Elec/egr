@@ -21,7 +21,7 @@ import time
 import sqlite3
 import struct
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Never, Sequence, TextIO, cast
 
@@ -44,7 +44,13 @@ from .errors import (
 )
 from .identity import IdentityError, known_model_id
 from .render import parse_detail, render_search_human
-from .search import SearchError, SearchIndex, SearchResult, to_json
+from .search import (
+    SearchError,
+    SearchIndex,
+    SearchResult,
+    SearchTimings,
+    to_json,
+)
 from .store import Store, StoreError
 from .stub_embedder import query_vector
 
@@ -449,6 +455,7 @@ def _cmd_search(
     out: TextIO,
     err: TextIO,
 ) -> int:
+    started = time.perf_counter()
     k = _clamp_k(ns.k, err)
     detail = parse_detail(ns.detail)
     if bool(ns.show):
@@ -475,7 +482,9 @@ def _cmd_search(
     if not (root / "egr" / "index.db").is_file():
         raise NotIndexedError(f"not indexed: {root} — run `egr index <path>` first")
 
+    t_store = time.perf_counter()
     model_id, dim, db_count, index_task = _open_index_meta(root)
+    store_open_ms = _ms_since(t_store)
 
     runtime = _search_runtime(ns)
     _check_model_gate(model_id, dim, ns)
@@ -490,10 +499,14 @@ def _cmd_search(
         )
 
     qvec: npt.NDArray[np.float32] | None = None
+    query_embed_ms = 0
+    via_daemon = False
     if vector_weight > 0.0:
-        qvec = _query_vector(
+        t_query = time.perf_counter()
+        qvec, via_daemon = _query_vector(
             ns, model_id=model_id, dim=dim, runtime=runtime, query_task=query_task, err=err
         )
+        query_embed_ms = _ms_since(t_query)
 
     # T6/S8: `--path` resolves against `--root` and canonicalizes; a vanished
     # scope is an empty result set with a warning, never an error. Resolved
@@ -507,7 +520,16 @@ def _cmd_search(
             _emit_search(
                 to_json(
                     SearchResult(
-                        query=ns.query, k=k, files=0, suppressed_same_file=0
+                        query=ns.query,
+                        k=k,
+                        files=0,
+                        suppressed_same_file=0,
+                        timings=SearchTimings(
+                            store_open=store_open_ms,
+                            query_embed=query_embed_ms,
+                            via_daemon=via_daemon,
+                            total=_ms_since(started),
+                        ),
                     )
                 ),
                 detail,
@@ -528,12 +550,30 @@ def _cmd_search(
                 detail=detail,
                 scope=scope,
             )
+            # The CLI-owned half of the stage split: everything the search core
+            # cannot see. `total` is taken before rendering, exactly like the
+            # oracle's (emit time is not in it).
+            result = replace(
+                result,
+                timings=replace(
+                    result.timings,
+                    store_open=store_open_ms,
+                    query_embed=query_embed_ms,
+                    via_daemon=via_daemon,
+                    total=_ms_since(started),
+                ),
+            )
             document = _search_document(result, index)
     except (SearchError, StoreError, sqlite3.Error) as exc:
         raise CommandError(str(exc)) from exc
 
     _emit_search(document, detail, json_mode=json_mode, out=out)
     return 0
+
+
+def _ms_since(start: float) -> int:
+    """Truncating milliseconds, as `Instant::elapsed().as_millis()`."""
+    return int((time.perf_counter() - start) * 1000)
 
 
 def _canonical_scope(raw: str, root: Path) -> str | None:
@@ -666,18 +706,20 @@ def _query_vector(
     runtime: str,
     query_task: str,
     err: TextIO,
-) -> npt.NDArray[np.float32]:
+) -> tuple[npt.NDArray[np.float32], bool]:
     """Embed the query for the index's model, through the daemon when needed.
 
-    The stub needs no daemon: its query ceremony is identity, so
-    ``pyegr.stub_embedder`` is the same function the indexer used (already
-    parity-gated by the committed search golden). A real model's query text is
-    ceremony-decorated CLIENT side — the daemon must see exactly the string the
-    §9.1 cache key was built from.
+    Returns `(vector, via_daemon)`. `via_daemon` is the `timings_ms` key: the
+    oracle reports whether a socket served the embed, and for the stub it is
+    always False here because the stub needs no daemon — its query ceremony is
+    identity, so `pyegr.stub_embedder` is the same function the indexer used
+    (already parity-gated by the committed search golden). A real model's query
+    text is ceremony-decorated CLIENT side — the daemon must see exactly the
+    string the §9.1 cache key was built from.
     """
     kind = Kind.from_model_id(model_id)
     if kind is Kind.Stub:
-        return query_vector(ns.query)
+        return query_vector(ns.query), False
     text = ceremony.query(kind, query_task, ns.query)
     daemon = Daemon.default()
     ping = daemon.ping()
@@ -704,7 +746,7 @@ def _query_vector(
                 hint="pass --allow-truncation to accept the cut, or shorten the query",
             )
         err.write(f"warning: daemon truncated the query ({reply.truncated} text)\n")
-    return np.asarray(reply.vectors[0], dtype=np.float32)
+    return np.asarray(reply.vectors[0], dtype=np.float32), True
 
 
 def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]:

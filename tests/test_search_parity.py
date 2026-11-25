@@ -474,6 +474,7 @@ def test_path_scope_outside_the_root_is_empty_not_an_error(tmp_path: Path) -> No
         )
     assert result.results == []
     assert result.files == 0
+    assert result.timings.vector_scan >= 0  # stages still reported
 
 
 def test_unknown_detail_is_refused(tmp_path: Path) -> None:

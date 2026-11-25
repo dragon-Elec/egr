@@ -126,6 +126,12 @@ fn table(kind: Kind) -> Option<(&'static str, usize, f64)> {
         // `--max-tokens` policy and the same refusal messages apply to the
         // judge; it can never reach `Store::init`, which only sees embedders.
         Kind::Judge => Some(("hs-rerank-1", 8192, 1.0)),
+        // A static table has no positional ceiling at all: the graph is
+        // Gather -> DequantizeLinear -> masked ReduceSum, so sequence length
+        // never enters a quadratic term and there is nothing to refuse. `None`
+        // (the stub's answer) is honest; a large number would invite the
+        // preflight to refuse text the model can embed.
+        Kind::Static => None,
     }
 }
 
@@ -137,6 +143,7 @@ pub fn model_name_for(model_id: &str) -> &'static str {
         Kind::Gemma => "gemma-2-q8",
         Kind::Judge => "hs-rerank-1",
         Kind::Stub => "stub",
+        Kind::Static => "potion-code-16m-v2",
     }
 }
 

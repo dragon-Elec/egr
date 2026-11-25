@@ -638,6 +638,7 @@ mod judge;
 mod limits;
 mod models;
 mod ortenv;
+mod potion;
 mod proto;
 mod quick;
 mod remote;

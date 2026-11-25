@@ -33,6 +33,12 @@ pub enum Kind {
     /// never an index ceremony: [`from_model_id`] can return it, but the two
     /// EMBEDDER-side entry points ([`document`], [`query`]) refuse it loudly.
     Judge,
+    /// A STATIC filter (`potion-code-16m-v2`): the model2vec-style table
+    /// `quick`'s stage 1 scores every chunk with. RAW BOTH WAYS — the table was
+    /// trained on bare text and its tokenizer has an empty special-token
+    /// template, so any prefix is content the table never saw. Never an index
+    /// ceremony: stage-1 text is transient (SPEC §2.7).
+    Static,
 }
 
 impl Kind {
@@ -50,6 +56,8 @@ impl Kind {
             Kind::F2llm
         } else if model_id.starts_with("hs-rerank-1") {
             Kind::Judge
+        } else if model_id.starts_with("potion-code-16m") {
+            Kind::Static
         } else {
             // stub-{dim} and anything unrecognized: raw bodies.
             Kind::Stub
@@ -62,7 +70,10 @@ impl Kind {
     /// can never contribute a chunk's text: it has no document template at
     /// all, and `document()` below errors rather than inventing one.
     pub fn is_embedder(self) -> bool {
-        !matches!(self, Kind::Judge)
+        // `Static` is excluded EXPLICITLY, not by omission: it embeds text that
+        // is never persisted, so a document digest for it would key a cache no
+        // read ever consults (and a later `index` could inherit it).
+        matches!(self, Kind::Stub | Kind::Gemma | Kind::F2llm)
     }
 
     /// Stable name for messages and the digest.
@@ -72,6 +83,7 @@ impl Kind {
             Kind::Gemma => "gemma",
             Kind::F2llm => "f2llm",
             Kind::Judge => "judge",
+            Kind::Static => "static",
         }
     }
 }
@@ -113,6 +125,9 @@ pub fn document(kind: Kind, doc_title: &str, path: &str, body: &str) -> String {
         Kind::Gemma => format!("title: {} | text: {body}", document_title(path, doc_title)),
         Kind::F2llm if doc_title.is_empty() => body.to_string(),
         Kind::F2llm => format!("title: {} | text: {body}", document_title(path, doc_title)),
+        // Raw, and `path`/`doc_title` are ignored on purpose: the table was
+        // trained on bare text, so a filename prefix is content it never saw.
+        Kind::Static => body.to_string(),
         // There is no honest document string for a judge: it scores a PAIR and
         // never contributes text to an index. A "reasonable default" here
         // would be a silent cross-encoder-vs-embedder mix-up, which is the one
@@ -135,6 +150,9 @@ pub fn query(kind: Kind, query_task: &str, text: &str) -> String {
         Kind::Stub => text.to_string(),
         Kind::Gemma => format!("task: {query_task} | query: {text}"),
         Kind::F2llm => format!("Instruct: {query_task}\nQuery: {text}"),
+        // Symmetric by construction: one rule tokenizes a query and a document,
+        // which is what a static filter needs.
+        Kind::Static => text.to_string(),
         // Same rule as `document`: no query template exists for a pair model,
         // because hs1's whole ceremony is "the tokenizer's pair template".
         Kind::Judge => unreachable!(
@@ -189,6 +207,8 @@ pub fn pair(kind: Kind, q: &str, path: &str, body: &str) -> (String, String) {
             )
         }
         Kind::Judge => (q.to_string(), body.to_string()),
+        // Not a judge, but symmetric: a pair scored by it is the two raw halves.
+        Kind::Static => (q.to_string(), body.to_string()),
     }
 }
 
@@ -251,6 +271,9 @@ impl Ceremony {
             // nothing can carry its query prefix (`is_query` is a daemon
             // diagnostics tag; the honest answer for a pair is "neither").
             Kind::Judge => false,
+            // A raw document and a raw query are the same string shape, so no
+            // prefix can identify a query; the tag is inert.
+            Kind::Static => false,
         }
     }
 }
@@ -323,8 +346,9 @@ pub fn document_digest(kind: Kind) -> String {
     // includes it regardless).
     assert!(
         kind.is_embedder(),
-        "ceremony::document_digest asked for a judge ({:?}): a cross-encoder has no \
-         document ceremony and must never key an index digest",
+        "ceremony::document_digest asked for a non-index kind ({:?}): neither a \
+         cross-encoder nor a static filter persists text, so neither may key an index \
+         digest",
         kind
     );
     let c = Ceremony::from_env(kind);
@@ -393,6 +417,31 @@ mod tests {
     fn stub_is_raw_for_both_directions() {
         assert_eq!(document(Kind::Stub, "file", "/x/a.rs", "body"), "body");
         assert_eq!(query(Kind::Stub, "ignored", "q"), "q");
+    }
+
+    /// A static filter is raw both ways and is NOT an index ceremony: stage-1
+    /// text is transient (SPEC §2.7), so a digest for it would key a cache that
+    /// nothing reads. Asking is a routing bug and asserts.
+    #[test]
+    fn static_is_raw_and_has_no_digest() {
+        assert_eq!(document(Kind::Static, "parent", "/x/a.rs", "body"), "body");
+        assert_eq!(query(Kind::Static, "code retrieval", "q"), "q");
+        assert_eq!(
+            pair(Kind::Static, "q", "/x/a.rs", "body"),
+            ("q".to_string(), "body".to_string())
+        );
+        assert!(!Kind::Static.is_embedder());
+        assert_eq!(Kind::Static.as_str(), "static");
+        assert!(matches!(
+            Kind::from_model_id("potion-code-16m-v2:abc:def"),
+            Kind::Static
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "neither a cross-encoder nor a static filter persists text")]
+    fn document_digest_refuses_a_static_filter() {
+        let _ = document_digest(Kind::Static);
     }
 
     /// The client-side `Ceremony` and the free functions must be the same

@@ -187,6 +187,25 @@ impl MaxSimTable {
         unsafe { self.row_into(id, out) }
     }
 
+    /// Test-only RAW dequantization of one row: `(q - zero) * scale`, NO L2.
+    ///
+    /// The graph's own arithmetic is mean(raw rows) then ONE ReduceL2, so the
+    /// table gate needs the unnormalised row; [`Self::row_into_for_test`]
+    /// normalises per row for MaxSim, which is a different statistic.
+    #[cfg(test)]
+    pub(crate) fn raw_row_for_test(&self, id: u32, out: &mut [f32; TABLE_DIM]) {
+        if (id as usize) >= TABLE_ROWS {
+            out.fill(0.0);
+            return;
+        }
+        let base = id as usize * TABLE_DIM;
+        let zero = f32::from(self.zero);
+        for (k, slot) in out.iter_mut().enumerate() {
+            // Cast BEFORE subtracting — see `row_into`.
+            *slot = (f32::from(self.raw[base + k]) - zero) * self.scale;
+        }
+    }
+
     /// Resident bytes: the u8 table only (no f32 twin).
     pub(crate) fn resident_bytes(&self) -> usize {
         self.raw.len()

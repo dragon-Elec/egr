@@ -53,7 +53,9 @@
 
 pub(crate) mod embedder_scope;
 mod fts;
-mod locator;
+// `pub(crate)`: `potion`'s numeric gate reads the uint8 table through it, so the
+// graph and the table can be scored from ONE arm without a second parser.
+pub(crate) mod locator;
 mod rerank;
 mod slice;
 

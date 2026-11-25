@@ -254,6 +254,11 @@ fn kind_of(model_id: &str) -> Kind {
         Kind::F2llm
     } else if model_id.starts_with("gemma") {
         Kind::Gemma
+    } else if model_id.starts_with("potion") {
+        // A STATIC filter: raw both ways, so the client-side ceremony is the
+        // identity here too (and it must match the daemon's registry entry, or
+        // the same text would be embedded differently on the two arms).
+        Kind::Static
     } else {
         Kind::Stub
     }

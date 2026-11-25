@@ -19,7 +19,7 @@ anyhow = "1"
 # ndarray std forced additively (ort rc.15 packaging bug: NdFloat gated
 # behind std, but ort turns ndarray defaults off).
 # tokenizers: stable 0.22 line AFT proved (1.0 is RC).
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-31", "tracing", "download-binaries", "tls-rustls"] }
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-31", "tracing", "download-binaries", "tls-rustls"] }
 ndarray = { version = "0.17", features = ["std"] }
 tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
 ignore = "0.4.34"

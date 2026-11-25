@@ -19,6 +19,8 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+from tests.clihelpers import run_cli  # noqa: E402
+
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = REPO / "probe" / "corpus"
 
@@ -44,9 +46,9 @@ def _run(argv: list[str]) -> dict:
 )
 def test_dry_run_matches_the_oracle(extra: list[str]) -> None:
     # Subcommand-level flags go after the verb; both parsers accept that form.
-    ours = _run(
-        [sys.executable, "-m", "pyegr.cli", "index", "--dry-run", str(CORPUS), "--json", *extra]
-    )
+    mine = run_cli(["index", "--dry-run", str(CORPUS), "--json", *extra])
+    assert mine.returncode == 0, mine.stderr
+    ours = json.loads(mine.stdout)
     exe = _binary()
     assert exe is not None  # the skipif above guarantees it
     theirs = _run([exe, "index", "--dry-run", str(CORPUS), "--json", *extra])
@@ -61,10 +63,7 @@ def test_dry_run_matches_the_oracle(extra: list[str]) -> None:
 
 @pytest.mark.skipif(_binary() is None, reason="needs the egr binary as oracle")
 def test_force_with_dry_run_is_usage() -> None:
-    out = subprocess.run(
-        [sys.executable, "-m", "pyegr.cli", "index", "--force", "--dry-run", str(CORPUS), "--json"],
-        capture_output=True, text=True, timeout=120, cwd=REPO,
-    )
+    out = run_cli(["index", "--force", "--dry-run", str(CORPUS), "--json"])
     assert out.returncode == 2
     payload = json.loads(out.stdout)
     assert "error" in payload and payload["error"]["hint"]

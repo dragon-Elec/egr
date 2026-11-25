@@ -20,10 +20,11 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+
+from tests.clihelpers import CliResult, run_cli
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE = REPO / "tests" / "fixtures"
@@ -63,18 +64,11 @@ def _clean_env() -> dict[str, str]:
     return env
 
 
-def _run_python(args: list[str], root: Path, *, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    env = _clean_env()
-    if env_extra:
-        env.update(env_extra)
-    return subprocess.run(
-        [sys.executable, "-m", "pyegr", *args, "--root", str(root), "--json"],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO),
-        env=env,
-        timeout=180,
-    )
+def _run_python(
+    args: list[str], root: Path, *, env_extra: dict[str, str] | None = None
+) -> CliResult:
+    """The port, in process (``_clean_env`` is applied by ``run_cli``)."""
+    return run_cli([*args, "--root", str(root), "--json"], env_extra=env_extra)
 
 
 def _run_oracle(query: str, root: Path, scope: str | None = None) -> dict:
@@ -196,14 +190,9 @@ def test_human_output_matches_the_oracle(detail: str) -> None:
         timeout=120,
     )
     assert oracle.returncode == 0, oracle.stderr
-    ours = subprocess.run(
-        [sys.executable, "-m", "pyegr", "search", query, "--root", str(ORACLE_INDEX),
-         "--embedder", "stub", "--quiet", "--detail", detail],
-        capture_output=True,
-        text=True,
-        cwd=str(REPO),
-        env=env,
-        timeout=180,
+    ours = run_cli(
+        ["search", query, "--root", str(ORACLE_INDEX), "--embedder", "stub",
+         "--quiet", "--detail", detail],
     )
     assert ours.returncode == 0, ours.stderr
     assert ours.stdout == oracle.stdout

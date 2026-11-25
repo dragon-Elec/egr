@@ -279,6 +279,23 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
 - **Do not re-implement the chunker or the ceremony twice.** One implementation
   each, or the numbers stop meaning anything.
 
+## Lane concurrency, and the OOM it caused
+
+(Ray, 2026-11-26.) **Two lanes at a time, never four.** Four concurrent lanes —
+three Python plus a Rust workspace check — took this 7.6 GB box to 1.7 GB
+available and OOM'd the editor session. The arithmetic is the same one that
+already governs builds: desktop floor ~2.2 GB, `opencode serve` ~1.3 GB, each
+Python lane 100-300 MB, and a `cargo check --workspace --all-targets` far more
+than the single-package check it replaces.
+
+Two rules follow:
+
+- **Scope a check to what changed.** `cargo check -p <crate>` while other work
+  runs; `--workspace --all-targets` only when the box is otherwise idle.
+- **Check `free -m` and `pgrep -cf rustc` before starting a lane**, not once at
+  the top of the session. The same rule that applies to a build applies to four
+  of them.
+
 ## Hard rules for this repo
 
 - **The tool is `shell`, and there is no `bash` tool.** Run every command

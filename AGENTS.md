@@ -16,6 +16,38 @@ runtime (`ort`, or `burn` behind a Cargo feature). Adding a model is one table
 entry. The runtime is deliberately **not** part of `model_id`, but it **is** part
 of the socket key — see constraint 1.
 
+## Writing for Ray
+
+Applies to chat replies, reports, commit messages and dispatch briefs. Code
+comments are covered by the terse rule under Rust practices.
+
+**Shape.** Answer first, then the reason. For a decision, use this skeleton:
+
+- a plain-English restatement of the problem, assuming the reader has not read
+  the code today
+- why it is like this
+- the options, each with its cost in numbers, worst case included
+- a bottom line of one or two sentences, ending in the actual question
+
+**Gloss jargon once, in the sentence.** ORT, stage 1, u16, mmap, `VmHWM`: define
+at first use. A glossary is not a substitute.
+
+**Numbers carry their worst case.** "1.4 MB for `src`, up to 40 MB for a large
+tree" beats "can be large". Every cost claim needs a unit and the shape that
+makes it bad; a range with no shape is a guess dressed as a measurement.
+
+**Name the contradiction.** If code and document disagree, show both and offer
+the choice. Choosing silently is the failure.
+
+**Do not write like a model.** No negative parallelism ("not X, it's Y"), no
+"here's the kicker", no rhetorical question answered on the next line, no
+three-item lists padded to four, no bold-first bullets, no em dashes for drama,
+no adverbs doing the work of facts ("quietly", "fundamentally", "remarkably").
+The long form is the deslopify guide:
+`~/.config/opencode/skills/deslopify/references/style_guide.md`.
+
+**Length.** Say it once. If a paragraph repeats the previous one, delete it.
+
 ## Non-negotiable constraints
 
 Violating these is a design regression, not a trade-off. Each has a reason in

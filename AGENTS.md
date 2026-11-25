@@ -230,6 +230,13 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   for one regex.
 - **Modules stay small and acyclic.** Same seam discipline as the old Rust: one
   concern per module, imports point one way (cli -> core -> store).
+- **The type loop only covers files under the session project root.** Measured
+  2026-11-25: writing five deliberate errors into `pyegr/_probe_bad.py` inside the
+  main checkout returned all five as diagnostics, while the same five errors
+  written in a `/media/ray/data/scratch/*` worktree returned nothing at all —
+  `aft_inspect` there resolves paths against the MAIN checkout and reports
+  "does not exist". So every lane working in a scratch worktree is structurally
+  blind, which is why lanes run `ty check` themselves.
 - **The editor's type loop is not guaranteed inside a subagent session.** Measured
   2026-11-25: the orchestrating session gets diagnostics back from a write (five
   deliberate errors, each with a line and a reason), while a subagent lane doing
@@ -758,6 +765,12 @@ here, dated.
   (13 MB)` — the budget trips when enough *text* has been walked, not when the
   first file is seen. The old "0.59 s on /usr" figure had no tree shape attached
   and should not be quoted without one.
+- **Editing a `.rs` file can reformat the whole crate.** Measured 2026-11-25: a
+  one-line `mod` insertion in `src/main.rs` returned seven additional files
+  reflowed that were never opened (81 insertions, 39 deletions, cosmetic). Check
+  `git status` after any Rust edit and revert unrelated reflows; never make a
+  Rust edit inside `probe/corpus/**`, whose four `.rs` files are deliberately not
+  rustfmt-clean and moving them moves every banked number.
 - **Never `rustfmt` the whole tree.** `rustfmt $(git ls-files '*.rs')` would
   reformat `probe/corpus/**` (17 files) — the measurement fixture — and
   silently move every banked probe number (45/48, the depth-gate table, the

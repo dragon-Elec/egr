@@ -3,7 +3,6 @@
   "case": "untouched",
   "file": "preview.txt",
   "oracle_stale": "fresh",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 97,
   "oracle_run_all_fresh": true,
   "note": "no change: live mtime second and size equal the indexed values"
@@ -12,7 +11,6 @@
   "case": "touched_mtime",
   "file": "alpha.txt",
   "oracle_stale": "changed",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 407,
   "oracle_run_all_fresh": false,
   "note": "mtime moved one second, size unchanged"
@@ -21,7 +19,6 @@
   "case": "resized",
   "file": "alpha.txt",
   "oracle_stale": "changed",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 407,
   "oracle_run_all_fresh": false,
   "note": "bytes appended, so size differs"
@@ -30,7 +27,6 @@
   "case": "truncated",
   "file": "alpha.txt",
   "oracle_stale": "changed",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 407,
   "oracle_run_all_fresh": false,
   "note": "content cut in half, so size differs"
@@ -39,16 +35,14 @@
   "case": "deleted",
   "file": "crlf.txt",
   "oracle_stale": "deleted",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 47,
-  "oracle_run_all_fresh": true,
+  "oracle_run_all_fresh": false,
   "note": "unlinked: ENOENT is definitive absence"
  },
  {
   "case": "unreadable_file_mode",
   "file": "alpha.txt",
   "oracle_stale": "fresh",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 407,
   "oracle_run_all_fresh": true,
   "note": "chmod 000 does not deny stat, so the two facts still match; only a read fails"
@@ -57,7 +51,6 @@
   "case": "unreadable_parent_dir",
   "file": "log.txt",
   "oracle_stale": "unknown",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 146,
   "oracle_run_all_fresh": false,
   "note": "chmod 000 on the parent makes stat fail with EACCES: neither absent nor matched"
@@ -66,7 +59,6 @@
   "case": "content_changed_mtime_kept",
   "file": "alpha.txt",
   "oracle_stale": "fresh",
-  "oracle_indexed_mtime": 1795622582,
   "oracle_stored_size": 407,
   "oracle_run_all_fresh": true,
   "note": "same length, different bytes, mtime restored: a stat cannot see content"

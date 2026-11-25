@@ -46,7 +46,7 @@
   "citation": "alpha.txt:3",
   "quote": "needle",
   "exit": 1,
-  "stdout": "{\"error\":{\"message\":\"cannot read /tmp/opencode/egr-citation/fresh/tree/alpha.txt \u2014 the citation cannot be checked: Permission denied (os error 13)\",\"hint\":\"the citation cannot be checked: Permission denied (os error 13)\"}}\n"
+  "stdout": "{\"error\":{\"message\":\"cannot read /tmp/opencode/egr-fixtures/fresh/tree/alpha.txt \u2014 the citation cannot be checked: Permission denied (os error 13)\",\"hint\":\"the citation cannot be checked: Permission denied (os error 13)\"}}\n"
  },
  {
   "case": "malformed_path",

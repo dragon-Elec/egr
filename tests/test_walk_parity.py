@@ -345,6 +345,7 @@ def test_budget_and_max_bytes_refusals_carry_the_oracle_shape(tmp_path: Path) ->
     with pytest.raises(MaxBytesExceeded) as excinfo:
         walk.census(tmp_path.resolve(), max_bytes=10)
     assert "over --max-bytes 0 MB" in excinfo.value.message
+    assert excinfo.value.message.endswith("raise --max-bytes if you have the memory for it")
 
 
 def test_all_binary_tree_refuses_and_names_the_counts(tmp_path: Path) -> None:

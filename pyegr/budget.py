@@ -35,6 +35,11 @@ _NARROW = (
     "and use `egr search` after that (later queries cost ~ms each); or raise {flag}"
 )
 
+#: The two gates share the first sentence and differ in the remedy: memory is
+#: the caller's to spend ("if you have the memory"), time is not.
+_BUDGET_TAIL = "--budget"
+_MAX_BYTES_TAIL = "--max-bytes if you have the memory for it"
+
 
 class Refusal(Exception):
     """A resource gate said no. The CLI renders `message` plus `hint`, exit 1.
@@ -56,14 +61,14 @@ class BudgetExceeded(Refusal):
     """The projection overran `--budget`; refused before any body is read."""
 
     def __init__(self, message: str) -> None:
-        super().__init__(message, _NARROW.format(flag="--budget"))
+        super().__init__(message, _NARROW.format(flag=_BUDGET_TAIL))
 
 
 class MaxBytesExceeded(Refusal):
     """The accepted text overran `--max-bytes`; the O(1) memory guard fired."""
 
     def __init__(self, message: str) -> None:
-        super().__init__(message, _NARROW.format(flag="--max-bytes"))
+        super().__init__(message, _NARROW.format(flag=_MAX_BYTES_TAIL))
 
 
 class NoTextToSearch(Refusal):
@@ -95,7 +100,7 @@ def budget_message(budget_remaining: float, est_chunks: float, text_bytes: int) 
     return (
         f"budget exceeded: quick projects over {int(budget_remaining)}s at "
         f"~{int(est_chunks)} chunks ({text_bytes // MIB} MB of text) — "
-        + _NARROW.format(flag="--budget")
+        + _NARROW.format(flag=_BUDGET_TAIL)
     )
 
 
@@ -103,7 +108,7 @@ def max_bytes_message(text_bytes: int, max_bytes: int) -> str:
     """The exact `bail!` text from `census` when the memory guard fires."""
     return (
         f"quick would retain {text_bytes // MIB} MB of text, over --max-bytes "
-        f"{max_bytes // MIB} MB — " + _NARROW.format(flag="--max-bytes")
+        f"{max_bytes // MIB} MB — " + _NARROW.format(flag=_MAX_BYTES_TAIL)
     )
 
 

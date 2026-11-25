@@ -93,3 +93,9 @@ egr-mcp/egr_mcp.egg-info/
 # Python bytecode and pytest caches for the ported tree at the repo root
 __pycache__/
 .pytest_cache/
+
+# Packaging output: `pip wheel .` writes a temp dir, but `python -m build`
+# leaves dist/ (a 120 KB wheel) and a setuptools fallback leaves *.egg-info/.
+/dist/
+/build/
+*.egg-info/

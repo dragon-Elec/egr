@@ -1,0 +1,1582 @@
+{
+ "meta": {
+  "oracle": "egr 0.9.1",
+  "captured": "2026-11-25",
+  "method": "frame-logging unix-socket proxy over `egr serve`; documents from `index --embedder <kind>`, queries from `search`; digests from files.ceremony. Paths are the literal oracle inputs.",
+  "note": "Kind.Static and Kind.Judge have no 0.9.1 index oracle: the static model is not in 0.9.1's registry and a judge embeds nothing. Their raw shapes are source-derived and tested separately."
+ },
+ "document": [
+  {
+   "kind": "stub",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "stub",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "stub",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "stub",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "stub",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "stub",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "fn é() -> &'static str { \"ünïcode\" }"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "title: corpus/b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "title: corpus/a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "title: corpus/d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "title: corpus/c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "title: corpus/naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "title: sub/é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "f2llm",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "fn é() -> &'static str { \"ünïcode\" }"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "file",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "title: corpus/b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "title: corpus/a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "title: corpus/d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "title: corpus/c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "title: corpus/naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "parent",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "title: sub/é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+  },
+  {
+   "kind": "gemma",
+   "doc_title": "",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+  }
+ ],
+ "query": [
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "query": "println hello",
+   "expected": "println hello"
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "query": "naïve café — ünïcode",
+   "expected": "naïve café — ünïcode"
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "query": "how do I parse a CSV row",
+   "expected": "how do I parse a CSV row"
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "query": "how\ndoes TLS work",
+   "expected": "how\ndoes TLS work"
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "query": "println hello",
+   "expected": "println hello"
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "query": "naïve café — ünïcode",
+   "expected": "naïve café — ünïcode"
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "query": "how do I parse a CSV row",
+   "expected": "how do I parse a CSV row"
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "query": "how\ndoes TLS work",
+   "expected": "how\ndoes TLS work"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "query": "println hello",
+   "expected": "Instruct: code retrieval\nQuery: println hello"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "query": "naïve café — ünïcode",
+   "expected": "Instruct: code retrieval\nQuery: naïve café — ünïcode"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "query": "how do I parse a CSV row",
+   "expected": "Instruct: code retrieval\nQuery: how do I parse a CSV row"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "query": "how\ndoes TLS work",
+   "expected": "Instruct: code retrieval\nQuery: how\ndoes TLS work"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "query": "println hello",
+   "expected": "Instruct: web search\nQuery: println hello"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "query": "naïve café — ünïcode",
+   "expected": "Instruct: web search\nQuery: naïve café — ünïcode"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "query": "how do I parse a CSV row",
+   "expected": "Instruct: web search\nQuery: how do I parse a CSV row"
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "query": "how\ndoes TLS work",
+   "expected": "Instruct: web search\nQuery: how\ndoes TLS work"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "query": "println hello",
+   "expected": "task: code retrieval | query: println hello"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "query": "naïve café — ünïcode",
+   "expected": "task: code retrieval | query: naïve café — ünïcode"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "query": "how do I parse a CSV row",
+   "expected": "task: code retrieval | query: how do I parse a CSV row"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "query": "how\ndoes TLS work",
+   "expected": "task: code retrieval | query: how\ndoes TLS work"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "query": "println hello",
+   "expected": "task: web search | query: println hello"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "query": "naïve café — ünïcode",
+   "expected": "task: web search | query: naïve café — ünïcode"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "query": "how do I parse a CSV row",
+   "expected": "task: web search | query: how do I parse a CSV row"
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "query": "how\ndoes TLS work",
+   "expected": "task: web search | query: how\ndoes TLS work"
+  }
+ ],
+ "pair": [
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "naïve café — ünïcode",
+    "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "naïve café — ünïcode",
+    "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "naïve café — ünïcode",
+    "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "naïve café — ünïcode",
+    "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "naïve café — ünïcode",
+    "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "naïve café — ünïcode",
+    "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "naïve café — ünïcode",
+    "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "naïve café — ünïcode",
+    "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "naïve café — ünïcode",
+    "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "naïve café — ünïcode",
+    "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "naïve café — ünïcode",
+    "fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "stub",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "naïve café — ünïcode",
+    "fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: corpus/b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: corpus/b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: corpus/a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: corpus/a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: corpus/d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: corpus/d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: corpus/c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: corpus/c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: corpus/naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: corpus/naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "title: sub/é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "title: sub/é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "Instruct: code retrieval\nQuery: naïve café — ünïcode",
+    "fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "f2llm",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "Instruct: web search\nQuery: naïve café — ünïcode",
+    "fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "file",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: corpus/b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: corpus/b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: corpus/a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: corpus/a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: corpus/d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: corpus/d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: corpus/c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: corpus/c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: corpus/naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: corpus/naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: sub/é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "parent",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: sub/é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/b.md",
+   "body": "# Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: b.md | text: # Ceremony notes\n\nThe document template prefixes a title and the query template prefixes a task.\nBoth are part of the cache identity, so a change invalidates the index.\n\n- one\n- two"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/a.rs",
+   "body": "use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: a.rs | text: use std::path::Path;\n\n/// Return the file's basename, or the whole path when there is none.\npub fn basename(path: &str) -> String {\n    Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or(path).to_string()\n}"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/d.csv",
+   "body": "stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: d.csv | text: stratum,category,query,expected_path\nlexical,config,EGR2 calibration scales,src/store.rs\nnl,prose,how does TLS work,src/tls.rs"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/c.log",
+   "body": "2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: c.log | text: 2026-11-25T10:00:01Z INFO  daemon started pid=488994 socket=/run/user/1000/egr/daemon.sock\n2026-11-25T10:00:02Z WARN  socket path missing runtime suffix (historical)\n2026-11-25T10:00:03Z ERROR embed refused: dim 320 != 256"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/naïve—café.txt",
+   "body": "Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put.",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: naïve—café.txt | text: Café naïve résumé — ünïcode body with an em dash and an emoji 🚀.\nSecond line stays put."
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "code retrieval",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "task: code retrieval | query: naïve café — ünïcode",
+    "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  },
+  {
+   "kind": "gemma",
+   "query_task": "web search",
+   "doc_title": "",
+   "query": "naïve café — ünïcode",
+   "path": "/tmp/opencode/cer-oracle/corpus/sub/é.rs",
+   "body": "fn é() -> &'static str { \"ünïcode\" }",
+   "expected": [
+    "task: web search | query: naïve café — ünïcode",
+    "title: é.rs | text: fn é() -> &'static str { \"ünïcode\" }"
+   ]
+  }
+ ],
+ "digest": [
+  {
+   "kind": "stub",
+   "env": {},
+   "expected": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "kind": "stub",
+   "env": {
+    "EGR_DOC_TITLE": "parent"
+   },
+   "expected": "c4948ea50e2ab67a08d84ecd4a67f0efbac2396232cb235e20de513e2ea1dfb1"
+  },
+  {
+   "kind": "stub",
+   "env": {
+    "EGR_DOC_TITLE": ""
+   },
+   "expected": "5def910f504b194d10f56df68e80b3007ab09588d0628033f2f379bb3d26671f"
+  },
+  {
+   "kind": "stub",
+   "env": {
+    "EGR_QUERY_TASK": "web search"
+   },
+   "expected": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "kind": "stub",
+   "env": {
+    "EGR_CHUNK_OVERLAP_LINES": "5"
+   },
+   "expected": "122417c9d2b75c3643fd83f1cad92fc1f7d1efcc4968667dcac28f6de4641cdc"
+  },
+  {
+   "kind": "stub",
+   "env": {
+    "EGR_CHUNK_MAX_CHARS": "1000"
+   },
+   "expected": "af3d311113b1026208656f22c1686eec440d0d0b92f19b1b23fced60f11638ff"
+  },
+  {
+   "kind": "f2llm",
+   "env": {},
+   "expected": "8e2460f0c381e51bc2abef59ed870a9ee23ab3762cf589dbf6aca5c3e4cfeaa4"
+  },
+  {
+   "kind": "f2llm",
+   "env": {
+    "EGR_DOC_TITLE": "parent"
+   },
+   "expected": "2d3faa0ccd155a232082efa11c2985c0bcdc03b18aa20587c25129d1aa670a32"
+  },
+  {
+   "kind": "f2llm",
+   "env": {
+    "EGR_DOC_TITLE": ""
+   },
+   "expected": "fa4e67592f1fc155853fb7ee07eead38187e1dada0792fc6c98f9e2249e4c61c"
+  },
+  {
+   "kind": "f2llm",
+   "env": {
+    "EGR_QUERY_TASK": "web search"
+   },
+   "expected": "8e2460f0c381e51bc2abef59ed870a9ee23ab3762cf589dbf6aca5c3e4cfeaa4"
+  },
+  {
+   "kind": "f2llm",
+   "env": {
+    "EGR_CHUNK_OVERLAP_LINES": "5"
+   },
+   "expected": "dd20c8eb8ee55408ded3574a478dfe0d89f5dd8c7b033b6d83bc7c84b7058d77"
+  },
+  {
+   "kind": "f2llm",
+   "env": {
+    "EGR_CHUNK_MAX_CHARS": "1000"
+   },
+   "expected": "33340e8b56feccfbcb70a2ec12be784f56de4a8d498b41d7dfb053a1aa666405"
+  },
+  {
+   "kind": "gemma",
+   "env": {},
+   "expected": "aac3964b189799165dbca630f1d16c1dc4bf6b57a2b66b827fb81e29a5b32419"
+  },
+  {
+   "kind": "gemma",
+   "env": {
+    "EGR_DOC_TITLE": "parent"
+   },
+   "expected": "4719b1298a2b2e7ee4302ce492e23a33fe4afc1959007389f449de62f27b1647"
+  },
+  {
+   "kind": "gemma",
+   "env": {
+    "EGR_DOC_TITLE": ""
+   },
+   "expected": "3ca43985b40b250ae4f2fcd84e29aebe7cc00d8e24816de9e01fb9424d3cf6e9"
+  },
+  {
+   "kind": "gemma",
+   "env": {
+    "EGR_QUERY_TASK": "web search"
+   },
+   "expected": "aac3964b189799165dbca630f1d16c1dc4bf6b57a2b66b827fb81e29a5b32419"
+  },
+  {
+   "kind": "gemma",
+   "env": {
+    "EGR_CHUNK_OVERLAP_LINES": "5"
+   },
+   "expected": "e55e4c20961fed1e7d87a4d263a021ab86a6f993d9d68ed6aeb4ed143ff00052"
+  },
+  {
+   "kind": "gemma",
+   "env": {
+    "EGR_CHUNK_MAX_CHARS": "1000"
+   },
+   "expected": "2a92b5c39409bae87bd8171dd8c35ebc168bd8071620411704eb336e0a8a4908"
+  }
+ ]
+}

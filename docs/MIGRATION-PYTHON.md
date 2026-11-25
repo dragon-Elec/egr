@@ -52,9 +52,31 @@ purpose.
    (`slice_words`, `assemble` over already-scored legs, the strict per-file cap,
    the `--json` envelope). Its gates are shaped, not ranked: the probe replays
    13 identifier / 37 NL and CoREB's picked 120 replays 0 / 120, and the
-   envelope's key order matches the 0.9.1 binary. Walk, potion, the judge and
-   `_cmd_quick` are still to come; the ranking gate above cannot run until they
-   are.
+   envelope's key order matches the 0.9.1 binary.
+
+   **Landed 2026-11-26: the driver, end to end.** `pyegr/quick_run.py` plus
+   `_cmd_quick`: census, walk+chunk, potion scores over the daemon (paged at 64
+   rows), the transient FTS5 leg, `slice_words`, one batched judge call (`Score`
+   for hs1, embedder cosine as the rollback), then `assemble`/`to_json`. No
+   in-process model: a missing daemon or a missing potion resident is a typed
+   failure, not a fallback load.
+
+   Measured against the 0.9.1 binary on `probe/corpus` (`k=40`, 50 queries,
+   hs1 on the daemon's default seat; harness and artifact in
+   `bench/quick-wire/`): **50/50 per-query rank equality and identical top-10
+   lists**, both sides **36/49 top-1, 41/49 top-3, 46/49 found@10**.
+   `--judge embedder` reproduces the oracle's order and cosines exactly; the
+   budget, max-bytes, empty-query and missing-path failures are byte-identical,
+   and paths/snippet/full envelopes match key-for-key.
+
+   **The gate's `45/48` is a replica number, not the binary's.** Its frozen pool
+   (`bench/window-locator-hs1/pools.json`) came from a Python potion replica
+   whose static top-25 for idx 18 omits `lib/retry.rs`; the binary and the port
+   both rank it 3rd, so the scored denominator is 49 on this corpus (idx 19 is
+   the one candidate miss). The oracle gives 46/49 too, so the one-query delta
+   is the replica, not this lane. CoREB was not run: the probe decides this
+   gate. `--locator pick|maxsim-rrf` is a named unsupported failure until the
+   locator lane is ported.
 6. **CLI surface.** Every verb, flag, exit code and JSON envelope, including the
    error contract. Gate: the CLI contract tests in `src/commands/*_tests.rs` are
    ported to pytest and pass.

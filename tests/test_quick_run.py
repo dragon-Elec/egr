@@ -18,6 +18,10 @@ import pytest
 
 from pyegr import errors, quick_run
 from pyegr.budget import BudgetExceeded, MaxBytesExceeded
+from collections.abc import Sequence
+
+from pyegr import wire
+from pyegr.daemon import Daemon
 from pyegr.quick import (
     MODE_STATIC_ONLY,
     QuickChunk,
@@ -114,6 +118,94 @@ def test_rank_by_is_stable_on_ties() -> None:
     order = [3, 1, 2]
     assert quick_run._rank_by(order, [1.0, 1.0, 0.0]) == [3, 1, 2]
     assert quick_run._rank_by(order, [0.0, 2.0, 1.0]) == [1, 2, 3]
+
+
+def test_missing_potion_resident_names_the_model_and_the_alternatives() -> None:
+    from pyegr import wire
+
+    ping = wire.PingReply(
+        version="1",
+        model_id="f2llm-80m-q8:a:b",
+        pid=1,
+        uptime_s=1,
+        dim=320,
+        servable=(wire.ServableModel("f2llm-80m-q8:a:b", 320, "ort"),),
+    )
+    with pytest.raises(errors.CommandError) as excinfo:
+        quick_run._potion_seat(ping, Path("/tmp/x.sock"))
+    msg = excinfo.value.message
+    assert "potion-code-16m-v2" in msg
+    assert "f2llm-80m-q8:a:b (ort)" in msg
+    assert excinfo.value.hint == "start the potion-capable daemon, or run the Rust oracle"
+
+
+def test_hs1_runtime_pin_is_forwarded() -> None:
+    """`--infer-runtime` is a SEAT pin: it must reach the Score request."""
+
+    class _Scorer:
+        def __init__(self) -> None:
+            self.runtime: str | None = "unset"
+
+        def score(
+            self,
+            query: str,
+            documents: Sequence[str],
+            *,
+            model_id: str | None = None,
+            runtime: str | None = None,
+            timeout: float | None = None,
+        ) -> wire.ScoreReply:
+            del query, model_id, timeout
+            self.runtime = runtime
+            return wire.ScoreReply(scores=tuple(0.5 for _ in documents))
+
+    seat = quick_run.JudgeSeat("hs1", "hs-rerank-1:x:y", 0, "hs-rerank-1")
+    scorer = _Scorer()
+    scores, _ms = quick_run._score_hs1(scorer, seat, "q", ["a", "b"], "ort")
+    assert scores == [0.5, 0.5]
+    assert scorer.runtime == "ort"
+    quick_run._score_hs1(scorer, seat, "q", ["a"], None)
+    assert scorer.runtime is None
+
+
+class _RecordingDaemon:
+    """Answers `embed` without a socket; records one call per page."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[tuple[str, ...], str, str, str]] = []
+
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        kind: str = "document",
+        model_id: str | None = None,
+        runtime: str | None = None,
+        timeout: float | None = None,
+    ) -> wire.EmbedReply:
+        del timeout
+        rows: tuple[tuple[float, ...], ...] = tuple((0.0,) * 4 for _ in texts)
+        self.calls.append((tuple(texts), kind, str(model_id), str(runtime)))
+        return wire.EmbedReply(vectors=rows, dim=4)
+
+
+def test_static_leg_pages_at_64_rows() -> None:
+    """900 chunks must be 15 page requests, never 900 round trips."""
+    daemon = _RecordingDaemon()
+    chunks = _chunks(900)
+    scored = quick_run._static_scores(
+        daemon,
+        "potion-code-16m-v2:x:y",
+        4,
+        "q",
+        chunks,
+    )
+    assert len(scored) == 900
+    kinds = [call[1] for call in daemon.calls]
+    assert kinds[0] == "query"
+    assert kinds[1:] == ["document"] * 15
+    assert all(call[2] == "potion-code-16m-v2:x:y" for call in daemon.calls)
+    assert all(call[3] == "ort" for call in daemon.calls)
 
 
 def _opts(target: Path) -> quick_run.RunOptions:

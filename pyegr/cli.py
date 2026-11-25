@@ -927,6 +927,7 @@ def _cmd_quick(
         max_bytes=ns.max_bytes,
         embedder=getattr(ns, "embedder", None),
         quiet=quiet,
+        infer_runtime=getattr(ns, "infer_runtime", None),
     )
     document = quick_run.run(opts, err=err)
     if json_mode:

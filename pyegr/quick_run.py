@@ -31,7 +31,7 @@ import sqlite3
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TextIO
+from typing import Protocol, TextIO
 
 import numpy as np
 import numpy.typing as npt
@@ -56,7 +56,7 @@ from .quick import (
 )
 from .route import UNION_CAP, Overrides, Plan, plan_with
 from .search import fts_query, lexical_hits
-from .wire import PingReply
+from .wire import EmbedKind, EmbedReply, PingReply, ScoreReply
 
 #: The static filter's registry prefix. `quick` is the only command that loads
 #: it, and the daemon advertises it under this name (`Role::Static`).
@@ -94,6 +94,9 @@ class RunOptions:
     max_bytes: int
     embedder: str | None
     quiet: bool
+    #: An explicit `--infer-runtime`: a PIN on the seat, never a default. `None`
+    #: leaves hs1 to the daemon's own judge resolver (GPU when usable).
+    infer_runtime: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +112,38 @@ class JudgeSeat:
     model_id: str
     dim: int
     name: str
+
+
+class EmbedTransport(Protocol):
+    """The one daemon call the static leg needs.
+
+    Narrower than `Daemon` so a test can page-count without a socket; `Daemon`
+    satisfies it structurally.
+    """
+
+    def embed(
+        self,
+        texts: tuple[str, ...] | list[str],
+        *,
+        kind: EmbedKind = "document",
+        model_id: str | None = None,
+        runtime: str | None = None,
+        timeout: float | None = None,
+    ) -> EmbedReply: ...
+
+
+class ScoreTransport(Protocol):
+    """The one daemon call the hs1 judge needs (same reason as above)."""
+
+    def score(
+        self,
+        query: str,
+        documents: tuple[str, ...] | list[str],
+        *,
+        model_id: str | None = None,
+        runtime: str | None = None,
+        timeout: float | None = None,
+    ) -> ScoreReply: ...
 
 
 def _ms_since(start: float) -> int:
@@ -168,6 +203,23 @@ def _potion_row(ping: PingReply) -> tuple[str, int] | None:
         if row.runtime == "ort" and row.model_id.startswith(POTION_PREFIX):
             return row.model_id, int(row.dim)
     return None
+
+
+def _potion_seat(ping: PingReply, socket_path: Path) -> tuple[str, int]:
+    """The static filter's `(model_id, dim)`, or a refusal naming what IS there.
+
+    There is no in-process potion fallback in this front end, so a daemon that
+    does not advertise the model is a hard stop, never a shorter candidate set.
+    """
+    row = _potion_row(ping)
+    if row is None:
+        labels = ", ".join(ping.servable_labels()) or "(none advertised)"
+        raise CommandError(
+            f"quick needs the '{POTION_PREFIX}' static filter and the daemon at "
+            f"{socket_path} does not advertise it (advertises: {labels})",
+            hint="start the potion-capable daemon, or run the Rust oracle",
+        )
+    return row
 
 
 def _hs1_model_id(repo_root: Path = _REPO_ROOT) -> str | None:
@@ -237,7 +289,7 @@ def _judge_seat(
                 "static leg only\n"
             )
         return JudgeSeat("none", "stub-256", 0, "stub-256")
-    chosen = servable_choice(backend, ping, "ort")
+    chosen = servable_choice(backend, ping, opts.infer_runtime or "ort")
     if chosen is None:
         labels = ", ".join(ping.servable_labels()) or "(none)"
         raise CommandError(
@@ -279,7 +331,7 @@ def _retain(
 
 
 def _static_scores(
-    daemon: Daemon,
+    daemon: EmbedTransport,
     model_id: str,
     dim: int,
     query: str,
@@ -392,14 +444,19 @@ def _rank_by(order: list[int], scores: list[float]) -> list[int]:
 
 
 def _score_hs1(
-    daemon: Daemon, seat: JudgeSeat, query: str, slices: list[str]
+    daemon: ScoreTransport,
+    seat: JudgeSeat,
+    query: str,
+    slices: list[str],
+    runtime: str | None,
 ) -> tuple[list[float], int]:
-    """One batched `Score` request; returns `(logits, round-trip ms)`."""
+    """One batched `Score` request; returns `(logits, round-trip ms)`.
+
+    `runtime` is `None` unless the caller passed `--infer-runtime`; the daemon
+    owns the default (its judge resolver picks the GPU when usable).
+    """
     started = time.perf_counter()
-    try:
-        reply = daemon.score(query, slices, model_id=seat.model_id)
-    except DaemonError:
-        raise
+    reply = daemon.score(query, slices, model_id=seat.model_id, runtime=runtime)
     elapsed = _ms_since(started)
     if reply.truncated:
         raise CommandError(
@@ -411,7 +468,12 @@ def _score_hs1(
 
 
 def _score_embedder(
-    daemon: Daemon, seat: JudgeSeat, query: str, slices: list[str], chunks_by_slot: list[QuickChunk]
+    daemon: EmbedTransport,
+    seat: JudgeSeat,
+    query: str,
+    slices: list[str],
+    chunks_by_slot: list[QuickChunk],
+    runtime: str,
 ) -> tuple[list[float], int]:
     """The rollback judge: one `[query] + all slices` embed, then cosines.
 
@@ -427,7 +489,7 @@ def _score_embedder(
         for c, s in zip(chunks_by_slot, slices)
     )
     started = time.perf_counter()
-    reply = daemon.embed(texts, kind="document", model_id=seat.model_id, runtime="ort")
+    reply = daemon.embed(texts, kind="document", model_id=seat.model_id, runtime=runtime)
     elapsed = _ms_since(started)
     if reply.truncated:
         raise CommandError(
@@ -520,15 +582,7 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
     except DaemonError as exc:
         raise CommandError(exc.message, hint=exc.hint) from exc
 
-    potion = _potion_row(ping)
-    if potion is None:
-        labels = ", ".join(ping.servable_labels()) or "(none advertised)"
-        raise CommandError(
-            f"quick needs the '{POTION_PREFIX}' static filter and the daemon at "
-            f"{daemon.socket_path} does not advertise it (advertises: {labels})",
-            hint="start the potion-capable daemon, or run the Rust oracle",
-        )
-    potion_id, potion_dim = potion
+    potion_id, potion_dim = _potion_seat(ping, daemon.socket_path)
 
     # ---- static leg -------------------------------------------------------
     t = time.perf_counter()
@@ -567,11 +621,18 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
         if seat.kind != "none" and order:
             try:
                 if seat.kind == "hs1":
-                    scores, judge_ms = _score_hs1(daemon, seat, opts.query, slices)
+                    scores, judge_ms = _score_hs1(
+                        daemon, seat, opts.query, slices, opts.infer_runtime
+                    )
                     source = "rerank"
                 else:
                     scores, judge_ms = _score_embedder(
-                        daemon, seat, opts.query, slices, [chunks[i] for i in order]
+                        daemon,
+                        seat,
+                        opts.query,
+                        slices,
+                        [chunks[i] for i in order],
+                        opts.infer_runtime or "ort",
                     )
                     source = "rerank_cosine"
             except DaemonError as exc:

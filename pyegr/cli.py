@@ -424,6 +424,15 @@ def _cmd_search(
             "--detail snippet needs the snippet/locator lane, which is not in this tree yet",
             hint="use --detail paths or --detail full until the snippet module lands",
         )
+    if ns.path is not None:
+        # Scoping is not a post-filter: it changes which candidates each leg
+        # scans, so applying it after fusion would be a different ranking. The
+        # scoped scan belongs to the search lane; until it lands, saying so is
+        # the only honest answer (a silently ignored --path is worse).
+        raise UnsupportedError(
+            "--path needs the scoped-scan lane, which is not in this tree yet",
+            hint="run the Rust oracle for a scoped search, or search the whole index",
+        )
 
     model_id, dim, db_count, index_task = _open_index_meta(root)
     runtime = _search_runtime(ns)

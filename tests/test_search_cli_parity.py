@@ -277,3 +277,28 @@ def test_snippet_detail_names_the_missing_lane(tmp_path: Path) -> None:
     error = json.loads(proc.stdout)["error"]
     assert "snippet" in error["message"]
     assert "not in this tree yet" in error["message"]
+
+
+def test_path_scope_names_the_missing_lane(tmp_path: Path) -> None:
+    """A silently ignored --path would be a different ranking, not a filter."""
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    proc = _run_python(["search", "token", "--embedder", "stub", "--path", "src"], root)
+    assert proc.returncode == 1
+    error = json.loads(proc.stdout)["error"]
+    assert "--path" in error["message"]
+    assert "scoped-scan" in error["message"]
+
+
+def test_no_results_is_the_documented_success_shape(tmp_path: Path) -> None:
+    """Exit 0 with `results: []`, never the bare text `no results` in JSON."""
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    proc = _run_python(
+        ["search", "zzzqqq", "--embedder", "stub", "--vector-weight", "0"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"] == []
+    assert payload["files"] == 0
+    assert payload["suppressed_same_file"] == 0

@@ -1,0 +1,792 @@
+{
+ "model": "stub-256",
+ "dim": 256,
+ "count": 50,
+ "vectors_sha256": "c50133c9af34e96e8fc617255b56e7cefe317ff987f4a6a6f772a7eff1041780",
+ "vectors_bytes": 14252,
+ "rowids": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+  31,
+  32,
+  33,
+  34,
+  35,
+  36,
+  37,
+  38,
+  39,
+  40,
+  41,
+  42,
+  43,
+  44,
+  45,
+  46,
+  47,
+  48,
+  49,
+  50
+ ],
+ "meta": {
+  "dim": "256",
+  "model": "stub-256",
+  "query_task": "code retrieval"
+ },
+ "schema": [
+  [
+   "index",
+   "idx_chunks_path",
+   "CREATE INDEX idx_chunks_path ON chunks(path)"
+  ],
+  [
+   "index",
+   "sqlite_autoindex_chunk_vectors_1",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_files_1",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_meta_1",
+   null
+  ],
+  [
+   "table",
+   "chunk_vectors",
+   "CREATE TABLE chunk_vectors(\n                 key TEXT PRIMARY KEY,\n                 model_id TEXT NOT NULL,\n                 dim INTEGER NOT NULL,\n                 vec BLOB NOT NULL)"
+  ],
+  [
+   "table",
+   "chunks",
+   "CREATE TABLE chunks(\n                 id INTEGER PRIMARY KEY,\n                 path TEXT NOT NULL,\n                 start_line INTEGER NOT NULL,\n                 end_line INTEGER NOT NULL,\n                 mtime INTEGER NOT NULL,\n                 size INTEGER NOT NULL,\n                 hash TEXT NOT NULL)"
+  ],
+  [
+   "table",
+   "chunks_fts",
+   "CREATE VIRTUAL TABLE chunks_fts USING fts5(\n                 body, tokenize='porter unicode61')"
+  ],
+  [
+   "table",
+   "chunks_fts_config",
+   "CREATE TABLE 'chunks_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+  ],
+  [
+   "table",
+   "chunks_fts_content",
+   "CREATE TABLE 'chunks_fts_content'(id INTEGER PRIMARY KEY, c0)"
+  ],
+  [
+   "table",
+   "chunks_fts_data",
+   "CREATE TABLE 'chunks_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"
+  ],
+  [
+   "table",
+   "chunks_fts_docsize",
+   "CREATE TABLE 'chunks_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+  ],
+  [
+   "table",
+   "chunks_fts_idx",
+   "CREATE TABLE 'chunks_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+  ],
+  [
+   "table",
+   "files",
+   "CREATE TABLE files(\n                 path TEXT PRIMARY KEY,\n                 size INTEGER NOT NULL,\n                 mtime INTEGER NOT NULL,\n                 hash TEXT NOT NULL,\n                 ceremony TEXT)"
+  ],
+  [
+   "table",
+   "meta",
+   "CREATE TABLE meta(\n                 key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+  ]
+ ],
+ "files": [
+  {
+   "path": "auth_server.rs",
+   "size": 702,
+   "hash": "33ddb7935e67b3e6d8eeaab14e89be71a93dfa465cb6297556a434a6fc4137bc",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "bundle.min.js",
+   "size": 12105,
+   "hash": "7d507cf7dd45aaa10b20f623e11f406d0606f5ffa2ed5eb8efad3a7f6aefa9f3",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "chunker.rs",
+   "size": 558,
+   "hash": "a4084f567adb0180f1383d60f6215034f83a84768b2e11598c4a4294f4811edb",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "data/app.log",
+   "size": 191,
+   "hash": "26d955a8d874ab1b06e6741f3dbc27bd5c95d24a1296f208341b13021f709bf1",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "data/metrics.csv",
+   "size": 182,
+   "hash": "f53f52a67122dad9122604adf03de310271e34617f26474fdc582674bac0670f",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "data/notes.md",
+   "size": 160,
+   "hash": "15772fb602dc1d56401ff669099aa9acec76c1ca949d1507cfc379be15e701c2",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "data/sales.tsv",
+   "size": 50,
+   "hash": "9666a0ef6b614a2e71544da4edf65eda0719e1a399d01de77a7aa85e764629d7",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "data/users.csv",
+   "size": 85,
+   "hash": "94d27c62e86a184c7f6b18553a4ccebbcb6976ff99b9992aaccd1ce3c2328fa6",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "docs/api.md",
+   "size": 212,
+   "hash": "7a7e7e9c445d311bd4c9041479f6eff25b498a3d1ba1d9ba2af71b2b9c96b5ec",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "docs/faq.md",
+   "size": 222,
+   "hash": "43470f89b65444f39b905bc98a1e171f54c12b057a5df0c393833428605dcb3f",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "docs/onboarding.md",
+   "size": 259,
+   "hash": "13f0186bc2af7ed03e2bf082a74b1a28fa4213d8d725712c843f617a2ab36dbe",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "docs/style.md",
+   "size": 227,
+   "hash": "2e761236d580d02ec51432d6e734b4b73116cc5a5081e9e7262db1f6217024c2",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "embeddings.md",
+   "size": 680,
+   "hash": "6ca67020a91ffd945650a1604dad776c5a1813f16e5b33f4c1c07ea58b93932b",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "hybrid_search.rs",
+   "size": 741,
+   "hash": "b757be2641a17f8f99526503597b0600562217e0710c7f4baa10983d1e62f068",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/cache.rs",
+   "size": 352,
+   "hash": "832e1279f17858483ce9ee3a73a50343fd98351fc49737c50f0582ffd60d5bc0",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/config.rs",
+   "size": 239,
+   "hash": "56532e4dd9196a3b1e3a4bb80c5bad12a912bcbe88a80e04ea74ab008b421d30",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/csv_export.rs",
+   "size": 192,
+   "hash": "5785346711253a65d4eed93a4dc785b3c51666ac654911051f8d93864bb35a37",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/dates.rs",
+   "size": 143,
+   "hash": "6c51a065b5be637d9c21fdcfae7ec0eee493777eba65214c695a705c0748ba58",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/html_escape.rs",
+   "size": 107,
+   "hash": "1bbe3e742332382fe0165aa29960ad1457c22fdce17cdc1905987a522b306d04",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/json_rpc.rs",
+   "size": 360,
+   "hash": "5e23b805dafd97a527beb68eb248610ccd7fa96ef5af3af0654d6d7dbfff3968",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/queue.rs",
+   "size": 254,
+   "hash": "a58ac086efb11dc4b32f3fb48a0faba85ca6473f2edff1b0b3bd8152ac5cbc0a",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/ratelimit.rs",
+   "size": 397,
+   "hash": "6662c8cce486e1565a789f7193fa1ba9334cd1b0d191cb7c4bb1f64a3ddd07c2",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/retry.rs",
+   "size": 367,
+   "hash": "b469938c83b43b7035e3866df64da84203b8de87912c51ce0cb1e646d1879fe0",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "lib/slugify.rs",
+   "size": 180,
+   "hash": "69c662c85384267f4c961b28c8849b82aca791a6bc887169e94f8cb6c79d711a",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "login_page.ts",
+   "size": 262,
+   "hash": "ddd8567c2a0e2e11f64f0c46f209f09f101fbc09c807b8dc8f8db8658074fc4c",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "logs/app.log",
+   "size": 933,
+   "hash": "e1ed6753e8f1fd4afa3c9e33b7a4620d1ef59361bef8bef1cd76e956c6d79e4d",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "logs/dmesg.log",
+   "size": 3349,
+   "hash": "abc68f16310e36865517de2ca9e785880197fe160d66091d4cbda5489e5828bd",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "logs/syslog.log",
+   "size": 2042,
+   "hash": "767d97bdd87e01f7a0d10dd453291b175e56ca2e69e9ee5154c23a4c98ec8a13",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "ops/alerts.yaml",
+   "size": 152,
+   "hash": "2d94d3791e4945b82c09459e3772a68d72cb6d5c9992a053687323823c26165a",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "ops/backup.sh",
+   "size": 167,
+   "hash": "13af2a2c49c89869391ac98dd5bf5a230fd194caa211b7cd73e766a217c4628d",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "ops/deploy.sh",
+   "size": 239,
+   "hash": "13e27dd6b41d97c46b315f1b2d65bf39ab4d9dfe5871f8ae5586c929bd86267e",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "ops/k8s.yaml",
+   "size": 398,
+   "hash": "9a1a676b6bd3b858c6a88b02e10a9a68c42cbc0a4d4b26b5f2d9369b1e7de895",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "ops/nginx.conf",
+   "size": 110,
+   "hash": "5c1070056ee6255f8da459fb1d1518cb71a4ea14043ee2e4b9ce32ad169690cc",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "ops/runbook.md",
+   "size": 379,
+   "hash": "d7e431aa7f6af58ed9dbf8763a0d68b499f93e0e7267a66a686c75397ae0b032",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "recipe.md",
+   "size": 295,
+   "hash": "99260ecebac5a0651880873d4de20b8b71c3de891d8f443e0d7124adb4ffdf55",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "scraper.py",
+   "size": 341,
+   "hash": "bb45417931a53377819604e58cf20ecb84c738f08fe723234bfcef7688669db2",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "shopping.txt",
+   "size": 166,
+   "hash": "9658bf067e52c1a8e9bb3c52208720f0511416e1dd77e0be11a8839037d78922",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "store.rs",
+   "size": 521,
+   "hash": "506cd8bbf46034eac4adae970e582d0507900f7e68a9c1b2f593fabec8ea53a3",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "tests/cache_test.rs",
+   "size": 180,
+   "hash": "19921c27792363a55397778b8ecbf514eb6eb77f7aad622d3d8cbe081ce4f340",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "tests/queue_test.rs",
+   "size": 145,
+   "hash": "dd6dbee9563db4d2c021c7bf79e65c676884731f4118bad1b5b7374829568af4",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "tests/ratelimit_test.rs",
+   "size": 196,
+   "hash": "711c7fb93758849863553de44710e6dd163cbd77d29575654327347d83040ac5",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "tests/slug_test.rs",
+   "size": 104,
+   "hash": "058bc2814229b78d98516c2daf441d76fb41f2b474cb8675917d1bd7207a6670",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  }
+ ],
+ "chunks": [
+  {
+   "id": 1,
+   "path": "auth_server.rs",
+   "start_line": 1,
+   "end_line": 17,
+   "hash": "2e0bb5ad5710287cfa801b3b263e03283e7fe931cd6ec646428e033ec4abac95",
+   "body": "// OAuth device flow: the client proves ownership of an account, then\n// redeems a short-lived grant for long-lived credentials.\npub async fn exchange_grant(grant: &str) -> Result<Credentials> {\n    let resp = http.post(TOKEN_ENDPOINT)\n        .form(&[(\"grant_type\", \"authorization_code\"), (\"code\", grant)])\n        .send().await?;\n    let body: TokenResponse = resp.json().await?;\n    Ok(Credentials { access: body.access_token, refresh: body.refresh_token })\n}\n\npub async fn refresh(c: &Credentials) -> Result<Credentials> {\n    let resp = http.post(TOKEN_ENDPOINT)\n        .form(&[(\"grant_type\", \"refresh_token\"), (\"refresh_token\", &c.refresh)])\n        .send().await?;\n    Ok(resp.json().await?)\n}"
+  },
+  {
+   "id": 2,
+   "path": "store.rs",
+   "start_line": 1,
+   "end_line": 13,
+   "hash": "399a10d7b88ad9520b1f73a1e5bd9b21b2675b1db905cc011edf0717fefb7d5f",
+   "body": "const MAGIC: &[u8] = b\"EGR2\";\n/// Flat int8 matrix: header, per-dim calibration scales, then an inline\n/// row-id map so vector row order survives deletions. The map is the only\n/// link between a matrix position and a SQLite row.\npub fn write(path: &Path, dim: u32, rows: &[Row]) -> Result<()> {\n    let mut f = File::create(path)?;\n    f.write_all(MAGIC)?;\n    f.write_all(&dim.to_le_bytes())?;\n    f.write_all(&(rows.len() as u32).to_le_bytes())?;\n    for r in rows { f.write_all(&r.id.to_le_bytes())?; }\n    Ok(())\n}"
+  },
+  {
+   "id": 3,
+   "path": "ops/deploy.sh",
+   "start_line": 1,
+   "end_line": 8,
+   "hash": "633af1aaee606ec37ee707c85b4328de95be112ead0c1c7f65742688f47ac159",
+   "body": "#!/usr/bin/env bash\nset -euo pipefail\nIMAGE=\"registry.example.com/app:${TAG:?tag required}\"\ndocker build -t \"$IMAGE\" .\ndocker push \"$IMAGE\"\nkubectl set image deployment/app app=\"$IMAGE\"\nkubectl rollout status deployment/app --timeout=120s"
+  },
+  {
+   "id": 4,
+   "path": "ops/k8s.yaml",
+   "start_line": 1,
+   "end_line": 20,
+   "hash": "c70bd0c18429675b11c615ac0cf054e50e59b4493486ad218ebe402feff1af03",
+   "body": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: app\nspec:\n  replicas: 3\n  strategy:\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    spec:\n      containers:\n      - name: app\n        image: registry.example.com/app:latest\n        resources:\n          requests: { cpu: 250m, memory: 256Mi }\n        livenessProbe:\n          httpGet: { path: /healthz, port: 8080 }"
+  },
+  {
+   "id": 5,
+   "path": "ops/nginx.conf",
+   "start_line": 1,
+   "end_line": 5,
+   "hash": "01a30e8c419ab41f92a22e02a808d8c35cd0e132b19737d950c3b649f423d1ae",
+   "body": "server {\n  listen 80;\n  location / { proxy_pass http://app:8080; proxy_set_header X-Real-IP $remote_addr; }\n}"
+  },
+  {
+   "id": 6,
+   "path": "ops/runbook.md",
+   "start_line": 1,
+   "end_line": 8,
+   "hash": "5d7ffc7ef3ab9cf9b295b83928e9cb31473a16e9a863c9efd30fe41b4f65fee9",
+   "body": "# Production incident handbook\n\nIf the cluster serves errors, first stabilise, then diagnose. Drain the\nfaulty node, confirm traffic moved to healthy replicas, and only then\ninvestigate root cause. Rollback takes precedence over heroic fixes\nduring business hours; the on-call engineer owns that call and logs it\nin the incident channel within ten minutes of declaring severity."
+  },
+  {
+   "id": 7,
+   "path": "ops/alerts.yaml",
+   "start_line": 1,
+   "end_line": 8,
+   "hash": "8461e1bf2da57cb3f0e1dc83c8abc14f2c71857d425bd35da6bf3861d8086822",
+   "body": "groups:\n- name: availability\n  rules:\n  - alert: HighErrorRate\n    expr: rate(http_errors_total[5m]) > 0.05\n    for: 10m\n    labels: { severity: page }"
+  },
+  {
+   "id": 8,
+   "path": "ops/backup.sh",
+   "start_line": 1,
+   "end_line": 5,
+   "hash": "bed5a1ccc2355c0deac78c8ee3882c3e86b73a6b7159fd49a2a8d50d08b71a2f",
+   "body": "#!/usr/bin/env bash\nset -euo pipefail\npg_dump --format=custom \"$DATABASE_URL\" | gzip > \"/backup/$(date +%F).dump.gz\"\nfind /backup -name '*.dump.gz' -mtime +30 -delete"
+  },
+  {
+   "id": 9,
+   "path": "bundle.min.js",
+   "start_line": 1,
+   "end_line": 1,
+   "hash": "9ddb7e6fabeeac34d81601bafdb60fe0c8c7f46928b3b8dafda54ca0c03268aa",
+   "body": "!function(e,t){\"object\"==typeof exports&&\"object\"==typeof module?module.exports=t():\"function\"==typeof define&&define.amd?define([],t):\"object\"==typeof exports?exports.cart=t():e.cart=t()}(self,function(){return (()=>{\"use strict\";var _a1=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b1(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c1(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a2=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b2(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c2(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a3=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b3(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c3(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a4=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b4(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c4(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a5=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b5(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c5(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a6=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b6(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c6(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a7=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b7(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}functi"
+  },
+  {
+   "id": 10,
+   "path": "bundle.min.js",
+   "start_line": 2,
+   "end_line": 2,
+   "hash": "06b9c41aa5eb6fcd72b0ee034e9937e664589c4ae637e631303199aed2ee5c4f",
+   "body": "on _c7(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a8=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b8(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c8(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a9=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b9(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c9(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a10=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b10(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c10(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a11=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b11(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c11(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a12=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b12(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c12(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a13=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b13(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c13(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a14=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b14(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c14(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}va"
+  },
+  {
+   "id": 11,
+   "path": "bundle.min.js",
+   "start_line": 3,
+   "end_line": 3,
+   "hash": "33a4fda87b8054d2e96a68efe6a98e37a0d9cd4d7b0e6931448b26e1245949cf",
+   "body": "r _a15=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b15(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c15(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a16=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b16(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c16(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a17=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b17(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c17(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a18=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b18(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c18(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a19=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b19(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c19(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a20=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b20(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c20(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a21=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b21(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c21(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a22=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b22(e,t){retur"
+  },
+  {
+   "id": 12,
+   "path": "bundle.min.js",
+   "start_line": 4,
+   "end_line": 4,
+   "hash": "854e78bdb7b5845fe00f05cd05fc0e18dc1e51e57883e85d84c375c2c99b67e8",
+   "body": "n e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c22(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a23=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b23(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c23(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a24=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b24(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c24(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a25=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b25(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c25(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a26=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b26(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c26(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a27=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b27(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c27(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a28=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b28(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c28(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a29=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b29(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c29(e){try{var t=JSON.parse(localStorage."
+  },
+  {
+   "id": 13,
+   "path": "bundle.min.js",
+   "start_line": 5,
+   "end_line": 5,
+   "hash": "a2a073bf51d4d380642bc90efe86f54b6e9d08ba613e37548fad5e4eacd0e302",
+   "body": "getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a30=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b30(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c30(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a31=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b31(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c31(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a32=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b32(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c32(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a33=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b33(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c33(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a34=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b34(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c34(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a35=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b35(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c35(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a36=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b36(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c36(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a37=function(e){var t=e&&e.__esModu"
+  },
+  {
+   "id": 14,
+   "path": "bundle.min.js",
+   "start_line": 6,
+   "end_line": 6,
+   "hash": "6d3529965531116cdf246274b098e333c8cd4cb4bbec1596a109300c38b6c8f3",
+   "body": "le?{default:e}:{default:e};return t}({});function _b37(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c37(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a38=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b38(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c38(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a39=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b39(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c39(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var _a40=function(e){var t=e&&e.__esModule?{default:e}:{default:e};return t}({});function _b40(e,t){return e.reduce(function(e,n){return e+n.qty*n.price},0)}function _c40(e){try{var t=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return t.concat(e)}catch(e){return[]}}var cart={\"add\":function(e){var t=_c1(e);localStorage.setItem(\"basket\",JSON.stringify(t));return t.length},\"total\":function(){var e=JSON.parse(localStorage.getItem(\"basket\")||\"[]\");return _b1(e,0)},\"clear\":function(){localStorage.removeItem(\"basket\")}};var auth={\"refresh\":function(){return fetch(\"/api/token\",{method:\"POST\",credentials:\"include\"}).then(function(e){return e.json()})},\"_retry\":function(e,t){var n=t||3;return e().catch(function(e){if(n<=0)throw e;return new Promise(function(t){setTimeout(t,1000*(4-(n))) }).then(function(){return auth._retry(e,n-1)})})}};function debounce(e,t){var n;return function(){var r=arguments,o=this;clearTimeout(n);n=setTimeout(function(){e.apply(o,r)},t)}}var searchBox=document.getElementById(\"q\");if(searchBox){searchBox.addEventListener(\"input\",debounce(function(e){fetch(\"/api/suggest?q=\"+encodeURIComponent(e.target.value)).then(function(e){return e.json()}).then(function(e){var t=document.getElementById("
+  },
+  {
+   "id": 15,
+   "path": "bundle.min.js",
+   "start_line": 7,
+   "end_line": 7,
+   "hash": "81f36cd1b24430fe798e916c0d5f76e7a26a6d9cd2c21a5d2f81eb94eacfb873",
+   "body": "\"suggestions\");t.innerHTML=e.map(function(e){return \"<li>\"+e+\"</li>\"}).join(\"\")})},250))}return cart})});"
+  },
+  {
+   "id": 16,
+   "path": "recipe.md",
+   "start_line": 1,
+   "end_line": 7,
+   "hash": "c7dff7fd2c81d7a2a3e29af39a6f92dd0f8657ec299edd8bd8d00f56c1ecce8d",
+   "body": "# Simple chocolate cake\n\nMelt 200 g butter with 200 g dark chocolate over a low heat. Whisk four\neggs with 150 g sugar until pale, fold in the chocolate mixture, then\nsift in 100 g flour. Bake at 180 C for 35 minutes. Let it cool in the\ntin for ten minutes before turning out, or it will crack."
+  },
+  {
+   "id": 17,
+   "path": "lib/dates.rs",
+   "start_line": 1,
+   "end_line": 5,
+   "hash": "5a542862cd0f005554255995579ff5a88ac3aa405ff553a25a360589c3acd009",
+   "body": "pub fn start_of_week(d: NaiveDate) -> NaiveDate {\n    let offset = d.weekday().num_days_from_monday() as i64;\n    d - Duration::days(offset)\n}"
+  },
+  {
+   "id": 18,
+   "path": "lib/slugify.rs",
+   "start_line": 1,
+   "end_line": 5,
+   "hash": "a2f6389b627eb24f0558185040e95995169c9ad8fb05a094221995444527d81e",
+   "body": "pub fn slug(s: &str) -> String {\n    s.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' })\n        .collect::<String>().trim_matches('-').to_string()\n}"
+  },
+  {
+   "id": 19,
+   "path": "lib/csv_export.rs",
+   "start_line": 1,
+   "end_line": 6,
+   "hash": "84533f3e3649998a33222c0657f17962054bcf306b4fdce7468ebb9dac18a510",
+   "body": "pub fn to_csv(rows: &[Record], w: &mut impl Write) -> io::Result<()> {\n    writeln!(w, \"ts,value,label\")?;\n    for r in rows { writeln!(w, \"{},{},{}\", r.ts, r.value, r.label)?; }\n    Ok(())\n}"
+  },
+  {
+   "id": 20,
+   "path": "lib/ratelimit.rs",
+   "start_line": 1,
+   "end_line": 10,
+   "hash": "17dc1fe3f56e48a95f1cc92b9e24daf54e784905eaf1dff9e0ded66dffc9a99c",
+   "body": "pub struct TokenBucket { tokens: f64, rate: f64, burst: f64, last: Instant }\nimpl TokenBucket {\n    pub fn allow(&mut self, now: Instant) -> bool {\n        let elapsed = now.duration_since(self.last).as_secs_f64();\n        self.tokens = (self.tokens + elapsed * self.rate).min(self.burst);\n        self.last = now;\n        if self.tokens >= 1.0 { self.tokens -= 1.0; true } else { false }\n    }\n}"
+  },
+  {
+   "id": 21,
+   "path": "lib/queue.rs",
+   "start_line": 1,
+   "end_line": 7,
+   "hash": "a2ecfc5eac090d7efe8721b3fb946c4b9f44f21f43b3f74ffbe57c8dcc9baa7d",
+   "body": "pub struct JobQueue<T> { items: VecDeque<T> }\nimpl<T> JobQueue<T> {\n    pub fn push(&mut self, job: T) { self.items.push_back(job); }\n    pub fn pop(&mut self) -> Option<T> { self.items.pop_front() }\n    pub fn len(&self) -> usize { self.items.len() }\n}"
+  },
+  {
+   "id": 22,
+   "path": "lib/config.rs",
+   "start_line": 1,
+   "end_line": 11,
+   "hash": "ee7e68daacfda9d8244eb7e9bc1719845c942bdd590c56355215e30a9101643d",
+   "body": "#[derive(Deserialize)]\npub struct Settings {\n    pub port: u16,\n    pub workers: usize,\n    #[serde(default)]\n    pub debug: bool,\n}\npub fn load(path: &Path) -> Result<Settings> {\n    Ok(toml::from_str(&std::fs::read_to_string(path)?)?)\n}"
+  },
+  {
+   "id": 23,
+   "path": "lib/json_rpc.rs",
+   "start_line": 1,
+   "end_line": 11,
+   "hash": "a23b2abf0a60d51aaebd98919edaeb332b62efd732d3cefffa2627380bffc638",
+   "body": "pub fn handle(req: Value) -> Value {\n    match req[\"method\"].as_str() {\n        Some(\"ping\") => json!({\"result\": \"pong\"}),\n        Some(\"sum\") => {\n            let xs: Vec<f64> = serde_json::from_value(req[\"params\"].clone()).unwrap_or_default();\n            json!({\"result\": xs.iter().sum::<f64>()})\n        }\n        _ => json!({\"error\": \"unknown\"}),\n    }\n}"
+  },
+  {
+   "id": 24,
+   "path": "lib/html_escape.rs",
+   "start_line": 1,
+   "end_line": 4,
+   "hash": "82ab152c6d632827516697689cacf9f4c762141b218b177f07ffc1b6680ba9ee",
+   "body": "pub fn escape(s: &str) -> String {\n    s.replace('&', \"&amp;\").replace('<', \"&lt;\").replace('>', \"&gt;\")\n}"
+  },
+  {
+   "id": 25,
+   "path": "lib/retry.rs",
+   "start_line": 1,
+   "end_line": 9,
+   "hash": "fa2367d53024ae5c7eb73a554e141138b673295190e8187524ee217fed50819d",
+   "body": "pub async fn with_backoff<F, T, E>(mut f: F) -> Result<T, E>\nwhere F: FnMut() -> BoxFuture<'static, Result<T, E>> {\n    let mut delay = Duration::from_millis(50);\n    for attempt in 0..5 {\n        match f().await { Ok(v) => return Ok(v), Err(e) if attempt == 4 => return Err(e), Err(_) => { tokio::time::sleep(delay).await; delay *= 2; } }\n    }\n    unreachable!()\n}"
+  },
+  {
+   "id": 26,
+   "path": "lib/cache.rs",
+   "start_line": 1,
+   "end_line": 9,
+   "hash": "f7b991032195a0f0ead2b1c51b96b136aab9a65a7ec2ffdc4744b8a11c02c31b",
+   "body": "pub struct Lru<K, V> { map: HashMap<K, V>, order: VecDeque<K>, cap: usize }\nimpl<K: Eq + Hash + Clone, V> Lru<K, V> {\n    pub fn insert(&mut self, k: K, v: V) {\n        if self.map.len() == self.cap { if let Some(old) = self.order.pop_back() { self.map.remove(&old); } }\n        self.map.insert(k.clone(), v);\n        self.order.push_front(k);\n    }\n}"
+  },
+  {
+   "id": 27,
+   "path": "shopping.txt",
+   "start_line": 1,
+   "end_line": 8,
+   "hash": "b2f074028ea5ae6de8e1018803a4b5e7fe15d3b0bce4b6fdc2afb35eb07affce",
+   "body": "Weekend groceries to pick up:\n- eggs (a dozen)\n- milk (2 litres)\n- dark chocolate bar\n- sourdough bread\n- cat food, the salmon kind\nAlso: dish soap and a new sponge."
+  },
+  {
+   "id": 28,
+   "path": "hybrid_search.rs",
+   "start_line": 1,
+   "end_line": 16,
+   "hash": "f53e264378844ee6d2730e77f12834d7a8eb6cdd1cb305896178b71c35de7638",
+   "body": "/// Reciprocal rank fusion merges two independently ranked candidate lists.\n/// Each contributes 1/(k + rank); agreement between the legs lifts a result,\n/// disagreement does not punish it outright.\npub fn fuse(lexical: &[Hit], vector: &[Hit], k: f32) -> Vec<Hit> {\n    let mut scores: HashMap<i64, f32> = HashMap::new();\n    for (rank, h) in lexical.iter().enumerate() {\n        *scores.entry(h.id).or_default() += 1.0 / (k + rank as f32);\n    }\n    for (rank, h) in vector.iter().enumerate() {\n        *scores.entry(h.id).or_default() += 1.0 / (k + rank as f32);\n    }\n    let mut out: Vec<_> = scores.into_iter().collect();\n    out.sort_by(|a, b| b.1.total_cmp(&a.1));\n    out.into_iter().map(|(id, s)| Hit { id, score: s }).collect()\n}"
+  },
+  {
+   "id": 29,
+   "path": "login_page.ts",
+   "start_line": 1,
+   "end_line": 10,
+   "hash": "49c2be39e70176e9e951a717b4ccc1906402f19a099a563b079d06cf88bfa394",
+   "body": "export function SignInButton() {\n  return html`<button class=\"signin\" onclick=\"${startFlow}\">\n    Continue with your provider\n  </button>`;\n}\nasync function startFlow() {\n  const { url } = await fetch('/api/begin').then(r => r.json());\n  location.assign(url);\n}"
+  },
+  {
+   "id": 30,
+   "path": "chunker.rs",
+   "start_line": 1,
+   "end_line": 13,
+   "hash": "0d7a45ca1a8f0f152595ff86d7914f6c723323f1068d373f79ef527041dacbcc",
+   "body": "/// Split oversized physical rows so downstream consumers receive bounded\n/// pieces. Counts characters, never bytes: a multibyte glyph must not be\n/// sliced in half, and byte length lies for non-ASCII input.\npub fn split_oversized_row(line: &str, max_chars: usize, out: &mut Vec<String>) {\n    let mut start = 0;\n    while start < line.len() {\n        let mut end = (start + max_chars).min(line.len());\n        while end < line.len() && !line.is_char_boundary(end) { end -= 1; }\n        out.push(line[start..end].to_string());\n        start = end;\n    }\n}"
+  },
+  {
+   "id": 31,
+   "path": "data/sales.tsv",
+   "start_line": 1,
+   "end_line": 4,
+   "hash": "106728ed7ee029020cb4d28de55cc90c72e34d7a450a7960e8377a2616a2f70d",
+   "body": "region\tunits\trevenue\nnorth\t120\t5400\nsouth\t93\t4185"
+  },
+  {
+   "id": 32,
+   "path": "data/metrics.csv",
+   "start_line": 1,
+   "end_line": 6,
+   "hash": "8ef348476288137745c985ea71bbaa9f3519a30dc4764b2bafe02311ab475c8d",
+   "body": "ts,cpu_pct,rss_mb,latency_ms,errors\n2026-11-09T10:00:00Z,12.4,410,3.1,0\n2026-11-09T10:05:00Z,15.9,412,2.8,0\n2026-11-09T10:10:00Z,64.2,980,41.7,12\n2026-11-09T10:15:00Z,22.1,455,3.4,1"
+  },
+  {
+   "id": 33,
+   "path": "data/users.csv",
+   "start_line": 1,
+   "end_line": 4,
+   "hash": "36ec15954d21a1977886ff97be272f17d5a7d81a78de6732746ea8ef2f5221e5",
+   "body": "id,email,plan,created\n1,a@example.com,free,2026-01-04\n2,b@example.com,pro,2026-02-11"
+  },
+  {
+   "id": 34,
+   "path": "data/notes.md",
+   "start_line": 1,
+   "end_line": 4,
+   "hash": "e07e6d057e13f7e8281ac1631a89dd4f3a660f5abcf1762bdfe5c82d3b8f1f81",
+   "body": "Meeting notes 2026-10-22: the vendor demo moved to Thursday. We\nneed a cost estimate before signing. Legal still has the contract\nredline; ping them on Monday."
+  },
+  {
+   "id": 35,
+   "path": "data/app.log",
+   "start_line": 1,
+   "end_line": 4,
+   "hash": "5d805c2d2fbe9960ff62f396e79ea1cc3d550aa5abd8bf587081e0b0fd34418e",
+   "body": "2026-11-09T10:10:02Z WARN worker pool saturated, queue depth 812\n2026-11-09T10:10:03Z ERROR request timed out after 30000ms path=/v1/search\n2026-11-09T10:10:07Z INFO recycle idle connections"
+  },
+  {
+   "id": 36,
+   "path": "embeddings.md",
+   "start_line": 1,
+   "end_line": 14,
+   "hash": "768cf50ad71e0e2f3b688e73d3ae56febbed308a5758a50a5103eda0ba7f61bb",
+   "body": "# Representing text as coordinates\n\nA transformer turns a passage into a point in a high-dimensional space.\nPassages that mean similar things land near each other, so finding\nrelevant material becomes a geometry problem instead of a word-matching\nproblem. Matryoshka training makes the leading coordinates of the point\nremain useful on their own, letting a consumer keep only the first part\nof the array and shrink the artifact dramatically.\n\nEight-bit storage compresses each coordinate to a single byte against a\nper-coordinate ruler. With group-wise rulers the loss is negligible;\nwith one global ruler, a single outlier crushes everything else toward\nthe middle of the range."
+  },
+  {
+   "id": 37,
+   "path": "tests/ratelimit_test.rs",
+   "start_line": 1,
+   "end_line": 8,
+   "hash": "dcbdac0435312570838f01583f9155dcdc5478e6407182be3151d44c95bfd7dc",
+   "body": "#[test]\nfn burst_is_capped() {\n    let mut b = TokenBucket::new(1.0, 5.0);\n    let mut allowed = 0;\n    for _ in 0..10 { if b.allow(Instant::now()) { allowed += 1 } }\n    assert!(allowed <= 5);\n}"
+  },
+  {
+   "id": 38,
+   "path": "tests/cache_test.rs",
+   "start_line": 1,
+   "end_line": 7,
+   "hash": "ccffe1d10e49c1b06624568ac4071f3cc9ecb3e0be588265e36b70a1c8823c9a",
+   "body": "#[test]\nfn evicts_oldest_when_full() {\n    let mut c = Lru::with_capacity(2);\n    c.insert(1, \"one\"); c.insert(2, \"two\"); c.insert(3, \"three\");\n    assert!(c.get(&1).is_none());\n}"
+  },
+  {
+   "id": 39,
+   "path": "tests/queue_test.rs",
+   "start_line": 1,
+   "end_line": 7,
+   "hash": "639926fcda948a0b43f286b49e7adc21025b6e68fc027068f654b08cdab54a4b",
+   "body": "#[test]\nfn pushes_and_pops_in_order() {\n    let mut q = JobQueue::default();\n    q.push(\"a\"); q.push(\"b\");\n    assert_eq!(q.pop(), Some(\"a\"));\n}"
+  },
+  {
+   "id": 40,
+   "path": "tests/slug_test.rs",
+   "start_line": 1,
+   "end_line": 5,
+   "hash": "8a03220cefe813f69d7b2309e09377c24d2fdee706ceb72d42b8134a736f5e9f",
+   "body": "#[test]\nfn collapses_punctuation_to_dashes() {\n    assert_eq!(slug(\"Hello, World!\"), \"hello--world\");\n}"
+  },
+  {
+   "id": 41,
+   "path": "docs/faq.md",
+   "start_line": 1,
+   "end_line": 6,
+   "hash": "888fb01c4348f8272530e14c43ac7d50aec0534c1ff0f19230a02fa54ebe1a9b",
+   "body": "# Frequently asked\n\n**Why is the build slow?** Most of the time is spent relinking the\nnative dependency. Enable incremental linking in your local profile.\n**How do I run one test?** Pass a substring filter to the runner."
+  },
+  {
+   "id": 42,
+   "path": "docs/style.md",
+   "start_line": 1,
+   "end_line": 6,
+   "hash": "34796f4a14543cef8693bbdd52c90438d0dfaf558065fcafdae96deba81b9970",
+   "body": "# House style\n\nPrefer small modules with one exported behaviour. Name booleans with a\nleading `is`. Avoid abbreviations that are not already in the glossary.\nEvery public function gets a doc comment explaining *why*, not what."
+  },
+  {
+   "id": 43,
+   "path": "docs/onboarding.md",
+   "start_line": 1,
+   "end_line": 7,
+   "hash": "78b6b237e9aaf87b5d4218cb208d49b734df57c08a6e7c984307b83494bf33c9",
+   "body": "# First week\n\nAsk your buddy for access to the staging environment. Read the\narchitecture overview, then pair on a small task. Do not touch the\nbilling service until you have completed the security training module;\nthat is a hard requirement from compliance."
+  },
+  {
+   "id": 44,
+   "path": "docs/api.md",
+   "start_line": 1,
+   "end_line": 6,
+   "hash": "511a69de78aec23884f78dc17ad22098205c2ec3189df9ab43cc669d02899910",
+   "body": "# Endpoints\n\nGET /v1/items?limit=50 returns a page of items with a cursor. The\ncursor is opaque; do not construct one by hand. Rate limiting is 100\nrequests per minute per key, burst 20. Errors use problem+json."
+  },
+  {
+   "id": 45,
+   "path": "scraper.py",
+   "start_line": 1,
+   "end_line": 11,
+   "hash": "58e67de55b4a4f16972fc151b6ddb27fc7c357bfbe43b939701888fd1fcac2aa",
+   "body": "import requests\nfrom bs4 import BeautifulSoup\n\ndef grab(url: str) -> dict:\n    page = requests.get(url, timeout=10)\n    soup = BeautifulSoup(page.text, \"html.parser\")\n    return {\n        \"heading\": soup.find(\"h1\").get_text(strip=True) if soup.find(\"h1\") else None,\n        \"links\": [a[\"href\"] for a in soup.find_all(\"a\", href=True)],\n    }"
+  },
+  {
+   "id": 46,
+   "path": "logs/dmesg.log",
+   "start_line": 1,
+   "end_line": 26,
+   "hash": "16e2bdd206f5744812a14dac3dc6b8314b255036295d226b4d2dcbf7b4ff434f",
+   "body": "[    0.000000] Linux version 6.8.0-45-generic (buildd@lcy02-amd64-042) (gcc 13.2.0) #45-Ubuntu SMP PREEMPT_DYNAMIC\n[    0.000000] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-45-generic root=UUID=8b1e ro quiet splash\n[    0.000000] BIOS-provided physical RAM map:\n[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable\n[    0.004120] ACPI: Early table checksum verification disabled\n[    0.021551] ACPI: RSDP 0x00000000BF6E0014 000024 (v02 ALASKA)\n[    0.034902] smpboot: CPU0: Intel(R) Core(TM) i5-12400F @ 2.50GHz (family: 0x6, model: 0x97)\n[    0.112874] pci 0000:03:00.0: [1002:67df] BAR 0 at 0xe0000000 (64-bit, prefetchable)\n[    0.209133] usb 1-1: new high-speed USB device number 2 using xhci_hcd\n[    0.301447] usb 1-1: New USB device found, idVendor=046d, idProduct=c52b\n[    0.301450] usb 1-1: Product: USB Receiver\n[    0.512009] ata1.00: ATA-11: Samsung SSD 870 EVO 1TB, SVT02B6Q, max UDMA/133\n[    0.534211] ata1.00: configured for UDMA/133\n[    0.552310] sd 0:0:0:0: [sda] 1953525168 512-byte logical blocks: (1.00 TB/932 GiB)\n[    0.671220] EXT4-fs (nvme0n1p2): mounted filesystem with ordered data mode\n[    0.812331] systemd[1]: systemd 255.4-1ubuntu8 running in system mode\n[    1.204118] usb 1-1: reset high-speed USB device number 2 using xhci_hcd\n[    1.509882] usb 1-1: reset high-speed USB device number 2 using xhci_hcd\n[    2.011223] r8169 0000:05:00.0 eth0: Link is Up - 1Gbps/Full - flow control rx/tx\n[   12.553901] usb 1-1: reset high-speed USB device number 2 using xhci_hcd\n[   45.220118] r8169 0000:05:00.0 eth0: Link is Down\n[   48.771209] r8169 0000:05:00.0 eth0: Link is Up - 100Mbps/Full - flow control off\n[  102.334509] usb 2-3: new SuperSpeed USB device number 4 using xhci_hcd\n[  102.355112] usb 2-3: New USB device found, idVendor=174c, idProduct=55aa\n[  102.355115] usb 2-3: Product: ASM1153E\n[  102.901223] sd 2:0:0:0: [sdb] 3907029168 512-byte logical blocks: (2.00 TB/1.82 TiB)"
+  },
+  {
+   "id": 47,
+   "path": "logs/dmesg.log",
+   "start_line": 27,
+   "end_line": 49,
+   "hash": "eb92edb1d8be3e0359a96389ea96d1e0d62d79802532d62e507d67f6c8e9c1e5",
+   "body": "[  481.201884] EXT4-fs error (device sda1): ext4_lookup:1884: inode #2414: comm updatedb: deleted inode referenced: 4021\n[  481.203110] EXT4-fs (sda1): Remounting filesystem read-only\n[  900.112233] kernel: Out of memory: Killed process 8123 (rustc) total-vm:4821332kB, anon-rss:2018876kB, file-rss:0kB\n[  900.113001] oom_reaper: reaped process 8123 (rustc), now anon-rss:0kB, file-rss:0kB\n[  901.442119] CPU: 3 PID: 1 Comm: systemd Tainted: G        W  OE      6.8.0-45-generic #45-Ubuntu\n[  901.442130] Call Trace:\n[  901.442145]  <TASK>\n[  901.442150]  dump_stack_lvl+0x48/0x70\n[  901.442158]  __warn_printk+0xd3/0xe0\n[  901.442166]  ext4_error+0x9c/0xb0\n[  901.442175]  ext4_lookup+0x2b5/0x2e0\n[  901.442183]  path_openat+0x3c9/0x4e0\n[  901.442191]  do_filp_open+0xaf/0x120\n[  901.442199]  </TASK>\n[  902.011227] thermal thermal_zone0: critical temperature reached (97 C), shutting down\n[  902.552311] systemd-shutdown[1]: Sending SIGTERM to remaining processes\n[ 1103.004312] usb 2-3: reset SuperSpeed USB device number 4 using xhci_hcd\n[ 1103.442198] sd 2:0:0:0: [sdb] tag#0 FAILED Result: hostbyte=DID_ERROR driverbyte=DRIVER_OK\n[ 1103.442210] blk_update_request: I/O error, dev sdb, sector 7814037120 op 0x0:(READ)\n[ 1103.998001] usb 2-3: device descriptor read/64, error -71\n[ 1104.220114] usb 2-3: Device not responding to setup address\n[ 1105.001223] usb 2-3: USB disconnect, device number 4"
+  },
+  {
+   "id": 48,
+   "path": "logs/syslog.log",
+   "start_line": 1,
+   "end_line": 18,
+   "hash": "42de2983d333e9f6c60fa168bb44005413c5b2a3708f53fdba3bdca993a28837",
+   "body": "Nov  9 09:14:02 workstation systemd[1]: Started Daily apt download activities.\nNov  9 09:14:03 workstation sshd[4412]: Accepted publickey for ray from 192.168.1.44 port 51234 ssh2: ED25519 SHA256:4Xk9\nNov  9 09:14:03 workstation sshd[4412]: pam_unix(sshd:session): session opened for user ray(uid=1000) by (uid=0)\nNov  9 09:15:11 workstation sudo[4488]:      ray : TTY=pts/0 ; PWD=/home/ray ; USER=root ; COMMAND=/usr/bin/systemctl restart egr-daemon\nNov  9 09:20:45 workstation sshd[4531]: Failed password for invalid user admin from 45.155.205.233 port 22144 ssh2\nNov  9 09:20:47 workstation sshd[4532]: Failed password for invalid user oracle from 45.155.205.233 port 22150 ssh2\nNov  9 09:20:49 workstation sshd[4533]: Failed password for invalid user test from 45.155.205.233 port 22162 ssh2\nNov  9 09:21:00 workstation sshd[4534]: error: maximum authentication attempts exceeded for invalid user postgres from 45.155.205.233 port 22180 ssh2 [preauth]\nNov  9 09:25:12 workstation kernel: [  900.112233] Out of memory: Killed process 8123 (rustc) total-vm:4821332kB\nNov  9 09:25:12 workstation systemd[1]: app.service: A process of this unit has been killed by the OOM killer.\nNov  9 09:25:14 workstation systemd[1]: app.service: Failed with result 'oom-kill'.\nNov  9 09:30:01 workstation cron[5120]: (root) CMD (/usr/local/bin/backup.sh)\nNov  9 09:30:09 workstation backup[5131]: pg_dump completed in 7.8s, 412 MB written\nNov  9 09:31:22 workstation systemd-timesyncd[702]: Timed out waiting for reply from 91.189.89.199:123 (ntp.ubuntu.com)\nNov  9 09:33:40 workstation NetworkManager[855]: <warn>  [1778.4] device (eth0): link timed out\nNov  9 09:34:02 workstation avahi-daemon[771]: Withdrawing address record for 192.168.1.7 on eth0.\nNov  9 09:40:11 workstation systemd[1]: Starting Cleanup of Temporary Directories...\nNov  9 09:41:02 workstation login[5221]: FAILED LOGIN (1) on '/dev/tty1' FOR 'root', Authentication failure"
+  },
+  {
+   "id": 49,
+   "path": "logs/syslog.log",
+   "start_line": 19,
+   "end_line": 20,
+   "hash": "607c52a8841e6d9ad6646e12f76284c1998bbad684c5c02f58e933283a06c53f",
+   "body": "Nov  9 09:41:19 workstation login[5221]: FAILED LOGIN (2) on '/dev/tty1' FOR 'root', Authentication failure"
+  },
+  {
+   "id": 50,
+   "path": "logs/app.log",
+   "start_line": 1,
+   "end_line": 13,
+   "hash": "fb133eba2f06fc8eb2c7ac6039dd48be72381073a0d5a041b0ba7d81ae0e98a5",
+   "body": "2026-11-09T09:14:02.113Z INFO  http.server listening addr=127.0.0.1:3773\n2026-11-09T09:14:05.882Z INFO  index.loaded chunks=4123 dim=256 model=gemma-2-q8\n2026-11-09T09:15:10.441Z DEBUG search.query text=\"oauth callback\" k=10 took=41ms hits=10\n2026-11-09T09:15:11.002Z WARN  model.vram budget exceeded requested=1024MB available=512MB\n2026-11-09T09:16:44.221Z ERROR backend.spawn failed attempt=1 err=\"connection refused\"\n2026-11-09T09:16:45.223Z INFO  backend.spawn retry attempt=2 delay=1000ms\n2026-11-09T09:16:46.834Z INFO  backend.spawn retry attempt=3 delay=2000ms ok=true\n2026-11-09T09:22:01.552Z WARN  worker.pool saturated queue_depth=812\n2026-11-09T09:22:02.881Z ERROR request.timeout path=/v1/search elapsed=30000ms\n2026-11-09T09:22:03.020Z INFO  worker.recycle closed=64 idle=0\n2026-11-09T09:25:12.664Z ERROR process.killed signal=SIGKILL reason=oom\n2026-11-09T09:30:09.442Z INFO  backup.done bytes=431099904 duration=7.8s"
+  }
+ ]
+}

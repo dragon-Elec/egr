@@ -88,26 +88,9 @@ pub(crate) struct FileStats {
     pub(crate) pruned: usize,
 }
 
-/// Minimal JSON string escaper. Paths can contain quotes/backslashes and we
-/// refuse to emit invalid JSON for a filename — that would break every
-/// downstream parser silently.
-pub fn json_str(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
+/// Re-exported from `egr-proto`: one escaper for the daemon wire, the CLI
+/// envelopes and the resident tables, so a quoted path cannot encode two ways.
+pub use egr_proto::json_str;
 
 /// The `search --json` object for a run with no results (empty fusion or a
 /// vanished `--path`): the documented success shape with `results: []`, not

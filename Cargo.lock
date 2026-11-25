@@ -2558,6 +2558,7 @@ dependencies = [
  "cubecl",
  "cubecl-environment",
  "cubecl-wgpu",
+ "egr-proto",
  "ignore",
  "memmap2",
  "ndarray 0.17.2",
@@ -2580,6 +2581,9 @@ version = "0.9.1"
 [[package]]
 name = "egr-proto"
 version = "0.9.1"
+dependencies = [
+ "anyhow",
+]
 
 [[package]]
 name = "either"

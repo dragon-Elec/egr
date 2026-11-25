@@ -69,12 +69,12 @@ fn every_op_and_response_roundtrips() {
             pid: 42,
             uptime_s: 7,
             dim: 256,
-            servable: vec![crate::daemon::residents::ServableModel {
+            servable: vec![crate::ServableModel {
                 model_id: "stub-256".into(),
                 dim: 256,
                 runtime: "ort",
             }],
-            residents: vec![crate::daemon::residents::ResidentInfo {
+            residents: vec![crate::ResidentInfo {
                 label: "stub".into(),
                 kind: "embedder",
                 model_id: "stub-256".into(),
@@ -88,7 +88,7 @@ fn every_op_and_response_roundtrips() {
             rss_mb: 290,
             requests_served: 3,
             model_id: "stub-256".into(),
-            residents: vec![crate::daemon::residents::ResidentInfo {
+            residents: vec![crate::ResidentInfo {
                 label: "stub".into(),
                 kind: "embedder",
                 model_id: "stub-256".into(),
@@ -136,18 +136,18 @@ fn ping_reports_every_servable_model_and_the_residents_it_holds() {
         uptime_s: 7,
         dim: 768,
         servable: vec![
-            crate::daemon::residents::ServableModel {
+            crate::ServableModel {
                 model_id: "f2llm-80m-q8:aa:bb".into(),
                 dim: 768,
                 runtime: "ort",
             },
-            crate::daemon::residents::ServableModel {
+            crate::ServableModel {
                 model_id: "gemma-2-q8:cc:dd".into(),
                 dim: 256,
                 runtime: "ort",
             },
         ],
-        residents: vec![crate::daemon::residents::ResidentInfo {
+        residents: vec![crate::ResidentInfo {
             label: "f2llm-80m".into(),
             kind: "embedder",
             model_id: "f2llm-80m-q8:aa:bb".into(),
@@ -229,14 +229,14 @@ fn resident_runtime_survives_the_stats_wire() {
         requests_served: 4,
         model_id: "hs-rerank-1".into(),
         residents: vec![
-            crate::daemon::residents::ResidentInfo {
+            crate::ResidentInfo {
                 label: "hs-rerank-1".into(),
                 kind: "scorer",
                 model_id: "hs-rerank-1:aaa:bbb".into(),
                 runtime: "ort",
                 idle_s: 0,
             },
-            crate::daemon::residents::ResidentInfo {
+            crate::ResidentInfo {
                 label: "hs-rerank-1".into(),
                 kind: "scorer",
                 model_id: "hs-rerank-1:aaa:bbb".into(),
@@ -265,8 +265,8 @@ fn resident_runtime_survives_the_stats_wire() {
 #[test]
 fn large_vector_payload_roundtrips_exactly() {
     let dim = 768usize;
-    let mut vectors = Vec::with_capacity(crate::store::VecBatch::MAX);
-    for row in 0..crate::store::VecBatch::MAX {
+    let mut vectors = Vec::with_capacity(crate::MAX_VECTORS);
+    for row in 0..crate::MAX_VECTORS {
         let mut v = Vec::with_capacity(dim);
         for d in 0..dim {
             // Deterministic, wide range, and exactly representable in f32.

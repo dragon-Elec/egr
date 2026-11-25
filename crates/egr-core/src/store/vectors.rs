@@ -123,7 +123,7 @@ pub fn validate(path: &Path) -> Result<StoreMeta> {
 /// never receive more than this many texts in one call.
 pub struct VecBatch;
 impl VecBatch {
-    pub const MAX: usize = 64;
+    pub const MAX: usize = crate::proto::MAX_VECTORS;
 }
 
 /// Per-chunk input text for indexing, delegated to the embedder (m2).

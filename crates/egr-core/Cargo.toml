@@ -5,6 +5,7 @@ edition = "2024"
 description = "egr core: chunker, ceremony, store, search, quick orchestration, commands"
 
 [dependencies]
+egr-proto = { path = "../egr-proto" }
 clap = { version = "4", features = ["derive"] }
 rusqlite = { version = "0.32", features = ["bundled"] }   # bundled SQLite + FTS5, zero system deps
 memmap2 = "0.9"

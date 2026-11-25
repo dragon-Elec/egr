@@ -31,7 +31,10 @@ pub mod limits;
 pub mod models;
 pub mod ortenv;
 pub mod potion;
-pub mod proto;
+/// The wire protocol lives in its own crate: it is the only thing both the
+/// client and the daemon must agree on, and it has no dependency heavier than
+/// `anyhow`. `crate::proto::…` keeps resolving through this re-export.
+pub use egr_proto as proto;
 pub mod quick;
 pub mod remote;
 pub mod search;

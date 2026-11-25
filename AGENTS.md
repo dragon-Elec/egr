@@ -149,6 +149,25 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 10. **Every failure in `--json` mode is one JSON object on stdout** with
     `message` and an actionable `hint`. Exit 1 = command failure, 2 = usage.
 
+## Stage: alpha, and what that means for decisions
+
+(Ray, 2026-11-25.) egr is alpha. Polishing is always later work. When a choice
+trades tidiness for development speed, take speed.
+
+- **Dependencies are cheap.** Add a crate or a Python package when it removes work.
+  The old "justify every dependency" rule still applies to the SHIPPED path, and
+  only so a reader can see why; it is not a gate on development.
+- **Process count is not a constraint.** One binary, one process, two processes,
+  five: whatever makes the next change faster. The single-binary requirement is
+  gone; so is any "two processes only" intuition.
+- **Split before you optimise.** If one crate or binary is slow to build, split its
+  parts and accept the extra process. A 30-minute dependency rebuild is worse than
+  any packaging cost.
+- **Correctness gates stay.** Alpha is not permission to skip the byte-identical
+  checks on the chunker, the ceremony or the ranking: those exist because a silent
+  drift invalidates every measured number, and a wrong measurement is worse than
+  a slow build.
+
 ## Hard rules for this repo
 
 - **The tool is `shell`, and there is no `bash` tool.** Run every command

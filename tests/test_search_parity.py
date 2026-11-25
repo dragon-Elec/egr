@@ -27,6 +27,7 @@ import pytest
 from pyegr import (
     EmptyQuery,
     IndexEmpty,
+    Locator,
     NoLegs,
     NotIndexed,
     SearchIndex,
@@ -112,6 +113,11 @@ def _assert_same_payload(ours: dict, golden: dict) -> None:
                 continue
             assert f"{got:.{places}f}" == f"{exp:.{places}f}", (key, got, exp)
             assert abs(got - exp) <= 0.5 * 10**-places + 1e-9, (key, got, exp)
+        if "match" in want:
+            assert "match" in mine, f"match missing at rank {want['rank']}"
+            assert mine["match"] == want["match"], f"match at rank {want['rank']}"
+        else:
+            assert "match" not in mine, f"unexpected match at rank {want['rank']}"
         if "body" in want:
             assert mine.get("body") == want["body"]
 
@@ -355,11 +361,127 @@ def test_empty_index_is_an_error(tmp_path: Path) -> None:
             idx.search("token", query_vector("token"))
 
 
-def test_snippet_detail_is_not_ported(tmp_path: Path) -> None:
+def test_snippet_line_is_located_inside_the_chunk(tmp_path: Path) -> None:
+    """`match.line` is the located line, `line` the chunk start; the quote is
+    that body line verbatim. The two line numbers are the whole point of the
+    module, so the fixture pins them apart."""
+    shutil.copytree(FIXTURE_INDEX, tmp_path / "index")
+    with SearchIndex(tmp_path / "index") as idx:
+        result = idx.search(
+            "the", query_vector("the"), k=10, per_file=1, detail="snippet"
+        )
+    hit = next(h for h in result.results if h.chunk_id == 3)
+    assert hit.match is not None
+    assert (hit.line, hit.line_end) == (9, 12)
+    assert hit.match.line == 9, "the term sits on the chunk's first line here"
+    assert hit.match.locator is Locator.TERM
+    assert hit.match.quote == (
+        "the rollout waits for maxUnavailable pods before continuing"
+    )
+    assert hit.match.quote_truncated is False
+    # A vector-only hit carries a preview and NO quote: there is no honest line.
+    preview = next(
+        h for h in result.results if h.match is not None and h.leg_lexical is None
+    )
+    assert preview.match is not None
+    assert preview.match.locator is Locator.PREVIEW
+    assert preview.match.quote is None
+    assert preview.match.synthetic is True
+
+
+def test_snippet_reads_bodies_but_never_emits_them(tmp_path: Path) -> None:
+    """`body` belongs to `--detail full`; snippet reads the body to locate a
+    line and must not put 2 KB of chunk text on the wire."""
+    shutil.copytree(FIXTURE_INDEX, tmp_path / "index")
+    with SearchIndex(tmp_path / "index") as idx:
+        snippet = idx.search("token", query_vector("token"), detail="snippet")
+        full = idx.search("token", query_vector("token"), detail="full")
+    assert all(hit.match is not None and hit.body is None for hit in snippet.results)
+    assert all(hit.match is None and hit.body is not None for hit in full.results)
+
+
+# ---------------------------------------------------------------------------
+# --path scoping
+# ---------------------------------------------------------------------------
+
+
+def _index_with_absolute_paths(tmp_path: Path) -> Path:
+    """The fixture index, but every stored path is a REAL absolute file.
+
+    `--path` canonicalizes before scoping (`fs::canonicalize` in the oracle), so
+    a scope only matches when the file exists on disk. The fixture's portable
+    relative paths cannot exercise that, which is exactly why this rewrites
+    them under an existing tree.
+    """
+    root = tmp_path / "tree"
+    root.mkdir()
+    for rel in ("alpha.rs", "docs/beta.md", "gamma.py", "delta.txt", "eps.log"):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("placeholder\n")
+    shutil.copytree(FIXTURE_INDEX, root / "egr")
+    conn = sqlite3.connect(root / "egr" / "index.db")
+    try:
+        for rel in ("alpha.rs", "docs/beta.md", "gamma.py", "delta.txt", "eps.log"):
+            conn.execute(
+                "UPDATE chunks SET path=? WHERE path=?", (str(root / rel), rel)
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return root
+
+
+def test_path_scope_directory_and_file_select_the_same_rows(tmp_path: Path) -> None:
+    root = _index_with_absolute_paths(tmp_path)
+    with SearchIndex(root / "egr") as idx:
+        every = idx.search("signing key rotation", query_vector("signing key rotation"))
+        by_file = idx.search(
+            "signing key rotation",
+            query_vector("signing key rotation"),
+            scope=str(root / "alpha.rs"),
+        )
+        by_dir = idx.search(
+            "signing key rotation",
+            query_vector("signing key rotation"),
+            scope=str(root / "docs"),
+        )
+    assert {h.path for h in by_file.results} == {str(root / "alpha.rs")}
+    assert {h.path for h in by_dir.results} == {str(root / "docs" / "beta.md")}
+    # Same RELATIVE order as the unscoped run: scoping removes candidates, it
+    # does not re-rank the survivors.
+    alpha_ranks = [h.rank for h in by_file.results]
+    alpha_ids = [h.chunk_id for h in by_file.results]
+    assert alpha_ids == [h.chunk_id for h in every.results if h.chunk_id in alpha_ids]
+    assert alpha_ranks == list(range(1, len(alpha_ids) + 1))
+
+
+def test_path_scope_outside_the_root_is_empty_not_an_error(tmp_path: Path) -> None:
+    """An existing scope that holds no chunk answers `results: []`, exit 0.
+
+    The oracle canonicalizes the scope and then matches it against stored
+    paths; an outside path is well formed and simply matches nothing (S8 is
+    about a VANISHED path, and that is the CLI's warning path).
+    """
+    root = _index_with_absolute_paths(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    with SearchIndex(root / "egr") as idx:
+        result = idx.search(
+            "signing key rotation",
+            query_vector("signing key rotation"),
+            scope=str(elsewhere),
+        )
+    assert result.results == []
+    assert result.files == 0
+    assert result.timings.vector_scan >= 0  # stages still reported
+
+
+def test_unknown_detail_is_refused(tmp_path: Path) -> None:
     shutil.copytree(FIXTURE_INDEX, tmp_path / "index")
     with SearchIndex(tmp_path / "index") as idx:
         with pytest.raises(UnsupportedDetail):
-            idx.search("token", query_vector("token"), detail="snippet")
+            idx.search("token", query_vector("token"), detail="everything")
 
 
 # ---------------------------------------------------------------------------

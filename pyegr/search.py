@@ -4,16 +4,18 @@ Ported from `src/search.rs` and `src/commands/search.rs` (the `search`
 behaviour, not `quick`'s drop-instead-of-backfill variant).
 
 Scope of this port:
-  * EGR2 scan (`pyegr.vectors`), exact brute force;
+  * EGR2 scan (`pyegr.vectors`), exact brute force, scoped or not;
   * the FTS5 lexical leg, query construction included (`fts_query`);
   * weighted RRF (K=60, leg weights 0..=4) and the per-file cap with backfill;
-  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`.
+  * the `--detail` ladder: `paths`, `snippet` (`pyegr.snippet`) and `full`;
+  * `--path` scoping, applied to BOTH legs before fusion, like `cmd_search`;
+  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`, `match`,
+    `body`, and the `timings_ms` stage split.
 
-Not ported, deliberately: the `--path` scope filter, `--detail snippet`
-(needs the snippet module), freshness (`stale`/`indexed_mtime`), the daemon
-client, stage timings, and the CLI envelope. A caller that needs a query
-vector supplies one; `pyegr.stub_embedder` reproduces the oracle's stub
-backend so parity is checkable without a model.
+Not ported, deliberately: freshness (`stale`/`indexed_mtime`, added by the CLI
+layer), the daemon client's socket-cost counters, and the CLI envelope. A
+caller that needs a query vector supplies one; `pyegr.stub_embedder` reproduces
+the oracle's stub backend so parity is checkable without a model.
 
 `cosine_source` belongs to the `quick` JSON, not `search`'s: `search` emits
 `cosine` as the vector leg's score and no provenance key. The field here names
@@ -21,6 +23,7 @@ the leg anyway, because a reader of the dataclass needs it.
 """
 
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Self, Sequence
@@ -28,6 +31,7 @@ from typing import Callable, Iterable, Self, Sequence
 import numpy as np
 import numpy.typing as npt
 
+from .snippet import MatchSnippet, snippet_for
 from .vectors import VectorIndex, VectorMeta, read_meta
 
 RRF_K = 60.0
@@ -62,7 +66,7 @@ class IndexInconsistent(SearchError):
 
 
 class UnsupportedDetail(SearchError):
-    """Only `paths` and `full` are ported; `snippet` needs the snippet module."""
+    """`--detail` outside `paths`/`snippet`/`full` (usage class in the CLI)."""
 
 
 # ---------------------------------------------------------------------------
@@ -111,22 +115,58 @@ _LEXICAL_SQL = (
     "WHERE chunks_fts MATCH ? ORDER BY rank LIMIT ?"
 )
 
+# Same statement with the scope predicate in the WHERE clause, not as a
+# post-filter: `LIMIT` must still yield `limit` IN-SCOPE rows (S2+S3+R4).
+_LEXICAL_SQL_SCOPED = (
+    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts "
+    "JOIN chunks c ON c.id = chunks_fts.rowid "
+    "WHERE chunks_fts MATCH ? "
+    "AND (c.path = ? OR c.path LIKE ? ESCAPE '~') "
+    "ORDER BY rank LIMIT ?"
+)
+
 
 def lexical_hits(
-    conn: sqlite3.Connection, fts_match: str, limit: int
+    conn: sqlite3.Connection,
+    fts_match: str,
+    limit: int,
+    *,
+    scope: str | None = None,
 ) -> list[tuple[int, float]]:
     """Run the sanitized MATCH and return `(chunk_id, bm25)` best-first.
 
     `ORDER BY rank` is FTS5's ascending bm25 (more negative = better), so
     negating it yields a positive score in descending relevance order.
+    `scope` is a canonical absolute path: an exact file match or a
+    separator-aware directory prefix, escaped so `x%` cannot match `xyz/`.
     """
     if not fts_match:
         return []
-    rows = conn.execute(_LEXICAL_SQL, (fts_match, limit)).fetchall()
+    if scope is None:
+        rows = conn.execute(_LEXICAL_SQL, (fts_match, limit)).fetchall()
+    else:
+        rows = conn.execute(
+            _LEXICAL_SQL_SCOPED,
+            (fts_match, scope, f"{escape_like(scope)}/%", limit),
+        ).fetchall()
     # Rust reads this column as f32 (`get::<_, f32>`), so cast: the wire's 4
     # decimals otherwise disagree at a rounding boundary (measured: a bm25 of
     # 8.69135006 prints 8.6913 from f32 and 8.6914 from f64).
     return [(int(cid), float(np.float32(score))) for cid, score in rows]
+
+
+def ids_under_scope(conn: sqlite3.Connection, scope: str) -> set[int]:
+    """Chunk ids whose path IS `scope` (a file) or sits under `scope/` (a dir).
+
+    The vector leg has no WHERE clause, so it needs the id set; the lexical leg
+    filters in SQL. One definition of the scope predicate, mirroring
+    `Store::ids_under_scope` (`src/store/chunks.rs:276`).
+    """
+    rows = conn.execute(
+        "SELECT id FROM chunks WHERE path = ? OR path LIKE ? ESCAPE '~'",
+        (scope, f"{escape_like(scope)}/%"),
+    ).fetchall()
+    return {int(r[0]) for r in rows}
 
 
 def normalize_query(q: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
@@ -145,6 +185,30 @@ def normalize_query(q: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
     if norm > 0.0:
         return (q / norm).astype(np.float32, copy=False)
     return q
+
+
+def _elapsed_ms(start: float) -> int:
+    """Truncating milliseconds, as `Instant::elapsed().as_millis()`."""
+    return int((time.perf_counter() - start) * 1000)
+
+
+def _scan_scoped(
+    vi: VectorIndex, q: npt.NDArray[np.float32], fetch: int, allowed: set[int]
+) -> list[tuple[int, float]]:
+    """Rank only in-scope rows, keeping `scan`'s exact order and scores.
+
+    `scan_scoped` in Rust skips the dot product for out-of-scope rows; the
+    RESULT is the same ranking either way, because a score does not depend on
+    which other rows exist. Scoring every row and filtering afterwards trades
+    a wasted dot product per out-of-scope row for not reaching into
+    `pyegr.vectors`' private buffers — the same trade `search.scan` already
+    makes (`scan` dequantizes in blocks). Full-ranking-then-truncate also
+    keeps the `(score desc, row asc)` tie-break identical to the oracle's.
+    """
+    if not allowed:
+        return []
+    ranked = vi.scan(q, vi.count)
+    return [(cid, score) for cid, score in ranked if cid in allowed][:fetch]
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +301,51 @@ def per_file_cap(
 
 
 @dataclass(frozen=True, slots=True)
+class SearchTimings:
+    """The oracle's `timings_ms` split, key for key (SPEC §2.5).
+
+    Zeros are a CLAIM, not a gap: a stage reports 0 when it did not run, so
+    "the model did not load" and "FTS did not run" are facts on the wire. The
+    vector/lexical/resolve stages are measured here; the CLI layer fills in
+    what only it can see (`store_open`, `query_embed`, `total`) with
+    :func:`dataclasses.replace`.
+
+    `via_daemon` is a bool and `fallback_pages` a count — the oracle emits
+    them in the same object under the same names.
+    """
+
+    embedder_load: int = 0
+    session_load: int = 0
+    tokenizer_load: int = 0
+    store_open: int = 0
+    query_embed: int = 0
+    vector_scan: int = 0
+    lexical: int = 0
+    resolve: int = 0
+    daemon: int = 0
+    fallback_pages: int = 0
+    via_daemon: bool = False
+    total: int = 0
+
+    def as_json(self) -> dict[str, int | bool]:
+        """Wire object in the ORACLE's key order (byte parity, not just keys)."""
+        return {
+            "embedder_load": self.embedder_load,
+            "session_load": self.session_load,
+            "tokenizer_load": self.tokenizer_load,
+            "store_open": self.store_open,
+            "query_embed": self.query_embed,
+            "vector_scan": self.vector_scan,
+            "lexical": self.lexical,
+            "resolve": self.resolve,
+            "daemon": self.daemon,
+            "fallback_pages": self.fallback_pages,
+            "via_daemon": self.via_daemon,
+            "total": self.total,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class SearchHit:
     rank: int
     chunk_id: int
@@ -250,6 +359,7 @@ class SearchHit:
     rrf: float
     cosine_source: str | None
     body: str | None = None
+    match: MatchSnippet | None = None
 
     @property
     def legs(self) -> dict[str, int | None]:
@@ -263,6 +373,7 @@ class SearchResult:
     files: int
     suppressed_same_file: int
     results: list[SearchHit] = field(default_factory=list)
+    timings: SearchTimings = field(default_factory=SearchTimings)
 
 
 def _wire(value: float | None, places: int) -> float | None:
@@ -273,12 +384,12 @@ def _wire(value: float | None, places: int) -> float | None:
 
 
 def to_json(result: SearchResult) -> dict[str, object]:
-    """The `search --json` shape, minus what this port does not produce.
+    """The `search --json` shape, minus freshness (the CLI layer adds it).
 
-    Omitted keys, all deliberate: `stale`, `indexed_mtime` (freshness is not
-    ported) and `timings_ms` (no stage timer yet). `rrf` and `cosine` are
-    rounded exactly where the Rust writer rounds them; `bm25` is rounded the
-    same 4 places because it travels through the same `{:.4}` format.
+    `match` appears only at `--detail snippet`, `body` only at `full`, and in
+    that order after `rrf` — the oracle's key order is the contract, so a
+    caller diffing bytes sees none. `timings_ms` is always present with all 12
+    keys; a stage that did not run reports 0 rather than vanishing.
     """
     hits: list[dict[str, object]] = []
     for h in result.results:
@@ -292,6 +403,15 @@ def to_json(result: SearchResult) -> dict[str, object]:
             "bm25": _wire(h.bm25, 4),
             "rrf": _wire(h.rrf, 6),
         }
+        if h.match is not None:
+            entry["match"] = {
+                "line": h.match.line,
+                "text": h.match.text,
+                "synthetic": h.match.synthetic,
+                "locator": str(h.match.locator),
+                "quote": h.match.quote,
+                "quote_truncated": h.match.quote_truncated,
+            }
         if h.body is not None:
             entry["body"] = h.body
         hits.append(entry)
@@ -301,6 +421,7 @@ def to_json(result: SearchResult) -> dict[str, object]:
         "files": result.files,
         "suppressed_same_file": result.suppressed_same_file,
         "results": hits,
+        "timings_ms": result.timings.as_json(),
     }
 
 
@@ -394,7 +515,15 @@ class SearchIndex:
         vec_weight: float = 1.0,
         lex_weight: float = 1.0,
         detail: str = "paths",
+        scope: str | None = None,
     ) -> SearchResult:
+        """Fuse the two legs and emit up to `k` hits.
+
+        `scope` is a CANONICAL absolute path (the CLI resolves and
+        canonicalizes it; a vanished scope is that layer's early return, S8).
+        It restricts BOTH legs before fusion — a post-fusion filter would be a
+        different ranking, not a narrower one.
+        """
         if not query.strip():
             raise EmptyQuery("empty query — provide search terms")
         k = min(max(k, 1), MAX_K)
@@ -402,9 +531,9 @@ class SearchIndex:
             raise NoLegs(
                 "vector and lexical weights are both 0 — nothing can match"
             )
-        if detail not in ("paths", "full"):
+        if detail not in ("paths", "snippet", "full"):
             raise UnsupportedDetail(
-                f"detail {detail!r} not ported; use 'paths' or 'full'"
+                f"detail {detail!r} is not one of paths/snippet/full"
             )
         db_count = self.count()
         if db_count == 0:
@@ -415,8 +544,10 @@ class SearchIndex:
                 f"index inconsistent: DB has {db_count} chunks, vector file "
                 f"has {meta.count} — rerun `egr index`"
             )
+        allowed = ids_under_scope(self.conn, scope) if scope is not None else None
 
         vec_hits: list[tuple[int, float]] = []
+        vector_scan_ms = 0
         if vec_weight > 0.0:
             if query_vector is None:
                 raise SearchError(
@@ -429,20 +560,42 @@ class SearchIndex:
                 )
             q = normalize_query(q)
             fetch = max(1, min(k * OVERFETCH, db_count))
-            vec_hits = self.vectors.scan(q, fetch)
+            t_scan = time.perf_counter()
+            vec_hits = (
+                self.vectors.scan(q, fetch)
+                if allowed is None
+                else _scan_scoped(self.vectors, q, fetch, allowed)
+            )
+            vector_scan_ms = _elapsed_ms(t_scan)
 
         lex_hits: list[tuple[int, float]] = []
+        lexical_ms = 0
         if lex_weight > 0.0:
+            t_lex = time.perf_counter()
             lex_hits = lexical_hits(
-                self.conn, fts_query(query), k * OVERFETCH
+                self.conn, fts_query(query), k * OVERFETCH, scope=scope
             )
+            lexical_ms = _elapsed_ms(t_lex)
 
         fused = rrf_weighted(vec_hits, lex_hits, k, vec_weight, lex_weight)
         if not fused:
+            # No hits, but the stages that DID run keep their numbers: the
+            # zeros contract is a proof, not decoration (§2.5).
             return SearchResult(
-                query=query, k=k, files=0, suppressed_same_file=0, results=[]
+                query=query,
+                k=k,
+                files=0,
+                suppressed_same_file=0,
+                results=[],
+                timings=SearchTimings(
+                    vector_scan=vector_scan_ms, lexical=lexical_ms
+                ),
             )
 
+        # `resolve` covers id→row, the per-file cap's lookups and the body
+        # reads, exactly as `cmd_search`'s `t_resolve` does: the stage is "turn
+        # chunk ids into printable rows".
+        t_resolve = time.perf_counter()
         all_ids = [h.id for h in fused]
         resolved_all = self._resolve(all_ids)
         path_of = {c.id: c.path for c in resolved_all}
@@ -454,8 +607,13 @@ class SearchIndex:
         vec_score = dict(vec_hits)
         lex_score = dict(lex_hits)
         bodies: dict[int, str] = {}
-        if detail == "full":
+        if detail != "paths":
             bodies = {c.id: self._body(c.id) for c in resolved}
+        resolve_ms = _elapsed_ms(t_resolve)
+
+        # Query tokens for snippet centring: the FTS leg's own tokenization, so
+        # the locator claims exactly the terms the lexical leg matched.
+        tokens = fts_tokens(query)
 
         hits: list[SearchHit] = []
         for rank, (chunk, fh) in enumerate(zip(resolved, kept), start=1):
@@ -469,6 +627,14 @@ class SearchIndex:
                 if fh.leg_lex is not None and chunk.id in lex_score
                 else None
             )
+            match = None
+            if detail == "snippet":
+                match = snippet_for(
+                    bodies[chunk.id],
+                    chunk.start_line,
+                    tokens,
+                    leg_lexical=fh.leg_lex is not None,
+                )
             hits.append(
                 SearchHit(
                     rank=rank,
@@ -482,7 +648,11 @@ class SearchIndex:
                     bm25=bm25,
                     rrf=fh.rrf,
                     cosine_source="vector" if cosine is not None else None,
-                    body=bodies.get(chunk.id),
+                    # Bodies ARE read at snippet detail (the locator needs the
+                    # text) but only `full` emits them: `body` is a wire field
+                    # with its own size budget, not a by-product of the read.
+                    body=bodies.get(chunk.id) if detail == "full" else None,
+                    match=match,
                 )
             )
         return SearchResult(
@@ -491,6 +661,11 @@ class SearchIndex:
             files=len({c.path for c in resolved}),
             suppressed_same_file=suppressed,
             results=hits,
+            timings=SearchTimings(
+                vector_scan=vector_scan_ms,
+                lexical=lexical_ms,
+                resolve=resolve_ms,
+            ),
         )
 
     def close(self) -> None:

@@ -21,7 +21,7 @@ import time
 import sqlite3
 import struct
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Never, Sequence, TextIO, cast
 
@@ -44,7 +44,13 @@ from .errors import (
 )
 from .identity import IdentityError, known_model_id
 from .render import parse_detail, render_search_human
-from .search import SearchError, SearchIndex, SearchResult, to_json
+from .search import (
+    SearchError,
+    SearchIndex,
+    SearchResult,
+    SearchTimings,
+    to_json,
+)
 from .store import Store, StoreError
 from .stub_embedder import query_vector
 
@@ -449,6 +455,7 @@ def _cmd_search(
     out: TextIO,
     err: TextIO,
 ) -> int:
+    started = time.perf_counter()
     k = _clamp_k(ns.k, err)
     detail = parse_detail(ns.detail)
     if bool(ns.show):
@@ -474,25 +481,11 @@ def _cmd_search(
         raise CommandError("--vector-weight and --lexical-weight are both 0 — nothing can match")
     if not (root / "egr" / "index.db").is_file():
         raise NotIndexedError(f"not indexed: {root} — run `egr index <path>` first")
-    if detail == "snippet":
-        # `pyegr.search` ports the vector/lexical legs and the RRF, not the
-        # snippet locator; inventing a match line would be the one thing
-        # render.py exists to prevent. Named, not silently downgraded.
-        raise UnsupportedError(
-            "--detail snippet needs the snippet/locator lane, which is not in this tree yet",
-            hint="use --detail paths or --detail full until the snippet module lands",
-        )
-    if ns.path is not None:
-        # Scoping is not a post-filter: it changes which candidates each leg
-        # scans, so applying it after fusion would be a different ranking. The
-        # scoped scan belongs to the search lane; until it lands, saying so is
-        # the only honest answer (a silently ignored --path is worse).
-        raise UnsupportedError(
-            "--path needs the scoped-scan lane, which is not in this tree yet",
-            hint="run the Rust oracle for a scoped search, or search the whole index",
-        )
 
+    t_store = time.perf_counter()
     model_id, dim, db_count, index_task = _open_index_meta(root)
+    store_open_ms = _ms_since(t_store)
+
     runtime = _search_runtime(ns)
     _check_model_gate(model_id, dim, ns)
     query_task = ns.query_task or os.environ.get("EGR_QUERY_TASK") or "code retrieval"
@@ -506,10 +499,44 @@ def _cmd_search(
         )
 
     qvec: npt.NDArray[np.float32] | None = None
+    query_embed_ms = 0
+    via_daemon = False
     if vector_weight > 0.0:
-        qvec = _query_vector(
+        t_query = time.perf_counter()
+        qvec, via_daemon = _query_vector(
             ns, model_id=model_id, dim=dim, runtime=runtime, query_task=query_task, err=err
         )
+        query_embed_ms = _ms_since(t_query)
+
+    # T6/S8: `--path` resolves against `--root` and canonicalizes; a vanished
+    # scope is an empty result set with a warning, never an error. Resolved
+    # AFTER the query embed because the oracle measures it there (its early
+    # return still carries `query_embed`), and both legs then see the scope.
+    scope: str | None = None
+    if ns.path is not None:
+        scope = _canonical_scope(str(ns.path), root)
+        if scope is None:
+            err.write(f"warning: --path {ns.path} not accessible — returning no results\n")
+            _emit_search(
+                to_json(
+                    SearchResult(
+                        query=ns.query,
+                        k=k,
+                        files=0,
+                        suppressed_same_file=0,
+                        timings=SearchTimings(
+                            store_open=store_open_ms,
+                            query_embed=query_embed_ms,
+                            via_daemon=via_daemon,
+                            total=_ms_since(started),
+                        ),
+                    )
+                ),
+                detail,
+                json_mode=json_mode,
+                out=out,
+            )
+            return 0
 
     try:
         with SearchIndex.open_root(root) as index:
@@ -521,16 +548,60 @@ def _cmd_search(
                 vec_weight=vector_weight,
                 lex_weight=lexical_weight,
                 detail=detail,
+                scope=scope,
+            )
+            # The CLI-owned half of the stage split: everything the search core
+            # cannot see. `total` is taken before rendering, exactly like the
+            # oracle's (emit time is not in it).
+            result = replace(
+                result,
+                timings=replace(
+                    result.timings,
+                    store_open=store_open_ms,
+                    query_embed=query_embed_ms,
+                    via_daemon=via_daemon,
+                    total=_ms_since(started),
+                ),
             )
             document = _search_document(result, index)
     except (SearchError, StoreError, sqlite3.Error) as exc:
         raise CommandError(str(exc)) from exc
 
+    _emit_search(document, detail, json_mode=json_mode, out=out)
+    return 0
+
+
+def _ms_since(start: float) -> int:
+    """Truncating milliseconds, as `Instant::elapsed().as_millis()`."""
+    return int((time.perf_counter() - start) * 1000)
+
+
+def _canonical_scope(raw: str, root: Path) -> str | None:
+    """`--path` as a canonical absolute path, or None when it is inaccessible.
+
+    A relative scope resolves against `--root`, not the cwd (T6). The oracle
+    canonicalizes, so a path that does not exist is a warning plus an empty
+    result set (S8), never an error. The scope is NOT required to be under the
+    root: an existing outside path canonicalizes and then matches no chunk, so
+    the answer is `results: []` at exit 0 — same shape as any empty fusion.
+    """
+    candidate = Path(raw)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    try:
+        return str(candidate.resolve(strict=True))
+    except OSError:
+        return None
+
+
+def _emit_search(
+    document: dict[str, Any], detail: str, *, json_mode: bool, out: TextIO
+) -> None:
+    """One emission point for both the normal and the vanished-scope return."""
     if json_mode:
         out.write(errors.encode_json(document) + "\n")
     else:
         out.write(render_search_human(document, detail))
-    return 0
 
 
 def _search_weight(
@@ -635,18 +706,20 @@ def _query_vector(
     runtime: str,
     query_task: str,
     err: TextIO,
-) -> npt.NDArray[np.float32]:
+) -> tuple[npt.NDArray[np.float32], bool]:
     """Embed the query for the index's model, through the daemon when needed.
 
-    The stub needs no daemon: its query ceremony is identity, so
-    ``pyegr.stub_embedder`` is the same function the indexer used (already
-    parity-gated by the committed search golden). A real model's query text is
-    ceremony-decorated CLIENT side — the daemon must see exactly the string the
-    §9.1 cache key was built from.
+    Returns `(vector, via_daemon)`. `via_daemon` is the `timings_ms` key: the
+    oracle reports whether a socket served the embed, and for the stub it is
+    always False here because the stub needs no daemon — its query ceremony is
+    identity, so `pyegr.stub_embedder` is the same function the indexer used
+    (already parity-gated by the committed search golden). A real model's query
+    text is ceremony-decorated CLIENT side — the daemon must see exactly the
+    string the §9.1 cache key was built from.
     """
     kind = Kind.from_model_id(model_id)
     if kind is Kind.Stub:
-        return query_vector(ns.query)
+        return query_vector(ns.query), False
     text = ceremony.query(kind, query_task, ns.query)
     daemon = Daemon.default()
     ping = daemon.ping()
@@ -673,7 +746,7 @@ def _query_vector(
                 hint="pass --allow-truncation to accept the cut, or shorten the query",
             )
         err.write(f"warning: daemon truncated the query ({reply.truncated} text)\n")
-    return np.asarray(reply.vectors[0], dtype=np.float32)
+    return np.asarray(reply.vectors[0], dtype=np.float32), True
 
 
 def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]:
@@ -683,7 +756,8 @@ def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]
     ``stale``/``indexed_mtime`` and this command needs them, because
     ``render_search_human`` refuses a hit that cannot prove its citation is
     still there. One ``stat`` per emitted row, compared in whole seconds
-    (``src/freshness.rs``).
+    (``src/freshness.rs``). ``match`` and ``body`` are copied through where the
+    detail level produced them, in the position the oracle emits them.
     """
     document = cast(dict[str, Any], to_json(result))
     hits = cast(list[Any], document["results"])
@@ -711,6 +785,8 @@ def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]
             "bm25": raw["bm25"],
             "rrf": raw["rrf"],
         }
+        if "match" in raw:
+            entry["match"] = raw["match"]
         if "body" in raw:
             entry["body"] = raw["body"]
         rebuilt.append(entry)

@@ -36,6 +36,23 @@ ORACLE_INDEX = Path(os.environ.get("EGR_ORACLE_INDEX", "/tmp/opencode/oracle2/id
 RETRIEVAL_FIELDS = ("rank", "path", "line", "line_end", "legs", "cosine", "bm25", "rrf")
 FRESHNESS_FIELDS = ("stale", "indexed_mtime")
 
+#: The oracle's `timings_ms` key set, in its order. A stage that did not run
+#: reports 0; a MISSING key is the regression this pins.
+TIMINGS_KEYS = [
+    "embedder_load",
+    "session_load",
+    "tokenizer_load",
+    "store_open",
+    "query_embed",
+    "vector_scan",
+    "lexical",
+    "resolve",
+    "daemon",
+    "fallback_pages",
+    "via_daemon",
+    "total",
+]
+
 
 def _clean_env() -> dict[str, str]:
     """The caller's environment minus the knobs that would change the answer."""
@@ -60,16 +77,13 @@ def _run_python(args: list[str], root: Path, *, env_extra: dict[str, str] | None
     )
 
 
-def _run_oracle(query: str, root: Path) -> dict:
+def _run_oracle(query: str, root: Path, scope: str | None = None) -> dict:
     env = _clean_env()
-    proc = subprocess.run(
-        [str(EGR_BIN), "search", query, "--root", str(root), "--json",
-         "--embedder", "stub"],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=120,
-    )
+    cmd = [str(EGR_BIN), "search", query, "--root", str(root), "--json",
+           "--embedder", "stub"]
+    if scope is not None:
+        cmd += ["--path", scope]
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
     assert proc.returncode == 0, (proc.stdout, proc.stderr)
     payload = json.loads(proc.stdout)
     payload.pop("timings_ms", None)
@@ -169,12 +183,13 @@ def test_search_matches_a_live_oracle_run() -> None:
 
 @needs_index
 @needs_binary
-def test_human_output_matches_the_oracle() -> None:
+@pytest.mark.parametrize("detail", ["paths", "snippet", "full"])
+def test_human_output_matches_the_oracle(detail: str) -> None:
     query = "keeping a session alive without asking the person to sign in again"
     env = _clean_env()
     oracle = subprocess.run(
         [str(EGR_BIN), "search", query, "--root", str(ORACLE_INDEX), "--embedder",
-         "stub", "--quiet"],
+         "stub", "--quiet", "--detail", detail],
         capture_output=True,
         text=True,
         env=env,
@@ -183,7 +198,7 @@ def test_human_output_matches_the_oracle() -> None:
     assert oracle.returncode == 0, oracle.stderr
     ours = subprocess.run(
         [sys.executable, "-m", "pyegr", "search", query, "--root", str(ORACLE_INDEX),
-         "--embedder", "stub", "--quiet"],
+         "--embedder", "stub", "--quiet", "--detail", detail],
         capture_output=True,
         text=True,
         cwd=str(REPO),
@@ -269,25 +284,189 @@ def test_lexical_only_search_needs_no_vector(tmp_path: Path) -> None:
     assert all(hit["cosine"] is None for hit in payload["results"])
 
 
-def test_snippet_detail_names_the_missing_lane(tmp_path: Path) -> None:
+def test_snippet_detail_is_wired_and_locates_a_line(tmp_path: Path) -> None:
+    """`--detail snippet` emits `match`, never `body`, and `match.line` is a
+    line of the chunk it belongs to (`line` is the chunk start)."""
     root = tmp_path / "tree"
     shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
-    proc = _run_python(["search", "token", "--embedder", "stub", "--detail", "snippet"], root)
-    assert proc.returncode == 1
-    error = json.loads(proc.stdout)["error"]
-    assert "snippet" in error["message"]
-    assert "not in this tree yet" in error["message"]
+    proc = _run_python(
+        ["search", "USB disconnect", "--embedder", "stub", "--detail", "snippet"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"], "the fixture must answer this query"
+    for hit in payload["results"]:
+        assert "body" not in hit
+        match = hit["match"]
+        assert list(match) == [
+            "line",
+            "text",
+            "synthetic",
+            "locator",
+            "quote",
+            "quote_truncated",
+        ]
+        assert hit["line"] <= match["line"] <= hit["line_end"]
+        assert match["synthetic"] is (match["locator"] == "preview")
+        if match["locator"] == "preview":
+            assert match["quote"] is None
+        else:
+            assert isinstance(match["quote"], str)
 
 
-def test_path_scope_names_the_missing_lane(tmp_path: Path) -> None:
-    """A silently ignored --path would be a different ranking, not a filter."""
+def test_path_scope_that_vanished_is_empty_with_a_warning(tmp_path: Path) -> None:
+    """S8: a scope that does not exist is a warning plus `results: []`, exit 0."""
     root = tmp_path / "tree"
     shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
-    proc = _run_python(["search", "token", "--embedder", "stub", "--path", "src"], root)
-    assert proc.returncode == 1
-    error = json.loads(proc.stdout)["error"]
-    assert "--path" in error["message"]
-    assert "scoped-scan" in error["message"]
+    proc = _run_python(
+        ["search", "token", "--embedder", "stub", "--path", "nope/missing"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"] == []
+    assert payload["files"] == 0
+    assert list(payload["timings_ms"]) == TIMINGS_KEYS
+    assert "--path nope/missing not accessible" in proc.stderr
+
+
+def test_path_scope_outside_the_root_is_empty_not_an_error(tmp_path: Path) -> None:
+    """An existing scope outside the root scopes to nothing: exit 0, `[]`."""
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    proc = _run_python(
+        ["search", "token", "--embedder", "stub", "--path", "/etc"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"] == []
+    assert payload["files"] == 0
+    assert "warning" not in proc.stderr
+
+
+@needs_index
+def test_path_scope_restricts_both_legs_and_keeps_the_order() -> None:
+    """A directory scope returns only descendants, in the unscoped order.
+
+    The gate on the real 790-chunk index: compare the scoped run against the
+    unscoped one filtered to the scope. A re-ranking would disagree on order.
+    """
+    scope = ORACLE_INDEX.parent / "src" / "quick"
+    assert scope.is_dir(), f"no {scope} to scope to"
+    query = "socket daemon model"
+    every = _run_python(["search", query, "--embedder", "stub", "--k", "100"], ORACLE_INDEX)
+    scoped = _run_python(
+        ["search", query, "--embedder", "stub", "--k", "100", "--path", str(scope)],
+        ORACLE_INDEX,
+    )
+    assert every.returncode == 0 and scoped.returncode == 0, (every.stderr, scoped.stderr)
+    all_hits = json.loads(every.stdout)["results"]
+    some_hits = json.loads(scoped.stdout)["results"]
+    assert some_hits, "the scope must contain chunks"
+    assert all(hit["path"].startswith(str(scope) + "/") for hit in some_hits)
+    expected = [
+        hit["path"] for hit in all_hits if hit["path"].startswith(str(scope) + "/")
+    ]
+    assert [hit["path"] for hit in some_hits][: len(expected)] == expected
+
+
+@needs_index
+def test_path_scope_single_file_and_directory_differ_by_exact_match() -> None:
+    """A FILE scope names one path; a DIRECTORY scope names its subtree."""
+    directory = ORACLE_INDEX.parent / "src" / "commands"
+    assert directory.is_dir(), f"no {directory} to scope to"
+    query = "socket daemon model"
+    by_dir = _run_python(
+        ["search", query, "--embedder", "stub", "--k", "100", "--path", str(directory)],
+        ORACLE_INDEX,
+    )
+    by_file = _run_python(
+        [
+            "search", query, "--embedder", "stub", "--k", "100",
+            "--path", str(directory / "search.rs"),
+        ],
+        ORACLE_INDEX,
+    )
+    assert by_dir.returncode == 0 and by_file.returncode == 0
+    dir_paths = {hit["path"] for hit in json.loads(by_dir.stdout)["results"]}
+    file_paths = {hit["path"] for hit in json.loads(by_file.stdout)["results"]}
+    assert file_paths == {str(directory / "search.rs")}
+    assert file_paths <= dir_paths
+    assert len(dir_paths) > 1, "a directory scope must span more than one file here"
+
+
+@needs_index
+@needs_binary
+def test_path_scope_matches_a_live_oracle_run() -> None:
+    scope_dir = ORACLE_INDEX.parent / "src"
+    assert scope_dir.is_dir(), f"no {scope_dir} to scope to"
+    for scope in (str(scope_dir), str(scope_dir / "search.rs")):
+        live = _run_oracle("socket daemon model", ORACLE_INDEX, scope)
+        proc = _run_python(
+            ["search", "socket daemon model", "--embedder", "stub", "--path", scope],
+            ORACLE_INDEX,
+        )
+        assert proc.returncode == 0, (proc.stdout, proc.stderr)
+        _assert_same(json.loads(proc.stdout), live, freshness=True)
+
+
+@needs_index
+@needs_binary
+def test_timings_key_set_matches_a_live_oracle_run() -> None:
+    """Key SET and ORDER from the oracle itself, not just from the constant."""
+    env = _clean_env()
+    live = subprocess.run(
+        [str(EGR_BIN), "search", "socket daemon model", "--root", str(ORACLE_INDEX),
+         "--json", "--embedder", "stub"],
+        capture_output=True, text=True, env=env, timeout=120,
+    )
+    assert live.returncode == 0, live.stderr
+    ours = _run_python(["search", "socket daemon model", "--embedder", "stub"], ORACLE_INDEX)
+    assert ours.returncode == 0, (ours.stdout, ours.stderr)
+    mine = json.loads(ours.stdout)["timings_ms"]
+    theirs = json.loads(live.stdout)["timings_ms"]
+    assert list(mine) == list(theirs) == TIMINGS_KEYS
+    # `via_daemon` legitimately differs: the oracle's stub backend goes through
+    # a daemon, and this port's stub needs none (the port reports the truth for
+    # its own path rather than copying the oracle's). Values are not the gate;
+    # the key set is.
+
+
+def test_timings_ms_key_set_is_the_oracle_shape(tmp_path: Path) -> None:
+    """All 12 keys, always, at every detail level and on a no-result run.
+
+    The set is the contract (SPEC §2.5): a stage that did not run reports 0, so
+    "the model did not load" is machine-checkable. A missing key is the bug; a
+    zero is a fact.
+    """
+    root = tmp_path / "tree"
+    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
+    for args in (
+        ["search", "token", "--embedder", "stub"],
+        ["search", "token", "--embedder", "stub", "--detail", "snippet"],
+        ["search", "token", "--embedder", "stub", "--detail", "full"],
+        ["search", "zzzqqq", "--embedder", "stub", "--vector-weight", "0"],
+        ["search", "token", "--embedder", "stub", "--path", "nope"],
+    ):
+        proc = _run_python(args, root)
+        assert proc.returncode == 0, (proc.stdout, proc.stderr)
+        timings = json.loads(proc.stdout)["timings_ms"]
+        assert list(timings) == TIMINGS_KEYS, args
+        assert isinstance(timings["via_daemon"], bool)
+        assert all(
+            isinstance(timings[key], int) for key in TIMINGS_KEYS if key != "via_daemon"
+        )
+    # A lexical-only run must prove the model did not load and the scan did not
+    # run: zeros are the proof, not an omission.
+    lexical = json.loads(
+        _run_python(
+            ["search", "token", "--embedder", "stub", "--vector-weight", "0"], root
+        ).stdout
+    )["timings_ms"]
+    assert lexical["embedder_load"] == 0
+    assert lexical["query_embed"] == 0
+    assert lexical["vector_scan"] == 0
+    assert lexical["lexical"] >= 0
+    assert lexical["via_daemon"] is False
 
 
 def test_no_results_is_the_documented_success_shape(tmp_path: Path) -> None:

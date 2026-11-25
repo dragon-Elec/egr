@@ -96,6 +96,11 @@ CASES: list[dict[str, object]] = [
     {"query": "signing key", "k": 10, "lexical_weight": 0.0},
     {"query": "on-call registry.example.com", "k": 10},
     {"query": "USB disconnect", "k": 5, "detail": "full"},
+    # `snippet`: the `match` object (located line + verbatim quote). Term and
+    # preview locators both appear, so the ladder is pinned, not one state.
+    {"query": "signing key rotation", "k": 10, "detail": "snippet"},
+    {"query": "USB disconnect", "k": 5, "detail": "snippet"},
+    {"query": "the", "k": 10, "per_file": 1, "detail": "snippet"},
 ]
 
 _SCHEMA = """

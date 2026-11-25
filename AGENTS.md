@@ -54,9 +54,13 @@ Violating these is a design regression, not a trade-off. Each has a reason in
    **6.2 ms** warm. And RSS becomes constant rather than multiplicative: ten
    parallel in-process searches are ten × ~250 MB, one daemon is ~290 MB however
    many callers arrive. Bounded RAM is the point, not lower peak.
-2. **mmap is the only in-memory copy of vectors.** Never load the corpus into RAM.
-3. **Exact brute-force scan, no ANN.** Below ~10M vectors an index is slower,
-   fatter, and more code.
+2. **Nothing big is resident. An index is fine; holding it in RAM is not.**
+   Vectors are mmap'd (`vectors.bin`), and any derived structure over roughly
+   **50 MB** goes to the DB or mmap as well, never a resident `Vec`. Below that,
+   RAM is fine. This is a residency rule, not a ban on indexes.
+3. **Exact brute-force scan, no ANN.** This bans ANN *structures* (HNSW, IVF,
+   PQ) below ~10M vectors, not indexes as such: an on-disk index or cache is
+   allowed, and `quick` may keep one per tree, subject to (2).
 4. **The line-window chunker is the baseline, and it stays.** Chunks are cut at
    line boundaries under a char cap so that minified bundles, generated code,
    logs, CSVs and prose all work — a 500k-char single-line file is a named
@@ -71,7 +75,9 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 6. **No silent failures.** No `.ok()`, no `let _ =` on a `Result`, no silenced
    `.flatten()`. Propagate, or count-and-name in telemetry.
 7. **A read never creates state.** `search`/`status`/`drop` must not create
-   `<root>/egr/`. Fail in ~2 ms instead.
+   `<root>/egr/`; fail in ~2 ms instead. This forbids *implicit* creation on a
+   read path. A command that builds an index or cache is a write and must say
+   so, in the name (`index`) or in its output.
 8. **Destructive intent must be unambiguous.** `drop` with neither a path nor
    `--all`, or with both, is an error. Never guess.
 9. **Empty/whitespace query is an error.** Returning arbitrary hits with a

@@ -1,0 +1,504 @@
+"""`egr search`: vector scan + BM25 leg + weighted RRF + per-file cap.
+
+Ported from `src/search.rs` and `src/commands/search.rs` (the `search`
+behaviour, not `quick`'s drop-instead-of-backfill variant).
+
+Scope of this port:
+  * EGR2 scan (`pyegr.vectors`), exact brute force;
+  * the FTS5 lexical leg, query construction included (`fts_query`);
+  * weighted RRF (K=60, leg weights 0..=4) and the per-file cap with backfill;
+  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`.
+
+Not ported, deliberately: the `--path` scope filter, `--detail snippet`
+(needs the snippet module), freshness (`stale`/`indexed_mtime`), the daemon
+client, stage timings, and the CLI envelope. A caller that needs a query
+vector supplies one; `pyegr.stub_embedder` reproduces the oracle's stub
+backend so parity is checkable without a model.
+
+`cosine_source` belongs to the `quick` JSON, not `search`'s: `search` emits
+`cosine` as the vector leg's score and no provenance key. The field here names
+the leg anyway, because a reader of the dataclass needs it.
+"""
+
+import sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterable, Self, Sequence
+
+import numpy as np
+import numpy.typing as npt
+
+from .vectors import VectorIndex, VectorMeta, read_meta
+
+RRF_K = 60.0
+DEFAULT_K = 10
+DEFAULT_PER_FILE = 3
+MAX_K = 100
+OVERFETCH = 4  # both legs fetch k*4 candidates, as cmd_search does
+
+
+class SearchError(Exception):
+    """Base for every failure this module reports."""
+
+
+class NotIndexed(SearchError):
+    """`<root>/egr/index.db` does not exist — a read must not create it."""
+
+
+class EmptyQuery(SearchError):
+    """Whitespace-only query: the worst failure shape is a confident answer."""
+
+
+class NoLegs(SearchError):
+    """Both leg weights are 0, so no combination of the index can answer."""
+
+
+class IndexEmpty(SearchError):
+    """The index exists but holds no chunks."""
+
+
+class IndexInconsistent(SearchError):
+    """DB and vector file disagree, or a fused id vanished from the DB."""
+
+
+class UnsupportedDetail(SearchError):
+    """Only `paths` and `full` are ported; `snippet` needs the snippet module."""
+
+
+# ---------------------------------------------------------------------------
+# FTS5 query sanitizing (§9.7 in the Rust tree)
+# ---------------------------------------------------------------------------
+
+
+def fts_tokens(raw: str) -> list[str]:
+    """Split a query into word tokens (alphanumeric + `_`), case preserved."""
+    out: list[str] = []
+    cur: list[str] = []
+    for ch in raw:
+        if ch.isalnum() or ch == "_":
+            cur.append(ch)
+        elif cur:
+            out.append("".join(cur))
+            cur = []
+    if cur:
+        out.append("".join(cur))
+    return out
+
+
+def fts_query(raw: str) -> str:
+    """A well-formed FTS5 MATCH expression: every token quoted, prefixed, ANDed.
+
+    `"token"*` — the star sits OUTSIDE the closing quote; inside the quotes a
+    `*` is literal and matches nothing. Quoting is the injection defence, the
+    star is what makes `"getuser"*` find `getUserById`. Empty when the query
+    has no word characters (the caller skips the lexical leg).
+    """
+    return " ".join(f'"{t}"*' for t in fts_tokens(raw))
+
+
+def escape_like(s: str) -> str:
+    """Escape LIKE wildcards for `ESCAPE '~'` (kept for parity/helpers)."""
+    return s.replace("~", "~~").replace("%", "~%").replace("_", "~_")
+
+
+# ---------------------------------------------------------------------------
+# Lexical leg
+# ---------------------------------------------------------------------------
+
+_LEXICAL_SQL = (
+    "SELECT c.id, -bm25(chunks_fts) FROM chunks_fts "
+    "JOIN chunks c ON c.id = chunks_fts.rowid "
+    "WHERE chunks_fts MATCH ? ORDER BY rank LIMIT ?"
+)
+
+
+def lexical_hits(
+    conn: sqlite3.Connection, fts_match: str, limit: int
+) -> list[tuple[int, float]]:
+    """Run the sanitized MATCH and return `(chunk_id, bm25)` best-first.
+
+    `ORDER BY rank` is FTS5's ascending bm25 (more negative = better), so
+    negating it yields a positive score in descending relevance order.
+    """
+    if not fts_match:
+        return []
+    rows = conn.execute(_LEXICAL_SQL, (fts_match, limit)).fetchall()
+    # Rust reads this column as f32 (`get::<_, f32>`), so cast: the wire's 4
+    # decimals otherwise disagree at a rounding boundary (measured: a bm25 of
+    # 8.69135006 prints 8.6913 from f32 and 8.6914 from f64).
+    return [(int(cid), float(np.float32(score))) for cid, score in rows]
+
+
+def normalize_query(q: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
+    """Unit-normalize with SEQUENTIAL f32 accumulation, as `cmd_search` does.
+
+    `np.sum` uses pairwise summation, which is more accurate than the Rust
+    `iter().sum::<f32>()` and therefore lands on the other side of a rounding
+    boundary often enough to matter: measured, a true cosine of 0.1381500214
+    moved 3e-8 under pairwise and printed 0.1381 instead of the oracle's
+    0.1382. Same order of additions = same f32 query = same printed number.
+    """
+    acc = np.float32(0.0)
+    for x in q:
+        acc = np.float32(acc + np.float32(x * x))
+    norm = np.float32(np.sqrt(acc))
+    if norm > 0.0:
+        return (q / norm).astype(np.float32, copy=False)
+    return q
+
+
+# ---------------------------------------------------------------------------
+# Fusion and diversity
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class FusedHit:
+    id: int
+    rrf: float
+    leg_vec: int | None
+    leg_lex: int | None
+
+
+def rrf_weighted(
+    vec_hits: Sequence[tuple[int, float]],
+    lex_hits: Sequence[tuple[int, float]],
+    top_k: int,
+    vec_weight: float = 1.0,
+    lex_weight: float = 1.0,
+) -> list[FusedHit]:
+    """Weighted reciprocal-rank fusion, K=60.
+
+    RRF is fusion BOOKKEEPING, not relevance: a rank-1 single-leg hit
+    (1/61 = 0.0164) scores below a rank-8 both-legs hit (2/68 = 0.0294).
+    Callers must judge on `leg_vec`/`leg_lex` and the raw leg scores, never on
+    `rrf`. A leg with weight 0 contributes no score and claims no rank.
+    """
+    score: dict[int, float] = {}
+    leg_vec: dict[int, int] = {}
+    leg_lex: dict[int, int] = {}
+    for rank, (cid, _) in enumerate(vec_hits):
+        if vec_weight > 0.0:
+            score[cid] = score.get(cid, 0.0) + vec_weight / (RRF_K + rank + 1.0)
+            leg_vec.setdefault(cid, rank + 1)
+    for rank, (cid, _) in enumerate(lex_hits):
+        if lex_weight > 0.0:
+            score[cid] = score.get(cid, 0.0) + lex_weight / (RRF_K + rank + 1.0)
+            leg_lex.setdefault(cid, rank + 1)
+    ordered = sorted(score.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [
+        FusedHit(
+            id=cid,
+            rrf=rrf,
+            leg_vec=leg_vec.get(cid),
+            leg_lex=leg_lex.get(cid),
+        )
+        for cid, rrf in ordered[:top_k]
+    ]
+
+
+def per_file_cap(
+    fused: Sequence[FusedHit],
+    path_of: Callable[[int], str | None],
+    cap: int,
+) -> tuple[list[FusedHit], int]:
+    """Keep at most `cap` rows per path, backfilling the overflow in order.
+
+    `cap == 0` is the identity. Returns `(selected, suppressed)` where
+    `suppressed` counts rows the cap moved down BEFORE backfill restored them.
+    An unmappable id is kept (the caller surfaces it) and never consumes a
+    file's budget.
+    """
+    if cap == 0:
+        return list(fused), 0
+    per_path: dict[str, int] = {}
+    kept: list[FusedHit] = []
+    overflow: list[FusedHit] = []
+    suppressed = 0
+    for hit in fused:
+        p = path_of(hit.id)
+        if p is None:
+            kept.append(hit)
+            continue
+        seen = per_path.get(p, 0)
+        if seen < cap:
+            per_path[p] = seen + 1
+            kept.append(hit)
+        else:
+            suppressed += 1
+            overflow.append(hit)
+    kept.extend(overflow)
+    return kept, suppressed
+
+
+# ---------------------------------------------------------------------------
+# Result shape
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    rank: int
+    chunk_id: int
+    path: str
+    line: int
+    line_end: int
+    leg_vector: int | None
+    leg_lexical: int | None
+    cosine: float | None
+    bm25: float | None
+    rrf: float
+    cosine_source: str | None
+    body: str | None = None
+
+    @property
+    def legs(self) -> dict[str, int | None]:
+        return {"vector": self.leg_vector, "lexical": self.leg_lexical}
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResult:
+    query: str
+    k: int
+    files: int
+    suppressed_same_file: int
+    results: list[SearchHit] = field(default_factory=list)
+
+
+def _wire(value: float | None, places: int) -> float | None:
+    """Render a float at the wire's precision (`{:.4}` / `{:.6}`)."""
+    if value is None:
+        return None
+    return float(f"{value:.{places}f}")
+
+
+def to_json(result: SearchResult) -> dict[str, object]:
+    """The `search --json` shape, minus what this port does not produce.
+
+    Omitted keys, all deliberate: `stale`, `indexed_mtime` (freshness is not
+    ported) and `timings_ms` (no stage timer yet). `rrf` and `cosine` are
+    rounded exactly where the Rust writer rounds them; `bm25` is rounded the
+    same 4 places because it travels through the same `{:.4}` format.
+    """
+    hits: list[dict[str, object]] = []
+    for h in result.results:
+        entry: dict[str, object] = {
+            "rank": h.rank,
+            "path": h.path,
+            "line": h.line,
+            "line_end": h.line_end,
+            "legs": h.legs,
+            "cosine": _wire(h.cosine, 4),
+            "bm25": _wire(h.bm25, 4),
+            "rrf": _wire(h.rrf, 6),
+        }
+        if h.body is not None:
+            entry["body"] = h.body
+        hits.append(entry)
+    return {
+        "query": result.query,
+        "k": result.k,
+        "files": result.files,
+        "suppressed_same_file": result.suppressed_same_file,
+        "results": hits,
+    }
+
+
+# ---------------------------------------------------------------------------
+# The search itself
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Chunk:
+    id: int
+    path: str
+    start_line: int
+    end_line: int
+    mtime: int
+    size: int
+
+
+class SearchIndex:
+    """An existing `<root>/egr/index.db` + `vectors.bin`, opened read-only."""
+
+    def __init__(self, index_dir: Path) -> None:
+        self.index_dir = index_dir
+        db_path = index_dir / "index.db"
+        if not db_path.is_file():
+            raise NotIndexed(
+                f"not indexed: {index_dir.parent} — run `egr index <path>` first"
+            )
+        try:
+            self.conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+            self.conn.execute("PRAGMA query_only=ON")
+            self.vectors = VectorIndex(index_dir / "vectors.bin")
+        except BaseException:
+            self.conn.close()
+            raise
+
+    @classmethod
+    def open_root(cls, root: Path) -> Self:
+        """Open the index rooted at `root` (chunks live in `root/egr/`)."""
+        return cls(root / "egr")
+
+    def count(self) -> int:
+        row = self.conn.execute("SELECT count(*) FROM chunks").fetchone()
+        return int(row[0]) if row else 0
+
+    def vector_meta(self) -> VectorMeta:
+        return read_meta(self.index_dir / "vectors.bin")
+
+    def _resolve(self, ids: Iterable[int]) -> list[_Chunk]:
+        out: list[_Chunk] = []
+        for cid in ids:
+            row = self.conn.execute(
+                "SELECT id, path, start_line, end_line, mtime, size "
+                "FROM chunks WHERE id=?",
+                (cid,),
+            ).fetchone()
+            if row is None:
+                raise IndexInconsistent(
+                    f"chunk {cid} vanished from DB — index inconsistent; "
+                    "rerun `egr index`"
+                )
+            out.append(
+                _Chunk(
+                    id=int(row[0]),
+                    path=str(row[1]),
+                    start_line=int(row[2]),
+                    end_line=int(row[3]),
+                    mtime=int(row[4]),
+                    size=int(row[5]),
+                )
+            )
+        return out
+
+    def _body(self, cid: int) -> str:
+        row = self.conn.execute(
+            "SELECT body FROM chunks_fts WHERE rowid=?", (cid,)
+        ).fetchone()
+        if row is None:
+            raise IndexInconsistent(
+                f"chunk {cid} body missing — index inconsistent; rerun `egr index`"
+            )
+        return str(row[0])
+
+    def search(
+        self,
+        query: str,
+        query_vector: npt.ArrayLike | None,
+        *,
+        k: int = DEFAULT_K,
+        per_file: int = DEFAULT_PER_FILE,
+        vec_weight: float = 1.0,
+        lex_weight: float = 1.0,
+        detail: str = "paths",
+    ) -> SearchResult:
+        if not query.strip():
+            raise EmptyQuery("empty query — provide search terms")
+        k = min(max(k, 1), MAX_K)
+        if vec_weight <= 0.0 and lex_weight <= 0.0:
+            raise NoLegs(
+                "vector and lexical weights are both 0 — nothing can match"
+            )
+        if detail not in ("paths", "full"):
+            raise UnsupportedDetail(
+                f"detail {detail!r} not ported; use 'paths' or 'full'"
+            )
+        db_count = self.count()
+        if db_count == 0:
+            raise IndexEmpty("index empty — run `egr index <path>` first")
+        meta = self.vector_meta()
+        if meta.count != db_count:
+            raise IndexInconsistent(
+                f"index inconsistent: DB has {db_count} chunks, vector file "
+                f"has {meta.count} — rerun `egr index`"
+            )
+
+        vec_hits: list[tuple[int, float]] = []
+        if vec_weight > 0.0:
+            if query_vector is None:
+                raise SearchError(
+                    "a vector leg is weighted in but no query vector was supplied"
+                )
+            q = np.asarray(query_vector, dtype=np.float32).reshape(-1)
+            if q.size != self.vectors.dim:
+                raise SearchError(
+                    f"query vector dim {q.size} != index dim {self.vectors.dim}"
+                )
+            q = normalize_query(q)
+            fetch = max(1, min(k * OVERFETCH, db_count))
+            vec_hits = self.vectors.scan(q, fetch)
+
+        lex_hits: list[tuple[int, float]] = []
+        if lex_weight > 0.0:
+            lex_hits = lexical_hits(
+                self.conn, fts_query(query), k * OVERFETCH
+            )
+
+        fused = rrf_weighted(vec_hits, lex_hits, k, vec_weight, lex_weight)
+        if not fused:
+            return SearchResult(
+                query=query, k=k, files=0, suppressed_same_file=0, results=[]
+            )
+
+        all_ids = [h.id for h in fused]
+        resolved_all = self._resolve(all_ids)
+        path_of = {c.id: c.path for c in resolved_all}
+        kept, suppressed = per_file_cap(
+            fused, lambda cid: path_of.get(cid), per_file
+        )
+        resolved = self._resolve([h.id for h in kept])
+
+        vec_score = dict(vec_hits)
+        lex_score = dict(lex_hits)
+        bodies: dict[int, str] = {}
+        if detail == "full":
+            bodies = {c.id: self._body(c.id) for c in resolved}
+
+        hits: list[SearchHit] = []
+        for rank, (chunk, fh) in enumerate(zip(resolved, kept), start=1):
+            cosine = (
+                float(vec_score[chunk.id])
+                if fh.leg_vec is not None and chunk.id in vec_score
+                else None
+            )
+            bm25 = (
+                float(lex_score[chunk.id])
+                if fh.leg_lex is not None and chunk.id in lex_score
+                else None
+            )
+            hits.append(
+                SearchHit(
+                    rank=rank,
+                    chunk_id=chunk.id,
+                    path=chunk.path,
+                    line=chunk.start_line,
+                    line_end=chunk.end_line,
+                    leg_vector=fh.leg_vec,
+                    leg_lexical=fh.leg_lex,
+                    cosine=cosine,
+                    bm25=bm25,
+                    rrf=fh.rrf,
+                    cosine_source="vector" if cosine is not None else None,
+                    body=bodies.get(chunk.id),
+                )
+            )
+        return SearchResult(
+            query=query,
+            k=k,
+            files=len({c.path for c in resolved}),
+            suppressed_same_file=suppressed,
+            results=hits,
+        )
+
+    def close(self) -> None:
+        self.conn.close()
+        self.vectors.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()

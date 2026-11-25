@@ -1,0 +1,1267 @@
+{
+  "generator": "tools/make_search_fixture.py",
+  "oracle": "/media/ray/data/maintainance/basic-RE/egr/target/release/egr",
+  "note": "stale/indexed_mtime/timings_ms stripped; fixture paths are relative",
+  "cases": [
+    {
+      "query": "signing key rotation",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "signing key rotation",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 5,
+              "lexical": 1
+            },
+            "cosine": 0.007,
+            "bm25": 2.223,
+            "rrf": 0.031778
+          },
+          {
+            "rank": 2,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.116,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 3,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0485,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 4,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": 0.0098,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 5,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": 0.007,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 6,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 6,
+              "lexical": null
+            },
+            "cosine": 0.0,
+            "bm25": null,
+            "rrf": 0.015152
+          },
+          {
+            "rank": 7,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 7,
+              "lexical": null
+            },
+            "cosine": -0.0053,
+            "bm25": null,
+            "rrf": 0.014925
+          },
+          {
+            "rank": 8,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0146,
+            "bm25": null,
+            "rrf": 0.014706
+          },
+          {
+            "rank": 9,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 9,
+              "lexical": null
+            },
+            "cosine": -0.0356,
+            "bm25": null,
+            "rrf": 0.014493
+          }
+        ]
+      }
+    },
+    {
+      "query": "getUserById",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "getUserById",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 5,
+              "lexical": 1
+            },
+            "cosine": -0.0268,
+            "bm25": 1.6502,
+            "rrf": 0.031778
+          },
+          {
+            "rank": 2,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.0844,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 3,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0462,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 4,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": 0.0256,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 5,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": -0.0095,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 6,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 6,
+              "lexical": null
+            },
+            "cosine": -0.0389,
+            "bm25": null,
+            "rrf": 0.015152
+          },
+          {
+            "rank": 7,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 7,
+              "lexical": null
+            },
+            "cosine": -0.0682,
+            "bm25": null,
+            "rrf": 0.014925
+          },
+          {
+            "rank": 8,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0971,
+            "bm25": null,
+            "rrf": 0.014706
+          },
+          {
+            "rank": 9,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 9,
+              "lexical": null
+            },
+            "cosine": -0.112,
+            "bm25": null,
+            "rrf": 0.014493
+          }
+        ]
+      }
+    },
+    {
+      "query": "maxUnavailable",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "maxUnavailable",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 9,
+              "lexical": 1
+            },
+            "cosine": -0.0724,
+            "bm25": 1.8086,
+            "rrf": 0.030886
+          },
+          {
+            "rank": 2,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.064,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 3,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0603,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 4,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": 0.0455,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 5,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": 0.0128,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 6,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 5,
+              "lexical": null
+            },
+            "cosine": 0.0088,
+            "bm25": null,
+            "rrf": 0.015385
+          },
+          {
+            "rank": 7,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 6,
+              "lexical": null
+            },
+            "cosine": -0.0035,
+            "bm25": null,
+            "rrf": 0.015152
+          },
+          {
+            "rank": 8,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 7,
+              "lexical": null
+            },
+            "cosine": -0.0095,
+            "bm25": null,
+            "rrf": 0.014925
+          },
+          {
+            "rank": 9,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0392,
+            "bm25": null,
+            "rrf": 0.014706
+          }
+        ]
+      }
+    },
+    {
+      "query": "token",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "token",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 3,
+              "lexical": 3
+            },
+            "cosine": 0.0052,
+            "bm25": 0.5889,
+            "rrf": 0.031746
+          },
+          {
+            "rank": 2,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 6,
+              "lexical": 1
+            },
+            "cosine": -0.0386,
+            "bm25": 0.6454,
+            "rrf": 0.031545
+          },
+          {
+            "rank": 3,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 7,
+              "lexical": 2
+            },
+            "cosine": -0.0443,
+            "bm25": 0.5889,
+            "rrf": 0.031054
+          },
+          {
+            "rank": 4,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.1226,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 5,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0056,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 6,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": 0.0006,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 7,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 5,
+              "lexical": null
+            },
+            "cosine": -0.0101,
+            "bm25": null,
+            "rrf": 0.015385
+          },
+          {
+            "rank": 8,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0522,
+            "bm25": null,
+            "rrf": 0.014706
+          },
+          {
+            "rank": 9,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 9,
+              "lexical": null
+            },
+            "cosine": -0.0697,
+            "bm25": null,
+            "rrf": 0.014493
+          }
+        ]
+      }
+    },
+    {
+      "query": "the",
+      "k": 10,
+      "per_file": 1,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "the",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 4,
+        "results": [
+          {
+            "rank": 1,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 7,
+              "lexical": 1
+            },
+            "cosine": -0.0747,
+            "bm25": 0.6454,
+            "rrf": 0.031319
+          },
+          {
+            "rank": 2,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 6,
+              "lexical": 3
+            },
+            "cosine": -0.0429,
+            "bm25": 0.6159,
+            "rrf": 0.031025
+          },
+          {
+            "rank": 3,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 9,
+              "lexical": 2
+            },
+            "cosine": -0.1329,
+            "bm25": 0.6454,
+            "rrf": 0.030622
+          },
+          {
+            "rank": 4,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.0631,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 5,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": -0.0128,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 6,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0386,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 7,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": 0.0007,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 8,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 5,
+              "lexical": null
+            },
+            "cosine": -0.0237,
+            "bm25": null,
+            "rrf": 0.015385
+          },
+          {
+            "rank": 9,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0796,
+            "bm25": null,
+            "rrf": 0.014706
+          }
+        ]
+      }
+    },
+    {
+      "query": "signing key",
+      "k": 10,
+      "per_file": 0,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "signing key",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 1,
+              "lexical": 2
+            },
+            "cosine": 0.1159,
+            "bm25": 1.1778,
+            "rrf": 0.032522
+          },
+          {
+            "rank": 2,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 5,
+              "lexical": 3
+            },
+            "cosine": -0.0127,
+            "bm25": 1.1778,
+            "rrf": 0.031258
+          },
+          {
+            "rank": 3,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 9,
+              "lexical": 1
+            },
+            "cosine": -0.0844,
+            "bm25": 1.2318,
+            "rrf": 0.030886
+          },
+          {
+            "rank": 4,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0708,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 5,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": -0.0054,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 6,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": -0.0077,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 7,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 6,
+              "lexical": null
+            },
+            "cosine": -0.0194,
+            "bm25": null,
+            "rrf": 0.015152
+          },
+          {
+            "rank": 8,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 7,
+              "lexical": null
+            },
+            "cosine": -0.0366,
+            "bm25": null,
+            "rrf": 0.014925
+          },
+          {
+            "rank": 9,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0659,
+            "bm25": null,
+            "rrf": 0.014706
+          }
+        ]
+      }
+    },
+    {
+      "query": "signing key",
+      "k": 3,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "signing key",
+        "k": 3,
+        "files": 3,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 1,
+              "lexical": 2
+            },
+            "cosine": 0.1159,
+            "bm25": 1.1778,
+            "rrf": 0.032522
+          },
+          {
+            "rank": 2,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 5,
+              "lexical": 3
+            },
+            "cosine": -0.0127,
+            "bm25": 1.1778,
+            "rrf": 0.031258
+          },
+          {
+            "rank": 3,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 9,
+              "lexical": 1
+            },
+            "cosine": -0.0844,
+            "bm25": 1.2318,
+            "rrf": 0.030886
+          }
+        ]
+      }
+    },
+    {
+      "query": "signing key",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 0.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "signing key",
+        "k": 10,
+        "files": 3,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": null,
+              "lexical": 1
+            },
+            "cosine": null,
+            "bm25": 1.2318,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 2,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": null,
+              "lexical": 2
+            },
+            "cosine": null,
+            "bm25": 1.1778,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 3,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": null,
+              "lexical": 3
+            },
+            "cosine": null,
+            "bm25": 1.1778,
+            "rrf": 0.015873
+          }
+        ]
+      }
+    },
+    {
+      "query": "signing key",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 0.0,
+      "result": {
+        "query": "signing key",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.1159,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 2,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0708,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 3,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": -0.0054,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 4,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": -0.0077,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 5,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 5,
+              "lexical": null
+            },
+            "cosine": -0.0127,
+            "bm25": null,
+            "rrf": 0.015385
+          },
+          {
+            "rank": 6,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 6,
+              "lexical": null
+            },
+            "cosine": -0.0194,
+            "bm25": null,
+            "rrf": 0.015152
+          },
+          {
+            "rank": 7,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 7,
+              "lexical": null
+            },
+            "cosine": -0.0366,
+            "bm25": null,
+            "rrf": 0.014925
+          },
+          {
+            "rank": 8,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0659,
+            "bm25": null,
+            "rrf": 0.014706
+          },
+          {
+            "rank": 9,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 9,
+              "lexical": null
+            },
+            "cosine": -0.0844,
+            "bm25": null,
+            "rrf": 0.014493
+          }
+        ]
+      }
+    },
+    {
+      "query": "on-call registry.example.com",
+      "k": 10,
+      "per_file": 3,
+      "detail": "paths",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "on-call registry.example.com",
+        "k": 10,
+        "files": 5,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.1249,
+            "bm25": null,
+            "rrf": 0.016393
+          },
+          {
+            "rank": 2,
+            "path": "gamma.py",
+            "line": 6,
+            "line_end": 10,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.1235,
+            "bm25": null,
+            "rrf": 0.016129
+          },
+          {
+            "rank": 3,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 3,
+              "lexical": null
+            },
+            "cosine": 0.084,
+            "bm25": null,
+            "rrf": 0.015873
+          },
+          {
+            "rank": 4,
+            "path": "delta.txt",
+            "line": 1,
+            "line_end": 3,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": 0.078,
+            "bm25": null,
+            "rrf": 0.015625
+          },
+          {
+            "rank": 5,
+            "path": "docs/beta.md",
+            "line": 7,
+            "line_end": 12,
+            "legs": {
+              "vector": 5,
+              "lexical": null
+            },
+            "cosine": 0.0503,
+            "bm25": null,
+            "rrf": 0.015385
+          },
+          {
+            "rank": 6,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 6,
+              "lexical": null
+            },
+            "cosine": 0.0456,
+            "bm25": null,
+            "rrf": 0.015152
+          },
+          {
+            "rank": 7,
+            "path": "alpha.rs",
+            "line": 5,
+            "line_end": 8,
+            "legs": {
+              "vector": 7,
+              "lexical": null
+            },
+            "cosine": 0.0274,
+            "bm25": null,
+            "rrf": 0.014925
+          },
+          {
+            "rank": 8,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 8,
+              "lexical": null
+            },
+            "cosine": -0.0669,
+            "bm25": null,
+            "rrf": 0.014706
+          },
+          {
+            "rank": 9,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 9,
+              "lexical": null
+            },
+            "cosine": -0.0698,
+            "bm25": null,
+            "rrf": 0.014493
+          }
+        ]
+      }
+    },
+    {
+      "query": "USB disconnect",
+      "k": 5,
+      "per_file": 3,
+      "detail": "full",
+      "vector_weight": 1.0,
+      "lexical_weight": 1.0,
+      "result": {
+        "query": "USB disconnect",
+        "k": 5,
+        "files": 4,
+        "suppressed_same_file": 0,
+        "results": [
+          {
+            "rank": 1,
+            "path": "eps.log",
+            "line": 1,
+            "line_end": 2,
+            "legs": {
+              "vector": 3,
+              "lexical": 1
+            },
+            "cosine": 0.0022,
+            "bm25": 3.162,
+            "rrf": 0.032266,
+            "body": "[ 12.3] kernel: USB disconnect, device descriptor read/64 error -71"
+          },
+          {
+            "rank": 2,
+            "path": "alpha.rs",
+            "line": 1,
+            "line_end": 4,
+            "legs": {
+              "vector": 1,
+              "lexical": null
+            },
+            "cosine": 0.0566,
+            "bm25": null,
+            "rrf": 0.016393,
+            "body": "fn open_session(user: &str) -> Session { let token = sign(key); }"
+          },
+          {
+            "rank": 3,
+            "path": "alpha.rs",
+            "line": 9,
+            "line_end": 12,
+            "legs": {
+              "vector": 2,
+              "lexical": null
+            },
+            "cosine": 0.0128,
+            "bm25": null,
+            "rrf": 0.016129,
+            "body": "the rollout waits for maxUnavailable pods before continuing"
+          },
+          {
+            "rank": 4,
+            "path": "docs/beta.md",
+            "line": 1,
+            "line_end": 6,
+            "legs": {
+              "vector": 4,
+              "lexical": null
+            },
+            "cosine": -0.004,
+            "bm25": null,
+            "rrf": 0.015625,
+            "body": "Registry example: registry.example.com serves the signing key."
+          },
+          {
+            "rank": 5,
+            "path": "gamma.py",
+            "line": 1,
+            "line_end": 5,
+            "legs": {
+              "vector": 5,
+              "lexical": null
+            },
+            "cosine": -0.0144,
+            "bm25": null,
+            "rrf": 0.015385,
+            "body": "def rotate_signing_key(store): store.replace(old, new_token)"
+          }
+        ]
+      }
+    }
+  ]
+}

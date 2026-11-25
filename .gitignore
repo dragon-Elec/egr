@@ -87,4 +87,5 @@ egr-mcp/egr_mcp.egg-info/
 /bench/nanobeir/
 /bench/coir/
 /bench/coir-qrels/
-.venv/
+# Python env: a directory in the main checkout, a symlink in a scratch worktree.
+.venv

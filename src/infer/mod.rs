@@ -165,48 +165,10 @@ impl RuntimeKind {
     }
 }
 
-/// How a model turns a token matrix into one vector. Stated in the registry so
-/// a caller (and a doc reader) never has to open a backend to learn whether
-/// `[row, len-1]` or a graph-level pool is the contract.
-/// A model whose graph pools internally (`sentence_embedding`) does not need a
-/// variant here: the ort gemma session keeps its own dedicated path in
-/// `embedder.rs` and never asks this enum, so a `GraphPooled` arm would be
-/// vocabulary nothing consults. When a graph-pooled model eventually comes
-/// through the seam, it adds the arm it actually needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pooling {
-    /// Last REAL token: `[row, ids.len()-1]`, never the padded `max_len-1`
-    /// (that is a pad position for every short row in a batch, and yields
-    /// finite-but-wrong vectors with no error — the bug `f2llm.rs`'s header
-    /// documents).
-    LastToken,
-    /// Mean over real tokens, computed in Rust after the model's output
-    /// projection. gemma's burn port pools this way: the graph-pooled ort
-    /// session is the same arithmetic, but burn has no graph to pool in, so
-    /// the registry states the operation instead of the layer that ran it.
-    Mean,
-    /// No model: blake3-seeded unit vectors (control arm, tests).
-    Hash,
-    /// The graph emits ONE SCALAR per row (`[batch, 1]`) — a cross-encoder's
-    /// relevance score. There is nothing to pool, so this arm exists to let
-    /// the registry state what the export does and to make every EMBEDDER
-    /// path refuse the model by name (`ort_rt` serves `LastToken` only).
-    /// A model declaring this is a judge: it produces no vector, so it can
-    /// never fill `vectors.bin` (`models/registry.rs` `Role`).
-    GraphScalar,
-}
-
-/// Which extra graph inputs a model's ONNX export declares. Only the ort
-/// runtime reads these; the flag lives on the spec because it is a property of
-/// the *export*, not of the engine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GraphInputs {
-    /// Feed `position_ids` (f2llm does; gemma's export does not take it).
-    pub position_ids: bool,
-    /// Feed zero-length `[0,512]` image/video/audio tensors. They are MANDATORY
-    /// graph inputs of the gemma export; omitting them fails the session.
-    pub zero_multimodal: bool,
-}
+// The model-shape vocabulary moved to `kinds.rs` at the 35 KB cap (pure move).
+// Re-exported so `crate::infer::{Pooling, GraphInputs}` keeps resolving.
+pub mod kinds;
+pub use kinds::{GraphInputs, Pooling};
 
 /// Everything a runtime needs that is NOT the model logic: where the weights
 /// are, what output to read, and how to pool it. A runtime must not reach into

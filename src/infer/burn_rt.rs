@@ -558,7 +558,9 @@ fn read_tensor<const D: usize>(
         shape.len() == D,
         "{name}: expected a {D}-D tensor, checkpoint has {shape:?}"
     );
-    let (data, _) = st.read_f32(name)?;
+    // Streamed: a whole raw f16/bf16 twin of the 160 MB embedding table would
+    // sit beside its f32 self at load. Small tensors still take `read_f32`.
+    let (data, _) = st.read_f32_streamed(name)?;
     Ok(Tensor::from_data(TensorData::new(data, shape), device))
 }
 

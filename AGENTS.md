@@ -695,6 +695,13 @@ here, dated.
   ALONE decides exactly one of them (`EGR2 ...`), and `camel` already covers
   every other interior-capital case (`maxUnavailable`, `HashMap`, `localStorage`,
   `BeautifulSoup`).
+- **Loader peak is the f32 staging tensor, and that is where it stops
+  (2026-11-25).** `safetensors::read_f32_streamed` reads+converts in ≤16 MiB
+  slices into ONE f32 buffer, so a large tensor no longer has a raw twin: hs1
+  daemon `VmHWM` **955 → 810 MB**, ranking identical. The ≤500 MB goal is not
+  reachable at the `Tensor::from_data` seam — 256000×384×4 = 393 MB f32 plus a
+  ~279 MB baseline is a ~720 MB floor; going lower needs banded
+  `Tensor::zeros` + `slice_assign` upload. Steady RSS unchanged (272 MB).
 - **Stage-1 union width: SHIPPED (2026-11-20)** — the one quality lever that
   won. NL queries (predicate: >6 words; `mixed_case` needs an interior capital
   — the old predicate misrouted every capitalised sentence to the identifier

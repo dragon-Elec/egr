@@ -575,7 +575,9 @@ fn read_tensor<const D: usize>(
         shape.len() == D,
         "{name}: expected a {D}-D tensor, checkpoint has {shape:?}"
     );
-    let (data, _) = st.read_f32(name)?;
+    // Streamed: the F16 embedding table is 196 MB raw and 393 MB as f32; a
+    // whole raw twin beside it was 955 -> 767 MB VmHWM (docs/REPORT-RSS.md).
+    let (data, _) = st.read_f32_streamed(name)?;
     Ok(Tensor::from_data(TensorData::new(data, shape), device))
 }
 

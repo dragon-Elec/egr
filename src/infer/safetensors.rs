@@ -10,6 +10,10 @@
 //!   - tensors are read on demand by `seek`, never loaded whole: the f2llm file
 //!     is 160 MB and the box has ~2 GB to spare, so peak extra memory must be
 //!     ONE tensor, not the file plus an f32 twin.
+//!   - a tensor larger than [`STREAM_MIN_SRC`] is read+converted in slices
+//!     ([`SafetensorsFile::read_f32_chunked`]) instead of as a whole raw twin:
+//!     hs1's 196 MB F16 embedding table was the difference between VmHWM 955
+//!     and 810 MB on the daemon (docs/REPORT-RSS.md).
 //!
 //! BF16, F16 and F32 only. Any other dtype is a hard error rather than a
 //! silent reinterpret (constraint 6). BF16 widening is exact (a bit shift), so
@@ -25,6 +29,16 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::proto::Value;
+
+/// Source bytes decoded per slice when streaming. hs1's embedding row is 1.5 KiB
+/// (384 f16), so a slice is ~10k rows; the transient pair is <= 48 MB for F16
+/// (16 raw + 32 decoded). A row wider than this is emitted alone, never split.
+const STREAM_CHUNK_SRC: usize = 16 << 20;
+
+/// Tensors at or below this go through `read_f32` unchanged. The win is the raw
+/// twin of a big table, and the smallest tensor that matters here (hs1's
+/// embedding table) is 196 MB; every other hs1 tensor is < 1 MB.
+const STREAM_MIN_SRC: usize = 8 << 20;
 
 pub struct SafetensorsFile {
     file: BufReader<File>,
@@ -101,11 +115,7 @@ impl SafetensorsFile {
             let end = offs[1]
                 .as_f64()
                 .ok_or_else(|| anyhow::anyhow!("{name}: bad end"))? as u64;
-            let bytes_per = match dtype.as_str() {
-                "BF16" | "F16" => 2u64,
-                "F32" => 4u64,
-                other => return Err(anyhow::anyhow!("{name}: unsupported dtype {other}")),
-            };
+            let bytes_per = dtype_bytes(&dtype)? as u64;
             let expected = shape.iter().product::<usize>() as u64 * bytes_per;
             if end < begin || end - begin != expected {
                 // Catches a truncated or still-streaming download: the header
@@ -139,13 +149,16 @@ impl SafetensorsFile {
         self.entries.len()
     }
 
+    fn entry(&self, name: &str) -> anyhow::Result<(String, Vec<usize>, u64, u64)> {
+        self.entries
+            .get(name)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("tensor not found: {name}"))
+    }
+
     /// Read one tensor as row-major f32.
     pub fn read_f32(&mut self, name: &str) -> anyhow::Result<(Vec<f32>, Vec<usize>)> {
-        let (dtype, shape, begin, end) = self
-            .entries
-            .get(name)
-            .ok_or_else(|| anyhow::anyhow!("tensor not found: {name}"))?
-            .clone();
+        let (dtype, shape, begin, end) = self.entry(name)?;
         let mut raw = vec![0u8; (end - begin) as usize];
         self.file
             .seek(SeekFrom::Start(self.data_start + begin))
@@ -153,28 +166,121 @@ impl SafetensorsFile {
         self.file
             .read_exact(&mut raw)
             .map_err(|e| anyhow::anyhow!("read {name}: {e}"))?;
-        let data: Vec<f32> = match dtype.as_str() {
-            // bf16 -> f32 is a pure bit shift: the top 16 bits ARE the f32
-            // sign+exponent+high-mantissa, so this is exact, not rounded.
-            "BF16" => raw
-                .chunks_exact(2)
-                .map(|c| f32::from_bits((u16::from_le_bytes([c[0], c[1]]) as u32) << 16))
-                .collect(),
-            // f16 is a DIFFERENT layout (5-bit exponent, 10-bit mantissa, and
-            // a subnormal range f32 does not share), so it needs a real decode.
-            // Measured: the safetensors for hs-rerank-1 is 54/54 F16 tensors.
-            "F16" => raw
-                .chunks_exact(2)
-                .map(|c| half_to_f32(u16::from_le_bytes([c[0], c[1]])))
-                .collect(),
-            "F32" => raw
-                .chunks_exact(4)
-                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-                .collect(),
-            other => return Err(anyhow::anyhow!("{name}: unsupported dtype {other}")),
-        };
+        // Exact capacity: a growing Vec would hold 2x the tensor at once, which
+        // is the very spike this reader exists to avoid.
+        let mut data = Vec::with_capacity((end - begin) as usize / dtype_bytes(&dtype)?);
+        decode_into(&dtype, &raw, &mut data)?;
         Ok((data, shape))
     }
+
+    /// Whole tensor as row-major f32 without ever holding the raw source whole.
+    ///
+    /// DISPATCH-RSS §2 shape (b): the source is read+converted in slices of at
+    /// most `max_src_bytes` into ONE pre-allocated f32 buffer, so a 196 MB F16
+    /// table costs its 393 MB f32 self plus one 48 MB slice — not plus its own
+    /// 196 MB raw twin. (a), decoding into the final buffer straight from the
+    /// file, is the same arithmetic; this is (b) because the buffer contract of
+    /// `read_f32` is kept and there is one decode path.
+    pub fn read_f32_streamed(&mut self, name: &str) -> anyhow::Result<(Vec<f32>, Vec<usize>)> {
+        self.read_f32_streamed_with(name, STREAM_MIN_SRC, STREAM_CHUNK_SRC)
+    }
+
+    /// Bounds as arguments so the multi-band arithmetic is testable on a 52-byte
+    /// fixture instead of a 20 MB one.
+    fn read_f32_streamed_with(
+        &mut self,
+        name: &str,
+        min_src: usize,
+        chunk: usize,
+    ) -> anyhow::Result<(Vec<f32>, Vec<usize>)> {
+        let (dtype, shape, begin, end) = self.entry(name)?;
+        if (end - begin) as usize <= min_src {
+            return self.read_f32(name);
+        }
+        let mut buf = vec![0f32; (end - begin) as usize / dtype_bytes(&dtype)?];
+        let mut off = 0usize;
+        self.read_f32_chunked(name, chunk, |vals, _, _| {
+            buf[off..off + vals.len()].copy_from_slice(vals);
+            off += vals.len();
+            Ok(())
+        })?;
+        anyhow::ensure!(off == buf.len(), "{name}: streamed {off} of {} floats", buf.len());
+        Ok((buf, shape))
+    }
+
+    /// Decode one tensor row-band at a time, handing each band to `sink`.
+    ///
+    /// `sink(values, first_row, rows)`: `values` is always a whole number of
+    /// rows, `first_row` indexes it, `rows` is the tensor's row count (the last
+    /// dim is a row). Returns the shape. Bands are whole rows so a caller can
+    /// place them by row; `max_src_bytes` is rounded down to rows and clamped
+    /// to one, so a row wider than the cap is emitted whole rather than split.
+    pub fn read_f32_chunked(
+        &mut self,
+        name: &str,
+        max_src_bytes: usize,
+        mut sink: impl FnMut(&[f32], usize, usize) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Vec<usize>> {
+        let (dtype, shape, begin, end) = self.entry(name)?;
+        let bytes_per = dtype_bytes(&dtype)?;
+        let row_len = *shape.last().unwrap_or(&1);
+        anyhow::ensure!(row_len > 0, "{name}: last dim is 0, cannot index rows");
+        let rows = ((end - begin) as usize / bytes_per) / row_len;
+        let rows_per_band = (max_src_bytes / (row_len * bytes_per)).max(1);
+
+        self.file
+            .seek(SeekFrom::Start(self.data_start + begin))
+            .map_err(|e| anyhow::anyhow!("seek {name}: {e}"))?;
+        let mut raw = Vec::new();
+        let mut decoded = Vec::new();
+        let mut row = 0usize;
+        while row < rows {
+            let n = rows_per_band.min(rows - row);
+            let nbytes = n * row_len * bytes_per;
+            // resize only touches the newly grown tail; steady bands are free.
+            raw.resize(nbytes, 0);
+            self.file
+                .read_exact(&mut raw)
+                .map_err(|e| anyhow::anyhow!("read {name}: {e}"))?;
+            decoded.clear();
+            decoded.reserve(n * row_len);
+            decode_into(&dtype, &raw, &mut decoded)?;
+            sink(&decoded, row, rows)?;
+            row += n;
+        }
+        Ok(shape)
+    }
+}
+
+fn dtype_bytes(dtype: &str) -> anyhow::Result<usize> {
+    match dtype {
+        "BF16" | "F16" => Ok(2),
+        "F32" => Ok(4),
+        other => Err(anyhow::anyhow!("unsupported dtype {other}")),
+    }
+}
+
+fn decode_into(dtype: &str, raw: &[u8], out: &mut Vec<f32>) -> anyhow::Result<()> {
+    match dtype {
+        // bf16 -> f32 is a pure bit shift: the top 16 bits ARE the f32
+        // sign+exponent+high-mantissa, so this is exact, not rounded.
+        "BF16" => out.extend(
+            raw.chunks_exact(2)
+                .map(|c| f32::from_bits((u16::from_le_bytes([c[0], c[1]]) as u32) << 16)),
+        ),
+        // f16 is a DIFFERENT layout (5-bit exponent, 10-bit mantissa, and a
+        // subnormal range f32 does not share), so it needs a real decode.
+        // Measured: the safetensors for hs-rerank-1 is 54/54 F16 tensors.
+        "F16" => out.extend(
+            raw.chunks_exact(2)
+                .map(|c| half_to_f32(u16::from_le_bytes([c[0], c[1]]))),
+        ),
+        "F32" => out.extend(
+            raw.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
+        ),
+        other => return Err(anyhow::anyhow!("unsupported dtype {other}")),
+    }
+    Ok(())
 }
 
 /// IEEE-754 binary16 -> binary32.
@@ -306,5 +412,110 @@ mod tests {
             "a truncated span must be refused, not read short"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One file with a 5x2 F32 tensor (0..10) and a 3x2 F16 tensor.
+    fn stream_fixture(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("egr-st-stream-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.safetensors");
+        let header = r#"{"u":{"dtype":"F32","shape":[5,2],"data_offsets":[0,40]},"h":{"dtype":"F16","shape":[3,2],"data_offsets":[40,52]}}"#;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&(header.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(header.as_bytes());
+        for v in 0..10u32 {
+            bytes.extend_from_slice(&(v as f32).to_le_bytes());
+        }
+        for bits in [0x3c00u16, 0x4000, 0xc000, 0x0001, 0x7bff, 0x8000] {
+            bytes.extend_from_slice(&bits.to_le_bytes());
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        path
+    }
+
+    /// The load-bearing shape: 5 rows in bands of 2 must end with a 1-row
+    /// remainder, and the row/rows arguments must say so. A reader that only
+    /// handled multiples of the chunk would silently drop the tail of the
+    /// embedding table (256000 rows is not a multiple of most band sizes).
+    #[test]
+    fn chunked_read_emits_row_bands_and_a_remainder_band() {
+        let path = stream_fixture("bands");
+        let mut st = SafetensorsFile::open(&path).expect("open");
+        let mut bands: Vec<(usize, usize, Vec<f32>)> = Vec::new();
+        // 16 bytes = 2 rows of [5,2] f32.
+        let shape = st
+            .read_f32_chunked("u", 16, |vals, row, rows| {
+                bands.push((row, rows, vals.to_vec()));
+                Ok(())
+            })
+            .expect("chunked read");
+        assert_eq!(shape, vec![5, 2]);
+        let summary: Vec<(usize, usize, usize)> =
+            bands.iter().map(|(r, n, v)| (*r, *n, v.len())).collect();
+        assert_eq!(summary, vec![(0, 5, 4), (2, 5, 4), (4, 5, 2)]);
+        let flat: Vec<f32> = bands.into_iter().flat_map(|(_, _, v)| v).collect();
+        assert_eq!(flat, (0..10).map(|v| v as f32).collect::<Vec<_>>());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// A cap smaller than one row must clamp to a row, not emit a partial row
+    /// the caller cannot place.
+    #[test]
+    fn chunk_smaller_than_a_row_is_clamped_to_a_whole_row() {
+        let path = stream_fixture("clamp");
+        let mut st = SafetensorsFile::open(&path).expect("open");
+        let mut rows_seen = Vec::new();
+        let mut lens = Vec::new();
+        st.read_f32_chunked("u", 1, |vals, row, _| {
+            rows_seen.push(row);
+            lens.push(vals.len());
+            Ok(())
+        })
+        .expect("chunked read");
+        assert_eq!(rows_seen, vec![0, 1, 2, 3, 4]);
+        assert_eq!(lens, vec![2; 5]);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// The streamed path must equal the whole read bit-for-bit: it is the path
+    /// every real checkpoint takes, and F16 is a real decode.
+    #[test]
+    fn streamed_read_equals_the_whole_read() {
+        let path = stream_fixture("equal");
+        let mut st = SafetensorsFile::open(&path).expect("open");
+
+        let (want_h, _) = st.read_f32("h").expect("whole f16");
+        // 4 bytes = one [3,2] f16 row.
+        let (got_h, shape_h) = st
+            .read_f32_streamed_with("h", 0, 4)
+            .expect("streamed f16");
+        assert_eq!(shape_h, vec![3, 2]);
+        assert_eq!(
+            got_h.iter().map(|f| f.to_bits()).collect::<Vec<_>>(),
+            want_h.iter().map(|f| f.to_bits()).collect::<Vec<_>>(),
+            "f16 must decode identically banded or whole"
+        );
+
+        let (want_u, _) = st.read_f32("u").expect("whole f32");
+        let (got_u, _) = st
+            .read_f32_streamed_with("u", 0, 16)
+            .expect("streamed f32");
+        assert_eq!(got_u, want_u);
+        // Below the threshold the public entry point must still be correct.
+        let (small, _) = st.read_f32_streamed("u").expect("small tensor");
+        assert_eq!(small, want_u);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// A sink refusal must stop the read, not be swallowed by the loop.
+    #[test]
+    fn sink_error_propagates() {
+        let path = stream_fixture("sink");
+        let mut st = SafetensorsFile::open(&path).expect("open");
+        let err = st
+            .read_f32_chunked("u", 16, |_, _, _| Err(anyhow::anyhow!("stop here")))
+            .expect_err("sink error must surface");
+        assert!(err.to_string().contains("stop here"), "got: {err}");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }

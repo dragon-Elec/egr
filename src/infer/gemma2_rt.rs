@@ -295,7 +295,9 @@ fn read_tensor<const D: usize>(
         shape.len() == D,
         "{name}: expected a {D}-D tensor, checkpoint has {shape:?}"
     );
-    let (data, _) = st.read_f32(name)?;
+    // Streamed: same seam as the other loaders, and this checkpoint is 542 MB
+    // of bf16 — the worst raw-twin of the three.
+    let (data, _) = st.read_f32_streamed(name)?;
     Ok(Tensor::from_data(TensorData::new(data, shape), device))
 }
 

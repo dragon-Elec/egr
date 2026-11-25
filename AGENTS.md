@@ -768,12 +768,19 @@ here, dated.
   (13 MB)` — the budget trips when enough *text* has been walked, not when the
   first file is seen. The old "0.59 s on /usr" figure had no tree shape attached
   and should not be quoted without one.
-- **Editing a `.rs` file can reformat the whole crate.** Measured 2026-11-25: a
-  one-line `mod` insertion in `src/main.rs` returned seven additional files
-  reflowed that were never opened (81 insertions, 39 deletions, cosmetic). Check
-  `git status` after any Rust edit and revert unrelated reflows; never make a
-  Rust edit inside `probe/corpus/**`, whose four `.rs` files are deliberately not
-  rustfmt-clean and moving them moves every banked number.
+- **The Rust formatter is OFF until rustfmt can be scoped.** Measured 2026-11-25:
+  one `mod` insertion in `src/main.rs` reflowed seven files nobody opened
+  (81 insertions, 39 deletions, all cosmetic). Cause, established by the LSP side:
+  AFT runs `rustfmt <file>` and rustfmt itself follows `mod child;` into every
+  reachable module. The scoped fix (`skip_children`) is nightly-only on a stable
+  toolchain, so `formatter.rust = "none"` in `~/.config/cortexkit/aft.jsonc` is the
+  working answer. Consequence: a Rust edit is not auto-formatted — run
+  `rustfmt src/<file>.rs` yourself, on the one file you changed, never on a module
+  root, which recurses.
+- **Never make a Rust edit inside `probe/corpus/**`.** Its four `.rs` files are
+  deliberately not rustfmt-clean and formatting one moves every banked number.
+  They are not reachable through `mod`, so the crate-wide reflow above never
+  touched them; the risk is a formatter pointed at that directory.
 - **Never `rustfmt` the whole tree.** `rustfmt $(git ls-files '*.rs')` would
   reformat `probe/corpus/**` (17 files) — the measurement fixture — and
   silently move every banked probe number (45/48, the depth-gate table, the

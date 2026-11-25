@@ -526,8 +526,11 @@ def census(
 
     Both guards fire DURING the walk. Checking after it would enumerate a /usr
     tree (or 15 GB) before refusing; per file makes the refusal O(position of
-    the file that crosses the line). Measured on this box: `/usr` refused in
-    0.59 s with ~2 GB less than it would have retained.
+    the file that crosses the line). Measured on a 6 MB synthetic tree at
+    `--budget 3`: oracle refused at 1 MB in 0.03 s, this port in 0.10 s (the
+    delta is interpreter start). The gate fires when enough TEXT is found, not
+    at the first entry: a real /usr walk measured 14.69 s before crossing the
+    line, so the "fails immediately" shape is the small-tree shape.
 
     The projection divides by the EFFECTIVE chunk cap. Projecting with the
     `CHUNK_MAX_CHARS` constant under-reported chunks by the ratio of the caps

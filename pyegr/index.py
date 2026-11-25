@@ -28,13 +28,12 @@ not a nicety: the wipe used to be the only stage guaranteed to complete.
 
 from __future__ import annotations
 
-import math
 import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TextIO
+from typing import TextIO
 
 import blake3
 import numpy as np
@@ -42,315 +41,17 @@ import numpy.typing as npt
 
 from . import ceremony, chunker, store, walk
 from .ceremony import Kind
-from .daemon import NO_DAEMON_HINT, Daemon, DaemonError, DaemonUnavailable
 from .errors import CommandError, encode_json
-from .identity import IdentityError, known_model_id
-from .stub_embedder import STUB_DIM, embed_text
+from .index_embed import Embedder, cache_salt, open_embedder, preflight
 from .store import ChunkRow, Store, StoreError
-from .wire import PingReply
 
 #: ``store::vectors::VecBatch::MAX``: one ``embed_batch`` never sees more than
 #: this many texts, so a long chunk cannot balloon peak attention memory.
 VEC_BATCH = 64
 
-#: Model-id prefixes, for the case where the weights are not on disk (a
-#: worktree has no gitignored ``models/``), so the daemon's ``servable`` list is
-#: the only identity source we have. Must agree with ``models::registry``.
-_PREFIX = {"f2llm": "f2llm-80m-q8", "gemma": "gemma-2-q8"}
-
-# ---------------------------------------------------------------------------
-# §9.8 chunk-cap preflight
-# ---------------------------------------------------------------------------
-
-#: ``limits::CEREMONY_TOKENS``: the template prefix is inside the token budget.
-CEREMONY_TOKENS = 32
-#: ``limits::DEFAULT_TOKEN_LIMIT``.
-DEFAULT_TOKEN_LIMIT = 2048
-#: ``limits::table``: (model name, max_position_embeddings, chars/token FLOOR).
-#: The floor is a measured minimum, not an average (src/limits.rs): 1.0 is the
-#: smallest value that keeps the chunker's DEFAULT 2000-char cap legal.
-_LIMITS: dict[str, tuple[str, int, float]] = {
-    "f2llm": ("f2llm-80m", 40_960, 1.0),
-    "gemma": ("gemma-2-q8", 262_144, 1.0),
-}
-_TOKEN_LIMIT_ENV = "EGR_MAX_TOKENS"
-_ALLOW_TRUNCATION_ENV = "EGR_ALLOW_TRUNCATION"
-
-
-def _allow_truncation() -> bool:
-    raw = os.environ.get(_ALLOW_TRUNCATION_ENV)
-    return raw is not None and raw != "0"
-
-
-def _token_limit(backend: str) -> int | None:
-    """The token cap this run applies, or ``None`` when the backend has none.
-
-    ``EGR_MAX_TOKENS`` is the resolved flag/env/TOML tier (the CLI writes it
-    before dispatch). An override that is not a number, is zero, or exceeds the
-    model's positional ceiling is an error, never a silent clamp: clamping
-    would run an inference the caller did not ask for.
-    """
-    entry = _LIMITS.get(backend)
-    if entry is None:
-        return None  # the stub hashes text; there is no tokenizer to cap
-    name, ceiling, _floor = entry
-    raw = os.environ.get(_TOKEN_LIMIT_ENV)
-    if raw is None:
-        return DEFAULT_TOKEN_LIMIT
-    text = raw.strip()
-    try:
-        n = int(text)
-    except ValueError:
-        raise CommandError(
-            f"{_TOKEN_LIMIT_ENV}={raw!r} is not a number (expected 1..={ceiling})"
-        ) from None
-    if n > ceiling:
-        raise CommandError(
-            f"{_TOKEN_LIMIT_ENV}={n} exceeds {name}'s positional ceiling "
-            f"{ceiling} (max_position_embeddings) — the model cannot attend to a "
-            "longer sequence. Use a value in 1..="
-            f"{ceiling}."
-        )
-    if n < 1:
-        raise CommandError(f"{_TOKEN_LIMIT_ENV}={n} is not a usable token limit")
-    return n
-
-
-def _preflight(backend: str, cap_chars: int, *, via_daemon: bool) -> int | None:
-    """Refuse a chunk cap that provably cannot fit the model. Returns the cap.
-
-    A char cap is not a token cap, and a model's limit is in tokens; before
-    0.9.0 a large cap silently cut every chunk's tail. The arithmetic is
-    conservative (chars / the measured chars-per-token FLOOR), so it refuses
-    rather than under-estimating.
-    """
-    limit = _token_limit(backend)
-    if limit is None:
-        return None
-    entry = _LIMITS.get(backend)
-    assert entry is not None  # `_token_limit` returned None otherwise
-    name, ceiling, floor = entry
-    max_safe = int((limit - CEREMONY_TOKENS) * floor)
-    if _allow_truncation() or cap_chars <= max_safe:
-        return limit
-    body_tokens = math.ceil(cap_chars / floor)
-    total = body_tokens + CEREMONY_TOKENS
-    daemon_note = (
-        " A daemon answered this invocation: `egr serve --stop` first if you want "
-        "the new setting to take effect for it."
-        if via_daemon
-        else ""
-    )
-    raise CommandError(
-        f"--chunk-max-chars {cap_chars} cannot fit the {name} token limit — "
-        f"{cap_chars} chars / {floor:.1f} chars-per-token (worst measured) = "
-        f"{body_tokens} tokens, + {CEREMONY_TOKENS} tokens of ceremony = {total} > "
-        f"{limit}-token limit. Remedies: lower --chunk-max-chars to <= {max_safe} "
-        f"chars; raise the limit with --max-tokens/{_TOKEN_LIMIT_ENV} (<= {ceiling}, "
-        f"{name}'s max_position_embeddings — note that attention cost grows with "
-        "the SQUARE of sequence length and --attention-units bounds the batch a row "
-        "is packed into, not one oversized row); or opt into lossy embedding with "
-        "--allow-truncation, which reports the count in `index --json` as "
-        f'"truncated". A large chunk cap never silently raises a model\'s budget.{daemon_note}',
-        hint="lower --chunk-max-chars, raise --max-tokens, or pass --allow-truncation",
-    )
-
-
-def _cache_salt(backend: str, token_limit: int | None) -> str:
-    """§9.8 rule 5: a vector made from a TRUNCATED text never keys the cache
-    under the full text's key. Empty unless ``--allow-truncation`` is in effect,
-    so no clean run's cache changes."""
-    if not _allow_truncation() or token_limit is None:
-        return ""
-    return f"egr-truncated@{token_limit}|"
-
-
-# ---------------------------------------------------------------------------
-# embedders
-# ---------------------------------------------------------------------------
-
-
-class Embedder(Protocol):
-    """The two calls the rebuild makes. Deliberately small: everything the
-    index path needs is ``model_id``, ``dim``, the document ceremony and one
-    batched forward pass."""
-
-    model_id: str
-    dim: int
-    via_daemon: bool
-    daemon_ms: int
-    truncated: int
-
-    def chunk_input(self, path: str, body: str) -> str: ...
-
-    def embed_batch(self, texts: Sequence[str]) -> list[npt.NDArray[np.float32]]: ...
-
-
-class StubEmbedder:
-    """Deterministic, no model, no tokenizer: identical to the Rust stub.
-
-    Not semantic by design; it exists so the whole pipeline (chunk, store,
-    quantize, scan) can be exercised with a fixture that never drifts.
-    """
-
-    __slots__ = ("daemon_ms", "dim", "model_id", "truncated", "via_daemon")
-
-    def __init__(self) -> None:
-        self.model_id = f"stub-{STUB_DIM}"
-        self.dim = STUB_DIM
-        self.via_daemon = False
-        self.daemon_ms = 0
-        self.truncated = 0
-
-    def chunk_input(self, path: str, body: str) -> str:
-        # The stub is a control arm: any prefix would be content it never saw.
-        return body
-
-    def embed_batch(self, texts: Sequence[str]) -> list[npt.NDArray[np.float32]]:
-        return [embed_text(text) for text in texts]
-
-
-class DaemonEmbedder:
-    """One daemon resident, named by ``(model_id, runtime)``.
-
-    The ceremony is applied HERE, client-side, and the daemon re-applies none:
-    the §9.1 cache key is the blake3 of the string this class produces, so a
-    daemon-side decoration could disagree with the key (see ``wire.EmbedRequest``).
-    """
-
-    __slots__ = (
-        "daemon",
-        "daemon_ms",
-        "dim",
-        "doc_title",
-        "kind",
-        "model_id",
-        "runtime",
-        "truncated",
-        "via_daemon",
-    )
-
-    def __init__(
-        self,
-        daemon: Daemon,
-        model_id: str,
-        dim: int,
-        runtime: str,
-        kind: Kind,
-        doc_title: str,
-    ) -> None:
-        self.daemon = daemon
-        self.model_id = model_id
-        self.dim = dim
-        self.runtime = runtime
-        self.kind = kind
-        self.doc_title = doc_title
-        self.via_daemon = True
-        self.daemon_ms = 0
-        self.truncated = 0
-
-    def chunk_input(self, path: str, body: str) -> str:
-        return ceremony.document(self.kind, self.doc_title, path, body)
-
-    def embed_batch(self, texts: Sequence[str]) -> list[npt.NDArray[np.float32]]:
-        started = time.perf_counter()
-        reply = self.daemon.embed(
-            tuple(texts),
-            kind="document",
-            model_id=self.model_id,
-            runtime=self.runtime,
-        )
-        self.daemon_ms += int((time.perf_counter() - started) * 1000)
-        self.truncated += reply.truncated
-        if reply.dim != self.dim:
-            raise CommandError(
-                f"daemon answered dim {reply.dim}, expected {self.dim} for "
-                f"{self.model_id} — this run would write mixed-width vectors",
-                hint="stop the daemon (`egr serve --stop`) and retry",
-            )
-        return [
-            np.asarray(row, dtype=np.float32).reshape(-1) for row in reply.vectors
-        ]
-
-
-def _servable_choice(
-    backend: str, ping: PingReply, runtime: str
-) -> tuple[str, int] | None:
-    """``(model_id, dim)`` for this backend/runtime from a ping, or ``None``."""
-    wanted = _PREFIX.get(backend, backend)
-    for row in ping.servable:
-        if row.runtime != runtime:
-            continue
-        if row.model_id == wanted or row.model_id.startswith(wanted + ":"):
-            return row.model_id, row.dim
-    return None
-
-
-def open_embedder(
-    backend: str,
-    *,
-    repo_root: Path,
-    runtime: str | None,
-    no_daemon: bool,
-    doc_title: str,
-) -> Embedder:
-    """Build the embedder this run will use, or fail naming what is missing.
-
-    ``stub`` never touches a daemon (and never needs weights). Every real
-    backend must find a daemon that advertises ``(model_id, runtime)``: the
-    Rust client would spawn one, this front end has no in-process model to fall
-    back to.
-    """
-    if backend == "stub":
-        return StubEmbedder()
-    if no_daemon:
-        raise CommandError(
-            f"--no-daemon needs an in-process '{backend}' embedder; this front end "
-            "has none",
-            hint="use `--embedder stub`, start `egr serve`, or run the Rust oracle",
-        )
-    seat = runtime or "ort"  # the index embedder stays ort (CLI.md)
-    try:
-        known = known_model_id(backend, repo_root)
-    except IdentityError:
-        # Weights not on disk (a worktree has no gitignored models/), so the
-        # daemon's advertised identities are the only source. A prefix match is
-        # safe here because the daemon carries the hash of what it loaded.
-        known = None
-    daemon = Daemon.default()
-    try:
-        ping = daemon.probe()
-    except DaemonUnavailable as exc:
-        raise CommandError(
-            f"no daemon for --embedder {backend}: {exc.message}",
-            hint=NO_DAEMON_HINT,
-        ) from exc
-    except DaemonError as exc:
-        raise CommandError(exc.message, hint=exc.hint) from exc
-    chosen = _servable_choice(backend, ping, seat)
-    if chosen is None:
-        labels = ", ".join(ping.servable_labels()) or "(none advertised)"
-        raise CommandError(
-            f"daemon at {daemon.socket_path} serves no '{backend}' on runtime "
-            f"'{seat}' (advertises: {labels})",
-            hint="start a daemon for that model/runtime, or use `--embedder stub`",
-        )
-    model_id, dim = chosen
-    if known is not None and known != model_id:
-        raise CommandError(
-            f"on-disk artifacts identify {backend} as '{known}' but the daemon "
-            f"serves '{model_id}' — one of the two is stale",
-            hint="restart the daemon (`egr serve --stop`) so it re-reads the weights",
-        )
-    kind = Kind.from_model_id(model_id)
-    if not kind.is_embedder():
-        raise CommandError(
-            f"'{model_id}' is not an index embedder (a cross-encoder emits no "
-            "vector)",
-            hint="use --embedder f2llm or --embedder stub",
-        )
-    return DaemonEmbedder(daemon, model_id, dim, seat, kind, doc_title)
-
+#: ``store::vectors::VecBatch::MAX``: one ``embed_batch`` never sees more than
+#: this many texts, so a long chunk cannot balloon peak attention memory.
+VEC_BATCH = 64
 
 # ---------------------------------------------------------------------------
 # --force: park by rename, restore on failure
@@ -700,10 +401,10 @@ def run(
     # One digest per run: every file this run writes shares it, so the skip
     # comparison stays O(1) hashing per run rather than per file.
     digest = ceremony.document_digest(kind)
-    token_limit = _preflight(
+    token_limit = preflight(
         backend, chunker.chunk_max_chars(), via_daemon=emb.via_daemon
     )
-    salt = _cache_salt(backend, token_limit)
+    salt = cache_salt(backend, token_limit)
 
     parked: _Parked | None = None
     if force:

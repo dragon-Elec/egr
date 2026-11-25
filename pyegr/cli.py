@@ -28,7 +28,7 @@ from typing import Any, Never, Sequence, TextIO, cast
 import numpy as np
 import numpy.typing as npt
 
-from . import ceremony, errors, freshness, walk
+from . import ceremony, drop as drop_mod, errors, freshness, walk
 from .ceremony import Kind
 from .daemon import Daemon
 from .errors import (
@@ -1111,12 +1111,20 @@ def _cmd_drop(
         raise DropIntentError("drop takes either a path or --all, not both")
     if path is None and not all_:
         raise DropIntentError("specify a path or --all")
-    if not (root / "egr" / "index.db").is_file():
-        raise NotIndexedError(f"not indexed: {root}")
-    raise UnsupportedError(
-        "drop needs the Python store lane (SQL delete + EGR2 rewrite), which is not in this tree yet",
-        hint="use the Rust oracle for a real drop until the store lane lands",
-    )
+    try:
+        result = drop_mod.drop(root, path=path, all=all_)
+    except drop_mod.DropError as exc:
+        # The drop layer speaks in its own error type; the CLI owns the envelope
+        # vocabulary, so the translation happens here and nowhere else.
+        message = str(exc)
+        if message.startswith("not indexed:"):
+            raise NotIndexedError(message) from exc
+        raise CommandError(message) from exc
+    if json_mode:
+        out.write(errors.encode_json(result.as_json_obj()) + "\n")
+    else:
+        err.write(result.human() + "\n")
+    return 0
 
 
 # ---------------------------------------------------------------------------

@@ -93,6 +93,15 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 3. **Exact brute-force scan, no ANN.** This bans ANN *structures* (HNSW, IVF,
    PQ) below ~10M vectors, not indexes as such: an on-disk index or cache is
    allowed, and `quick` may keep one per tree, subject to (2).
+   **What limits a `quick` cache is BUILD TIME, not the artifact.**
+   (Ray, 2026-11-25.) `quick` is time-budgeted (it refuses over ~10 s
+   projected), so a cache is only legitimate if building it fits that budget.
+   Measured: a static model costs 0.16 ms/chunk (table gather), so 900 chunks
+   is ~144 ms and is affordable; a transformer costs ~0.30 s/chunk, so the same
+   900 chunks is ~4.5 min and is not. That is why `search`'s index is a separate
+   command and never something `quick` builds inline: a 4 MB tree is ~8 min.
+   Residency is unchanged by this: under ~50 MB may sit in RAM, above it goes to
+   SQLite or mmap.
 4. **The line-window chunker is the baseline, and it stays.** Chunks are cut at
    line boundaries under a char cap so that minified bundles, generated code,
    logs, CSVs and prose all work — a 500k-char single-line file is a named

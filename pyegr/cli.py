@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import socket as _socket
+import time
 import sqlite3
 import struct
 import sys
@@ -36,8 +37,20 @@ from .errors import (
     UnsupportedError,
     UsageError,
 )
+from . import walk
+from .identity import IdentityError, known_model_id
 from .render import parse_detail
 from .store import Store, StoreError
+
+#: The repo checkout this package lives in. Artifact paths are relative to it, the
+#: same way the Rust registry's `default_dir` is.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def default_embedder() -> str:
+    """`EGR_EMBEDDER` or the shipped default, matching the Rust resolution order
+    for the one case this module needs: naming the identity in `--dry-run`."""
+    return os.environ.get("EGR_EMBEDDER") or "f2llm"
 
 VERSION = "egr 0.9.1"
 
@@ -365,10 +378,56 @@ def _cmd_index(
             f"--doc-title must be none, file or parent (got '{doc_title}')"
         )
 
-    raise UnsupportedError(
-        "index needs the Python walker/chunker/store lanes, which are not in this tree yet",
-        hint="use the Rust oracle for `index` until docs/MIGRATION-PYTHON.md steps 1-3 land",
-    )
+    target = walk.canonical(Path(ns.path))
+    # `--root` absent means the index lives beside the target, which is what the
+    # oracle prints: root == target (both canonical).
+    index_root = root if getattr(ns, "root", None) is not None else target
+
+    if not dry_run:
+        raise UnsupportedError(
+            "index writes need the store and embedder lanes wired end to end",
+            hint="run `index --dry-run` for the prediction, or use the Rust oracle",
+        )
+
+    if chunk_max is not None:
+        os.environ["EGR_CHUNK_MAX_CHARS"] = str(chunk_max)
+
+    model = known_model_id(getattr(ns, "embedder", None) or default_embedder(), REPO_ROOT)
+    started = time.perf_counter()
+    plan = walk.dry_run(index_root, target, no_ignore=bool(ns.no_ignore))
+    walk_ms = int((time.perf_counter() - started) * 1000)
+    total_ms = int((time.perf_counter() - started) * 1000)
+
+    obj = plan.as_json_obj()
+    # The oracle's key ORDER with `model` and `timings_ms` folded in; byte parity
+    # is the contract, so insertion order is load-bearing here.
+    ordered: dict[str, object] = {
+        "dry_run": True,
+        "wrote": False,
+        "root": obj["root"],
+        "target": obj["target"],
+        "model": model,
+        "files_seen": obj["files_seen"],
+        "files_would_update": obj["files_would_update"],
+        "files_unchanged": obj["files_unchanged"],
+        "chunks": obj["chunks"],
+        "bytes": obj["bytes"],
+        "cached_vectors": obj["cached_vectors"],
+        "est_seconds": obj["est_seconds"],
+        "skipped": obj["skipped"],
+        "timings_ms": {"walk": walk_ms, "total": total_ms},
+    }
+    if json_mode:
+        # The shared encoder: compact separators and no ASCII escaping, which is
+        # what makes the oracle's bytes reproducible for non-ASCII paths.
+        out.write(errors.encode_json(ordered) + "\n")
+    else:
+        err.write(
+            f"would index {ordered['files_would_update']} files / "
+            f"{ordered['chunks']} chunks ({ordered['bytes']} bytes) "
+            f"in ~{ordered['est_seconds']}s; wrote nothing\n"
+        )
+    return 0
 
 
 # ---------------------------------------------------------------------------

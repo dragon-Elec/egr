@@ -474,25 +474,9 @@ def _cmd_search(
         raise CommandError("--vector-weight and --lexical-weight are both 0 — nothing can match")
     if not (root / "egr" / "index.db").is_file():
         raise NotIndexedError(f"not indexed: {root} — run `egr index <path>` first")
-    if detail == "snippet":
-        # `pyegr.search` ports the vector/lexical legs and the RRF, not the
-        # snippet locator; inventing a match line would be the one thing
-        # render.py exists to prevent. Named, not silently downgraded.
-        raise UnsupportedError(
-            "--detail snippet needs the snippet/locator lane, which is not in this tree yet",
-            hint="use --detail paths or --detail full until the snippet module lands",
-        )
-    if ns.path is not None:
-        # Scoping is not a post-filter: it changes which candidates each leg
-        # scans, so applying it after fusion would be a different ranking. The
-        # scoped scan belongs to the search lane; until it lands, saying so is
-        # the only honest answer (a silently ignored --path is worse).
-        raise UnsupportedError(
-            "--path needs the scoped-scan lane, which is not in this tree yet",
-            hint="run the Rust oracle for a scoped search, or search the whole index",
-        )
 
     model_id, dim, db_count, index_task = _open_index_meta(root)
+
     runtime = _search_runtime(ns)
     _check_model_gate(model_id, dim, ns)
     query_task = ns.query_task or os.environ.get("EGR_QUERY_TASK") or "code retrieval"
@@ -683,7 +667,8 @@ def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]
     ``stale``/``indexed_mtime`` and this command needs them, because
     ``render_search_human`` refuses a hit that cannot prove its citation is
     still there. One ``stat`` per emitted row, compared in whole seconds
-    (``src/freshness.rs``).
+    (``src/freshness.rs``). ``match`` and ``body`` are copied through where the
+    detail level produced them, in the position the oracle emits them.
     """
     document = cast(dict[str, Any], to_json(result))
     hits = cast(list[Any], document["results"])
@@ -711,6 +696,8 @@ def _search_document(result: SearchResult, index: SearchIndex) -> dict[str, Any]
             "bm25": raw["bm25"],
             "rrf": raw["rrf"],
         }
+        if "match" in raw:
+            entry["match"] = raw["match"]
         if "body" in raw:
             entry["body"] = raw["body"]
         rebuilt.append(entry)

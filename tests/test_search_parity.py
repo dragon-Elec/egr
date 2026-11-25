@@ -27,6 +27,7 @@ import pytest
 from pyegr import (
     EmptyQuery,
     IndexEmpty,
+    Locator,
     NoLegs,
     NotIndexed,
     SearchIndex,
@@ -112,6 +113,11 @@ def _assert_same_payload(ours: dict, golden: dict) -> None:
                 continue
             assert f"{got:.{places}f}" == f"{exp:.{places}f}", (key, got, exp)
             assert abs(got - exp) <= 0.5 * 10**-places + 1e-9, (key, got, exp)
+        if "match" in want:
+            assert "match" in mine, f"match missing at rank {want['rank']}"
+            assert mine["match"] == want["match"], f"match at rank {want['rank']}"
+        else:
+            assert "match" not in mine, f"unexpected match at rank {want['rank']}"
         if "body" in want:
             assert mine.get("body") == want["body"]
 
@@ -355,11 +361,55 @@ def test_empty_index_is_an_error(tmp_path: Path) -> None:
             idx.search("token", query_vector("token"))
 
 
-def test_snippet_detail_is_not_ported(tmp_path: Path) -> None:
+def test_snippet_line_is_located_inside_the_chunk(tmp_path: Path) -> None:
+    """`match.line` is the located line, `line` the chunk start; the quote is
+    that body line verbatim. The two line numbers are the whole point of the
+    module, so the fixture pins them apart."""
+    shutil.copytree(FIXTURE_INDEX, tmp_path / "index")
+    with SearchIndex(tmp_path / "index") as idx:
+        result = idx.search(
+            "the", query_vector("the"), k=10, per_file=1, detail="snippet"
+        )
+    hit = next(h for h in result.results if h.chunk_id == 3)
+    assert hit.match is not None
+    assert (hit.line, hit.line_end) == (9, 12)
+    assert hit.match.line == 9, "the term sits on the chunk's first line here"
+    assert hit.match.locator is Locator.TERM
+    assert hit.match.quote == (
+        "the rollout waits for maxUnavailable pods before continuing"
+    )
+    assert hit.match.quote_truncated is False
+    # A vector-only hit carries a preview and NO quote: there is no honest line.
+    preview = next(
+        h for h in result.results if h.match is not None and h.leg_lexical is None
+    )
+    assert preview.match is not None
+    assert preview.match.locator is Locator.PREVIEW
+    assert preview.match.quote is None
+    assert preview.match.synthetic is True
+
+
+def test_snippet_reads_bodies_but_never_emits_them(tmp_path: Path) -> None:
+    """`body` belongs to `--detail full`; snippet reads the body to locate a
+    line and must not put 2 KB of chunk text on the wire."""
+    shutil.copytree(FIXTURE_INDEX, tmp_path / "index")
+    with SearchIndex(tmp_path / "index") as idx:
+        snippet = idx.search("token", query_vector("token"), detail="snippet")
+        full = idx.search("token", query_vector("token"), detail="full")
+    assert all(hit.match is not None and hit.body is None for hit in snippet.results)
+    assert all(hit.match is None and hit.body is not None for hit in full.results)
+
+
+# ---------------------------------------------------------------------------
+# detail validation
+# ---------------------------------------------------------------------------
+
+
+def test_unknown_detail_is_refused(tmp_path: Path) -> None:
     shutil.copytree(FIXTURE_INDEX, tmp_path / "index")
     with SearchIndex(tmp_path / "index") as idx:
         with pytest.raises(UnsupportedDetail):
-            idx.search("token", query_vector("token"), detail="snippet")
+            idx.search("token", query_vector("token"), detail="everything")
 
 
 # ---------------------------------------------------------------------------

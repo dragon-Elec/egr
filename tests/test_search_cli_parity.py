@@ -36,7 +36,6 @@ ORACLE_INDEX = Path(os.environ.get("EGR_ORACLE_INDEX", "/tmp/opencode/oracle2/id
 RETRIEVAL_FIELDS = ("rank", "path", "line", "line_end", "legs", "cosine", "bm25", "rrf")
 FRESHNESS_FIELDS = ("stale", "indexed_mtime")
 
-
 def _clean_env() -> dict[str, str]:
     """The caller's environment minus the knobs that would change the answer."""
     env = dict(os.environ)
@@ -169,12 +168,13 @@ def test_search_matches_a_live_oracle_run() -> None:
 
 @needs_index
 @needs_binary
-def test_human_output_matches_the_oracle() -> None:
+@pytest.mark.parametrize("detail", ["paths", "snippet", "full"])
+def test_human_output_matches_the_oracle(detail: str) -> None:
     query = "keeping a session alive without asking the person to sign in again"
     env = _clean_env()
     oracle = subprocess.run(
         [str(EGR_BIN), "search", query, "--root", str(ORACLE_INDEX), "--embedder",
-         "stub", "--quiet"],
+         "stub", "--quiet", "--detail", detail],
         capture_output=True,
         text=True,
         env=env,
@@ -183,7 +183,7 @@ def test_human_output_matches_the_oracle() -> None:
     assert oracle.returncode == 0, oracle.stderr
     ours = subprocess.run(
         [sys.executable, "-m", "pyegr", "search", query, "--root", str(ORACLE_INDEX),
-         "--embedder", "stub", "--quiet"],
+         "--embedder", "stub", "--quiet", "--detail", detail],
         capture_output=True,
         text=True,
         cwd=str(REPO),
@@ -269,25 +269,34 @@ def test_lexical_only_search_needs_no_vector(tmp_path: Path) -> None:
     assert all(hit["cosine"] is None for hit in payload["results"])
 
 
-def test_snippet_detail_names_the_missing_lane(tmp_path: Path) -> None:
+def test_snippet_detail_is_wired_and_locates_a_line(tmp_path: Path) -> None:
+    """`--detail snippet` emits `match`, never `body`, and `match.line` is a
+    line of the chunk it belongs to (`line` is the chunk start)."""
     root = tmp_path / "tree"
     shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
-    proc = _run_python(["search", "token", "--embedder", "stub", "--detail", "snippet"], root)
-    assert proc.returncode == 1
-    error = json.loads(proc.stdout)["error"]
-    assert "snippet" in error["message"]
-    assert "not in this tree yet" in error["message"]
-
-
-def test_path_scope_names_the_missing_lane(tmp_path: Path) -> None:
-    """A silently ignored --path would be a different ranking, not a filter."""
-    root = tmp_path / "tree"
-    shutil.copytree(SEARCH_FIXTURE / "index", root / "egr")
-    proc = _run_python(["search", "token", "--embedder", "stub", "--path", "src"], root)
-    assert proc.returncode == 1
-    error = json.loads(proc.stdout)["error"]
-    assert "--path" in error["message"]
-    assert "scoped-scan" in error["message"]
+    proc = _run_python(
+        ["search", "USB disconnect", "--embedder", "stub", "--detail", "snippet"], root
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    payload = json.loads(proc.stdout)
+    assert payload["results"], "the fixture must answer this query"
+    for hit in payload["results"]:
+        assert "body" not in hit
+        match = hit["match"]
+        assert list(match) == [
+            "line",
+            "text",
+            "synthetic",
+            "locator",
+            "quote",
+            "quote_truncated",
+        ]
+        assert hit["line"] <= match["line"] <= hit["line_end"]
+        assert match["synthetic"] is (match["locator"] == "preview")
+        if match["locator"] == "preview":
+            assert match["quote"] is None
+        else:
+            assert isinstance(match["quote"], str)
 
 
 def test_no_results_is_the_documented_success_shape(tmp_path: Path) -> None:

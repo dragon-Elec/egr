@@ -7,13 +7,15 @@ Scope of this port:
   * EGR2 scan (`pyegr.vectors`), exact brute force;
   * the FTS5 lexical leg, query construction included (`fts_query`);
   * weighted RRF (K=60, leg weights 0..=4) and the per-file cap with backfill;
-  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`.
+  * the `--detail` ladder: `paths`, `snippet` (`pyegr.snippet`) and `full`;
+  * result shape: `legs`, `cosine`, `bm25`, `line`/`line_end`, `rrf`, `match`
+    and `body`.
 
-Not ported, deliberately: the `--path` scope filter, `--detail snippet`
-(needs the snippet module), freshness (`stale`/`indexed_mtime`), the daemon
-client, stage timings, and the CLI envelope. A caller that needs a query
-vector supplies one; `pyegr.stub_embedder` reproduces the oracle's stub
-backend so parity is checkable without a model.
+Not ported, deliberately: the `--path` scope filter, freshness
+(`stale`/`indexed_mtime`, added by the CLI layer), the daemon client, stage
+timings, and the CLI envelope. A caller that needs a query vector supplies one;
+`pyegr.stub_embedder` reproduces the oracle's stub backend so parity is
+checkable without a model.
 
 `cosine_source` belongs to the `quick` JSON, not `search`'s: `search` emits
 `cosine` as the vector leg's score and no provenance key. The field here names
@@ -28,6 +30,7 @@ from typing import Callable, Iterable, Self, Sequence
 import numpy as np
 import numpy.typing as npt
 
+from .snippet import MatchSnippet, snippet_for
 from .vectors import VectorIndex, VectorMeta, read_meta
 
 RRF_K = 60.0
@@ -62,7 +65,7 @@ class IndexInconsistent(SearchError):
 
 
 class UnsupportedDetail(SearchError):
-    """Only `paths` and `full` are ported; `snippet` needs the snippet module."""
+    """`--detail` outside `paths`/`snippet`/`full` (usage class in the CLI)."""
 
 
 # ---------------------------------------------------------------------------
@@ -250,6 +253,7 @@ class SearchHit:
     rrf: float
     cosine_source: str | None
     body: str | None = None
+    match: MatchSnippet | None = None
 
     @property
     def legs(self) -> dict[str, int | None]:
@@ -273,12 +277,11 @@ def _wire(value: float | None, places: int) -> float | None:
 
 
 def to_json(result: SearchResult) -> dict[str, object]:
-    """The `search --json` shape, minus what this port does not produce.
+    """The `search --json` shape, minus freshness (the CLI layer adds it).
 
-    Omitted keys, all deliberate: `stale`, `indexed_mtime` (freshness is not
-    ported) and `timings_ms` (no stage timer yet). `rrf` and `cosine` are
-    rounded exactly where the Rust writer rounds them; `bm25` is rounded the
-    same 4 places because it travels through the same `{:.4}` format.
+    `match` appears only at `--detail snippet`, `body` only at `full`, and in
+    that order after `rrf` — the oracle's key order is the contract, so a
+    caller diffing bytes sees none.
     """
     hits: list[dict[str, object]] = []
     for h in result.results:
@@ -292,6 +295,15 @@ def to_json(result: SearchResult) -> dict[str, object]:
             "bm25": _wire(h.bm25, 4),
             "rrf": _wire(h.rrf, 6),
         }
+        if h.match is not None:
+            entry["match"] = {
+                "line": h.match.line,
+                "text": h.match.text,
+                "synthetic": h.match.synthetic,
+                "locator": str(h.match.locator),
+                "quote": h.match.quote,
+                "quote_truncated": h.match.quote_truncated,
+            }
         if h.body is not None:
             entry["body"] = h.body
         hits.append(entry)
@@ -395,6 +407,7 @@ class SearchIndex:
         lex_weight: float = 1.0,
         detail: str = "paths",
     ) -> SearchResult:
+        """Fuse the two legs and emit up to `k` hits."""
         if not query.strip():
             raise EmptyQuery("empty query — provide search terms")
         k = min(max(k, 1), MAX_K)
@@ -402,9 +415,9 @@ class SearchIndex:
             raise NoLegs(
                 "vector and lexical weights are both 0 — nothing can match"
             )
-        if detail not in ("paths", "full"):
+        if detail not in ("paths", "snippet", "full"):
             raise UnsupportedDetail(
-                f"detail {detail!r} not ported; use 'paths' or 'full'"
+                f"detail {detail!r} is not one of paths/snippet/full"
             )
         db_count = self.count()
         if db_count == 0:
@@ -454,8 +467,12 @@ class SearchIndex:
         vec_score = dict(vec_hits)
         lex_score = dict(lex_hits)
         bodies: dict[int, str] = {}
-        if detail == "full":
+        if detail != "paths":
             bodies = {c.id: self._body(c.id) for c in resolved}
+
+        # Query tokens for snippet centring: the FTS leg's own tokenization, so
+        # the locator claims exactly the terms the lexical leg matched.
+        tokens = fts_tokens(query)
 
         hits: list[SearchHit] = []
         for rank, (chunk, fh) in enumerate(zip(resolved, kept), start=1):
@@ -469,6 +486,14 @@ class SearchIndex:
                 if fh.leg_lex is not None and chunk.id in lex_score
                 else None
             )
+            match = None
+            if detail == "snippet":
+                match = snippet_for(
+                    bodies[chunk.id],
+                    chunk.start_line,
+                    tokens,
+                    leg_lexical=fh.leg_lex is not None,
+                )
             hits.append(
                 SearchHit(
                     rank=rank,
@@ -482,7 +507,11 @@ class SearchIndex:
                     bm25=bm25,
                     rrf=fh.rrf,
                     cosine_source="vector" if cosine is not None else None,
-                    body=bodies.get(chunk.id),
+                    # Bodies ARE read at snippet detail (the locator needs the
+                    # text) but only `full` emits them: `body` is a wire field
+                    # with its own size budget, not a by-product of the read.
+                    body=bodies.get(chunk.id) if detail == "full" else None,
+                    match=match,
                 )
             )
         return SearchResult(

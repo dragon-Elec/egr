@@ -951,6 +951,15 @@ here, dated.
   reachable at the `Tensor::from_data` seam — 256000×384×4 = 393 MB f32 plus a
   ~279 MB baseline is a ~720 MB floor; going lower needs banded
   `Tensor::zeros` + `slice_assign` upload. Steady RSS unchanged (272 MB).
+- **The probe's `45/48` is a REPLICA denominator, and the binary gives `46/49`**
+  (2026-11-26). The Python `quick` port reproduces the binary exactly — 50/50
+  queries at the same rank, identical top-10 lists, both sides **36/49 top-1 and
+  46/49 found@10** — but not the banked 45/48, because
+  `bench/window-locator-hs1/pools.json` was built by a potion replica whose union
+  omits `lib/retry.rs` for idx 18 (`rel_in_union: []`), while the binary ranks that
+  file 3rd. Three banked per-query ranks also differ and the binary agrees with the
+  port each time. Quote `46/49` as the binary's number, `45/48` only as the
+  replica's, and never as a target for the port.
 - **Stage-1 union width: SHIPPED (2026-11-20)** — the one quality lever that
   won. NL queries (predicate: >6 words; `mixed_case` needs an interior capital
   — the old predicate misrouted every capitalised sentence to the identifier

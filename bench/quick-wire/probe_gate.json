@@ -1,0 +1,2027 @@
+{
+ "summary": {
+  "k": 40,
+  "socket": "/tmp/opencode/qw/d.sock",
+  "oracle": {
+   "n_scored": "49",
+   "top1": "36/49",
+   "top3": "41/49",
+   "found@10": "46/49"
+  },
+  "n_total": 50,
+  "mine": {
+   "n_scored": "49",
+   "top1": "36/49",
+   "top3": "41/49",
+   "found@10": "46/49"
+  },
+  "banked_replica": {
+   "found@10": "45/48",
+   "top1": "36/48"
+  },
+  "rank_mismatches": [],
+  "top10_mismatches": []
+ },
+ "records": [
+  {
+   "idx": 0,
+   "query": "swapping a temporary ticket for permanent keys",
+   "stratum": "semantic",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "mine_rank": 6,
+   "oracle_rank": 6,
+   "same": true,
+   "mine_top10": [
+    "lib/cache.rs",
+    "tests/ratelimit_test.rs",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "tests/cache_test.rs",
+    "auth_server.rs",
+    "lib/html_escape.rs",
+    "lib/retry.rs",
+    "lib/config.rs",
+    "lib/ratelimit.rs"
+   ],
+   "oracle_top10": [
+    "lib/cache.rs",
+    "tests/ratelimit_test.rs",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "tests/cache_test.rs",
+    "auth_server.rs",
+    "lib/html_escape.rs",
+    "lib/retry.rs",
+    "lib/config.rs",
+    "lib/ratelimit.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 1,
+   "query": "keeping a session alive without asking the person to sign in again",
+   "stratum": "semantic",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "mine_rank": 2,
+   "oracle_rank": 2,
+   "same": true,
+   "mine_top10": [
+    "login_page.ts",
+    "auth_server.rs",
+    "tests/cache_test.rs",
+    "docs/onboarding.md",
+    "data/users.csv",
+    "logs/syslog.log",
+    "bundle.min.js",
+    "data/notes.md",
+    "ops/nginx.conf",
+    "tests/queue_test.rs"
+   ],
+   "oracle_top10": [
+    "login_page.ts",
+    "auth_server.rs",
+    "tests/cache_test.rs",
+    "docs/onboarding.md",
+    "data/users.csv",
+    "logs/syslog.log",
+    "bundle.min.js",
+    "data/notes.md",
+    "ops/nginx.conf",
+    "tests/queue_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 2,
+   "query": "the control users press to hand off authentication to another service",
+   "stratum": "semantic",
+   "targets": [
+    "login_page.ts"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "login_page.ts",
+    "auth_server.rs",
+    "docs/onboarding.md",
+    "logs/syslog.log",
+    "ops/nginx.conf",
+    "docs/api.md",
+    "lib/json_rpc.rs",
+    "docs/faq.md",
+    "ops/k8s.yaml",
+    "lib/config.rs"
+   ],
+   "oracle_top10": [
+    "login_page.ts",
+    "auth_server.rs",
+    "docs/onboarding.md",
+    "logs/syslog.log",
+    "ops/nginx.conf",
+    "docs/api.md",
+    "lib/json_rpc.rs",
+    "docs/faq.md",
+    "ops/k8s.yaml",
+    "lib/config.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 3,
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "stratum": "semantic",
+   "targets": [
+    "chunker.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "chunker.rs",
+    "tests/cache_test.rs",
+    "lib/cache.rs",
+    "lib/slugify.rs",
+    "tests/ratelimit_test.rs",
+    "lib/queue.rs",
+    "tests/slug_test.rs",
+    "lib/html_escape.rs",
+    "tests/queue_test.rs",
+    "store.rs"
+   ],
+   "oracle_top10": [
+    "chunker.rs",
+    "tests/cache_test.rs",
+    "lib/cache.rs",
+    "lib/slugify.rs",
+    "tests/ratelimit_test.rs",
+    "lib/queue.rs",
+    "tests/slug_test.rs",
+    "lib/html_escape.rs",
+    "tests/queue_test.rs",
+    "store.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 4,
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "stratum": "semantic",
+   "targets": [
+    "chunker.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "chunker.rs",
+    "store.rs",
+    "tests/ratelimit_test.rs",
+    "docs/style.md",
+    "lib/slugify.rs",
+    "lib/csv_export.rs",
+    "lib/retry.rs",
+    "docs/api.md",
+    "data/metrics.csv",
+    "tests/slug_test.rs"
+   ],
+   "oracle_top10": [
+    "chunker.rs",
+    "store.rs",
+    "tests/ratelimit_test.rs",
+    "docs/style.md",
+    "lib/slugify.rs",
+    "lib/csv_export.rs",
+    "lib/retry.rs",
+    "docs/api.md",
+    "data/metrics.csv",
+    "tests/slug_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 5,
+   "query": "linking stored coordinates to their originating records",
+   "stratum": "semantic",
+   "targets": [
+    "store.rs"
+   ],
+   "mine_rank": 2,
+   "oracle_rank": 2,
+   "same": true,
+   "mine_top10": [
+    "embeddings.md",
+    "store.rs",
+    "lib/csv_export.rs",
+    "scraper.py",
+    "docs/faq.md",
+    "lib/cache.rs",
+    "bundle.min.js",
+    "login_page.ts",
+    "docs/api.md",
+    "tests/cache_test.rs"
+   ],
+   "oracle_top10": [
+    "embeddings.md",
+    "store.rs",
+    "lib/csv_export.rs",
+    "scraper.py",
+    "docs/faq.md",
+    "lib/cache.rs",
+    "bundle.min.js",
+    "login_page.ts",
+    "docs/api.md",
+    "tests/cache_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 6,
+   "query": "how do complementary orderings of answers cooperate",
+   "stratum": "semantic",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "hybrid_search.rs",
+    "docs/onboarding.md",
+    "tests/queue_test.rs",
+    "data/users.csv",
+    "data/app.log",
+    "bundle.min.js",
+    "logs/syslog.log",
+    "docs/style.md",
+    "shopping.txt",
+    "data/notes.md"
+   ],
+   "oracle_top10": [
+    "hybrid_search.rs",
+    "docs/onboarding.md",
+    "tests/queue_test.rs",
+    "data/users.csv",
+    "data/app.log",
+    "bundle.min.js",
+    "logs/syslog.log",
+    "docs/style.md",
+    "shopping.txt",
+    "data/notes.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 7,
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "stratum": "semantic",
+   "targets": [
+    "embeddings.md"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "embeddings.md",
+    "lib/slugify.rs",
+    "chunker.rs",
+    "tests/slug_test.rs",
+    "tests/cache_test.rs",
+    "docs/api.md",
+    "docs/style.md",
+    "data/users.csv",
+    "data/metrics.csv",
+    "hybrid_search.rs"
+   ],
+   "oracle_top10": [
+    "embeddings.md",
+    "lib/slugify.rs",
+    "chunker.rs",
+    "tests/slug_test.rs",
+    "tests/cache_test.rs",
+    "docs/api.md",
+    "docs/style.md",
+    "data/users.csv",
+    "data/metrics.csv",
+    "hybrid_search.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 8,
+   "query": "where to start when the site is failing",
+   "stratum": "semantic",
+   "targets": [
+    "runbook.md"
+   ],
+   "mine_rank": 2,
+   "oracle_rank": 2,
+   "same": true,
+   "mine_top10": [
+    "logs/syslog.log",
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "docs/faq.md",
+    "login_page.ts",
+    "bundle.min.js",
+    "ops/alerts.yaml",
+    "data/notes.md",
+    "scraper.py",
+    "lib/retry.rs"
+   ],
+   "oracle_top10": [
+    "logs/syslog.log",
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "docs/faq.md",
+    "login_page.ts",
+    "bundle.min.js",
+    "ops/alerts.yaml",
+    "data/notes.md",
+    "scraper.py",
+    "lib/retry.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 9,
+   "query": "after uploading, how do we know the change took effect",
+   "stratum": "semantic",
+   "targets": [
+    "deploy.sh"
+   ],
+   "mine_rank": 20,
+   "oracle_rank": 20,
+   "same": true,
+   "mine_top10": [
+    "login_page.ts",
+    "docs/onboarding.md",
+    "docs/faq.md",
+    "ops/runbook.md",
+    "tests/ratelimit_test.rs",
+    "data/app.log",
+    "data/notes.md",
+    "auth_server.rs",
+    "ops/alerts.yaml",
+    "lib/retry.rs"
+   ],
+   "oracle_top10": [
+    "login_page.ts",
+    "docs/onboarding.md",
+    "docs/faq.md",
+    "ops/runbook.md",
+    "tests/ratelimit_test.rs",
+    "data/app.log",
+    "data/notes.md",
+    "auth_server.rs",
+    "ops/alerts.yaml",
+    "lib/retry.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 10,
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "stratum": "semantic",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "mine_rank": 8,
+   "oracle_rank": 8,
+   "same": true,
+   "mine_top10": [
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "ops/deploy.sh",
+    "shopping.txt",
+    "lib/retry.rs",
+    "data/app.log",
+    "docs/faq.md",
+    "ops/k8s.yaml",
+    "lib/json_rpc.rs",
+    "data/notes.md"
+   ],
+   "oracle_top10": [
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "ops/deploy.sh",
+    "shopping.txt",
+    "lib/retry.rs",
+    "data/app.log",
+    "docs/faq.md",
+    "ops/k8s.yaml",
+    "lib/json_rpc.rs",
+    "data/notes.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 11,
+   "query": "things i need to restock in the pantry",
+   "stratum": "semantic",
+   "targets": [
+    "shopping.txt"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "shopping.txt",
+    "recipe.md",
+    "docs/style.md",
+    "docs/onboarding.md",
+    "logs/syslog.log",
+    "data/notes.md",
+    "bundle.min.js",
+    "lib/config.rs",
+    "scraper.py",
+    "ops/nginx.conf"
+   ],
+   "oracle_top10": [
+    "shopping.txt",
+    "recipe.md",
+    "docs/style.md",
+    "docs/onboarding.md",
+    "logs/syslog.log",
+    "data/notes.md",
+    "bundle.min.js",
+    "lib/config.rs",
+    "scraper.py",
+    "ops/nginx.conf"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 12,
+   "query": "baking instructions for a sweet dessert",
+   "stratum": "semantic",
+   "targets": [
+    "recipe.md"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "recipe.md",
+    "shopping.txt",
+    "logs/syslog.log",
+    "data/sales.tsv",
+    "docs/onboarding.md",
+    "ops/k8s.yaml",
+    "bundle.min.js",
+    "lib/json_rpc.rs",
+    "scraper.py",
+    "ops/deploy.sh"
+   ],
+   "oracle_top10": [
+    "recipe.md",
+    "shopping.txt",
+    "logs/syslog.log",
+    "data/sales.tsv",
+    "docs/onboarding.md",
+    "ops/k8s.yaml",
+    "bundle.min.js",
+    "lib/json_rpc.rs",
+    "scraper.py",
+    "ops/deploy.sh"
+   ],
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 13,
+   "query": "numbers showing processor load over time",
+   "stratum": "semantic",
+   "targets": [
+    "metrics.csv"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "data/metrics.csv",
+    "logs/dmesg.log",
+    "ops/k8s.yaml",
+    "logs/app.log",
+    "docs/api.md",
+    "data/app.log",
+    "lib/config.rs",
+    "docs/faq.md",
+    "ops/alerts.yaml",
+    "lib/dates.rs"
+   ],
+   "oracle_top10": [
+    "data/metrics.csv",
+    "logs/dmesg.log",
+    "ops/k8s.yaml",
+    "logs/app.log",
+    "docs/api.md",
+    "data/app.log",
+    "lib/config.rs",
+    "docs/faq.md",
+    "ops/alerts.yaml",
+    "lib/dates.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 14,
+   "query": "record of a meltdown with clocks on every line",
+   "stratum": "semantic",
+   "targets": [
+    "app.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "data/app.log",
+    "data/metrics.csv",
+    "lib/csv_export.rs",
+    "ops/alerts.yaml",
+    "lib/retry.rs",
+    "logs/syslog.log",
+    "data/sales.tsv",
+    "tests/cache_test.rs",
+    "logs/app.log",
+    "data/notes.md"
+   ],
+   "oracle_top10": [
+    "data/app.log",
+    "data/metrics.csv",
+    "lib/csv_export.rs",
+    "ops/alerts.yaml",
+    "lib/retry.rs",
+    "logs/syslog.log",
+    "data/sales.tsv",
+    "tests/cache_test.rs",
+    "logs/app.log",
+    "data/notes.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 15,
+   "query": "pulling headlines and anchors from a remote site",
+   "stratum": "semantic",
+   "targets": [
+    "scraper.py"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "scraper.py",
+    "login_page.ts",
+    "docs/api.md",
+    "ops/nginx.conf",
+    "docs/onboarding.md",
+    "ops/runbook.md",
+    "docs/faq.md",
+    "lib/csv_export.rs",
+    "lib/config.rs",
+    "docs/style.md"
+   ],
+   "oracle_top10": [
+    "scraper.py",
+    "login_page.ts",
+    "docs/api.md",
+    "ops/nginx.conf",
+    "docs/onboarding.md",
+    "ops/runbook.md",
+    "docs/faq.md",
+    "lib/csv_export.rs",
+    "lib/config.rs",
+    "docs/style.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 16,
+   "query": "where selected items persist between visits",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "mine_rank": 4,
+   "oracle_rank": 4,
+   "same": true,
+   "mine_top10": [
+    "docs/api.md",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "bundle.min.js",
+    "login_page.ts",
+    "tests/cache_test.rs",
+    "data/app.log",
+    "tests/ratelimit_test.rs",
+    "scraper.py",
+    "store.rs"
+   ],
+   "oracle_top10": [
+    "docs/api.md",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "bundle.min.js",
+    "login_page.ts",
+    "tests/cache_test.rs",
+    "data/app.log",
+    "tests/ratelimit_test.rs",
+    "scraper.py",
+    "store.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 17,
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "mine_rank": 14,
+   "oracle_rank": 14,
+   "same": true,
+   "mine_top10": [
+    "docs/api.md",
+    "tests/ratelimit_test.rs",
+    "lib/html_escape.rs",
+    "tests/slug_test.rs",
+    "lib/ratelimit.rs",
+    "lib/slugify.rs",
+    "docs/faq.md",
+    "ops/runbook.md",
+    "chunker.rs",
+    "tests/queue_test.rs"
+   ],
+   "oracle_top10": [
+    "docs/api.md",
+    "tests/ratelimit_test.rs",
+    "lib/html_escape.rs",
+    "tests/slug_test.rs",
+    "lib/ratelimit.rs",
+    "lib/slugify.rs",
+    "docs/faq.md",
+    "ops/runbook.md",
+    "chunker.rs",
+    "tests/queue_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 18,
+   "query": "repeating a failed network call with increasing pause",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "mine_rank": 3,
+   "oracle_rank": 3,
+   "same": true,
+   "mine_top10": [
+    "ops/runbook.md",
+    "logs/app.log",
+    "lib/retry.rs",
+    "data/app.log",
+    "logs/syslog.log",
+    "data/metrics.csv",
+    "data/users.csv",
+    "tests/ratelimit_test.rs",
+    "ops/nginx.conf",
+    "docs/faq.md"
+   ],
+   "oracle_top10": [
+    "ops/runbook.md",
+    "logs/app.log",
+    "lib/retry.rs",
+    "data/app.log",
+    "logs/syslog.log",
+    "data/metrics.csv",
+    "data/users.csv",
+    "tests/ratelimit_test.rs",
+    "ops/nginx.conf",
+    "docs/faq.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 19,
+   "query": "how is the amount of everything added up",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "mine_rank": null,
+   "oracle_rank": null,
+   "same": true,
+   "mine_top10": [
+    "docs/api.md",
+    "recipe.md",
+    "shopping.txt",
+    "tests/cache_test.rs",
+    "docs/onboarding.md",
+    "tests/ratelimit_test.rs",
+    "docs/faq.md",
+    "ops/alerts.yaml",
+    "data/metrics.csv",
+    "embeddings.md"
+   ],
+   "oracle_top10": [
+    "docs/api.md",
+    "recipe.md",
+    "shopping.txt",
+    "tests/cache_test.rs",
+    "docs/onboarding.md",
+    "tests/ratelimit_test.rs",
+    "docs/faq.md",
+    "ops/alerts.yaml",
+    "data/metrics.csv",
+    "embeddings.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 20,
+   "query": "access_token refresh_token",
+   "stratum": "lexical",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "auth_server.rs",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "lib/ratelimit.rs",
+    "logs/app.log",
+    "lib/json_rpc.rs",
+    "data/app.log",
+    "ops/k8s.yaml",
+    "logs/syslog.log",
+    "docs/onboarding.md"
+   ],
+   "oracle_top10": [
+    "auth_server.rs",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "lib/ratelimit.rs",
+    "logs/app.log",
+    "lib/json_rpc.rs",
+    "data/app.log",
+    "ops/k8s.yaml",
+    "logs/syslog.log",
+    "docs/onboarding.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 21,
+   "query": "token_endpoint grant_type",
+   "stratum": "lexical",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "auth_server.rs",
+    "tests/ratelimit_test.rs",
+    "docs/api.md",
+    "login_page.ts",
+    "lib/ratelimit.rs",
+    "ops/nginx.conf",
+    "lib/json_rpc.rs",
+    "ops/k8s.yaml",
+    "lib/config.rs",
+    "logs/syslog.log"
+   ],
+   "oracle_top10": [
+    "auth_server.rs",
+    "tests/ratelimit_test.rs",
+    "docs/api.md",
+    "login_page.ts",
+    "lib/ratelimit.rs",
+    "ops/nginx.conf",
+    "lib/json_rpc.rs",
+    "ops/k8s.yaml",
+    "lib/config.rs",
+    "logs/syslog.log"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 22,
+   "query": "maxUnavailable maxSurge",
+   "stratum": "lexical",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "ops/k8s.yaml",
+    "tests/ratelimit_test.rs",
+    "tests/cache_test.rs",
+    "ops/alerts.yaml",
+    "lib/retry.rs",
+    "tests/queue_test.rs",
+    "docs/api.md",
+    "lib/queue.rs",
+    "lib/ratelimit.rs",
+    "ops/deploy.sh"
+   ],
+   "oracle_top10": [
+    "ops/k8s.yaml",
+    "tests/ratelimit_test.rs",
+    "tests/cache_test.rs",
+    "ops/alerts.yaml",
+    "lib/retry.rs",
+    "tests/queue_test.rs",
+    "docs/api.md",
+    "lib/queue.rs",
+    "lib/ratelimit.rs",
+    "ops/deploy.sh"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 23,
+   "query": "livenessProbe healthz",
+   "stratum": "lexical",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "ops/k8s.yaml",
+    "ops/nginx.conf",
+    "logs/app.log",
+    "data/notes.md",
+    "docs/onboarding.md",
+    "ops/runbook.md",
+    "ops/backup.sh",
+    "docs/style.md",
+    "docs/faq.md",
+    "tests/cache_test.rs"
+   ],
+   "oracle_top10": [
+    "ops/k8s.yaml",
+    "ops/nginx.conf",
+    "logs/app.log",
+    "data/notes.md",
+    "docs/onboarding.md",
+    "ops/runbook.md",
+    "ops/backup.sh",
+    "docs/style.md",
+    "docs/faq.md",
+    "tests/cache_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 24,
+   "query": "kubectl rollout status",
+   "stratum": "lexical",
+   "targets": [
+    "deploy.sh"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "ops/deploy.sh",
+    "ops/k8s.yaml",
+    "lib/config.rs",
+    "logs/syslog.log",
+    "ops/alerts.yaml",
+    "data/app.log",
+    "data/notes.md",
+    "logs/app.log",
+    "docs/api.md",
+    "ops/nginx.conf"
+   ],
+   "oracle_top10": [
+    "ops/deploy.sh",
+    "ops/k8s.yaml",
+    "lib/config.rs",
+    "logs/syslog.log",
+    "ops/alerts.yaml",
+    "data/app.log",
+    "data/notes.md",
+    "logs/app.log",
+    "docs/api.md",
+    "ops/nginx.conf"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 25,
+   "query": "docker push registry.example.com",
+   "stratum": "lexical",
+   "targets": [
+    "deploy.sh"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "ops/deploy.sh",
+    "ops/k8s.yaml",
+    "data/users.csv",
+    "lib/config.rs",
+    "docs/faq.md",
+    "tests/queue_test.rs",
+    "ops/nginx.conf",
+    "lib/queue.rs",
+    "data/app.log",
+    "docs/onboarding.md"
+   ],
+   "oracle_top10": [
+    "ops/deploy.sh",
+    "ops/k8s.yaml",
+    "data/users.csv",
+    "lib/config.rs",
+    "docs/faq.md",
+    "tests/queue_test.rs",
+    "ops/nginx.conf",
+    "lib/queue.rs",
+    "data/app.log",
+    "docs/onboarding.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 26,
+   "query": "reciprocal rank fusion",
+   "stratum": "lexical",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "hybrid_search.rs",
+    "docs/style.md",
+    "data/users.csv",
+    "tests/queue_test.rs",
+    "embeddings.md",
+    "lib/cache.rs",
+    "docs/onboarding.md",
+    "ops/runbook.md",
+    "tests/cache_test.rs",
+    "docs/faq.md"
+   ],
+   "oracle_top10": [
+    "hybrid_search.rs",
+    "docs/style.md",
+    "data/users.csv",
+    "tests/queue_test.rs",
+    "embeddings.md",
+    "lib/cache.rs",
+    "docs/onboarding.md",
+    "ops/runbook.md",
+    "tests/cache_test.rs",
+    "docs/faq.md"
+   ],
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 27,
+   "query": "HashMap total_cmp",
+   "stratum": "lexical",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "hybrid_search.rs",
+    "lib/cache.rs",
+    "lib/json_rpc.rs",
+    "lib/queue.rs",
+    "tests/cache_test.rs",
+    "data/app.log",
+    "ops/alerts.yaml",
+    "docs/api.md",
+    "tests/slug_test.rs",
+    "docs/faq.md"
+   ],
+   "oracle_top10": [
+    "hybrid_search.rs",
+    "lib/cache.rs",
+    "lib/json_rpc.rs",
+    "lib/queue.rs",
+    "tests/cache_test.rs",
+    "data/app.log",
+    "ops/alerts.yaml",
+    "docs/api.md",
+    "tests/slug_test.rs",
+    "docs/faq.md"
+   ],
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 28,
+   "query": "is_char_boundary",
+   "stratum": "lexical",
+   "targets": [
+    "chunker.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "chunker.rs",
+    "tests/ratelimit_test.rs",
+    "tests/slug_test.rs",
+    "tests/cache_test.rs",
+    "lib/slugify.rs",
+    "lib/html_escape.rs",
+    "data/users.csv",
+    "data/metrics.csv",
+    "store.rs",
+    "embeddings.md"
+   ],
+   "oracle_top10": [
+    "chunker.rs",
+    "tests/ratelimit_test.rs",
+    "tests/slug_test.rs",
+    "tests/cache_test.rs",
+    "lib/slugify.rs",
+    "lib/html_escape.rs",
+    "data/users.csv",
+    "data/metrics.csv",
+    "store.rs",
+    "embeddings.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 29,
+   "query": "max_chars",
+   "stratum": "lexical",
+   "targets": [
+    "chunker.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "chunker.rs",
+    "lib/slugify.rs",
+    "tests/ratelimit_test.rs",
+    "tests/slug_test.rs",
+    "tests/cache_test.rs",
+    "lib/html_escape.rs",
+    "lib/ratelimit.rs",
+    "docs/api.md",
+    "logs/syslog.log",
+    "tests/queue_test.rs"
+   ],
+   "oracle_top10": [
+    "chunker.rs",
+    "lib/slugify.rs",
+    "tests/ratelimit_test.rs",
+    "tests/slug_test.rs",
+    "tests/cache_test.rs",
+    "lib/html_escape.rs",
+    "lib/ratelimit.rs",
+    "docs/api.md",
+    "logs/syslog.log",
+    "tests/queue_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 30,
+   "query": "EGR2 calibration scales",
+   "stratum": "lexical",
+   "targets": [
+    "store.rs"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "store.rs",
+    "logs/syslog.log",
+    "data/app.log",
+    "data/users.csv",
+    "data/metrics.csv",
+    "logs/app.log",
+    "ops/alerts.yaml",
+    "data/notes.md",
+    "ops/k8s.yaml",
+    "logs/dmesg.log"
+   ],
+   "oracle_top10": [
+    "store.rs",
+    "logs/syslog.log",
+    "data/app.log",
+    "data/users.csv",
+    "data/metrics.csv",
+    "logs/app.log",
+    "ops/alerts.yaml",
+    "data/notes.md",
+    "ops/k8s.yaml",
+    "logs/dmesg.log"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 31,
+   "query": "Matryoshka leading coordinates",
+   "stratum": "lexical",
+   "targets": [
+    "embeddings.md"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "embeddings.md",
+    "lib/cache.rs",
+    "login_page.ts",
+    "data/sales.tsv",
+    "docs/style.md",
+    "lib/csv_export.rs",
+    "tests/slug_test.rs",
+    "lib/slugify.rs",
+    "store.rs",
+    "data/users.csv"
+   ],
+   "oracle_top10": [
+    "embeddings.md",
+    "lib/cache.rs",
+    "login_page.ts",
+    "data/sales.tsv",
+    "docs/style.md",
+    "lib/csv_export.rs",
+    "tests/slug_test.rs",
+    "lib/slugify.rs",
+    "store.rs",
+    "data/users.csv"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 32,
+   "query": "BeautifulSoup html.parser",
+   "stratum": "lexical",
+   "targets": [
+    "scraper.py"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "scraper.py",
+    "lib/html_escape.rs",
+    "bundle.min.js",
+    "login_page.ts",
+    "tests/slug_test.rs",
+    "ops/nginx.conf",
+    "lib/config.rs",
+    "ops/backup.sh",
+    "shopping.txt"
+   ],
+   "oracle_top10": [
+    "scraper.py",
+    "lib/html_escape.rs",
+    "bundle.min.js",
+    "login_page.ts",
+    "tests/slug_test.rs",
+    "ops/nginx.conf",
+    "lib/config.rs",
+    "ops/backup.sh",
+    "shopping.txt"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 33,
+   "query": "localStorage basket",
+   "stratum": "lexical",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "bundle.min.js",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "scraper.py",
+    "tests/cache_test.rs",
+    "ops/backup.sh",
+    "shopping.txt",
+    "ops/deploy.sh",
+    "recipe.md",
+    "lib/cache.rs"
+   ],
+   "oracle_top10": [
+    "bundle.min.js",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "scraper.py",
+    "tests/cache_test.rs",
+    "ops/backup.sh",
+    "shopping.txt",
+    "ops/deploy.sh",
+    "recipe.md",
+    "lib/cache.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 34,
+   "query": "dark chocolate bar",
+   "stratum": "lexical",
+   "targets": [
+    "shopping.txt"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "shopping.txt",
+    "recipe.md",
+    "logs/syslog.log",
+    "data/app.log",
+    "data/notes.md",
+    "docs/style.md",
+    "docs/onboarding.md",
+    "ops/alerts.yaml",
+    "ops/k8s.yaml",
+    "data/metrics.csv"
+   ],
+   "oracle_top10": [
+    "shopping.txt",
+    "recipe.md",
+    "logs/syslog.log",
+    "data/app.log",
+    "data/notes.md",
+    "docs/style.md",
+    "docs/onboarding.md",
+    "ops/alerts.yaml",
+    "ops/k8s.yaml",
+    "data/metrics.csv"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 35,
+   "query": "180 C 35 minutes",
+   "stratum": "lexical",
+   "targets": [
+    "recipe.md"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "recipe.md",
+    "lib/retry.rs",
+    "data/users.csv",
+    "data/app.log",
+    "logs/syslog.log",
+    "logs/app.log",
+    "ops/k8s.yaml",
+    "ops/alerts.yaml",
+    "data/metrics.csv",
+    "bundle.min.js"
+   ],
+   "oracle_top10": [
+    "recipe.md",
+    "lib/retry.rs",
+    "data/users.csv",
+    "data/app.log",
+    "logs/syslog.log",
+    "logs/app.log",
+    "ops/k8s.yaml",
+    "ops/alerts.yaml",
+    "data/metrics.csv",
+    "bundle.min.js"
+   ],
+   "error": "[gpu] vulkan probe 3 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 36,
+   "query": "rss_mb latency_ms",
+   "stratum": "lexical",
+   "targets": [
+    "metrics.csv"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "data/metrics.csv",
+    "logs/app.log",
+    "lib/retry.rs",
+    "docs/api.md",
+    "docs/faq.md",
+    "ops/nginx.conf",
+    "ops/alerts.yaml",
+    "ops/k8s.yaml",
+    "lib/ratelimit.rs",
+    "lib/config.rs"
+   ],
+   "oracle_top10": [
+    "data/metrics.csv",
+    "logs/app.log",
+    "lib/retry.rs",
+    "docs/api.md",
+    "docs/faq.md",
+    "ops/nginx.conf",
+    "ops/alerts.yaml",
+    "ops/k8s.yaml",
+    "lib/ratelimit.rs",
+    "lib/config.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 37,
+   "query": "queue depth saturated",
+   "stratum": "lexical",
+   "targets": [
+    "app.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "data/app.log",
+    "logs/app.log",
+    "lib/cache.rs",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "lib/retry.rs",
+    "tests/ratelimit_test.rs",
+    "docs/api.md",
+    "shopping.txt",
+    "logs/syslog.log"
+   ],
+   "oracle_top10": [
+    "data/app.log",
+    "logs/app.log",
+    "lib/cache.rs",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "lib/retry.rs",
+    "tests/ratelimit_test.rs",
+    "docs/api.md",
+    "shopping.txt",
+    "logs/syslog.log"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 38,
+   "query": "on-call incident severity",
+   "stratum": "lexical",
+   "targets": [
+    "runbook.md"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "ops/runbook.md",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "data/app.log",
+    "data/users.csv",
+    "logs/syslog.log",
+    "ops/k8s.yaml",
+    "docs/onboarding.md",
+    "data/metrics.csv",
+    "docs/api.md"
+   ],
+   "oracle_top10": [
+    "ops/runbook.md",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "data/app.log",
+    "data/users.csv",
+    "logs/syslog.log",
+    "ops/k8s.yaml",
+    "docs/onboarding.md",
+    "data/metrics.csv",
+    "docs/api.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 39,
+   "query": "signin onclick",
+   "stratum": "lexical",
+   "targets": [
+    "login_page.ts"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "login_page.ts",
+    "bundle.min.js",
+    "auth_server.rs",
+    "lib/html_escape.rs",
+    "logs/syslog.log",
+    "data/users.csv",
+    "ops/nginx.conf",
+    "data/notes.md",
+    "docs/onboarding.md",
+    "lib/json_rpc.rs"
+   ],
+   "oracle_top10": [
+    "login_page.ts",
+    "bundle.min.js",
+    "auth_server.rs",
+    "lib/html_escape.rs",
+    "logs/syslog.log",
+    "data/users.csv",
+    "ops/nginx.conf",
+    "data/notes.md",
+    "docs/onboarding.md",
+    "lib/json_rpc.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 40,
+   "query": "which peripheral kept dropping and coming back",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "mine_rank": 15,
+   "oracle_rank": 15,
+   "same": true,
+   "mine_top10": [
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "data/app.log",
+    "docs/api.md",
+    "docs/faq.md",
+    "ops/k8s.yaml",
+    "ops/nginx.conf",
+    "logs/app.log",
+    "lib/config.rs",
+    "docs/style.md"
+   ],
+   "oracle_top10": [
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "data/app.log",
+    "docs/api.md",
+    "docs/faq.md",
+    "ops/k8s.yaml",
+    "ops/nginx.conf",
+    "logs/app.log",
+    "lib/config.rs",
+    "docs/style.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 41,
+   "query": "the machine punished a heavy compilation by terminating it",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "mine_rank": 9,
+   "oracle_rank": 9,
+   "same": true,
+   "mine_top10": [
+    "hybrid_search.rs",
+    "logs/app.log",
+    "data/app.log",
+    "docs/faq.md",
+    "ops/backup.sh",
+    "ops/deploy.sh",
+    "lib/config.rs",
+    "docs/onboarding.md",
+    "logs/dmesg.log",
+    "ops/alerts.yaml"
+   ],
+   "oracle_top10": [
+    "hybrid_search.rs",
+    "logs/app.log",
+    "data/app.log",
+    "docs/faq.md",
+    "ops/backup.sh",
+    "ops/deploy.sh",
+    "lib/config.rs",
+    "docs/onboarding.md",
+    "logs/dmesg.log",
+    "ops/alerts.yaml"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 42,
+   "query": "the disk turned unwritable following metadata damage",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "mine_rank": 6,
+   "oracle_rank": 6,
+   "same": true,
+   "mine_top10": [
+    "lib/config.rs",
+    "ops/k8s.yaml",
+    "ops/backup.sh",
+    "data/app.log",
+    "logs/app.log",
+    "logs/dmesg.log",
+    "logs/syslog.log",
+    "store.rs",
+    "lib/csv_export.rs",
+    "lib/retry.rs"
+   ],
+   "oracle_top10": [
+    "lib/config.rs",
+    "ops/k8s.yaml",
+    "ops/backup.sh",
+    "data/app.log",
+    "logs/app.log",
+    "logs/dmesg.log",
+    "logs/syslog.log",
+    "store.rs",
+    "lib/csv_export.rs",
+    "lib/retry.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 43,
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "stratum": "semantic",
+   "targets": [
+    "syslog.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "logs/syslog.log",
+    "auth_server.rs",
+    "data/users.csv",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "lib/config.rs",
+    "docs/style.md",
+    "data/app.log",
+    "ops/nginx.conf",
+    "data/metrics.csv"
+   ],
+   "oracle_top10": [
+    "logs/syslog.log",
+    "auth_server.rs",
+    "data/users.csv",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "lib/config.rs",
+    "docs/style.md",
+    "data/app.log",
+    "ops/nginx.conf",
+    "data/metrics.csv"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 44,
+   "query": "background dump finished and how big was it",
+   "stratum": "semantic",
+   "targets": [
+    "app.log"
+   ],
+   "mine_rank": 2,
+   "oracle_rank": 2,
+   "same": true,
+   "mine_top10": [
+    "ops/backup.sh",
+    "logs/app.log",
+    "logs/dmesg.log",
+    "data/app.log",
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "tests/ratelimit_test.rs",
+    "ops/deploy.sh",
+    "docs/style.md",
+    "tests/slug_test.rs"
+   ],
+   "oracle_top10": [
+    "ops/backup.sh",
+    "logs/app.log",
+    "logs/dmesg.log",
+    "data/app.log",
+    "ops/runbook.md",
+    "docs/onboarding.md",
+    "tests/ratelimit_test.rs",
+    "ops/deploy.sh",
+    "docs/style.md",
+    "tests/slug_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 45,
+   "query": "excessive heat triggered an emergency halt",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "logs/dmesg.log",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "data/app.log",
+    "data/metrics.csv",
+    "logs/syslog.log",
+    "ops/runbook.md",
+    "lib/retry.rs",
+    "ops/k8s.yaml",
+    "recipe.md"
+   ],
+   "oracle_top10": [
+    "logs/dmesg.log",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "data/app.log",
+    "data/metrics.csv",
+    "logs/syslog.log",
+    "ops/runbook.md",
+    "lib/retry.rs",
+    "ops/k8s.yaml",
+    "recipe.md"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 46,
+   "query": "Out of memory: Killed process",
+   "stratum": "lexical",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "logs/dmesg.log",
+    "logs/app.log",
+    "ops/k8s.yaml",
+    "lib/config.rs",
+    "lib/queue.rs",
+    "data/metrics.csv",
+    "ops/backup.sh",
+    "data/app.log",
+    "lib/cache.rs",
+    "tests/queue_test.rs"
+   ],
+   "oracle_top10": [
+    "logs/dmesg.log",
+    "logs/app.log",
+    "ops/k8s.yaml",
+    "lib/config.rs",
+    "lib/queue.rs",
+    "data/metrics.csv",
+    "ops/backup.sh",
+    "data/app.log",
+    "lib/cache.rs",
+    "tests/queue_test.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 47,
+   "query": "Failed password for invalid user",
+   "stratum": "lexical",
+   "targets": [
+    "syslog.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "logs/syslog.log",
+    "auth_server.rs",
+    "data/users.csv",
+    "logs/app.log",
+    "data/app.log",
+    "lib/json_rpc.rs",
+    "ops/backup.sh",
+    "ops/nginx.conf",
+    "data/metrics.csv",
+    "ops/deploy.sh"
+   ],
+   "oracle_top10": [
+    "logs/syslog.log",
+    "auth_server.rs",
+    "data/users.csv",
+    "logs/app.log",
+    "data/app.log",
+    "lib/json_rpc.rs",
+    "ops/backup.sh",
+    "ops/nginx.conf",
+    "data/metrics.csv",
+    "ops/deploy.sh"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 48,
+   "query": "device descriptor read/64",
+   "stratum": "lexical",
+   "targets": [
+    "dmesg.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "logs/dmesg.log",
+    "data/metrics.csv",
+    "logs/app.log",
+    "lib/config.rs",
+    "lib/dates.rs",
+    "docs/onboarding.md",
+    "lib/ratelimit.rs",
+    "ops/k8s.yaml",
+    "auth_server.rs",
+    "lib/retry.rs"
+   ],
+   "oracle_top10": [
+    "logs/dmesg.log",
+    "data/metrics.csv",
+    "logs/app.log",
+    "lib/config.rs",
+    "lib/dates.rs",
+    "docs/onboarding.md",
+    "lib/ratelimit.rs",
+    "ops/k8s.yaml",
+    "auth_server.rs",
+    "lib/retry.rs"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  },
+  {
+   "idx": 49,
+   "query": "Call Trace",
+   "stratum": "lexical",
+   "targets": [
+    "dmesg.log"
+   ],
+   "mine_rank": 1,
+   "oracle_rank": 1,
+   "same": true,
+   "mine_top10": [
+    "logs/dmesg.log",
+    "logs/app.log",
+    "ops/runbook.md",
+    "bundle.min.js",
+    "lib/json_rpc.rs",
+    "lib/retry.rs",
+    "ops/nginx.conf",
+    "data/users.csv",
+    "data/app.log",
+    "ops/alerts.yaml"
+   ],
+   "oracle_top10": [
+    "logs/dmesg.log",
+    "logs/app.log",
+    "ops/runbook.md",
+    "bundle.min.js",
+    "lib/json_rpc.rs",
+    "lib/retry.rs",
+    "ops/nginx.conf",
+    "data/users.csv",
+    "data/app.log",
+    "ops/alerts.yaml"
+   ],
+   "error": "[gpu] vulkan probe 2 ms: AMD Radeon RX 580 Series (RADV POLARIS10) (DiscreteGpu), llvmpipe (LLVM 20.1.8, 256 bits) (Cpu)\nwarning: socket directory /tmp/opencode/qw is writable by group/others and not sticky \u2014 another user could replace the socket there\njudge: hs-rerank-1 [hs1] (burn, daemon \u2014 0 ms load here)",
+   "exit": {
+    "mine": 0,
+    "oracle": 0
+   }
+  }
+ ]
+}

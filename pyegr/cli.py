@@ -30,6 +30,16 @@ import numpy.typing as npt
 
 from . import ceremony, drop as drop_mod, errors, freshness, quick_run, walk
 from .ceremony import Kind
+from .commands.shared import (
+    DEFAULT_SLICE_WORDS,
+    EMBEDDER_NAMES,
+    _check_usize,
+    _clamp_k,
+    _ms_since,
+    _reject_no_daemon,
+    _resolve_locator,
+    default_embedder,
+)
 from .daemon import Daemon
 from .errors import (
     CitationFormatError,
@@ -59,15 +69,8 @@ from .stub_embedder import query_vector
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def default_embedder() -> str:
-    """`EGR_EMBEDDER` or the shipped default, matching the Rust resolution order
-    for the one case this module needs: naming the identity in `--dry-run`."""
-    return os.environ.get("EGR_EMBEDDER") or "f2llm"
-
 VERSION = "egr 0.9.1"
 
-EMBEDDER_NAMES = ("f2llm", "gemma", "stub")
-DEFAULT_SLICE_WORDS = 110
 DEFAULT_CHUNK_MAX_CHARS = 2000
 MAX_TOKEN_CEILING = 262_144
 
@@ -496,22 +499,6 @@ def _cmd_index(
 # ---------------------------------------------------------------------------
 
 
-def _reject_no_daemon(ns: argparse.Namespace) -> None:
-    """`--no-daemon` cannot be honoured by this front end, so it must not be ignored.
-
-    The port has no in-process model: every embed goes to a daemon. Accepting the
-    flag and quietly using one anyway is the `--embedder` defect in a new coat —
-    a documented knob that does nothing. `index` already refuses it in
-    `index_embed.open_embedder`; `search` and `quick` reach the same refusal here.
-    """
-    if not getattr(ns, "no_daemon", False):
-        return
-    raise UsageError(
-        "--no-daemon needs an in-process model, which this front end does not have",
-        hint="drop --no-daemon (a daemon must serve the model), or run the Rust binary",
-    )
-
-
 def _cmd_search(
     ns: argparse.Namespace,
     root: Path,
@@ -635,11 +622,6 @@ def _cmd_search(
 
     _emit_search(document, detail, json_mode=json_mode, out=out)
     return 0
-
-
-def _ms_since(start: float) -> int:
-    """Truncating milliseconds, as `Instant::elapsed().as_millis()`."""
-    return int((time.perf_counter() - start) * 1000)
 
 
 def _canonical_scope(raw: str, root: Path) -> str | None:
@@ -1042,20 +1024,6 @@ def _resolve_judge(flag: str | None) -> tuple[str, bool]:
     if value not in ("hs1", "embedder"):
         raise InvalidValueError(f"--judge must be hs1 or embedder (got '{env}')")
     return value, explicit
-
-
-def _resolve_locator(flag: str | None) -> str:
-    raw = flag if flag is not None else os.environ.get("EGR_LOCATOR")
-    if raw is None:
-        return "off"
-    value = raw.strip().lower()
-    if value in ("", "off"):
-        return "off"
-    if value in ("pick", "maxsim-rrf"):
-        return value
-    raise InvalidValueError(
-        f"--locator must be one of: off (default), pick, maxsim-rrf (got '{value}')"
-    )
 
 
 def _embedder_scope(
@@ -1681,19 +1649,6 @@ def _print_daemon_human(daemon: dict[str, Any], out: TextIO) -> None:
 # ---------------------------------------------------------------------------
 # small shared guards
 # ---------------------------------------------------------------------------
-
-
-def _clamp_k(value: int, err: TextIO) -> int:
-    _check_usize("--k", value)
-    clamped = min(100, max(1, value))
-    if clamped != value:
-        err.write(f"warning: k clamped {value} -> {clamped}\n")
-    return clamped
-
-
-def _check_usize(flag: str, value: int) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise InvalidValueError(f"{flag} must be a non-negative integer (got {value})")
 
 
 def _citation_is_well_formed(value: str) -> bool:

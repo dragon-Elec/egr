@@ -59,8 +59,6 @@ fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
     std::fs::write(root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
     let out = Command::new(exe())
         .args([
-            "--embedder",
-            "stub",
             "quick",
             "alpha beta",
             ".",
@@ -71,7 +69,6 @@ fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
             "burn",
             "--no-daemon",
         ])
-        .env("EGR_EMBEDDER", "stub")
         .env("EGR_NO_DAEMON", "1")
         .env("VK_ICD_FILENAMES", "/dev/null")
         .env("EGR_BURN_DEVICE", "vulkan")
@@ -138,8 +135,6 @@ fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
     let sock = root.join("test.sock");
     let out = Command::new(exe())
         .args([
-            "--embedder",
-            "stub",
             "quick",
             "alpha beta",
             ".",
@@ -149,7 +144,6 @@ fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
             "--infer-runtime",
             "burn",
         ])
-        .env("EGR_EMBEDDER", "stub")
         .env("EGR_SOCKET", &sock)
         .env("VK_ICD_FILENAMES", "/dev/null")
         .env("EGR_BURN_DEVICE", "vulkan")
@@ -161,9 +155,8 @@ fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
         .expect("spawn egr");
     // Best-effort cleanup: this test starts a real daemon on a private socket.
     let _ = Command::new(exe())
-        .args(["--embedder", "stub", "serve", "--stop", "--socket"])
+        .args(["serve", "--stop", "--socket"])
         .arg(&sock)
-        .env("EGR_EMBEDDER", "stub")
         .env_remove("ORT_DYLIB_PATH")
         .env_remove("EGR_SOCKET")
         .output();

@@ -6,9 +6,15 @@ is `CLI.md`.
 ## What egr is
 
 `egr` — "embedding grep". Hybrid BM25 + vector semantic search over **arbitrary
-text on disk**: source, prose, logs, CSVs, minified bundles. One static Rust
-binary. An MCP wrapper (FastMCP over stdio) lives in `egr-mcp/` and is a thin
-subprocess shim over `egr --json`.
+text on disk**: source, prose, logs, CSVs, minified bundles.
+
+**There is NO single-binary requirement, and there will not be one** (Ray,
+2026-11-25). Multiple artifacts are expected: a thin front end, a Rust library
+or extension for the logic, and a daemon that holds the runtimes. Optimise the
+edit-compile loop over the packaging story; a 302 s rebuild for a one-line change
+is the cost that mattered and the artifact count was never worth it.
+An MCP wrapper (FastMCP over stdio) lives in `egr-mcp/` and is a thin subprocess
+shim over `egr --json`.
 
 Models come from a **registry** (`src/models/registry.rs`) with two independent
 axes: which model (`f2llm-80m-q8` default, `gemma-2-q8` quality) and which
@@ -198,12 +204,14 @@ Violating these is a design regression, not a trade-off. Each has a reason in
   hand-rolled impls where it reads the same. Prefer std over a new dependency —
   but when a macro makes the code clearly better, use the macro. There is no rule
   against macros; the only standing prohibition is silent failure.
-- **Development language is not locked to Rust.** Rust owns everything the
-  shipped binary executes (the single static binary is the contract); Python owns
-  build-time tooling and harnesses that drive `egr --json` (SPEC.md §14.6).
-  Prototypes may use whatever is fastest. Do not translate working tooling
-  between languages for ideology — but anything the shipped path executes lands
-  in Rust before it ships.
+- **Development language is not locked to Rust, and that now includes the
+  shipped path.** The single-binary contract is gone (Ray, 2026-11-25): a Python
+  front end calling a Rust extension (PyO3) and a Rust daemon is a legitimate
+  shape, and it is preferred where it cuts build time, which is the bottleneck
+  that actually hurts. What still holds: inference stays in Rust because burn,
+  cubecl and ort are there, and a second implementation of the chunker or the
+  ceremony is forbidden because drift in those silently moves measured numbers.
+  Prototypes may use whatever is fastest.
 - **Debug logs are written WITH the code, not after.** Every non-obvious branch
   (fallback, retry, race guard, clamp) ships its `eprintln!` in the same edit,
   naming what happened and the values that decided it. stderr only, never stdout

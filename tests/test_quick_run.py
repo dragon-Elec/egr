@@ -241,13 +241,22 @@ def test_over_budget_tree_refuses_before_any_daemon(tmp_path: Path) -> None:
     assert "narrow <path>" in excinfo.value.hint
 
 
-def test_locator_arm_is_a_named_unsupported_failure(tmp_path: Path) -> None:
-    (tmp_path / "a.txt").write_text("hello\n")
-    with pytest.raises(errors.UnsupportedError) as excinfo:
-        quick_run.run(
-            replace(_opts(tmp_path), locator="pick"), err=io.StringIO()
-        )
-    assert "--locator pick" in excinfo.value.message
+def test_locator_arm_is_served_rather_than_refused(tmp_path: Path) -> None:
+    """`--locator pick` runs now.
+
+    This used to assert a named `UnsupportedError`. The arm is ported, so the
+    contract inverted: an unknown mode is still a named refusal, but `pick` and
+    `maxsim-rrf` must not raise before they reach the daemon. Asserted on the
+    refusal-free path by checking the plan, not by running a model.
+    """
+    from pyegr.cli import _resolve_locator
+
+    assert _resolve_locator("pick") == "pick"
+    assert _resolve_locator("maxsim-rrf") == "maxsim-rrf"
+    assert _resolve_locator(None) == "off"
+    with pytest.raises(errors.InvalidValueError) as excinfo:
+        _resolve_locator("bogus")
+    assert "must be one of" in excinfo.value.message
 
 
 def test_cli_empty_query_matches_the_oracle_envelope() -> None:

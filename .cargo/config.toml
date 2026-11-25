@@ -1,0 +1,25 @@
+# Link and compile faster on this box. Both tools are apt packages already
+# installed (`lld 1:18`, `sccache 0.7.7`) — no build of either.
+#
+# Measured context: a one-file release edit cost 302 s before the workspace split,
+# and lld attacks the part that dominated it (the 170 MB link). sccache makes a
+# second compile of the same crate a cache hit, which is what a profile switch or a
+# fresh worktree otherwise re-pays in full.
+
+[target.x86_64-unknown-linux-gnu]
+# Keep the default linker driver (cc) and point it at lld; that works with gcc and
+# clang alike, where `linker = "clang"` would hard-depend on clang being installed.
+# NOT YET EXERCISED: `cargo check` does not link, so the first real build is what
+# proves this line. Do not quote a link-time saving before that build.
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[build]
+# Compile through sccache; the cache lives on the big disk, not on `/`.
+rustc-wrapper = "sccache"
+
+[env]
+SCCACHE_DIR = "/media/ray/data/scratch/sccache"
+# Keep the cache bounded: this box has ~46 GB on /media/ray/data and a desktop that
+# needs it, and a stale cache silently filling the disk is a worse failure than a
+# cache miss.
+SCCACHE_CACHE_SIZE = "8G"

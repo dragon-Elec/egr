@@ -202,9 +202,21 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
 - **Errors are typed and loud.** A specific exception class per failure family,
   never a bare `except:`; the CLI's contract (one JSON object, `message` + `hint`,
   exit 1/2) lives in one place and every command goes through it.
-- **stdlib first, then a dependency that removes work.** The alpha rule applies:
-  a package is cheap when it deletes code. Do not hand-roll what `sqlite3`,
-  `hashlib`, `pathlib`, `argparse` or `httpx` already do.
+- **Do not hand-roll what a library already does well.** `sqlite3`, `hashlib`,
+  `pathlib`, `argparse`, `json` in the stdlib; then a package, if it deletes
+  real code. A hand-written protobuf walk, gitignore matcher, retry loop, CSV
+  dialect or JSON encoder is a bug farm we would maintain forever.
+- **But a dependency must earn its bytes.** Two tests, both cheap: (1) installed
+  size plus its transitive tree, measured with `pip download --no-deps <pkg>`;
+  (2) what it removes. Rule of thumb: under ~5 MB with no heavy transitive tree
+  is free; 5-50 MB needs the payoff named in the commit; over ~50 MB needs a
+  measurement showing it is the only way (pandas, scipy, torch-class packages
+  are usually the wrong tool for a 3 ms code path).
+- **Good examples already in play:** `blake3` (~1 MB, replaces a hand-rolled
+  hash and matches Rust's), `numpy` (vectors), `pydantic` (boundaries),
+  `pathspec` (gitignore semantics, if the walk lane adopts it). **Bad:** pulling
+  `pandas` to group rows, `scipy` for one distance function, or a 20 MB package
+  for one regex.
 - **Modules stay small and acyclic.** Same seam discipline as the old Rust: one
   concern per module, imports point one way (cli -> core -> store).
 - **Tests are parity tests.** Ported layers are gated on byte-identical output

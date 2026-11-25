@@ -1,0 +1,137 @@
+{
+ "schema": [
+  [
+   "table",
+   "meta",
+   "CREATE TABLE meta(\n                 key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+  ],
+  [
+   "index",
+   "sqlite_autoindex_meta_1",
+   null
+  ],
+  [
+   "table",
+   "chunks",
+   "CREATE TABLE chunks(\n                 id INTEGER PRIMARY KEY,\n                 path TEXT NOT NULL,\n                 start_line INTEGER NOT NULL,\n                 end_line INTEGER NOT NULL,\n                 mtime INTEGER NOT NULL,\n                 size INTEGER NOT NULL,\n                 hash TEXT NOT NULL)"
+  ],
+  [
+   "table",
+   "chunks_fts",
+   "CREATE VIRTUAL TABLE chunks_fts USING fts5(\n                 body, tokenize='porter unicode61')"
+  ],
+  [
+   "table",
+   "chunks_fts_data",
+   "CREATE TABLE 'chunks_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"
+  ],
+  [
+   "table",
+   "chunks_fts_idx",
+   "CREATE TABLE 'chunks_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+  ],
+  [
+   "table",
+   "chunks_fts_content",
+   "CREATE TABLE 'chunks_fts_content'(id INTEGER PRIMARY KEY, c0)"
+  ],
+  [
+   "table",
+   "chunks_fts_docsize",
+   "CREATE TABLE 'chunks_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+  ],
+  [
+   "table",
+   "chunks_fts_config",
+   "CREATE TABLE 'chunks_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+  ],
+  [
+   "index",
+   "idx_chunks_path",
+   "CREATE INDEX idx_chunks_path ON chunks(path)"
+  ],
+  [
+   "table",
+   "files",
+   "CREATE TABLE files(\n                 path TEXT PRIMARY KEY,\n                 size INTEGER NOT NULL,\n                 mtime INTEGER NOT NULL,\n                 hash TEXT NOT NULL,\n                 ceremony TEXT)"
+  ],
+  [
+   "index",
+   "sqlite_autoindex_files_1",
+   null
+  ],
+  [
+   "table",
+   "chunk_vectors",
+   "CREATE TABLE chunk_vectors(\n                 key TEXT PRIMARY KEY,\n                 model_id TEXT NOT NULL,\n                 dim INTEGER NOT NULL,\n                 vec BLOB NOT NULL)"
+  ],
+  [
+   "index",
+   "sqlite_autoindex_chunk_vectors_1",
+   null
+  ]
+ ],
+ "meta": {
+  "dim": "256",
+  "model": "stub-256",
+  "query_task": "code retrieval"
+ },
+ "files": [
+  {
+   "path": "/media/ray/data/scratch/egr-store/tests/fixtures/tree/alpha.txt",
+   "size": 2298,
+   "mtime": 1795617315,
+   "hash": "37826a3b8f15f3b3960595e4b17e6a752ee6d05ae7d180cc0bf19f0600888af0",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  },
+  {
+   "path": "/media/ray/data/scratch/egr-store/tests/fixtures/tree/nested/beta.py",
+   "size": 498,
+   "mtime": 1795617289,
+   "hash": "233d17898ef445e2a8b80a05302e61cfaf59703ed9e01cfcce778cb09e45b59d",
+   "ceremony": "2c54ab862e218e476a1d092c07491fe99fadb7af964acd0e9fe9f7d6c7d3758f"
+  }
+ ],
+ "chunks": [
+  {
+   "id": 1,
+   "path": "/media/ray/data/scratch/egr-store/tests/fixtures/tree/nested/beta.py",
+   "start_line": 1,
+   "end_line": 19,
+   "mtime": 1795617289,
+   "size": 498,
+   "hash": "5e6c0bbba70c1fa9585126c6f454677108764817cf49e37bd50772972cf38439",
+   "body": "\"\"\"Nested fixture: exercises path separators and a second file.\"\"\"\n\n\ndef lantern_state(watts: int) -> str:\n    \"\"\"Classify a lantern by power draw.\"\"\"\n    if watts <= 0:\n        raise ValueError(\"a lantern draws power\")\n    match watts:\n        case value if value < 10:\n            return \"wick\"\n        case value if value < 100:\n            return \"mantle\"\n        case _:\n            return \"arc\"\n\n\ndef keeper_schedule(hours: int) -> list[int]:\n    return [index * hours for index in range(4)]"
+  },
+  {
+   "id": 2,
+   "path": "/media/ray/data/scratch/egr-store/tests/fixtures/tree/alpha.txt",
+   "start_line": 1,
+   "end_line": 37,
+   "mtime": 1795617315,
+   "size": 2298,
+   "hash": "5a7a9f00b9aeb2be0de3b912f534cfacc53714ef2a3fb1f8f30cb1b065c072c4",
+   "body": "The lantern room at the lighthouse was repainted every spring, and the keeper\nlogged each coat in a ledger that survived three hurricanes. Lantern glass\ncracks in cold weather, so the panes were fitted with a tolerance measured in\nhundredths of an inch and inspected after every storm.\n\nShipping traffic into the harbor doubled between 1870 and 1890, which meant the\nkeeper's watch schedule changed from four hours to two. The ledger records the\nchange without comment, only a shift in the handwriting.\n\nFog signals were the keeper's least favorite duty. The horn ran on compressed\nair and the compressor failed twice in one winter; both failures are recorded in\nthe same flat tone as the weather notes.\n\nA replacement lens arrived in 1912, packed in crates of straw and carried up the\nstairs by six men. The old lens was stored in the boathouse, where it stayed\nuntil a collector bought it in 1958.\n\nVisitors today climb one hundred and twelve steps to the lantern room. The\noriginal stairs were wooden and burned in 1931; the iron stairs that replaced\nthem are narrower and louder.\n\nThe ledger's last entry is a grocery list. There is no closing note.\n\nThe harbor master's office kept a duplicate of every entry, carbon paper on a\nclipboard, and that duplicate is the reason the ledger can be read today: the\noriginal spent two years in a damp cellar after the keeper retired. The carbon\ncopies are faint but complete, and a historian transcribed them in 1974.\n\nNeither copy mentions the keeper's name. Payroll records from the same decade\nlist three keepers and no starting or ending dates, so the handwriting analysis\nthat followed the transcription was the only evidence of who wrote what. The\nanalysis concluded that two hands wrote the ledger, overlapping for one season.\n\nStorm damage in 1927 removed the boathouse roof for six weeks. The ledger's\nentries for that period are written on loose receipts instead of the bound\npages, which is how the water damage is dated."
+  },
+  {
+   "id": 3,
+   "path": "/media/ray/data/scratch/egr-store/tests/fixtures/tree/alpha.txt",
+   "start_line": 38,
+   "end_line": 43,
+   "mtime": 1795617315,
+   "size": 2298,
+   "hash": "d932c5031c1568ef6422bec26c0fd650d180dab9c0ff9681da1a00fe079a096f",
+   "body": "The 1931 fire started in the oil room and never reached the lantern itself.\nIron stairs were installed the same year, and the wooden remnants were sold as\nsouvenirs. Every visitor since has climbed the iron stairs, which is why the\nledger's grocery list, written in pencil on the last page, has a boot print\nacross it."
+  }
+ ],
+ "vectors": {
+  "dim": 256,
+  "count": 3,
+  "rowids": [
+   1,
+   2,
+   3
+  ],
+  "sha256": "3db28ef5cb6de25433f7de1ecd24a3d0a00c8ed017aa0b5f486a9fde15801d37"
+ }
+}

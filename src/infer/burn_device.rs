@@ -192,19 +192,6 @@ impl BurnDevice {
                     if let Err(why) = crate::infer::gpu::probe() {
                         return Err(anyhow::Error::new(NoAdapter(why)));
                     }
-                    // cubecl's device init PANICS on a missing adapter, on its
-                    // own worker thread (T4 §2.1 / `gpu.rs`), so the refusal
-                    // has to happen here, before any tensor exists. Reachable
-                    // only through an explicit `EGR_BURN_DEVICE=vulkan` — the
-                    // unset default already picked flex with a note.
-                    if let Err(why) = crate::infer::gpu::probe() {
-                        anyhow::bail!(
-                            "EGR_BURN_DEVICE=vulkan was requested but this machine has no \
-                             usable Vulkan adapter: {why}. Run with `--infer-runtime ort` \
-                             (the default judge falls back there on its own), or set \
-                             EGR_BURN_DEVICE=flex to use burn on the CPU."
-                        );
-                    }
                     // The tune cache MUST be given a home before the first
                     // device is created, or cubecl's autotuner pays for every
                     // shape on every process start: measured 2026-11-24, a

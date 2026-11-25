@@ -240,6 +240,7 @@ fn is_daemon_loss(m: &str) -> bool {
     // refusal text already names the real fix (rebuild with the feature, ask
     // for a supported runtime), so the generic classifier must stand aside.
     if m.contains("this refusal will not change by retrying")
+        || m.contains("score request — permanent:")
         || m.contains("rebuild with `cargo build --release --features")
         || m.contains("does not support the")
         || m.contains("no embedder in this build matches model_id")

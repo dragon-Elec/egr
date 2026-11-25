@@ -89,6 +89,11 @@ fn default_hint_maps_each_error_class() {
         ("index inconsistent: DB has 3", "re-run `egr index`"),
         ("path not accessible: /x", "check the path"),
         ("totally novel failure", "--help"),
+        // New classes (2026-11-25). Both used to fall through to the transient
+        // daemon hint ("retry; --no-daemon"), and following that on a missing
+        // Vulkan adapter lands in the exit-101 panic (docs/REPORT-T4.md §2.1).
+        ("burn was asked for but no usable vulkan adapter was found", "infer-runtime ort"),
+        ("the daemon exited while scoring — log /x/serve.log", "daemon log"),
     ];
     for (msg, want) in cases {
         let got = default_hint(msg);

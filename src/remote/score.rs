@@ -61,8 +61,12 @@ fn daemon_death(e: anyhow::Error, socket: &std::path::Path) -> anyhow::Error {
     // time, so a reset here is also how a wedged worker looks.)
     let alive = std::os::unix::net::UnixStream::connect(socket).is_ok();
     if alive {
+        // Still listening: a dropped connection or a read timeout, NOT a death.
+        // Saying "it died" here would be the same class of lie in the other
+        // direction.
         return e.context(format!(
-            "the daemon at {} is still listening but dropped this score request",
+            "the daemon at {} is still listening but did not answer this score request \
+             (dropped connection or timeout)",
             socket.display()
         ));
     }
@@ -79,9 +83,15 @@ fn daemon_death(e: anyhow::Error, socket: &std::path::Path) -> anyhow::Error {
 /// (a daemon that has been up for hours can have a large log, and this runs on
 /// an error path).
 fn last_log_line() -> Option<String> {
-    use std::io::{Read, Seek, SeekFrom};
     let path = crate::daemon::socket::log_path().ok()?;
-    let mut f = std::fs::File::open(&path).ok()?;
+    last_line_of(&path)
+}
+
+/// The path-taking half, so the tail read is testable without an `EGR_SOCKET`
+/// or a state dir.
+fn last_line_of(path: &std::path::Path) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
     let start = len.saturating_sub(16 * 1024);
     f.seek(SeekFrom::Start(start)).ok()?;
@@ -162,7 +172,11 @@ impl RemoteScorer {
             // (or a typo, which the daemon refuses by name) still decides.
             runtime: crate::infer::judge_request_runtime(),
         });
-        proto::write_frame(&mut stream, body.as_bytes())?;
+        // Both directions are wrapped: a daemon that panicked mid-request dies
+        // either before the write (EPIPE) or before the reply (ECONNRESET), and
+        // both used to surface as the transport symptom alone.
+        proto::write_frame(&mut stream, body.as_bytes())
+            .map_err(|e| daemon_death(e, &self.socket))?;
         let reply = proto::read_frame(&mut stream).map_err(|e| daemon_death(e, &self.socket))?;
         match proto::decode_response(&reply)? {
             Response::Score { scores, truncated } => {
@@ -181,9 +195,47 @@ impl RemoteScorer {
                 Ok(scores)
             }
             Response::Error { message, hint } => {
-                anyhow::bail!("daemon refused the score request: {message} ({hint})")
+                // Two shapes, and the difference decides the client's advice.
+                // A TRANSIENT refusal (busy, artifacts just staged) really can
+                // be retried or embedded in-process; a PERMANENT one (no
+                // adapter, no burn-rt) fails identically there, so "retry;
+                // --no-daemon" would send the caller into the worse failure
+                // (T4 §2.1). The daemon states which via the hint it sends —
+                // `worker.rs` passes the transient string, and
+                // `residents::permanent_hint` the remedy.
+                if hint.contains("scores in-process") {
+                    anyhow::bail!("daemon refused the score request: {message} ({hint})")
+                }
+                anyhow::bail!("daemon refused the score request — permanent: {message} ({hint})")
             }
             other => anyhow::bail!("unexpected reply to a score request: {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_line_of;
+    /// The tail read must return the last non-empty line, not the whole file —
+    /// the envelope carries one line and a daemon that has been up for hours
+    /// would otherwise put megabytes into a JSON `message`.
+    #[test]
+    fn last_log_line_takes_the_final_non_empty_line() {
+        let dir = std::env::temp_dir().join(format!(
+            "egr-score-tail-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let path = dir.join("serve.log");
+        std::fs::write(&path, "first line\n\npanicked at cubecl\n\n").expect("write log");
+        assert_eq!(last_line_of(&path).as_deref(), Some("panicked at cubecl"));
+        // Absent file: `None`, so the envelope says "(log is empty)" rather
+        // than panicking on an error path.
+        assert_eq!(last_line_of(&dir.join("missing.log")), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

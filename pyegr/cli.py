@@ -1067,16 +1067,23 @@ def _default_socket() -> Path:
 
 
 def _fleet_sockets() -> list[Path]:
-    """Every daemon socket in BOTH default dirs, sorted and deduped.
+    """Every daemon socket in the scan dirs, sorted and deduped.
 
     A daemon lives in whichever directory its parent resolved first; the fleet
-    scan checks both so a `status --fleet` is not blind to half the box.
+    scan checks both so a `status --fleet` is not blind to half the box. The
+    ``EGR_TEST_FLEET_DIRS`` override is the oracle's own test seam — parity
+    tests (and the Rust suite) must be able to point the scan somewhere
+    harmless.
     """
-    dirs = []
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
-    if runtime:
-        dirs.append(Path(runtime) / "egr")
-    dirs.append(Path(f"/tmp/egr-{os.getuid()}"))
+    override = os.environ.get("EGR_TEST_FLEET_DIRS")
+    dirs: list[Path] = []
+    if override is not None and override.strip():
+        dirs.extend(Path(part) for part in override.split(":") if part)
+    else:
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime:
+            dirs.append(Path(runtime) / "egr")
+        dirs.append(Path(f"/tmp/egr-{os.getuid()}"))
     seen: list[Path] = []
     for directory in dirs:
         try:

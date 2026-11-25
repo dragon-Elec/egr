@@ -268,6 +268,34 @@ def test_status_indexed_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     }
 
 
+def test_status_fleet_zero_daemons(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EGR_TEST_FLEET_DIRS", str(tmp_path))
+    code, stdout, _ = run_cli(["status", "--fleet", "--json"])
+    assert code == 0
+    assert json.loads(stdout) == {"fleet": []}
+
+
+def test_status_fleet_reports_a_node_that_does_not_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dead = tmp_path / "dead.sock"
+    dead.write_text("")
+    monkeypatch.setenv("EGR_TEST_FLEET_DIRS", str(tmp_path))
+    code, stdout, _ = run_cli(["status", "--fleet", "--json"])
+    assert code == 0
+    assert json.loads(stdout) == {"fleet": [None]}
+    if EGR_BIN:
+        oracle = EGR_BIN
+        assert oracle is not None
+        live = subprocess.run(
+            [oracle, "status", "--fleet", "--json"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert json.loads(live.stdout) == {"fleet": [None]}
+
+
 def test_status_check_reports_changed_and_deleted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

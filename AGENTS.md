@@ -243,6 +243,10 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   it into the worktree, then hand over the task.** Verify with `pwd` plus one
   probe write; the `aft_inspect` header does NOT echo the root path, so it cannot
   be used to confirm the binding.
+- **Lane procedure lives in `docs/LANE-TEMPLATE.md`.** Worktree, spawn with a
+  throwaway turn, `session.move` into the worktree, verify with `pwd` plus one
+  probe write, then hand over the brief. Every lane today that skipped the move
+  worked blind.
 - **A lane still runs `ty check` before reporting.** The loop's absence is silent,
   so the belt stays on: a clean edit emits no status bar at all in a subagent, and
   an out-of-root write says only "Created new file.".

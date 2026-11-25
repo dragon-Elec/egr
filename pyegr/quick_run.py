@@ -36,12 +36,12 @@ from typing import Protocol, TextIO
 import numpy as np
 import numpy.typing as npt
 
-from . import ceremony, walk
+from . import ceremony, locator as locator_mod, walk
 from .budget import Refusal
 from .ceremony import Kind
 from .chunker import chunk
 from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
-from .errors import CommandError, UnsupportedError
+from .errors import CommandError
 from .identity import IdentityError, model_id_for
 from .index_embed import servable_choice
 from .quick import (
@@ -464,30 +464,33 @@ def _score_hs1(
             "it was started with — refusing to rank a truncated query or slice",
             hint="shorten the query or lower --rerank-slice-words",
         )
-    return [float(s) for s in reply.scores], elapsed
+    # Cast to f32: the daemon writes each logit as Rust's shortest round-trip
+    # decimal for an f32, and the oracle RENDERS that f32 at 4 places. Parsing
+    # the decimal as f64 leaves a value up to ~3.6e-8 away from the f32, which
+    # lands on the other side of an exact 5e-5 midpoint and prints a different
+    # 4th decimal (measured: -7.22615 -> binary -7.2262, port -7.2261).
+    return [float(np.float32(s)) for s in reply.scores], elapsed
 
 
 def _score_embedder(
     daemon: EmbedTransport,
     seat: JudgeSeat,
     query: str,
-    slices: list[str],
-    chunks_by_slot: list[QuickChunk],
+    pairs: list[tuple[QuickChunk, str]],
     runtime: str,
 ) -> tuple[list[float], int]:
-    """The rollback judge: one `[query] + all slices` embed, then cosines.
+    """The rollback judge: one `[query] + all pair texts` embed, then cosines.
 
     `CosineJudge::score` sends the batch in ONE call and normalizes only the
-    query; the documents carry their own graph/ceremony normalization.
+    query; the documents carry their own graph/ceremony normalization. Under
+    `maxsim-rrf` `pairs` carries a second entry per windowed candidate, so the
+    batch is longer than the candidate count — the same shape the hs1 arm sends.
     """
     kind = Kind.from_model_id(seat.model_id)
     task = os.environ.get("EGR_QUERY_TASK", "code retrieval")
     title = os.environ.get("EGR_DOC_TITLE", "file")
     texts = [ceremony.query(kind, task, query)]
-    texts.extend(
-        ceremony.document(kind, title, c.path, s)
-        for c, s in zip(chunks_by_slot, slices)
-    )
+    texts.extend(ceremony.document(kind, title, c.path, s) for c, s in pairs)
     started = time.perf_counter()
     reply = daemon.embed(texts, kind="document", model_id=seat.model_id, runtime=runtime)
     elapsed = _ms_since(started)
@@ -515,12 +518,6 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
     started = time.perf_counter()
     timings = QuickTimings()
 
-    if opts.locator != "off":
-        raise UnsupportedError(
-            f"--locator {opts.locator} needs the Python locator lane, which is not "
-            "in this tree yet",
-            hint="pass --locator off, or run the Rust oracle for the locator arms",
-        )
     if opts.detail not in _DETAIL_NAMES:
         raise CommandError(f"--detail must be paths, snippet or full (got '{opts.detail}')")
 
@@ -610,7 +607,7 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
     order = _union_order(static_hits, bm25_hits, plan.union_cap)
     slices = [slice_words(chunks[i].body, opts.slice_words) for i in order]
 
-    # ---- stage 2: the judge ----------------------------------------------
+    # ---- stage 2: judge order, with the locator's ranking arms -----------
     t = time.perf_counter()
     rerank = Rerank()
     if plan.rerank:
@@ -619,6 +616,48 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
         except DaemonError as exc:
             raise _daemon_failure(exc, doing="judge resolution failed") from exc
         if seat.kind != "none" and order:
+            # The locator pass runs BEFORE judging: under `pick` the located
+            # window decides which TEXT each windowed candidate is judged on,
+            # and under `maxsim-rrf` the window text is judged as a SECOND pair.
+            # `off` never opens the table, so the shipped path is unchanged.
+            t_loc = time.perf_counter()
+            if opts.locator == "off":
+                located = locator_mod.LocatorRun.empty(len(order))
+            else:
+                located = locator_mod.run(
+                    opts.query,
+                    chunks,
+                    order,
+                    mode=opts.locator,
+                    repo_root=_REPO_ROOT,
+                    quiet=opts.quiet,
+                    err=err,
+                )
+            timings = replace(timings, locator=_ms_since(t_loc))
+
+            # Judge text per slot. `pick` REPLACES the head slice with the
+            # located window when the candidate is windowed; `maxsim-rrf` keeps
+            # the head slice and appends the window as one more pair.
+            pairs: list[tuple[QuickChunk, str]] = []
+            for slot, idx in enumerate(order):
+                picked = located.pick_text[slot]
+                text = (
+                    picked
+                    if opts.locator == "pick" and picked is not None
+                    else slice_words(chunks[idx].body, opts.slice_words)
+                )
+                pairs.append((chunks[idx], text))
+            # (chunk id, index in `pairs`) for each located window judged as a
+            # SECOND text. The chunk id is captured HERE, before the judge sort
+            # below permutes `order`; keying the fuse by position credits a
+            # candidate with another candidate's window score.
+            second: list[tuple[int, int]] = []
+            if opts.locator == "maxsim-rrf":
+                for slot, picked in enumerate(located.pick_text):
+                    if picked is not None:
+                        second.append((order[slot], len(pairs)))
+                        pairs.append((chunks[order[slot]], picked))
+            slices = [text for _chunk, text in pairs]
             try:
                 if seat.kind == "hs1":
                     scores, judge_ms = _score_hs1(
@@ -630,34 +669,49 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
                         daemon,
                         seat,
                         opts.query,
-                        slices,
-                        [chunks[i] for i in order],
+                        pairs,
                         opts.infer_runtime or "ort",
                     )
                     source = "rerank_cosine"
             except DaemonError as exc:
                 raise _daemon_failure(exc, doing="judge failed") from exc
-            if len(scores) != len(slices):
+            if len(scores) != len(pairs):
                 raise DaemonProtocol(
                     f"judge `{seat.name}` returned {len(scores)} scores for "
-                    f"{len(slices)} candidates",
+                    f"{len(pairs)} pairs ({len(order)} candidates)",
                     hint="this is a daemon bug; restart it and retry",
                 )
-            ordered = _rank_by(order, scores)
+            ordered = _rank_by(order, scores[: len(order)])
+            # `maxsim-rrf`: fuse the head-slice order with the LOCATED-WINDOW
+            # judge order. Both legs are judge outputs — that is the measured
+            # arm; fusing the raw static MaxSim score measured worse.
+            if opts.locator == "maxsim-rrf" and second:
+                window_score = {
+                    chunk_id: scores[len(order) + k]
+                    for k, (chunk_id, _idx) in enumerate(second)
+                }
+                if not opts.quiet:
+                    err.write(
+                        f"locator: fusing {len(order)} judge order with "
+                        f"{len(window_score)} located-window scores\n"
+                    )
+                ordered = locator_mod.fuse_judged(ordered, window_score)
             rerank = Rerank(
                 order=tuple(ordered),
-                scores={order[slot]: scores[slot] for slot in range(len(order))},
+                scores={
+                    order[slot]: scores[slot] for slot in range(len(order))
+                },
                 mode=MODE_RERANK,
                 judge=seat.name,
                 judge_source=source,
-                pairs=len(slices),
+                pairs=len(pairs),
             )
             timings = replace(
                 timings,
                 judge=judge_ms,
                 daemon=judge_ms,
                 via_daemon=True,
-                judge_pairs=len(slices),
+                judge_pairs=len(pairs),
             )
     timings = replace(timings, rerank=_ms_since(t))
 
@@ -678,7 +732,7 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
             failed=stats.failed,
         ),
         timings=replace(timings, total=_ms_since(started)),
-        locator=None,
+        locator=None if opts.locator == "off" else opts.locator,
     )
     return to_json(outcome, query=opts.query, k=opts.k, detail=opts.detail)
 

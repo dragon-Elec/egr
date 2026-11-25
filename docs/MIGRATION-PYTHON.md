@@ -75,8 +75,16 @@ purpose.
    both rank it 3rd, so the scored denominator is 49 on this corpus (idx 19 is
    the one candidate miss). The oracle gives 46/49 too, so the one-query delta
    is the replica, not this lane. CoREB was not run: the probe decides this
-   gate. `--locator pick|maxsim-rrf` is a named unsupported failure until the
-   locator lane is ported.
+   gate.
+
+   **Landed 2026-11-26: `--locator`.** `pyegr/locator.py` (the protobuf table
+   reader plus per-token MaxSim over 32-token/16-stride windows) and the
+   `pick` / `maxsim-rrf` wiring in `quick_run.py`. Gate: CoREB 120 at
+   `--infer-runtime ort` — `off` and `pick` are **120/120 per-query identical**
+   to the binary (112/64 and 111/60 found@10/top-1). `maxsim-rrf` is wired and
+   runnable but was not re-measured; it still costs 2x pairs on this corpus,
+   not the 1.36x probe fraction. Evidence:
+   `bench/coreb/REPORT-LOCATOR-PARITY.md`.
 6. **CLI surface.** Every verb, flag, exit code and JSON envelope, including the
    error contract. Gate: the CLI contract tests in `src/commands/*_tests.rs` are
    ported to pytest and pass.

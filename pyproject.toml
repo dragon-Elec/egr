@@ -13,11 +13,14 @@ requires-python = ">=3.12"
 #   blake3   — must equal the Rust hash exactly; a hand-rolled hash would drift
 #   pydantic — validation at process boundaries only
 #   pathspec — .gitignore/.ignore semantics; hand-rolling that is a bug farm
+#   tokenizers — potion's WordPiece for the `--locator` arms; a hand-rolled
+#              tokenizer would drift from the table it indexes
 dependencies = [
     "numpy>=2.0",
     "blake3>=1.0",
     "pydantic>=2.0",
     "pathspec>=0.12",
+    "tokenizers>=0.22",
 ]
 
 [project.optional-dependencies]

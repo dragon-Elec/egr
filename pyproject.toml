@@ -41,10 +41,10 @@ include = ["pyegr", "tests"]
 
 [tool.ty.environment]
 python-version = "3.12"
-# Editors and `ty check` both resolve imports against this interpreter. It is a
-# --system-site-packages venv, so distro packages (numpy, pydantic) resolve
-# without being reinstalled.
-python = ".venv"
+# Deliberately no `python = ".venv"`: ty hard-errors when the path is absent, and
+# every git worktree under /media/ray/data/scratch would fail that way. Resolution
+# uses the interpreter ty is run with (system python, which carries numpy,
+# pydantic, blake3 and pathspec) plus the user site below.
 # Worktrees under /media/ray/data/scratch have no .venv of their own; the user
 # site-packages keeps `blake3` (installed for the store lane) resolvable there.
 extra-paths = ["/home/ray/.local/lib/python3.12/site-packages"]

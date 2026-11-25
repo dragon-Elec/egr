@@ -139,7 +139,7 @@ fn pair_ceremony_is_raw_on_both_sides() {
 /// change to it cannot make an index stale. Asking for a digest OF a judge is
 /// a routing bug, so it asserts rather than returning a number.
 #[test]
-#[should_panic(expected = "cross-encoder has no")]
+#[should_panic(expected = "neither a cross-encoder nor a static filter persists text")]
 fn document_digest_refuses_a_judge() {
     let _ = ceremony::document_digest(crate::ceremony::Kind::Judge);
 }

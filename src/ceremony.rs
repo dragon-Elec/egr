@@ -419,6 +419,31 @@ mod tests {
         assert_eq!(query(Kind::Stub, "ignored", "q"), "q");
     }
 
+    /// A static filter is raw both ways and is NOT an index ceremony: stage-1
+    /// text is transient (SPEC §2.7), so a digest for it would key a cache that
+    /// nothing reads. Asking is a routing bug and asserts.
+    #[test]
+    fn static_is_raw_and_has_no_digest() {
+        assert_eq!(document(Kind::Static, "parent", "/x/a.rs", "body"), "body");
+        assert_eq!(query(Kind::Static, "code retrieval", "q"), "q");
+        assert_eq!(
+            pair(Kind::Static, "q", "/x/a.rs", "body"),
+            ("q".to_string(), "body".to_string())
+        );
+        assert!(!Kind::Static.is_embedder());
+        assert_eq!(Kind::Static.as_str(), "static");
+        assert!(matches!(
+            Kind::from_model_id("potion-code-16m-v2:abc:def"),
+            Kind::Static
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "neither a cross-encoder nor a static filter persists text")]
+    fn document_digest_refuses_a_static_filter() {
+        let _ = document_digest(Kind::Static);
+    }
+
     /// The client-side `Ceremony` and the free functions must be the same
     /// function: the §9.1 cache key is blake3 of this string, so a divergence
     /// would silently change vectors for the same body.

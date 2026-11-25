@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Never, Sequence, TextIO
 
-from . import errors
+from . import errors, freshness
 from .errors import (
     CitationFormatError,
     CommandError,
@@ -949,7 +949,7 @@ def _freshness_for_file(root: Path, path: Path) -> str:
             ) from exc
     if row is None:
         return "unknown"
-    return _verdict(str(key), int(row[0]), int(row[1]))[0]
+    return freshness.freshness_for(str(key), int(row[0]), int(row[1])).stale
 
 
 # ---------------------------------------------------------------------------
@@ -1023,21 +1023,13 @@ def _verdict(
 ) -> tuple[str, int]:
     """Freshness for one stored path; ``unknown`` is a first-class answer.
 
-    A stat that fails for anything other than absence says nothing about the
-    citation, so it is never reported as ``fresh``. The reason goes to stderr.
+    Thin tuple view over :mod:`pyegr.freshness`, kept because ``status`` counts
+    verdicts by position. The one implementation lives there.
     """
-    try:
-        stat = os.stat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return "deleted", indexed_mtime
-    except OSError as exc:
-        if err is not None:
-            err.write(f"warning: {path}: stat failed ({exc}) — reporting stale=unknown\n")
-        return "unknown", indexed_mtime
-    live_mtime = int(stat.st_mtime)
-    if live_mtime == indexed_mtime and stat.st_size == indexed_size:
-        return "fresh", indexed_mtime
-    return "changed", indexed_mtime
+    verdict = freshness.freshness_for(
+        path, indexed_mtime, indexed_size, err=err
+    )
+    return verdict.stale, verdict.indexed_mtime
 
 
 def _canonical_or_self(path: Path) -> Path:

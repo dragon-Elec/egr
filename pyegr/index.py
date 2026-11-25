@@ -47,6 +47,7 @@ from .errors import CommandError, encode_json
 from .identity import IdentityError, known_model_id
 from .stub_embedder import STUB_DIM, embed_text
 from .store import ChunkRow, Store, StoreError
+from .wire import PingReply
 
 #: ``store::vectors::VecBatch::MAX``: one ``embed_batch`` never sees more than
 #: this many texts, so a long chunk cannot balloon peak attention memory.
@@ -273,16 +274,14 @@ class DaemonEmbedder:
 
 
 def _servable_choice(
-    backend: str, ping: object, runtime: str
+    backend: str, ping: PingReply, runtime: str
 ) -> tuple[str, int] | None:
     """``(model_id, dim)`` for this backend/runtime from a ping, or ``None``."""
-    from .wire import PingReply
-
-    assert isinstance(ping, PingReply)  # narrows for ty; daemon.ping returns it
     wanted = _PREFIX.get(backend, backend)
-    rows = [r for r in ping.servable if r.runtime == runtime]
-    for row in rows:
-        if row.model_id == wanted or row.model_id.startswith(wanted + ":") or row.model_id.startswith(wanted):
+    for row in ping.servable:
+        if row.runtime != runtime:
+            continue
+        if row.model_id == wanted or row.model_id.startswith(wanted + ":"):
             return row.model_id, row.dim
     return None
 
@@ -366,12 +365,13 @@ class _Parked:
     ``KeyboardInterrupt``, which is the shape a Ctrl-C takes here.
     """
 
-    __slots__ = ("_armed", "live", "park")
+    __slots__ = ("_armed", "_err", "live", "park")
 
-    def __init__(self, live: Path, park: Path, armed: bool) -> None:
+    def __init__(self, live: Path, park: Path, armed: bool, err: TextIO) -> None:
         self.live = live
         self.park = park
         self._armed = armed
+        self._err = err
 
     def __enter__(self) -> _Parked:
         return self
@@ -379,21 +379,36 @@ class _Parked:
     def __exit__(self, *exc: object) -> None:
         if not self._armed or not self.park.exists():
             return
+        self._armed = False
         # A partial <root>/egr must not survive: a half index that reports a
-        # chunk count is worse than the complete one the user had.
+        # chunk count is worse than the complete one the user had. If it cannot
+        # be cleared, the old bytes stay under the park path and the message
+        # says where — restoring over a live directory would destroy both.
         if self.live.exists():
             import shutil
 
-            shutil.rmtree(self.live, ignore_errors=True)
+            try:
+                shutil.rmtree(self.live)
+            except OSError as err:
+                self._err.write(
+                    f"index --force: could not clear the partial index {self.live} "
+                    f"({err}); the previous index is intact at {self.park}\n"
+                )
+                return
         try:
             self.park.rename(self.live)
         except OSError as err:
-            raise CommandError(
+            self._err.write(
                 f"index --force: could not restore the previous index from "
-                f"{self.park} ({err}); move it back to {self.live} by hand"
-            ) from err
+                f"{self.park} ({err}); move it back to {self.live} by hand\n"
+            )
+            return
+        self._err.write("index --force: rebuild failed — previous index restored\n")
 
     def commit(self) -> None:
+        """Disarm and drop the parked bytes. Deliberately infallible: the new
+        index is already complete, and failing the command now would report a
+        broken run for a leftover directory (the next --force reclaims it)."""
         self._armed = False
         if not self.park.exists():
             return
@@ -402,11 +417,11 @@ class _Parked:
         try:
             shutil.rmtree(self.park)
         except OSError as err:
-            raise CommandError(
+            self._err.write(
                 f"index --force: rebuilt successfully but could not remove the "
                 f"parked previous index {self.park} ({err}); the next --force will "
-                "reclaim it"
-            ) from err
+                "reclaim it\n"
+            )
 
 
 def park(root: Path, *, quiet: bool, err: TextIO) -> _Parked:
@@ -432,7 +447,7 @@ def park(root: Path, *, quiet: bool, err: TextIO) -> _Parked:
                 f"run ({park_dir})\n"
             )
     if not live.exists():
-        return _Parked(live, park_dir, armed=False)
+        return _Parked(live, park_dir, armed=False, err=err)
     try:
         live.rename(park_dir)
     except OSError as exc:
@@ -444,7 +459,7 @@ def park(root: Path, *, quiet: bool, err: TextIO) -> _Parked:
             f"index --force: previous index parked at {park_dir} until the rebuild "
             "succeeds\n"
         )
-    return _Parked(live, park_dir, armed=True)
+    return _Parked(live, park_dir, armed=True, err=err)
 
 
 # ---------------------------------------------------------------------------
@@ -698,16 +713,12 @@ def run(
         st = Store.open(root, emb.model_id, emb.dim)
     except StoreError as exc:
         if parked is not None:
-            parked.__exit__()  # restore now; the message must name the cause
-            parked._armed = False
+            parked.__exit__()  # restore now: the message must name the cause
         raise CommandError(
             "index --force could not open the new index; the previous index was "
             f"restored: {exc}"
             if force
-            else f"open index: {exc}",
-            hint="run `egr index --force` to rebuild with the current model"
-            if force
-            else "fix the index directory, then retry",
+            else f"open index: {exc}"
         ) from exc
     store_open_ms = int((time.perf_counter() - t) * 1000)
 
@@ -719,7 +730,15 @@ def run(
 
     try:
         for path in files:
-            loaded = walk.indexable(path, stats)
+            try:
+                loaded = walk.indexable(path, stats)
+            except walk.WalkError as exc:
+                # Rust treats an unreadable file the walk named as fatal, with
+                # the path in the message; an uncounted quiet skip would lose a
+                # file and nobody would know which.
+                raise CommandError(
+                    str(exc), hint="check the path exists and is readable"
+                ) from exc
             if loaded is None:
                 continue
             text, meta = loaded
@@ -771,6 +790,7 @@ def run(
         walk_ns = collect_ns + (time.perf_counter() - t_loop)
 
         last_print = [0.0]
+        t_vec = time.perf_counter()
 
         def progress(done: int, total: int) -> None:
             now = time.perf_counter()
@@ -785,7 +805,6 @@ def run(
             err.write(f"\r  embedding {done}/{total} chunks ({pct:.0f}%){eta}      ")
             err.flush()
 
-        t_vec = time.perf_counter()
         cache = _rebuild_vectors_cached(
             st,
             emb,

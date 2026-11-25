@@ -37,6 +37,7 @@ from .errors import (
     UsageError,
 )
 from .render import parse_detail
+from .store import Store, StoreError
 
 VERSION = "egr 0.9.1"
 
@@ -655,8 +656,14 @@ def _status_root(
     err: TextIO,
 ) -> int:
     daemon = _daemon_status(_socket_path_from_env(), err=err)
-    db = root / "egr" / "index.db"
-    if not db.is_file():
+    # `Store.open_existing` is the store lane's read path: it returns None
+    # without creating `<root>/egr/` (constraint 7) and owns the schema/meta
+    # knowledge, so this command does not re-implement either.
+    try:
+        store = Store.open_existing(root)
+    except (StoreError, sqlite3.Error) as exc:
+        raise CommandError(f"open index {root / 'egr' / 'index.db'}: {exc}") from exc
+    if store is None:
         document: dict[str, Any] = {
             "root": str(root),
             "indexed": False,
@@ -670,11 +677,15 @@ def _status_root(
         _print_daemon_human(daemon, out)
         return 0
 
-    model, dim_text = _stored_backend(db)
-    total = _count_chunks(db)
-    paths = _paths_with_counts(db)
-    verdict, mismatch = _vectors_verdict(root / "egr" / "vectors.bin", dim_text, total)
-    stale = _staleness(db, err=err) if check else None
+    with store:
+        try:
+            model, dim_text = store.stored_backend()
+            total = store.count()
+            paths = _paths_with_counts(store.db)
+            verdict, mismatch = _vectors_verdict(store, dim_text, total)
+            stale = _staleness(store.db, err=err) if check else None
+        except (StoreError, sqlite3.Error) as exc:
+            raise CommandError(f"read index {root}: {exc}") from exc
 
     if json_mode:
         document = {
@@ -696,18 +707,18 @@ def _status_root(
     out.write(f"root: {root}\n")
     out.write(f"model: {model} (dim {dim_text})\n")
     out.write(f"chunks: {total} across {len(paths)} paths\n")
-    if verdict == "consistent":
-        dim, count = _read_vectors_header(root / "egr" / "vectors.bin")
-        out.write(f"vectors: {count} rows x dim {dim} (int8) — consistent\n")
-    elif verdict == "missing":
+    if verdict == "missing":
         out.write("vectors: MISSING — rerun `egr index`\n")
     else:
-        dim, count = _read_vectors_header(root / "egr" / "vectors.bin")
-        out.write(
-            f"vectors: {count} rows x dim {dim} — INCONSISTENT with DB "
-            f"({total} chunks, model dim {dim_text}): "
-            f"{mismatch or 'unknown mismatch'}; rerun `egr index`\n"
-        )
+        meta = store.vec_meta()
+        if verdict == "consistent":
+            out.write(f"vectors: {meta.count} rows x dim {meta.dim} (int8) — consistent\n")
+        else:
+            out.write(
+                f"vectors: {meta.count} rows x dim {meta.dim} — INCONSISTENT with DB "
+                f"({total} chunks, model dim {dim_text}): "
+                f"{mismatch or 'unknown mismatch'}; rerun `egr index`\n"
+            )
     for path, count in paths[:40]:
         out.write(f"  {count:>5}  {path}\n")
     if len(paths) > 40:
@@ -919,20 +930,23 @@ def _verdict_in_bytes(raw: bytes, quote: str, requested_line: int) -> _VerifyVer
 
 def _freshness_for_file(root: Path, path: Path) -> str:
     """Freshness against the index, or ``unknown`` when the root has none."""
-    db = root / "egr" / "index.db"
-    if not db.is_file():
+    try:
+        store = Store.open_existing(root)
+    except (StoreError, sqlite3.Error) as exc:
+        raise CommandError(f"read index {root}: {exc}") from exc
+    if store is None:
         return "unknown"
     key = _canonical_or_self(path)
-    try:
-        with _connect_ro(db) as conn:
-            row = conn.execute(
+    with store:
+        try:
+            row = store.db.execute(
                 "SELECT mtime, size FROM files WHERE path=?", (str(key),)
             ).fetchone()
-    except sqlite3.Error as exc:
-        raise CommandError(
-            f"read the index's files table: {exc}",
-            hint="the index database is unreadable; rerun `egr index`",
-        ) from exc
+        except sqlite3.Error as exc:
+            raise CommandError(
+                f"read the index's files table: {exc}",
+                hint="the index database is unreadable; rerun `egr index`",
+            ) from exc
     if row is None:
         return "unknown"
     return _verdict(str(key), int(row[0]), int(row[1]))[0]
@@ -943,40 +957,17 @@ def _freshness_for_file(root: Path, path: Path) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _connect_ro(db: Path) -> sqlite3.Connection:
-    uri = db.resolve().as_uri() + "?mode=ro"
-    return sqlite3.connect(uri, uri=True)
-
-
-def _stored_backend(db: Path) -> tuple[str, str]:
-    try:
-        with _connect_ro(db) as conn:
-            rows = dict(conn.execute("SELECT key, value FROM meta").fetchall())
-    except sqlite3.Error as exc:
-        raise CommandError(f"open index {db}: {exc}") from exc
-    try:
-        return str(rows["model"]), str(rows["dim"])
-    except KeyError as exc:
-        raise CommandError(f"index meta missing '{exc.args[0]}' (corrupt index?)") from exc
-
-
-def _count_chunks(db: Path) -> int:
-    with _connect_ro(db) as conn:
-        return int(conn.execute("SELECT count(*) FROM chunks").fetchone()[0])
-
-
-def _paths_with_counts(db: Path) -> list[tuple[str, int]]:
-    with _connect_ro(db) as conn:
-        return [
-            (str(path), int(count))
-            for path, count in conn.execute(
-                "SELECT path, count(*) FROM chunks GROUP BY path ORDER BY path"
-            )
-        ]
+def _paths_with_counts(conn: sqlite3.Connection) -> list[tuple[str, int]]:
+    return [
+        (str(path), int(count))
+        for path, count in conn.execute(
+            "SELECT path, count(*) FROM chunks GROUP BY path ORDER BY path"
+        )
+    ]
 
 
 def _vectors_verdict(
-    vectors: Path, db_dim: str, total: int
+    store: Store, db_dim: str, total: int
 ) -> tuple[str, str | None]:
     """``consistent`` / ``inconsistent`` / ``missing``, plus the reason.
 
@@ -985,35 +976,26 @@ def _vectors_verdict(
     counts happen to agree.
     """
     try:
-        dim, count = _read_vectors_header(vectors)
-    except (OSError, ValueError):
+        meta = store.vec_meta()
+    except StoreError:
         return "missing", None
     reasons: list[str] = []
-    if count != total:
-        reasons.append(f"row count {count} != {total} chunks")
+    if meta.count != total:
+        reasons.append(f"row count {meta.count} != {total} chunks")
     try:
         model_dim: int | None = int(db_dim.strip())
     except ValueError:
         model_dim = None
-    if model_dim != dim:
-        reasons.append(f"vector dim {dim} != model dim {db_dim}")
+    if model_dim != meta.dim:
+        reasons.append(f"vector dim {meta.dim} != model dim {db_dim}")
     if reasons:
         return "inconsistent", "; ".join(reasons)
     return "consistent", None
 
 
-def _read_vectors_header(path: Path) -> tuple[int, int]:
-    raw = path.read_bytes()[:28]
-    if len(raw) < 28 or raw[:4] != b"EGR2":
-        raise ValueError("not an EGR2 vector file")
-    dim, count = struct.unpack_from("<II", raw, 4)
-    return int(dim), int(count)
-
-
-def _staleness(db: Path, *, err: TextIO) -> dict[str, Any]:
+def _staleness(conn: sqlite3.Connection, *, err: TextIO) -> dict[str, Any]:
     try:
-        with _connect_ro(db) as conn:
-            rows = conn.execute("SELECT path, mtime, size FROM files ORDER BY path").fetchall()
+        rows = conn.execute("SELECT path, mtime, size FROM files ORDER BY path").fetchall()
     except sqlite3.Error as exc:
         raise CommandError(
             f"read the index's files table: {exc}",
@@ -1124,8 +1106,8 @@ def _daemon_status(socket_path: Path, *, err: TextIO) -> dict[str, Any]:
         "pid": info.get("pid"),
         "uptime_s": info.get("uptime_s"),
         "rss_mb": info.get("rss_mb"),
-        "vram_mb": info.get("vram_mb", 0),
-        "vram_peak_mb": info.get("vram_peak_mb", 0),
+        "vram_mb": info.get("vram_mb"),
+        "vram_peak_mb": info.get("vram_peak_mb"),
         "requests_served": info.get("requests_served"),
         "residents": info.get("residents", []),
         "socket": str(socket_path),
@@ -1138,8 +1120,8 @@ def _fleet_object(info: dict[str, Any], socket_path: Path) -> dict[str, Any]:
         "pid": info.get("pid"),
         "uptime_s": info.get("uptime_s"),
         "rss_mb": info.get("rss_mb"),
-        "vram_mb": info.get("vram_mb", 0),
-        "vram_peak_mb": info.get("vram_peak_mb", 0),
+        "vram_mb": info.get("vram_mb"),
+        "vram_peak_mb": info.get("vram_peak_mb"),
         "requests_served": info.get("requests_served"),
         "socket": str(socket_path),
         "residents": info.get("residents", []),

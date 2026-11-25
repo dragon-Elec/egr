@@ -1,0 +1,32 @@
+{
+  "_source": "egr 0.9.1, `egr index . --dry-run --json` on probe/corpus (stub embedder). Only this lane's fields are recorded; root/target/model/timings_ms are environment- or other-lane-owned.",
+  "probe_corpus": {
+    "default": {
+      "files_seen": 42,
+      "files_would_update": 42,
+      "files_unchanged": 0,
+      "chunks": 50,
+      "bytes": 28901,
+      "est_seconds": 0.06,
+      "skipped": {"binary": 0, "too_big": 0, "non_utf8": 0, "failed": 0}
+    },
+    "cap_500": {
+      "files_seen": 42,
+      "files_would_update": 42,
+      "files_unchanged": 0,
+      "chunks": 65,
+      "bytes": 28884,
+      "est_seconds": 0.07,
+      "skipped": {"binary": 0, "too_big": 0, "non_utf8": 0, "failed": 0}
+    },
+    "cap_1000": {
+      "files_seen": 42,
+      "files_would_update": 42,
+      "files_unchanged": 0,
+      "chunks": 53,
+      "bytes": 28898,
+      "est_seconds": 0.06,
+      "skipped": {"binary": 0, "too_big": 0, "non_utf8": 0, "failed": 0}
+    }
+  }
+}

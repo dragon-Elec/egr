@@ -739,6 +739,12 @@ here, dated.
   itself is reasoned, not tested. `the_deep_threshold_is_twice_the_cap_the_deep_route_selects`
   pins 79 vs 80; a synthetic ~60-chunk tree with known answers at static ranks
   20-40 is what would settle whether 80 is right.
+- **`quick`'s refusal time depends on tree shape, not on the gate firing at the
+  first entry.** Measured 2026-11-25 through the Python census: a small tree
+  refuses in 0.03 s, while `/usr` refuses after **14.69 s** at `~6920 chunks
+  (13 MB)` — the budget trips when enough *text* has been walked, not when the
+  first file is seen. The old "0.59 s on /usr" figure had no tree shape attached
+  and should not be quoted without one.
 - **Never `rustfmt` the whole tree.** `rustfmt $(git ls-files '*.rs')` would
   reformat `probe/corpus/**` (17 files) — the measurement fixture — and
   silently move every banked probe number (45/48, the depth-gate table, the

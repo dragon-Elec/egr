@@ -31,6 +31,8 @@ packages = ["pyegr"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# So `pytest` from the repo root imports pyegr without PYTHONPATH or an install.
+pythonpath = ["."]
 # Parity tests skip themselves when $EGR_BIN is absent, so a bare `pytest`
 # still runs the committed golden fixtures.
 addopts = "-q"

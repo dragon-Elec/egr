@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyegr"
+version = "0.1.0"
+description = "egr — embedding grep. Python front end; Rust keeps only the inference daemons."
+requires-python = ">=3.12"
+# Anything already installed (stdlib, distro packages, system libraries) is
+# free; this list is only what we ADD, and each earns its place:
+#   numpy    — int8 vector scan, frombuffer over mmap
+#   blake3   — must equal the Rust hash exactly; a hand-rolled hash would drift
+#   pydantic — validation at process boundaries only
+#   pathspec — .gitignore/.ignore semantics; hand-rolling that is a bug farm
+dependencies = [
+    "numpy>=2.0",
+    "blake3>=1.0",
+    "pydantic>=2.0",
+    "pathspec>=0.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+pyegr = "pyegr.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pyegr"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Parity tests skip themselves when $EGR_BIN is absent, so a bare `pytest`
+# still runs the committed golden fixtures.
+addopts = "-q"
+
+[tool.ty.src]
+# Only our code; the worktrees under /media/ray/data/scratch are separate.
+include = ["pyegr", "tests"]
+
+[tool.ty.environment]
+python-version = "3.12"
+# Editors and `ty check` both resolve imports against this interpreter. It is a
+# --system-site-packages venv, so distro packages (numpy, pydantic) resolve
+# without being reinstalled.
+python = ".venv"
+# Worktrees under /media/ray/data/scratch have no .venv of their own; the user
+# site-packages keeps `blake3` (installed for the store lane) resolvable there.
+extra-paths = ["/home/ray/.local/lib/python3.12/site-packages"]

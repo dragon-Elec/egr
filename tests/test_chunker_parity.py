@@ -36,10 +36,13 @@ def _oracle_chunks(path: pathlib.Path, tmp: pathlib.Path) -> dict[str, list[dict
     """Index `path` with the stub embedder and read chunk text back."""
     import sqlite3
 
+    exe = _binary()
+    if exe is None:  # caller guards this, but ty cannot see across the helper
+        raise RuntimeError("no egr binary to act as oracle")
     root = tmp / "idx"
     root.mkdir()
     subprocess.run(
-        [_binary(), "index", str(path), "--root", str(root), "--embedder", "stub", "--json"],
+        [exe, "index", str(path), "--root", str(root), "--embedder", "stub", "--json"],
         check=True, capture_output=True, timeout=600,
     )
     db = sqlite3.connect(root / "egr" / "index.db")
@@ -89,11 +92,15 @@ def test_lines_are_one_based_and_inclusive(tmp_path: pathlib.Path) -> None:
     assert c.text == "alpha\nbeta"
 
 
-@pytest.mark.skipif(_binary() is None, reason="no egr binary to act as oracle")
+PROBE = REPO / "probe" / "corpus"
+
+
+@pytest.mark.skipif(
+    _binary() is None or not PROBE.is_dir(),
+    reason="needs the egr binary and the probe corpus",
+)
 def test_parity_with_binary_on_probe_corpus(tmp_path: pathlib.Path) -> None:
-    src = REPO / "probe" / "corpus"
-    if not src.is_dir():
-        pytest.skip(f"probe corpus not found at {src}")
+    src = PROBE
     oracle = _oracle_chunks(src, tmp_path)
     checked = 0
     for path_str, rows in oracle.items():

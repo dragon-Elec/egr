@@ -87,3 +87,4 @@ egr-mcp/egr_mcp.egg-info/
 /bench/nanobeir/
 /bench/coir/
 /bench/coir-qrels/
+.venv/

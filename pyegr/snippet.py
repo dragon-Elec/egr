@@ -221,7 +221,10 @@ def located_snippet(
         pos = find_ci(body, token)
         if pos is None:
             continue
-        if best is not None and (best[0] < pos or (best[0] == pos and best[1] >= len(token.encode()))):
+        shorter = best is not None and (
+            best[0] < pos or (best[0] == pos and best[1] >= len(token.encode()))
+        )
+        if shorter:
             continue
         best = (pos, len(token.encode()))
 

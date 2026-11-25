@@ -154,7 +154,8 @@ def test_live_table_matches_the_oracle(tmp_path: Path) -> None:
     for row in rows():
         case = str(row["case"])
         if case == "stale":
-            os.utime(alpha, ns=(original_mtime + 100_000_000_000, original_mtime + 100_000_000_000))
+            bumped = original_mtime + 100_000_000_000
+            os.utime(alpha, ns=(bumped, bumped))
         if case == "unreadable":
             os.chmod(alpha, 0o000)
         argv = ["--root", str(tmp_path), "verify", str(row["citation"]),

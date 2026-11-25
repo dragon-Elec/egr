@@ -30,6 +30,20 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .backend import (
+    BACKEND_ENV,
+    PYEGR,
+    RUST,
+    VERBS,
+    VERB_PROBES,
+    child_env,
+    command_prefix,
+    identity,
+    probe_fleet,
+    probe_quick_judge,
+    probe_verb,
+    resolve_backend as _resolve_backend,
+)
 from .shaping import (
     BODY_CHAR_LIMIT,
     shape_drop,
@@ -59,6 +73,7 @@ __all__ = [
     "ensure_version_ok",
     "index_timeout_from_env",
     "quick_timeout_from_env",
+    "resolve_backend",
     "resolve_binary",
     "shape_quick_results",
     "shape_search_results",
@@ -270,6 +285,28 @@ def resolve_binary(explicit: str | None = None) -> Path:
     )
 
 
+def resolve_backend(explicit: str | None = None) -> str:
+    """Resolve the front end for one call; a bad ``EGR_MCP_BACKEND`` is an error."""
+    try:
+        return _resolve_backend(explicit)
+    except ValueError as exc:
+        raise EgrError(str(exc)) from exc
+
+
+def backend_command(backend: str) -> list[str]:
+    """The argv prefix: the binary, or this interpreter running the port."""
+    return command_prefix(
+        backend, str(resolve_binary()) if backend == RUST else ""
+    )
+
+
+def backend_key(backend: str) -> str:
+    """Cache key for a probe verdict: binary path or interpreter."""
+    return identity(
+        backend, str(resolve_binary()) if backend == RUST else ""
+    )
+
+
 def parse_egr_version(text: str) -> tuple[int, ...] | None:
     """Parse ``egr 0.5.0`` (or a bare ``0.5.0``) into a comparable tuple."""
     text = text.strip()
@@ -295,9 +332,15 @@ def parse_egr_version(text: str) -> tuple[int, ...] | None:
     return None
 
 
-def probe_version(binary: Path, timeout: float = 30.0) -> str:
-    """Run ``<binary> --version`` and return the stripped stdout text."""
-    command = [str(binary), "--version"]
+
+
+def probe_version(
+    prefix: list[str],
+    timeout: float = 30.0,
+    env: dict[str, str] | None = None,
+) -> str:
+    """Run ``<prefix> --version``; same failures as any other probed command."""
+    command = [*prefix, "--version"]
     try:
         proc = subprocess.run(
             command,
@@ -305,6 +348,7 @@ def probe_version(binary: Path, timeout: float = 30.0) -> str:
             text=True,
             timeout=timeout,
             shell=False,
+            env=env,
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -341,72 +385,47 @@ def check_version(version_text: str, floor: str = MIN_EGR_VERSION) -> str | None
 # Capability probing: the honest gate
 # ----------------------------------------------------------------------
 
-#: Probes run per binary path: ``{binary: [missing, ...]}``. A different
-#: ``EGR_BIN`` re-probes instead of inheriting another binary's verdict.
+#: Probes run per backend identity: ``{key: [missing, ...]}``. A different
+#: binary, interpreter or ``EGR_BIN`` re-probes instead of inheriting a verdict.
 _CAPABILITY_VERDICTS: dict[str, list[str]] = {}
 _VERSION_VERDICTS: dict[str, tuple[str, str | None]] = {}
+#: Per-verb behaviour probe for the port: ``{(backend_key, verb): (served, detail)}``.
+_PYEGR_VERDICTS: dict[tuple[str, str], tuple[bool, str]] = {}
+def _verb_served(backend: str, verb: str) -> tuple[bool, str]:
+    """Is ``verb`` served by ``backend``? The Rust binary serves every verb."""
+    if backend == RUST or verb not in VERB_PROBES:
+        return True, ""
+    key = (backend_key(backend), verb)
+    cached = _PYEGR_VERDICTS.get(key)
+    if cached is None:
+        try:
+            cached = probe_verb(verb)
+        except TimeoutError as exc:
+            raise EgrTimeoutError(command=exc.args[0], timeout=exc.args[1]) from None
+        _PYEGR_VERDICTS[key] = cached
+    return cached
 
 
-def _run_probe(binary: Path, args: list[str], timeout: float = 30.0) -> str:
-    """Run a cheap probe (help text / control op) and return combined output."""
-    command = [str(binary), *args]
-    try:
-        proc = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            shell=False,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise EgrTimeoutError(command=command, timeout=timeout) from None
-    return f"{proc.stdout}\n{proc.stderr}"
-
-
-def _probe_quick_judge(binary: Path) -> str | None:
-    """``quick`` exists AND carries ``--judge``: one probe, two facts.
-
-    Chosen because ``quick`` is the verb this wrapper newly exposes and
-    ``--judge`` is the flag it newly forwards; a binary with ``quick`` but no
-    ``--judge`` would accept the tool call and silently rank with a different
-    stage-2 than the docstring promises. ``--help`` costs no model load and no
-    index read, so it is safe to run once per binary.
-    """
-    text = _run_probe(binary, ["quick", "--help"])
-    if "--judge" not in text:
-        if "quick" in text and "Usage:" in text:
-            return "`quick` exists but has no `--judge` flag"
-        return "no `quick` subcommand (this build predates index-free search)"
-    return None
-
-
-def _probe_fleet(binary: Path) -> str | None:
-    """``status --fleet --json`` must exist and emit a parseable fleet object.
-
-    A control op on the daemon's listener thread: no model load, no queue wait.
-    Parsing the envelope (rather than grepping help text) also catches a build
-    whose fleet JSON is malformed, which is what an agent's daemon view depends
-    on.
-    """
-    text = _run_probe(binary, ["--quiet", "--json", "status", "--fleet"])
-    if "--fleet" in text and "unexpected argument" in text:
-        return "no `status --fleet` flag (cannot list daemons)"
-    try:
-        parsed = json.loads(text.strip())
-    except json.JSONDecodeError:
-        return "`status --fleet --json` did not emit parseable JSON"
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("fleet"), list):
-        return "`status --fleet --json` did not emit a `fleet` array"
-    return None
+def ensure_verb_supported(backend: str, verb: str) -> None:
+    """Raise one named error when this backend cannot run ``verb``."""
+    served, detail = _verb_served(backend, verb)
+    if served:
+        return
+    alternative = RUST if backend == PYEGR else PYEGR
+    raise EgrError(
+        f"`{verb}` is not available on the {backend} backend: {detail}\n"
+        f"fix: run `{verb}` on the {alternative} backend "
+        f"({BACKEND_ENV}={alternative})"
+    )
 
 
 def check_capabilities(version: str | None = None) -> list[str]:
-    """Probe the resolved binary for the capabilities this wrapper exposes.
+    """Probe the resolved backend for the verbs this wrapper exposes.
 
-    Returns the list of human-readable gaps (empty means all present), and
-    caches the verdict per binary path. Probes: ``quick --help`` (verb +
-    ``--judge``) and ``status --fleet --json`` (fleet envelope).
+    Returns human-readable gaps (empty means all present), cached per backend
+    identity. Rust: ``quick --help`` (verb + ``--judge``) and ``status --fleet
+    --json`` (fleet envelope). pyegr: one bounded behavioural probe per verb in
+    :data:`VERBS`, because argv presence is not implementation.
 
     Why probe rather than compare versions: ``egr --version`` reports ``0.7.0``
     for a codebase ten milestones newer, and a genuinely old installed 0.7.0
@@ -414,34 +433,47 @@ def check_capabilities(version: str | None = None) -> list[str]:
     version comparison cannot answer "does this binary have the flag"; running
     the binary can.
     """
-    binary = resolve_binary()
-    key = str(binary)
+    backend = resolve_backend()
+    key = backend_key(backend)
     cached = _CAPABILITY_VERDICTS.get(key)
     if cached is not None:
         return cached
     missing: list[str] = []
-    for probe in (_probe_quick_judge, _probe_fleet):
-        gap = probe(binary)
-        if gap:
-            missing.append(gap)
+    try:
+        if backend == RUST:
+            binary = str(resolve_binary())
+            for probe in (probe_quick_judge, probe_fleet):
+                gap = probe(binary)
+                if gap:
+                    missing.append(gap)
+        else:
+            for verb in VERBS:
+                served, detail = _verb_served(backend, verb)
+                if not served:
+                    missing.append(f"`{verb}`: {detail}")
+    except TimeoutError as exc:
+        raise EgrTimeoutError(command=exc.args[0], timeout=exc.args[1]) from None
     _CAPABILITY_VERDICTS[key] = missing
     return missing
 
 
-def ensure_version_ok() -> str:
-    """Probe ``egr --version`` once per binary; enforce the coarse floor.
+def ensure_version_ok(explicit_backend: str | None = None) -> str:
+    """Probe ``<backend> --version`` once; enforce the coarse floor.
 
-    Returns the version text (e.g. ``egr 0.7.0``). Below the floor: prints a
+    Returns the version text (e.g. ``egr 0.9.1``). Below the floor: prints a
     one-line ERROR to stderr and raises :class:`EgrVersionError` on this and
-    every subsequent call through the same binary.
+    every subsequent call through the same backend.
 
     A probe failure (missing/timeout/nonzero-exit binary) is NOT cached.
     """
-    binary = resolve_binary()
-    key = str(binary)
+    backend = resolve_backend(explicit_backend)
+    key = backend_key(backend)
     cached = _VERSION_VERDICTS.get(key)
     if cached is None:
-        version = probe_version(binary)
+        version = probe_version(
+            backend_command(backend),
+            env=child_env(backend) if backend == PYEGR else None,
+        )
         problem = check_version(version)
         _VERSION_VERDICTS[key] = (version, problem)
         if problem:
@@ -454,10 +486,17 @@ def ensure_version_ok() -> str:
 
 def ensure_capabilities_ok() -> str:
     """Version floor first, then the capability probe. Returns the version."""
-    version = ensure_version_ok()
+    backend = resolve_backend()
+    version = ensure_version_ok(backend)
     missing = check_capabilities(version)
     if missing:
-        raise EgrCapabilityError(missing=missing, version=version)
+        if backend == RUST:
+            raise EgrCapabilityError(missing=missing, version=version)
+        raise EgrError(
+            f"the {backend} backend ({version}) does not serve: "
+            f"{'; '.join(missing)}\nfix: run those verbs on the rust backend "
+            f"({BACKEND_ENV}=rust), or use a checkout with the lane merged"
+        )
     return version
 
 
@@ -530,21 +569,31 @@ def quick_timeout_from_env(default: float = DEFAULT_QUICK_TIMEOUT_SECONDS) -> fl
 
 
 class EgrClient:
-    """Subprocess wrapper around one ``egr`` binary at a fixed root.
+    """Subprocess wrapper around one egr front end at a fixed root.
 
     Instances are immutable after ``__init__``; the MCP layer constructs one at
     startup and injects it into every tool call, and tests construct their own.
+    ``backend`` pins the front end; ``None`` resolves per call so
+    ``EGR_MCP_BACKEND``/``EGR_BIN`` can change between calls.
     """
 
-    def __init__(self, root: str | Path | None = None) -> None:
+    def __init__(
+        self, root: str | Path | None = None, backend: str | None = None
+    ) -> None:
         self.root = (
             str(Path(root).expanduser().resolve())
             if root is not None
             else str(Path.cwd().resolve())
         )
+        # Validate an explicit pin now, so a typo fails at construction.
+        self.backend = None if backend is None else resolve_backend(backend)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return f"EgrClient(root={self.root!r})"
+        return f"EgrClient(root={self.root!r}, backend={self.backend!r})"
+
+    def _backend(self) -> str:
+        """Resolve the backend for this call (a pinned value wins)."""
+        return resolve_backend(self.backend)
 
     # ------------------------------------------------------------------
     # Core subprocess plumbing
@@ -576,16 +625,19 @@ class EgrClient:
                 "run_egr expects a list of str arguments, got "
                 f"{args!r}"
             )
-        ensure_version_ok()
-        binary = resolve_binary()
-        command = [str(binary), "--quiet", "--json"]
+        backend = self._backend()
+        verb = args[0] if args else ""
+        # A verb this backend cannot run is named before spawning, so the agent
+        # gets one actionable error instead of a traceback from below.
+        ensure_verb_supported(backend, verb)
+        ensure_version_ok(backend)
+        command = [*backend_command(backend), "--quiet", "--json"]
         if pass_root:
             effective_root = self.root if root is None else root
             if effective_root:
                 command += ["--root", effective_root]
         command += args
-        env = os.environ.copy()
-        env["EGR_QUIET"] = "1"  # belt-and-braces alongside --quiet
+        env = child_env(backend)  # EGR_QUIET plus the port's PYTHONPATH
         try:
             proc = subprocess.run(
                 command,
@@ -601,8 +653,8 @@ class EgrClient:
             raise EgrTimeoutError(command=command, timeout=timeout) from None
         except FileNotFoundError as exc:
             raise EgrBinaryMissingError(
-                f"egr binary not found at {binary} ({exc}); "
-                "set EGR_BIN to the egr executable"
+                f"egr executable not found at {command[0]} ({exc}); "
+                "set EGR_BIN to the egr executable or EGR_MCP_BACKEND=pyegr"
             ) from exc
         stdout, stderr, rc = proc.stdout, proc.stderr, proc.returncode
         if rc != 0:
@@ -767,7 +819,7 @@ class EgrClient:
         The version is served from the one-per-binary probe cache rather than
         spawning a second process per call.
         """
-        version = ensure_version_ok()
+        version = ensure_version_ok(self._backend())
         args = ["status"]
         if fleet:
             args.append("--fleet")
@@ -803,8 +855,16 @@ class EgrClient:
         return shape_drop(raw)
 
     def binary_version(self, timeout: float = 30.0) -> str:
-        """Return ``egr --version`` output, stripped (e.g. ``egr 0.7.0``)."""
-        return probe_version(resolve_binary(), timeout=timeout)
+        """Return the selected backend's ``--version`` output, stripped."""
+        backend = self._backend()
+        try:
+            return probe_version(
+                backend_command(backend),
+                timeout=timeout,
+                env=child_env(backend) if backend == PYEGR else None,
+            )
+        except TimeoutError as exc:
+            raise EgrTimeoutError(command=exc.args[0], timeout=exc.args[1]) from None
 
     # ------------------------------------------------------------------
     # Diagnostic / introspection helpers
@@ -812,8 +872,10 @@ class EgrClient:
 
     def describe_startup(self) -> str:
         """One-line startup summary for the server's stderr log."""
+        backend = self._backend()
         return (
-            f"egr-mcp: binary={resolve_binary()} default_root={self.root} "
+            f"egr-mcp: backend={backend} command={backend_command(backend)[0]} "
+            f"default_root={self.root} "
             f"index_timeout={rendered_seconds(index_timeout_from_env())}s "
             f"quick_timeout={rendered_seconds(quick_timeout_from_env())}s"
         )

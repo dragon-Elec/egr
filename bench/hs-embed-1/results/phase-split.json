@@ -1,0 +1,7 @@
+{
+ "shape": "128 x 1800-char CoREB chunks, identical text for both models, median of 3",
+ "hs-embed-1": {"tokenise_ms_per_chunk": 0.79, "run_ms_per_chunk": 154.12, "total_ms_per_chunk": 154.91},
+ "f2llm-80m-q8": {"tokenise_ms_per_chunk": 0.53, "run_ms_per_chunk": 143.19, "total_ms_per_chunk": 143.72},
+ "note": "tokenisation is under 1% of the cost; the forward dominates and scales with token count, not parameter count",
+ "session": {"intra_op_num_threads": 6, "inter_op_num_threads": 1, "graph_optimization_level": "ORT_ENABLE_ALL", "cpu_mem_arena": true}
+}

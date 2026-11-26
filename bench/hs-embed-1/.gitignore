@@ -1,0 +1,4 @@
+# Derived from the CoREB parquets by prep_coreb.py (4.2 MB); regenerate, do not commit.
+coreb_v2603.json
+# Cached model output (docs + queries, 4.4 MB); regenerate with run_coreb.py --save-vecs.
+results/*.npz

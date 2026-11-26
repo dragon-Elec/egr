@@ -1,0 +1,34 @@
+{
+ "model": "f2llm",
+ "load_ms": 459,
+ "rss_after_load_mb": 245.0,
+ "chunk_140_200": {
+  "n": 192,
+  "mean_tok": 169.8,
+  "batches": 6,
+  "wall_s": 8.648,
+  "tokens_per_s": 3770.3,
+  "ms_per_chunk": 45.04,
+  "chunks_per_s": 22.2
+ },
+ "tokenise_ms_per_chunk": 0.488,
+ "query_20_40": {
+  "n": 11,
+  "mean_tok": 34.0,
+  "batches": 1,
+  "wall_s": 0.047,
+  "tokens_per_s": 7952.1,
+  "ms_per_chunk": 4.28,
+  "chunks_per_s": 233.89
+ },
+ "doc_700_850": {
+  "n": 32,
+  "mean_tok": 777.3,
+  "batches": 31,
+  "wall_s": 8.349,
+  "tokens_per_s": 2979.3,
+  "ms_per_chunk": 260.91,
+  "chunks_per_s": 3.83
+ },
+ "peak_rss_mb": 1055.9
+}

@@ -3,6 +3,10 @@ name = "egr-gpu"
 version = "0.9.1"
 edition = "2024"
 publish = false
+# Bins are declared, not discovered: `src/bin/f2llm_bench.rs` is a bench
+# harness and must not become an implicit third artifact of a package whose
+# artifacts are load-bearing (the daemon and, in future, whatever else).
+autobins = false
 
 # The daemon, declared rather than discovered: this package is a LIBRARY that
 # the front end used to link (`install`, `check_burn`) and now a BINARY that owns
@@ -11,6 +15,13 @@ publish = false
 [[bin]]
 name = "egr-gpu"
 path = "src/main.rs"
+
+# The bench harness: `f2llm-bench gates` / `f2llm-bench bench --arm burn|ort`.
+# Separate binary on purpose — the daemon must not carry a bench mode, and the
+# harness must not be reachable from any shipped argv path.
+[[bin]]
+name = "f2llm-bench"
+path = "src/bin/f2llm_bench.rs"
 
 [dependencies]
 egr-core = { path = "../egr-core" }

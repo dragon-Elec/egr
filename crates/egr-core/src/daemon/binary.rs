@@ -16,6 +16,10 @@ use std::path::PathBuf;
 /// The binary's name, without `EXE_SUFFIX`.
 pub const BIN_NAME: &str = "egr-gpu";
 
+/// How far up from this executable to look for the sibling binary. Unit tests
+/// sit five levels below the profile dir (`build/<crate>/<hash>/out/<bin>`).
+const ANCESTOR_DEPTH: usize = 6;
+
 /// Override for packagers and tests that place the binary elsewhere.
 pub const ENV_BIN: &str = "EGR_GPU_BIN";
 
@@ -72,21 +76,25 @@ pub fn path_fallback() -> Result<PathBuf> {
     sibling_or_err()
 }
 
-/// Resolution order for both: the sibling of this executable, then the profile
-/// directory one level up.
+/// Resolution order for both: the sibling of this executable, then each ancestor
+/// directory up to the cargo profile root.
 ///
-/// The two cover cargo's layouts: a shipped/release binary sits beside
-/// `egr-gpu`, while an integration or unit TEST binary sits in
-/// `target/<profile>/deps/`, one level below the binary it drives. A test lane
-/// therefore needs `egr-gpu` built in the same profile (`cargo build -p egr-gpu
-/// --profile <p>`), or `EGR_GPU_BIN` pointed at one.
+/// The walk covers every layout cargo produces: a shipped or release binary sits
+/// beside `egr-gpu`; an integration test sits in `target/<profile>/deps/`; and a
+/// UNIT test sits in `target/<profile>/build/<crate>/<hash>/out/`, five levels
+/// below the profile dir. The first two are one and two hops from the profile
+/// root, the third is five, so the bound is 6 — deeper than any cargo layout and
+/// still finite, because an unbounded walk to `/` would find some unrelated
+/// `egr-gpu` on a dev box and run it.
 fn sibling_or_err() -> Result<PathBuf> {
     let exe = std::env::current_exe().context("resolve this binary's path")?;
-    let dir = exe
-        .parent()
-        .with_context(|| format!("{} has no parent directory", exe.display()))?;
     let name = format!("{BIN_NAME}{}", std::env::consts::EXE_SUFFIX);
-    let candidates = [dir.join(&name), dir.join("..").join(&name)];
+    let candidates: Vec<PathBuf> = exe
+        .ancestors()
+        .skip(1)
+        .take(ANCESTOR_DEPTH)
+        .map(|dir| dir.join(&name))
+        .collect();
     if let Some(found) = candidates.iter().find(|p| p.is_file()) {
         return Ok(found.clone());
     }

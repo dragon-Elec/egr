@@ -29,7 +29,7 @@ So: no leak, no ratchet, no growth with query depth. **Seven daemons is 6.6 GB.*
 
 ## 1. Defect A — orphan daemons are invisible and un-reaped
 
-`tests/serve.rs` and `tests/gpu_refusal.rs` spawn real daemons on **private
+`tests/serve/` and `tests/gpu_refusal.rs` spawn real daemons on **private
 sockets** (each sets its own `XDG_RUNTIME_DIR`). `gpu_refusal` starts one with
 `--infer-runtime burn`, i.e. ~880 MB of VRAM.
 

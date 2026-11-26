@@ -186,18 +186,32 @@ impl Drop for DaemonGuard {
     }
 }
 
-/// Reap every `<sub>/egr/daemon.sock` under `root`, one level deep — the shape
-/// the `serve` test modules build (a test's `rt` and `rt2`). Kills first, unlinks
-/// after, and never fails the test: cleanup runs during unwind too.
+/// Reap every daemon node under `root`, one level deep — both shapes the tests
+/// build: `<sub>/egr/daemon.sock` (a test's `rt` and `rt2`) and an explicit
+/// `--socket <sub>/<name>.sock` (the fleet fixtures). Kills first, unlinks after,
+/// and never fails the test: cleanup runs during unwind too.
 pub fn reap_sockets_under(root: &Path) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
-        let sock = entry.path().join("egr").join("daemon.sock");
+        let dir = entry.path();
+        let sock = dir.join("egr").join("daemon.sock");
         if sock.exists() {
             // Constructing the guard is what kills it: Drop does the work.
             drop(DaemonGuard::attach(&sock));
+        }
+        // Fleet daemons are started with an explicit `--socket <dir>/name.sock`
+        // and never `bind()` the `egr/daemon.sock` path. Measured 2026-11-26:
+        // three such daemons outlived their test until `--idle` expired.
+        let Ok(files) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let path = file.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("sock") && path.exists() {
+                drop(DaemonGuard::attach(&path));
+            }
         }
     }
 }
@@ -315,6 +329,19 @@ impl Sandbox {
     pub fn cmd_no_daemon(&self) -> Command {
         let mut c = self.cmd();
         c.env("EGR_NO_DAEMON", "1");
+        c
+    }
+
+    /// For fleet tests: no pinned `EGR_SOCKET`.
+    ///
+    /// `serve --stop --all` decides its own targets and refuses a pinned socket
+    /// (`--stop --all` plus `--socket` is a usage error), so a fleet sweep must
+    /// run with the ambient socket removed. Isolation is unchanged:
+    /// `XDG_RUNTIME_DIR` still points inside the sandbox, and the fleet daemons
+    /// carry explicit `--socket` paths under the test's own fleet dir.
+    pub fn cmd_fleet(&self) -> Command {
+        let mut c = self.cmd();
+        c.env_remove("EGR_SOCKET");
         c
     }
 }

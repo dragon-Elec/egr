@@ -37,7 +37,7 @@ fn tmp(tag: &str) -> Env {
 /// One `egr` invocation with the fleet scan pinned at this test's dir.
 fn egr(env: &Env, args: &[&str]) -> Output {
     env.sb
-        .cmd()
+        .cmd_fleet()
         .args(["--embedder", "stub"])
         .args(args)
         .env("EGR_EMBEDDER", "stub")

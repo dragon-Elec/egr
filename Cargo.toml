@@ -22,12 +22,12 @@ egr-core = { path = "crates/egr-core" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 
-# tests/serve.rs needs to rewrite index.db directly (the migration test strips
+# tests/serve/identity.rs rewrites index.db directly (the migration test strips
 # the `ceremony` column to reproduce a pre-0.8.0 database); the same crate the
 # binary uses, no new dependency.
 [dev-dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
-# tests/serve.rs compares the hash the daemon answered against the local file
+# tests/serve/parity.rs compares the hash the daemon answered against the local file
 # (the artifact-integrity contract), so the test needs the same hasher.
 blake3 = "1"
 

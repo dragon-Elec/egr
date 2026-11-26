@@ -285,3 +285,53 @@ fn a_daemon_that_holds_no_gpu_reports_zero_not_null() {
     );
     drop(guard);
 }
+
+/// The fleet fixtures start daemons on explicit `<dir>/fleet/*.sock` paths, not
+/// the `<rt>/egr/daemon.sock` shape. Dropping a sandbox while one is live must
+/// reap it too — measured 2026-11-26: three such daemons outlived their test
+/// until `--idle` expired, the exact orphan this module exists for.
+#[test]
+fn a_sandbox_reaps_a_daemon_on_an_explicit_fleet_socket() {
+    let w = world("reap-fleet");
+    let fleet = w.dir.join("fleet");
+    std::fs::create_dir_all(&fleet).expect("create fleet dir");
+    let sock = fleet.join("a.sock");
+    let out = w
+        .cmd_fleet()
+        .args([
+            "--embedder",
+            "stub",
+            "serve",
+            "--detach",
+            "--idle",
+            "30",
+            "--socket",
+        ])
+        .arg(&sock)
+        .output()
+        .expect("spawn serve --detach");
+    assert!(
+        out.status.success(),
+        "serve --detach failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    wait_for("the fleet daemon to bind", || sock.exists());
+
+    let status = w
+        .cmd()
+        .args(["status", "--json"])
+        .env("EGR_SOCKET", &sock)
+        .output()
+        .expect("spawn status");
+    let body = String::from_utf8_lossy(&status.stdout).to_string();
+    let pid = field_u64(&body, "pid").expect("status must report the pid") as u32;
+    assert!(proc_exists(pid), "the daemon must be running first");
+
+    // Dropping the sandbox is the cleanup; no `serve --stop` is involved.
+    drop(w);
+    assert!(
+        !proc_exists(pid),
+        "pid {pid} survived the sandbox: an explicit fleet socket must be reaped too"
+    );
+    assert!(!sock.exists(), "the node must be unlinked: {}", sock.display());
+}

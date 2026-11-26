@@ -463,7 +463,10 @@ pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
 /// `timings_ms` rather than merely claimed.
 struct DaemonJudge {
     remote: crate::remote::RemoteScorer,
-    name: &'static str,
+    /// Artifact identity (`hs-rerank-1:<blake3>:<blake3>`), the same string the
+    /// in-process `CrossEncoder` reports. The registry name alone lost which
+    /// weights judged, and a model swap is gated on exactly that identity.
+    model_id: String,
     truncated: Truncated,
     daemon_ms: u64,
     /// The token limit THIS client resolved, carried so the `Truncated` record
@@ -474,7 +477,7 @@ struct DaemonJudge {
 
 impl Scorer for DaemonJudge {
     fn name(&self) -> &str {
-        self.name
+        &self.model_id
     }
     fn source(&self) -> &'static str {
         // A logit decided the order, exactly as in-process: the transport must
@@ -536,7 +539,8 @@ impl Scorer for DaemonJudge {
 /// no burn is linked into the front end.
 struct OneshotJudge {
     remote: crate::remote::OneshotScorer,
-    name: &'static str,
+    /// Artifact identity, for the same reason as [`DaemonJudge::model_id`].
+    model_id: String,
     truncated: Truncated,
     /// The token limit THIS client resolved; see `DaemonJudge::limit`.
     limit: usize,
@@ -544,7 +548,7 @@ struct OneshotJudge {
 
 impl Scorer for OneshotJudge {
     fn name(&self) -> &str {
-        self.name
+        &self.model_id
     }
     fn source(&self) -> &'static str {
         // A logit decided the order, exactly as over the daemon: the transport
@@ -629,7 +633,7 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
                         ));
                         return Ok(Box::new(DaemonJudge {
                             remote,
-                            name: spec.name,
+                            model_id,
                             truncated: Truncated::default(),
                             daemon_ms: 0,
                             limit,
@@ -689,7 +693,7 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
             ));
             Ok(Box::new(OneshotJudge {
                 remote,
-                name: spec.name,
+                model_id,
                 truncated: Truncated::default(),
                 limit,
             }))

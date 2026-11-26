@@ -672,7 +672,7 @@ mod tests {
     #[ignore = "requires models/f2llm80/model.safetensors (160 MB)"]
     fn burn_matches_the_f32_reference() {
         let spec = crate::models::registry::by_cli_name("f2llm").expect("f2llm");
-        let golden_path = std::path::Path::new(egr_core::REPO_ROOT)
+        let golden_path = egr_core::repo_root()
             .join("bench/f2llm-burn/f2llm-f32-ref.json");
         let raw = std::fs::read_to_string(&golden_path)
             .unwrap_or_else(|e| panic!("read {}: {e}", golden_path.display()));

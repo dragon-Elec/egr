@@ -358,7 +358,7 @@ fn pick_moves_the_fixture_queries_as_banked() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
     let _env = crate::testlock::env_shared();
-    let root = std::path::Path::new(env!("EGR_REPO_ROOT"));
+    let root = crate::repo_root();
     let corpus = root.join("probe/corpus");
     let hs1 = root.join("models/hs-rerank-1/model.onnx");
     if !corpus.is_dir() || !hs1.is_file() {

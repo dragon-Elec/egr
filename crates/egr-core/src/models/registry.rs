@@ -123,7 +123,7 @@ impl ModelSpec {
                 return dir.into();
             }
         }
-        Path::new(env!("EGR_REPO_ROOT")).join(self.default_dir)
+        crate::repo_root().join(self.default_dir)
     }
 
     pub fn tokenizer_path(&self, dir: &Path) -> PathBuf {

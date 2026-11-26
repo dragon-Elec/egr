@@ -689,6 +689,11 @@ mod tests {
     /// pins that no identity can creep back in.
     #[test]
     fn one_socket_name_for_every_model_and_runtime() {
+        // `resolve(None)` CREATES $XDG_RUNTIME_DIR/egr, so the default path is
+        // only safe to exercise under a private runtime (testlock docs: the
+        // developer's socket is not a test fixture).
+        let _env = crate::testlock::env();
+        let rt = crate::testlock::PrivateRuntime::install("infer-socket-name");
         let a = crate::daemon::socket::default_name();
         let b = crate::daemon::socket::default_name();
         assert_eq!(a, b);
@@ -698,6 +703,11 @@ mod tests {
         let resolved = crate::daemon::socket::resolve(None);
         if let Ok(p) = resolved {
             assert_eq!(p.file_name().and_then(|s| s.to_str()), Some("daemon.sock"));
+            assert!(
+                p.starts_with(rt.dir()),
+                "the default path must be the private runtime's: {}",
+                p.display()
+            );
         }
     }
 

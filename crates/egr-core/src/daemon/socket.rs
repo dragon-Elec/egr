@@ -250,6 +250,11 @@ mod tests {
     /// `socket_key` defect). A model id must not be able to move the path.
     #[test]
     fn one_socket_name_for_every_model_and_runtime() {
+        // The private runtime is what keeps `resolve(None)` off the developer's
+        // socket: the old body called it directly and then REMOVED the parent
+        // directory, which on a real box is $XDG_RUNTIME_DIR/egr.
+        let _env = crate::testlock::env();
+        let rt = crate::testlock::PrivateRuntime::install("socket-name");
         assert_eq!(default_name(), "daemon.sock");
         // `resolve` takes no model id at all, so two different models cannot
         // disagree about the path even in principle.
@@ -257,9 +262,11 @@ mod tests {
         let b = resolve(None).unwrap();
         assert_eq!(a, b, "resolution must be deterministic");
         assert_eq!(a.file_name().unwrap().to_str().unwrap(), "daemon.sock");
-        if let Some(dir) = a.parent() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
+        assert!(
+            a.starts_with(rt.dir()),
+            "resolution must follow XDG_RUNTIME_DIR, which the private runtime owns: {}",
+            a.display()
+        );
     }
 
     /// An explicit `--socket` still wins outright and is used verbatim — this is

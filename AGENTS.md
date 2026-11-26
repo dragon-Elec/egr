@@ -334,6 +334,16 @@ Target: **Python 3.12**, and it is the bare minimum, not a target to grow into.
   against the Rust binary while it exists: `tests/test_*_parity.py`, with a
   committed golden fixture so the suite runs without the binary, plus a live run
   when `$EGR_BIN` is set.
+- **A Python harness is the most likely thing to OOM this box.** Both OOMs in this
+  project were Python, and neither was the interpreter: a probe killed twice at 3.9 and
+  4.08 GB anon, and another where a 60k-char minified chunk made a 28-row padded batch
+  request a 28.6 GB attention arena. Rules for any harness a lane writes: per-file loops
+  rather than a whole corpus in a list; bucket by length instead of padding to the longest
+  row; cap `rows x max_len^2` BEFORE the forward (ORT sizes its arena from the padded
+  shape); free batches between pages; `free -m` before a loop over thousands of documents.
+  Reference: `pyegr quick` peaks at 275 MB for a 1.4 MB tree and that is the walked text.
+  A harness over ~1.5 GB is doing one of those four things.
+
 - **No `print` in library code.** Output goes through the one renderer; debug
   goes to stderr and is silenced by `--quiet`.
 - **Extension strategy: pure Python, then C, then nothing.** CPython's native

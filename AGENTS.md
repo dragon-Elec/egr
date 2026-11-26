@@ -33,11 +33,12 @@ What Rust keeps, and nothing else: model load and forward passes (ort, burn,
 cubecl), the daemon that holds them, the wire protocol, and — only if measured
 necessary — a vector-scan kernel exposed through PyO3.
 
-Models come from a **registry** (`src/models/registry.rs`) with two independent
-axes: which model (`f2llm-80m-q8` default, `gemma-2-q8` quality) and which
-runtime (`ort`, or `burn` behind a Cargo feature). Adding a model is one table
-entry. The runtime is deliberately **not** part of `model_id`, but it **is** part
-of the socket key — see constraint 1.
+Models come from a **registry** (`crates/egr-core/src/models/registry.rs`) with
+two independent axes: which model (`f2llm-80m-q8` default, `gemma-2-q8` quality)
+and which runtime (`ort`, or `burn`, which is a plain dependency of `egr-gpu` now,
+not a feature). Adding a model is one table entry. The runtime is deliberately
+**not** part of `model_id` and no longer part of the socket path either; the
+residency key `(model_id, runtime)` is what keeps runtimes apart — see constraint 1.
 
 ## Writing for Ray
 
@@ -88,17 +89,18 @@ Violating these is a design regression, not a trade-off. Each has a reason in
    - **`EADDRINUSE` alone is not the whole mutex.** `ECONNREFUSED` is also the
      answer inside a starter's `bind()→listen()` window, so a refused node
      younger than 2 s is presumed STARTING and never unlinked
-     (`src/daemon/stale.rs` is the single verdict shared by `bind()` and
-     `stop()`). A daemon that loses its node to an unlink anyway logs loudly and
-     self-exits rather than squatting.
-   - **Every socket-path computation needs the runtime suffix.**
-     `infer::socket_key(model_id, runtime)` exists so a burn client cannot attach
-     to a live ort daemon and write ort vectors into a burn index. Call sites:
-     `remote/lifecycle.rs:66` and `daemon/mod.rs:217` have it; `status_json`,
-     `stop` and `detach` do **not** — and `detach` handing an unsuffixed path as
-     an explicit `--socket` makes the child bind the ORT-named socket while
-     serving burn vectors. Known open defect; do not add a fourth site without
-     the suffix.
+     (`crates/egr-core/src/daemon/stale.rs` is the single verdict shared by
+     `bind()` and `stop()`). A daemon that loses its node to an unlink anyway
+     logs loudly and self-exits rather than squatting.
+   - **One socket serves every model and runtime; the guard is the residency
+     key, not the path.** Before 2026-11-20 each model got its own socket name
+     (`infer::socket_key`) so a burn client could not write into an ort index.
+     That function is **deleted**: the daemon is multi-model and the socket is
+     one fixed name per process (`crates/egr-core/src/daemon/socket.rs`). What
+     keeps runtimes apart is the resident key `(model_id, runtime)` plus the
+     request's `model_id`, so a mismatched attach is refused by name and never
+     silently served (`daemon/residents.rs:197`). Do not reintroduce a per-model
+     path; the old defect was five call sites disagreeing about the name.
    Scheduling defaults, measured on 6 cores: **one session, one serial queue, all
    cores per call**. Concurrency is *anti*-optimization here — two simultaneous
    queries measured **0.76×** throughput and +131 MB RSS; batching separate
@@ -397,21 +399,22 @@ Two rules follow:
   Split at a natural
   seam, one file per commit, public API unchanged (`pub use` re-exports). A test
   edit during a pure split means the seam is wrong. **No file is currently over
-  cap.** `src/main.rs` was split again on 2026-11-24: the clap surface (`Cli`,
-  `Cmd`) moved verbatim to `src/cli.rs` (14,321 B), leaving dispatch at
-  23,074 B (it grew back with T5's subcommand — still 12.7 KB under the cap). Watch-list:
-  `src/quick/tests.rs` ~32 KB — put new quick tests in a new file under
-  `src/quick/`, not appended; `daemon/server.rs`, `proto.rs`,
-  `infer/gemma2_rt.rs` all ~33 KB.
+  cap**, measured 2026-11-26: the nearest are
+  `crates/egr-core/src/daemon/worker.rs` 35,751 B,
+  `crates/egr-proto/src/lib.rs` 35,606 B and
+  `crates/egr-core/src/quick/mod.rs` 35,072 B. Watch-list:
+  `crates/egr-core/src/quick/tests.rs` 33,559 B — put new quick tests in a NEW
+  file under `crates/egr-core/src/quick/`; `crates/egr-gpu/src/gemma2_rt.rs`
+  32,967 B.
 - **Zero build warnings.** A new warning is a bug.
 - **No new dependencies without justification** in the commit message. Direct
   deps today: clap, rusqlite (bundled SQLite + FTS5), memmap2, serde, blake3,
-  sha2, anyhow, ort, ndarray, tokenizers, ignore, toml, plus optional burn /
-  burn-wgpu / cubecl / cubecl-environment / cubecl-wgpu (all four GPU-line
+  sha2, anyhow, ort, ndarray, tokenizers, ignore, toml, plus — in `egr-gpu` only —
+  burn, burn-wgpu, cubecl, cubecl-environment, cubecl-wgpu (all four GPU-line
   crates are already in the tree at pinned versions; `cubecl-wgpu` is named
   only so `infer::gpu` can reach the wgpu cubecl links — no new compile unit,
   no second copy). `serde_json` arrives **transitively** through burn and is not used
-  by egr's own code — the wire format and `src/infer/safetensors.rs` are
+  by egr's own code — the wire format and `crates/egr-gpu/src/safetensors.rs` are
   hand-rolled on std. Keeping that literal is a choice, not an accident.
 - **No agent builds a search index.** `egr index` pins every core for minutes
   (measured ~8 min per 4 MB) and reads as a hung process. It is an operator
@@ -489,8 +492,9 @@ env -u ORT_DYLIB_PATH cargo test --release
 statically links ORT 1.31 and misbehaves against the dynamic one. Always unset it.
 
 **The daemon is a separate binary, and tests that reach a model need it built in
-the SAME profile.** Since 2026-11-26 `egr` does not link burn: `serve` execs
-`egr-gpu`, and `quick`'s judge SPAWNS `egr-gpu serve` when no daemon answers
+the SAME profile.** Since 2026-11-26 `egr` does not link burn: `serve` and
+`--check-burn` exec `egr-gpu` (argv forwarded, same process replaced), and
+`quick`'s judge SPAWNS `egr-gpu serve` when no daemon answers
 (falling back to `egr-gpu --oneshot` only when that spawn cannot happen). A test
 that drives `quick::run` therefore needs `target/<profile>/egr-gpu` beside the
 test binary (the resolver looks in `deps/../`), so run
@@ -503,42 +507,25 @@ backend and pins all six cores for minutes. It is the model gate, not a unit tes
 
 ## Layout
 
+Five crates plus the thin root package `egr` (split landed 2026-11-26):
+
 ```
-src/main.rs        dispatch (argv -> command)           [23.0 KB]
-src/cli.rs         the clap surface: Cli + Cmd enum    [14.3 KB]
-src/config.rs      three-tier settings (file/env/flag)
-src/chunker.rs     text -> chunks (line-aligned, char-capped, overlap knobs)
-src/ceremony.rs    the ONE definition of query/document input text
-src/embedder.rs    Embedder trait + backend selection
-src/judge.rs       hs1 cross-encoder scorer + pair ceremony (`Kind::Judge`)
-src/freshness.rs   per-hit stale verdicts (fresh/changed/deleted/unknown)
-src/snippet.rs     verbatim `quote` + `locator` (term/occurrence/preview)
-src/limits.rs      token/attention budgets and truncation refusal shapes
-src/models/        model registry (one entry per model, runtime orthogonal;
-                   `Role::Embedder` vs `Role::Scorer` — judges open_scorer)
-src/infer/         runtime impls: ort_rt, burn_rt, gemma2_rt, gemma2_seam,
-                   gemma2_rope (RoPE tables, grown to use), burn_device,
-                   safetensors (hand-rolled), numerics (gate)
-src/store/         SQLite + FTS5 + EGR2 vector file + embedding cache
-src/search.rs      vector scan, BM25 leg, weighted RRF fusion
-src/quick/         `quick`: census, walk, potion static leg, transient FTS5,
-                   route, union, rerank, per-file cap, render; route/ = the
-                   depth-routing tests; locator.rs = per-token MaxSim loader
-                   (hand-rolled protobuf walk, u8 table, default OFF);
-                   rerank.rs = the judge stage; slice.rs = the rerank unit
-                   (`slice_words`) and the vector helpers; lex_state_tests.rs
-                   = the lexical-leg reporting states
-src/backend.rs     search/index backend choice: daemon (remote) or in-process
-src/remote/        daemon client: identity without a load, connect/spawn, fallback
-src/proto.rs       wire format: length-prefixed JSON + small hand-rolled parser
-src/daemon/        `serve`: socket, bind/accept, stale gate, serial embed worker
-src/commands/      one module per subcommand
-src/bin/           opt-in bench binaries (`--features bench-tools`)
-egr-mcp/           Python MCP wrapper (FastMCP over stdio)
-probe/             model gate: corpus (42 files) + queries.tsv + run.sh
-models/            gitignored weights; SHA256SUMS is tracked
-bench/             durable artifacts; depth-gate/ + window-locator-hs1/ hold
-                   the 2026-11-19→20 slicing/depth evidence and pre-regs
+src/main.rs            root package `egr`: dispatch (argv -> command), 19,281 B
+src/cli.rs             ... and its clap surface: Cli + Cmd enum, 9,605 B
+crates/egr-proto/      wire types + frame codec (`lib.rs`, `rows.rs`); anyhow only
+crates/egr-core/       chunker, ceremony, store (`store/`), search, quick
+                       (`quick/`), commands (`commands/`), daemon supervisor and
+                       client (`daemon/`, `remote/`), model registry, ort runtime
+                       (`infer/ort_rt.rs`), embedders, judge, limits, freshness
+crates/egr-gpu/        LIB + BIN. burn/cubecl: burn_rt, gemma2_rt, gemma2_rope,
+                       modernbert_scorer, safetensors, `--check-burn`; the bin
+                       is `egr-gpu` (`serve`, `--oneshot`, `--check-burn`)
+crates/egr-daemon/     EMPTY placeholder (`lib.rs` is one comment line)
+pyegr/                 Python front end, ported layer by layer
+                       (docs/MIGRATION-PYTHON.md)
+egr-mcp/               FastMCP stdio wrapper shelling out to `egr --json`
+probe/ models/ bench/  model gate, gitignored weights, banked measurements
+tests/                 the front end's integration tests
 ```
 
 ## The data model in one paragraph
@@ -792,12 +779,12 @@ here, dated.
   option ... especially for `egr quick`").** Two halves, and both are load
   bearing:
   - *The seat*: `RuntimeKind::resolved_judge` — an explicit `EGR_INFER_RUNTIME`
-    wins, else burn when `burn-vulkan` is compiled AND `infer::gpu::probe()`
+    wins, else burn when the `egr-gpu` binary is present AND `infer::gpu::probe()`
     finds a usable Vulkan adapter, else ort. The embedder seat keeps
     `resolved()` = ort, because an index's vectors are not runtime-keyed and
     that flip needs its own measurement.
-  - *The probe*: `src/infer/gpu.rs` ENUMERATES adapters through the wgpu that
-    cubecl links. It exists because cubecl's device init does
+  - *The probe*: `crates/egr-gpu/src/gpu.rs` ENUMERATES adapters through the wgpu
+    that cubecl links. It exists because cubecl's device init does
     `.expect("Unable to acquire wgpu device")` on a client worker thread — a
     machine with no ICD exits **101** with empty stdout, and `catch_unwind`
     cannot see another thread's panic (T4 §2.1). Without the probe the default
@@ -871,12 +858,13 @@ here, dated.
   Full numbers in `docs/REPORT-T1.md`.
   Method: RSS from the LISTENER pid (not the ~24 MB detach shim) and VRAM from
   the daemon's drm fdinfo (not whole-card, which includes the desktop).
-- **`src/main.rs` has room again** since the clap surface moved to `src/cli.rs`
-  (2026-11-24, `a0117a5`): **23,074 B** there (22,247 at the split, +827 with
-  T5's subcommand), 14,321 B in `cli.rs`. A new FLAG is a
-  `cli.rs` edit; a new dispatch arm is a `main.rs` edit; the command body goes in
-  `src/commands/`. `src/quick/mod.rs` is at 34,932 B (908 B of headroom) after
-  the census fix — anything new in it must go somewhere else or pay for a split.
+- **The front end is small** (2026-11-26): **19,281 B** in `src/main.rs` and
+  9,605 B in `src/cli.rs`, because the global flags moved to
+  `egr_core::flags` (shared with `egr-gpu`, which `serve` execs with this argv)
+  and every command body lives in `crates/egr-core/src/commands/`. A new FLAG is
+  a `flags.rs` edit; a new dispatch arm is a `main.rs` edit.
+  `crates/egr-core/src/quick/mod.rs` is at 35,072 B (768 B of headroom) —
+  anything new in it must go somewhere else or pay for a split.
 - **The 56-79 chunk band is UNMEASURED, and it now runs 25/28** (2026-11-23,
   `8030abd`). `plan_with` used to decide `deep` against `UNION_CAP` (threshold
   56) while the deep route selected `UNION_CAP_NL_LARGE` (cap 40), so that band
@@ -926,14 +914,14 @@ here, dated.
   lock for 18.7 s / 5.7 s / … each, and an exclusive lock for readers doubled
   the suite (50 s → 101 s, measured twice); readers can share, so they do
   (68 s, 2026-11-24, all 15 previously unguarded tests now guarded).
-- **Over the 35 KB cap:** none in `src/`. `src/main.rs` is 23,074 B and
-  `src/cli.rs` 14,321 B after the 2026-11-24 split.
-  `src/quick/mod.rs` was at 35,829 B of 35,840 (11 B of headroom) and was split
-  to 34,165 B by moving `slice_words`/`dot`/`normalize` into `src/quick/slice.rs`
-  (`e7d17b4`). `src/infer/gemma2_rt.rs` is at 32,840 B after the RoPE tables
-  moved to `gemma2_rope.rs`. Watch: `src/quick/tests.rs` (~32 KB — new quick
-  tests go in a NEW file under `src/quick/`), `daemon/server.rs`, `proto.rs`,
-  `infer/gemma2_rt.rs`.
+- **Over the 35 KB cap:** none in `src/` or `crates/` (2026-11-26). Nearest:
+  `crates/egr-core/src/daemon/worker.rs` 35,751 B,
+  `crates/egr-proto/src/lib.rs` 35,606 B, `crates/egr-core/src/quick/mod.rs`
+  35,072 B (768 B of headroom; split to 34,165 B on 2026-11-24 by moving
+  `slice_words`/`dot`/`normalize` into `crates/egr-core/src/quick/slice.rs`, and
+  grown back since). `crates/egr-gpu/src/gemma2_rt.rs` is 32,967 B. Watch:
+  `crates/egr-core/src/quick/tests.rs` 33,559 B — new quick tests go in a NEW
+  file under `crates/egr-core/src/quick/`.
 - **Known open defects: the list is CLOSED (2026-11-23).** Everything that was
   here has landed — `socket_key` (deleted outright when the daemon became
   multi-model; the socket is one name per daemon, so the runtime suffix had
@@ -997,7 +985,7 @@ here, dated.
   The swap gate is untouched (`src/store/mod.rs` not in the diff).
 - **Judge input shape: CLOSED (2026-11-20, extended 2026-11-22).** Judge is hs1
   (default); rerank unit is `slice_words(body, 110)` (now in
-  `src/quick/slice.rs`), overridable via `--rerank-slice-words` (`0` = whole
+  `crates/egr-core/src/quick/slice.rs`), overridable via `--rerank-slice-words` (`0` = whole
   chunk). Wider slices, whole-chunk, whole-file, MaxSim window picking
   (`--locator`, default OFF: pick CoREB 102/53 vs shipped 103/64), EviRerank
   packing, BM25 selection and **query-agnostic content-aware slicing** are all
@@ -1084,12 +1072,12 @@ here, dated.
   judge time on large corpora (15→40 pairs).
 - **Citations: SHIPPED (2026-11-19).** Every hit carries `quote`, `locator`,
   `stale`, `indexed_mtime`. `egr verify PATH:LINE --quote "…"` **shipped
-  2026-11-24** (`src/commands/verify.rs`): reads the cited file and answers
+  2026-11-24** (`crates/egr-core/src/commands/verify.rs`): reads the cited file and answers
   `{found, byte_offset, line, crlf, stale}`. Byte offsets, not char offsets; a
   deleted file is `found:false` + `stale:"deleted"` at exit 0 (a verification
   answer, not a failure); a citation that is not `PATH:LINE` is exit 2. Still
   open: live-file validation on the indexed `search` path.
-- **`index --dry-run`: SHIPPED (2026-11-24), `src/commands/index_dry.rs`.** It
+- **`index --dry-run`: SHIPPED (2026-11-24), `crates/egr-core/src/commands/index_dry.rs`.** It
   reports files / chunks / bytes / `cached_vectors` / `est_seconds` and writes
   nothing: no store, no vectors, no `<root>/egr/`, no model load. The walk and
   the per-file filter are SHARED with the real run (`index::indexable`), so the

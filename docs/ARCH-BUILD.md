@@ -43,9 +43,10 @@ Rules that follow from it:
 - **Dynamic ORT.** `libonnxruntime.so` is loaded at runtime. The binary drops
   from 41 MB to single-digit MB and the link stops copying the runtime in.
 - **Python owns everything that does not call a model.** No compile, no link.
-- **`sccache` for the Rust that remains.** Keyed by crate + flags + toolchain, so
-  a fresh worktree, a branch switch or a new target dir is a cache hit instead of a
-  rebuild. This is what removes the "20 minutes of anstream" class of waste.
+- **`sccache` is OFF, by decision (2026-11-26, `e8e4952`).** It wedged three
+  times in one night and cannot cache crates built with `incremental = true` —
+  exactly the dev profile. A shared `CARGO_TARGET_DIR` does the same job for
+  dependencies without a wrapper process.
 - **No LTO for development.** The `iterate` profile exists. Release builds may
   keep thin LTO; they are built once per release.
 - **Incremental compilation on** for development crates. Disk is on
@@ -59,15 +60,16 @@ Rules that follow from it:
 | `egr-proto` | that crate plus its two small dependants | seconds |
 | daemon logic (ort side) | `egr-daemon`, links ort only | tens of seconds |
 | GPU kernels or burn modules | `egr-gpu`, links burn/cubecl | minutes, rare |
-| dependency version bump | that dependency, once, then sccache holds it | minutes, once |
+| dependency version bump | that dependency, once, then the shared target dir holds it | minutes, once |
 
 ## Migration order
 
 1. **Workspace split.** `egr-proto`, `egr-daemon` (ort only), `egr-gpu` (burn
    only). No Python yet, no behaviour change; both binaries must produce today's
    output. This alone kills the feature-switch rebuild.
-2. **`sccache` + shared `CARGO_TARGET_DIR`** in every lane, so no worktree pays a
-   full dependency build. (`AGENTS.md` mandates both.)
+2. **Shared `CARGO_TARGET_DIR`** in every lane, so no worktree pays a full
+   dependency build. (Landed; `sccache` was tried and turned off — see the rule
+   above and the shared-dir caveat under "Landed".)
 3. **`lld`** as the linker, one config line.
 4. **Dynamic ORT** (`libonnxruntime.so`), dropping the static copy from the
    binary. Probes already honour `ORT_DYLIB_PATH`.
@@ -76,9 +78,10 @@ Rules that follow from it:
 Steps 1-3 are pure build work and change nothing observable. Step 4 changes
 packaging. Step 5 is the port.
 
-## Landed 2026-11-25: the five-crate split
+## Landed 2026-11-26: the five-crate split
 
-What exists now (branch `fix/split`), and how it differs from the target above:
+The split is merged, not a branch. What exists, and how it differs from the target
+above:
 
 ```
 egr-proto   wire types + frame codec          (anyhow only)
@@ -93,19 +96,27 @@ egr-core    chunker, ceremony, store, search, quick, commands, daemon
             `egr-gpu --oneshot` only when that spawn cannot happen
 ```
 
-- **`egr-daemon` is still a placeholder.** Ort models are still inside
-  `egr-core`; the daemon binary itself is `egr-gpu`'s, because `serve` must be
-  able to load BOTH runtimes from one socket (SPEC §2.1) and only that binary
-  links burn.
-- **`burn-vulkan-full` no longer exists as a feature.** The GPU family is a
-  plain dependency of `egr-gpu`; the backend is chosen by building `-p egr-gpu`.
-  No crate in this workspace declares any feature now.
-- **Python is not yet the front end.** `pyegr/` exists and the port order is in
-  `docs/MIGRATION-PYTHON.md`; the binary in this workspace is still the oracle.
-- **The static-link relink is GONE (2026-11-26).** `egr` no longer links
-  `egr-gpu`: an argv edit rebuilds the front end in seconds, and the 179 MB
-  Vulkan/ORT artifact is rebuilt only when the daemon or a model file changes.
-  Measured numbers are in the lane report that landed this (`fix/serve-split`).
+| claim | today (measured 2026-11-26) |
+|---|---|
+| `egr-gpu` is the only burn artifact | 179 MB with the fused+autotuned stack; the front end is `src/main.rs` + `src/cli.rs`, 28,886 B, and links `egr-core` only |
+| `egr-daemon` | empty placeholder: `lib.rs` is one comment line, no dependencies |
+| crates declaring a Cargo feature | none; the GPU family is a plain `egr-gpu` dependency, chosen by `-p` |
+| `iterate` | `cargo check -p <crate>` 0.2-2.5 s; a profile build is seconds once populated; a one-file `release` edit is 9m55s (`user 9m34`) |
+| `sccache` | OFF (`e8e4952`): three wedges in one night, and it cannot cache the incremental profile |
+
+No end-to-end `iterate` wall-clock is banked; its numbers are its flags (lto off,
+incremental on, our crates at opt-level 1). One daemon today, not two: `egr-gpu`
+holds every resident behind one socket, so the two-daemon note under "What this
+costs" is the target's. `pyegr/` is not yet the front end — the port order is
+`docs/MIGRATION-PYTHON.md`.
+
+The shared target dir is safe for dependencies, not for members at different
+commits. One lane's `cargo check` failed on an `egr-proto` rmeta another commit
+built (`Response::Stats` had no `vram_mb`), and a test binary carried a third
+worktree's `EGR_REPO_ROOT`: cargo reuses member artifacts by mtime across
+checkouts. Anything you will quote must come from a target dir only your tree has
+used since its last edit — `cargo clean -p egr-core -p egr-proto`, or a private
+`CARGO_TARGET_DIR`. Exploratory `cargo check` can share.
 
 ## What this costs
 

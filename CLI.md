@@ -22,6 +22,21 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the `egr-gpu` binary always links the full fused+autotuned stack) when a usable adapter is found; the index embedder stays `ort`. `--infer-runtime ort` pins the CPU seat back. `burn` runs inside `egr-gpu`, which `egr` execs; `EGR_BURN_DEVICE=flex` runs it on the CPU, and an explicit `vulkan` with no usable adapter fails with a JSON error naming the adapter. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
 | `--check-burn vs-ref\|vs-ort\|gemma-vs-port\|gemma-vs-ort\|gemma-bench` | numerics gate between runtimes; whole-process mode, no subcommand, executed by `egr-gpu` (the front end execs it). f2llm: `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). gemma: `gemma-vs-port` is the gate against the probe reference at 768, `gemma-vs-ort` the informational q8 comparison at the 256-wide MRL slice, `gemma-bench` the throughput/anchor probe. |
 
+### The Python front end (`pyegr`)
+
+`pyegr/` parses the same argv. Two flags that assume a local process differ,
+because the port has no in-process model and does not auto-spawn
+(`pyegr/daemon.py`):
+
+- `--no-daemon` is a **usage error (exit 2)** for `search` and `quick` — there
+  is no child to fall back to. It is honoured only where an in-process embedder
+  exists (`index --embedder stub`).
+- `--check-burn` exits 1 naming the Rust inference lane; the numerics gate has
+  no Python runtime.
+
+Both are refusals by name (`ba45577`), not flags that quietly do nothing.
+Everything else in this file describes the Rust front end.
+
 ## Commands
 
 ### `egr serve [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH] [--no-warm]`
@@ -29,6 +44,12 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 The model daemon (§2.1 of `SPEC.md`). One process holding up to N models —
 embedders and cross-encoder scorers, across `ort` and `burn` — behind **one
 socket**, scheduling all work onto one serial queue.
+
+- **`egr serve` is an exec, not a wrapper.** The front end replaces itself with
+  the `egr-gpu` binary, argv verbatim, before doing any work of its own: exit
+  code, stdout and stderr are that process's, and no config is resolved twice.
+  The subcommand remains the user surface; `egr-gpu` is the process that holds
+  the models.
 
 ```bash
 egr serve                      # foreground; Ctrl-C to stop

@@ -38,6 +38,9 @@ without deleting one: the surface is the product.
 - **Citations pass through intact:** `stale`, `indexed_mtime`, `line`,
   `line_end`, `quote`, `locator`, `legs`, `cosine`, `cosine_source`, `bm25`. An
   agent that cannot verify a hit cannot use it.
+- **Cost passes through intact:** `timings_ms` becomes `timings`, verbatim, on
+  both search tools. The wrapper exposes the binary's measurement; it never
+  computes, sums or rounds one.
 - **`rrf` stays absent** at the boundary, asserted by test. It is a regression
   guard against someone later forwarding the whole envelope.
 - **Probe capabilities, do not trust the version string.** `egr --version`
@@ -78,15 +81,59 @@ That separation is why the suite runs in ~80 s with no MCP plumbing.
 
 ## Build & test
 
+The suite must be run from a venv that has **fastmcp**; the system interpreter
+on this box does not, so a bare `python3 -m pytest` used to report a collection
+error (or two import failures) and zero real coverage. Measured 2026-11-26:
+`python3 -m pytest egr-mcp/tests` → `ModuleNotFoundError` at collection; from
+`egr-mcp/`, `10 failed, 63 passed, 2 skipped, 19 errors`, every failure an
+environment gap.
+
 ```bash
 cd egr-mcp
-python -m venv .venv && .venv/bin/pip install -e . pytest
-EGR_BIN=../target/release/egr .venv/bin/pytest -q
+python3 -m venv --system-site-packages /tmp/opencode/mcp-venv
+/tmp/opencode/mcp-venv/bin/pip install -e '.[test]'
+EGR_BIN=/media/ray/data/scratch/egr-target/iterate/egr \
+EGR_REPO_ROOT=/media/ray/data/maintainance/basic-RE/egr \
+  /tmp/opencode/mcp-venv/bin/pytest -q
 ```
+
+`--system-site-packages` keeps the distro numpy/pydantic instead of rebuilding
+them. Two knobs and one config line are load-bearing:
+
+- **`EGR_BIN`** names the front end explicitly. Never rely on `PATH`: this box
+  has no `egr` there, and the checkout fallback is `<repo>/target/release/egr`,
+  which a worktree does not have.
+- **`EGR_REPO_ROOT`** must point at a tree holding `models/`. The binary bakes
+  its build-time repo root in for model lookup, so a binary built under
+  `/tmp/opencode/egr-base` cannot find potion or hs1 from another checkout;
+  without it `quick` fails with `potion artifact missing`.
+- **`addopts = "-p no:tach"`** in `pyproject.toml`. A system-wide `tach`
+  0.33.1 ships a pytest plugin whose hookimpl declares `startdir`, removed in
+  pytest 8, so under the `pytest>=8` test extra the whole session aborted during
+  plugin registration — before conftest could load. Blocking it by name is a
+  no-op on a machine without tach.
+
+`tests/conftest.py` does two things, both about honesty: it marks the
+fastmcp-dependent tests `requires_fastmcp` and **skips** them with the install
+command when the package is absent (never an import error at collection), and it
+moves every daemon the suite spawns onto a private socket directory
+(`EGR_SOCKET` + `EGR_TEST_FLEET_DIRS`), stopping it at teardown. Measured
+2026-11-26, models present: **103 passed, 0 skipped** from the repo root
+(`pytest egr-mcp/tests`), and **101 passed, 2 skipped** from `egr-mcp/`, where
+the two pyegr probes skip because the repo root is not on `sys.path` and the
+port is a separate checkout.
 
 Requires **fastmcp == 4.2.4**, pinned exactly in `pyproject.toml`. The 2.x API
 differs (no `get_tools()`, different `run()` signature) and 4.x minors have moved
 the tool/schema API — check `fastmcp.__version__` before trusting any docs.
+
+**A docstring is the schema, and an f-string is not a docstring.** fastmcp reads
+`description` from `__doc__`, which is `None` for `def f(): f"""…"""`. Both
+search tools hit that: the prose interpolated `_DETAIL_DOC`/`_READING_HITS`
+inline, so `list_tools()` reported `description is None` for each and the whole
+citation contract never reached an agent (measured on fastmcp 4.2.4). They are
+built as module constants and passed as `description=`; add a tool that way, or
+write a plain literal docstring.
 
 ## Working agreements
 
@@ -102,4 +149,5 @@ the tool/schema API — check `fastmcp.__version__` before trusting any docs.
   daemon — so a re-break fails at the boundary.
 - **Docstrings are the tool schema.** FastMCP derives the schema from type hints
   and docstrings; a vague docstring is a vague tool. Keep them precise about
-  cost (`show=true` is expensive) and defaults.
+  cost (`show=true` is expensive) and defaults. Write the prose into a module
+  constant and pass `description=` when it needs interpolation — see Build & test.

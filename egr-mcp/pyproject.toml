@@ -27,3 +27,11 @@ packages = ["egr_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# `tach` is a system-wide module-boundary linter whose pytest plugin still
+# declares a `startdir` hook argument that pytest 8 REMOVED. Under any pytest>=8
+# the plugin aborts the whole session during registration — before conftest
+# loads — so a venv that honours the `pytest>=8` test extra could not start at
+# all (measured: 0 tests collected, `PluginValidationError`). Block it by name:
+# `-p no:<name>` for a plugin that is absent is legal, so this is a no-op on a
+# machine without tach and never hides a plugin the suite actually needs.
+addopts = "-p no:tach"

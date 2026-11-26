@@ -73,7 +73,7 @@ operator action.
 
 ## Tool reference
 
-### `quick(query, path, k=10, detail="snippet", judge=None)`
+### `quick(query, path, k=10, detail="snippet", judge=None, per_file=1)`
 
 Index-free semantic search over a file or folder. **No index, no persistent
 state, nothing written to disk** — verified by test (`quick` leaves the
@@ -81,6 +81,12 @@ directory listing unchanged).
 
 - `judge`: `"hs1"` (cross-encoder, the binary's default and better ranking) or
   `"embedder"` (cosine rollback). Omit to use the default.
+- `per_file` (**default 1, `0` means unlimited**): the strict per-path cap. At
+  most N chunks per distinct file; later chunks of a repeated path are
+  **dropped**, not backfilled, so the top-k stays k distinct answers. `search`
+  differs on purpose (default 3, backfilled) — see `CLI.md`. `files` counts
+  distinct paths returned and `suppressed_same_file` counts what the cap
+  dropped. Raise it to read several chunks of one file.
 - **`cosine` is not bounded 0..1 here.** `cosine_source` says what produced
   it: `"rerank"` is the hs1 cross-encoder's logit (unbounded, often negative,
   comparable only within one query's hits); `"rerank_cosine"` is
@@ -88,7 +94,8 @@ directory listing unchanged).
 - Hits carry **no** `stale`/`indexed_mtime`: the bytes were read during this
   call, so they are current by construction.
 - `mode`, `judge`, `est_seconds` are echoed so the ranking is attributable;
-  `skipped` counts files the walk could not read, so coverage gaps are visible.
+  `skipped` counts files the walk could not read, so coverage gaps are visible;
+  `timings` is the cost (below).
 
 ### `search(query, root=None, path=None, k=10, detail="snippet", per_file=3)`
 
@@ -96,6 +103,19 @@ Hybrid (BM25 + vector, fused) search over an indexed root. `k` is clamped
 client-side to 1..=100. `per_file` (default 3, `0` disables) caps hits per
 file; capped rows are backfilled at the tail in rank order, so recall never
 drops — only ordering changes.
+
+### `timings` — the run's cost, verbatim
+
+Both search tools return the binary's own `timings_ms` as `timings`: per-stage
+milliseconds (`walk`, `static`, `embed`, `rerank`/`judge`, `daemon`, `total`, …),
+passed through untouched. The wrapper never sums, rounds or recomputes it.
+
+Use it to attribute a slow call before blaming the tool: measured on this box,
+a cold `quick` spent **8,704 of 8,788 ms in `judge`** (`judge_load: 0`,
+`via_daemon: true`) — the cost was the scorer's first forward, not the walk or
+the tree. `est_seconds` is the binary's projection **before** the run; the two
+disagreeing is exactly what a cold model looks like. `None` means the binary
+printed no timing (an older build), never zero.
 
 ### `detail` — the ladder (measured at k=10)
 
@@ -272,13 +292,37 @@ invent flags the binary lacks.**
 
 ```bash
 cd egr-mcp
-python -m venv .venv
-.venv/bin/pip install -e . pytest
-EGR_BIN=../target/release/egr .venv/bin/pytest -q
-.venv/bin/python -m egr_mcp.server     # run the server directly
+python3 -m venv --system-site-packages /tmp/opencode/mcp-venv
+/tmp/opencode/mcp-venv/bin/pip install -e '.[test]'
+EGR_BIN=/path/to/egr EGR_REPO_ROOT=/path/to/repo \
+  /tmp/opencode/mcp-venv/bin/pytest -q
+/tmp/opencode/mcp-venv/bin/python -m egr_mcp.server   # run the server directly
 ```
 
-The suite is 76 tests and needs only the binary — no MCP client, no network.
+**Run it from a venv, not the system interpreter.** The system python has no
+`fastmcp`, so a bare `python3 -m pytest` fails at collection (measured
+2026-11-26: `ModuleNotFoundError`, zero coverage); `--system-site-packages`
+keeps the distro numpy/pydantic instead of rebuilding them.
+
+`EGR_BIN` names the binary explicitly — do not rely on `PATH`, which has no
+`egr` here. `EGR_REPO_ROOT` must point at a checkout containing `models/`: the
+binary resolves its model artifacts from the repo root it was built in, so a
+binary built elsewhere cannot find potion or hs1 and `quick` fails with
+`potion artifact missing`.
+
+`tests/conftest.py` skips the fastmcp-dependent tests with the install command
+when the package is absent (a skip that names its reason, not an import error at
+collection), and puts every daemon the suite spawns on a private socket
+(`EGR_SOCKET`, `EGR_TEST_FLEET_DIRS`) so a run never touches the default socket
+and cleans up after itself.
+
+`pyproject.toml` carries `addopts = "-p no:tach"`: a system-wide `tach`
+package ships a pytest plugin that declares a hook argument pytest 8 removed, so
+under the `pytest>=8` test extra it aborted the whole session during plugin
+registration. Blocking it by name is a no-op where tach is not installed.
+
+The suite is **103 tests** (101 passed / 2 skipped where the pyegr port is not
+present) and needs the binary and its model weights — no MCP client, no network.
 `egr_mcp/client.py` and `egr_mcp/shaping.py` are deliberately MCP-free: you can
 drive `EgrClient` from a REPL or pytest without any MCP machinery, and the
 shaping functions need no binary at all.

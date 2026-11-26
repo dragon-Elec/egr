@@ -151,6 +151,9 @@ fn resolve_locator_rejects_junk_with_the_accepted_list() {
 /// locator off and on and compare the identity-carrying JSON keys.
 #[test]
 fn locator_does_not_change_judge_identity_fields() {
+    if !potion::staged_or_skip() {
+        return;
+    }
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
     let _env = crate::testlock::no_daemon();
@@ -200,6 +203,9 @@ fn locator_does_not_change_judge_identity_fields() {
 /// "default stays byte-identical" pin for the shipped path.
 #[test]
 fn locator_off_does_not_pay_for_the_locator() {
+    if !potion::staged_or_skip() {
+        return;
+    }
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
     let _env = crate::testlock::no_daemon();
@@ -223,6 +229,9 @@ fn locator_off_does_not_pay_for_the_locator() {
 /// `maxsim-rrf` must equal `candidates + windowed`, which is the formula.
 #[test]
 fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
+    if !potion::staged_or_skip() {
+        return;
+    }
     // Pins EGR_NO_DAEMON (the judge's embedder arm would otherwise SPAWN a
     // daemon through select(None)), so it is a WRITER: that is why this is
     // `no_daemon()` rather than the reader lock it used to hold with a bare
@@ -291,8 +300,7 @@ fn pick_costs_the_same_pairs_as_off() {
     // `run()` opens the static filter before anything else, so a tree with no
     // potion artifact is a panic, not a data point. Sibling tests in this file
     // guard it the same way; a fresh worktree has no `models/` weights.
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     // Sets EGR_NO_DAEMON, so it is a WRITER: exclusive lock (src/testlock.rs).

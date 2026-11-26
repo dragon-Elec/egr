@@ -93,6 +93,9 @@ fn compare(a: &[Vec<f32>], b: &[Vec<f32>]) -> (f32, f32) {
 /// takes effect again, 82% of `quick`'s chunks are silently half-embedded.
 #[test]
 fn the_tokenizer_does_not_truncate() {
+    if !crate::quick::staged_or_skip() {
+        return;
+    }
     let tok = tokenizer_for_test().expect("potion tokenizer");
     let body = "fn f() { let x = 1; }\n".repeat(200);
     let enc = tok.encode(body.as_str(), true).expect("tokenize");
@@ -112,6 +115,9 @@ fn the_tokenizer_does_not_truncate() {
 /// (a) The graph through the registry equals the table path.
 #[test]
 fn registry_vectors_match_the_table_path() {
+    if !crate::quick::staged_or_skip() {
+        return;
+    }
     let texts = gate_texts();
     let want = table_vectors(&texts);
 

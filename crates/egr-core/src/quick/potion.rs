@@ -45,6 +45,28 @@ pub(crate) fn potion_dir() -> std::path::PathBuf {
     crate::repo_root().join("models/potion")
 }
 
+/// True when the static-filter artifact is staged; otherwise prints the ONE
+/// skip line and returns false. The single convention for `quick` tests, which
+/// all open potion before anything else.
+///
+/// Presence only (`is_file`), deliberately: a staged-but-broken file must run
+/// the test and fail, so "no weights on this checkout" (skip) stays
+/// distinguishable from "weights that do not work" (failure). Never a
+/// swallowed load error.
+#[cfg(test)]
+pub(crate) fn staged_or_skip() -> bool {
+    let model = potion_dir().join("model_int8.onnx");
+    if model.is_file() {
+        return true;
+    }
+    eprintln!(
+        "skipped: potion artifact absent at {} — stage models/potion, or set \
+         EGR_POTION_DIR / EGR_REPO_ROOT to a checkout that has it",
+        model.display()
+    );
+    false
+}
+
 pub(crate) struct PotionEmbedder {
     /// Dropped after the Session's lifetime in every path; ort requires the
     /// Environment to outlive Sessions (UB otherwise).

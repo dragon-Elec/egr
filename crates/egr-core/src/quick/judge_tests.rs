@@ -16,8 +16,7 @@ use super::*;
 /// `cosine_source` exists to prevent.
 #[test]
 fn quick_names_the_cross_encoder_judge_in_its_output() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let hs = crate::models::registry::judge_spec();
@@ -75,8 +74,7 @@ fn quick_names_the_cross_encoder_judge_in_its_output() {
 /// same `cosine_source`.
 #[test]
 fn the_rollback_judge_labels_a_cosine() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let f2 = crate::models::registry::by_cli_name("f2llm").expect("f2llm");

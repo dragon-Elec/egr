@@ -70,6 +70,10 @@ mod lex_state_tests;
 #[cfg(test)]
 mod locator_wiring_tests;
 mod potion;
+// One skip convention for every test whose first move is opening potion;
+// re-exported so `crate::potion::tests` (a sibling module) can use it too.
+#[cfg(test)]
+pub(crate) use self::potion::staged_or_skip;
 pub(crate) mod render;
 pub mod route;
 #[cfg(test)]

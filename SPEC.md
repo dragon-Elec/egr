@@ -1,8 +1,9 @@
 # egr — embedding grep · SPEC v0.9
 
-Status: **shipped through v0.8.x** — CLI surface complete (index/search/status/
+Status: **shipped through v0.9.1** — CLI surface complete (index/search/status/
 drop/quick/serve), two real embedding backends plus potion (quick's static gate),
-MCP server shipped, agent-facing error contract. This document is the
+MCP server shipped, agent-facing error contract. `egr --version` prints
+`egr 0.9.1` (the package version; `pyproject.toml` agrees). This document is the
 contract of record: audit the implementation against it, and treat any place
 the code and this document disagree as a finding (§12.7).
 
@@ -488,6 +489,12 @@ must honor.
 
 ### 7.0 `serve` — the model daemon
 `serve` is the only long-lived process (§2.1). Contract:
+
+- **The subcommand is the user surface; the process is `egr-gpu`.** Since
+  2026-11-26 `egr serve` replaces itself with the `egr-gpu` binary before doing
+  any work of its own, argv forwarded verbatim, so exit code, stdout and stderr
+  are that binary's. Same for `--check-burn` (five modes, owned by `egr-gpu`).
+  The front end links no burn/CubeCL; that is what keeps an argv edit at seconds.
 
 - **Holds** the embedding session for exactly one `model_id`, plus its
   tokenizer. Nothing else is cached: no store handle across requests, no result

@@ -26,7 +26,10 @@ Distinguishing properties vs existing code-search tools:
    DDR3-era target has it (5th-gen = Broadwell; AVX2 arrived gen 4).
    Pre-Haswell CPUs are out of scope; supporting them needs a custom no-AVX2
    ORT build, a conscious decision this spec does not make.
-4. **No background process** — a short-lived CLI binary; all state on disk.
+4. **Exactly one background process, and only for models.** `egr serve` exists
+   because a cold model load costs more than the query it precedes (§2.1); every
+   other command is a short-lived CLI and all state lives on disk. Nothing else
+   stays resident, and a read never depends on the daemon to be correct.
 5. **Machine contract, not just a human CLI** — every failure is a structured
    JSON error on stdout with an actionable `hint` (§7.4). Agents are a
    first-class caller, not an afterthought.
@@ -37,18 +40,23 @@ Each constraint has an in-document reason; challenge the reason with evidence,
 not preference.
 
 1. **One daemon owns the models and schedules queries.** `egr serve` is the
-   single long-lived process. Its entire responsibility is (a) hold the
-   embedding session(s) for one `model_id`, (b) **schedule** the work arriving
+   single long-lived process. Its entire responsibility is (a) hold the model
+   sessions it has been asked for — one per `(model_id, runtime)` resident, not
+   one per process — (b) **schedule** the work arriving
    on its socket — order, concurrency, batching are its decisions, not the
    caller's — and (c) keep resident memory bounded and shared. It knows nothing
    about paths, chunking, fusion weights, or ranking; all of that stays in the
    client, so a daemon can never produce a wrong answer, only a clean refusal
    when `model_id` or protocol version disagrees.
 
-   **At most one daemon per `model_id`.** Enforcement is the unix socket
-   `bind()` itself: it is atomic, so the second `serve` on the same path fails
-   `EADDRINUSE` and exits. No lock file, no PID probe. A second daemon
-   requires an explicitly different `model_id` or `--socket`.
+   **One daemon per socket path.** Enforcement is the unix socket `bind()`
+   itself: it is atomic, so the second `serve` on the same path fails
+   `EADDRINUSE` and exits. No lock file, no PID probe. A second model is a
+   **resident**, not a second daemon: residents are keyed `(model_id, runtime)`
+   and loaded lazily, so an ort embedder and a burn judge coexist behind one
+   socket without either being able to write into the other's index (a
+   mismatched attach is refused by name). A second daemon requires an explicit
+   `--socket`.
 
    **The stale-socket edge (2026-11-15):** `EADDRINUSE` is only half the
    mutex. A refused connect on an existing node used to be read as "the
@@ -496,7 +504,7 @@ must honor.
   are that binary's. Same for `--check-burn` (five modes, owned by `egr-gpu`).
   The front end links no burn/CubeCL; that is what keeps an argv edit at seconds.
 
-- **Holds** the embedding session for exactly one `model_id`, plus its
+- **Holds** one session per resident `(model_id, runtime)`, each with its own
   tokenizer. Nothing else is cached: no store handle across requests, no result
   cache, no per-path memo tables, no corpus in RAM. Resident set must be flat
   under sustained load — that property is the reason it exists.
@@ -505,9 +513,9 @@ must honor.
   with **one serial queue and all cores per call** (§2.1). It may adopt a
   different policy only with measurements that contradict the 0.76×/0.58×
   results recorded there.
-- **One instance per `model_id`**, enforced by the atomic socket `bind()`
-  (`EADDRINUSE` → clean exit). Two daemons coexist only with distinct
-  `model_id`s or an explicit `--socket`.
+- **One instance per socket**, enforced by the atomic socket `bind()`
+  (`EADDRINUSE` → clean exit). Two models coexist as residents in that one
+  instance; two daemons only with an explicit `--socket`.
 - **Dumb about semantics**: the socket carries work, not knowledge. Paths,
   chunking, fusion weights and ranking stay in the client, so a skewed daemon
   can only refuse, never answer differently.
@@ -718,7 +726,7 @@ Closed since v0.1 — recorded so they are not re-opened as findings:
 - ~~phantom index dir on failed search~~ — closed (§2.7).
 - ~~`egr serve` specified but not built~~ — **closed in v0.5.3**: `src/daemon/`
   (socket/bind/worker) plus `src/remote.rs` (client) and `src/proto.rs` (wire
-  format) implement §2.1/§7.0 as specified — one session per `model_id`, one
+  format) implement §2.1/§7.0 as specified — one session per resident, one
   serial queue, `bind()` as the mutex, auto-spawn with an in-process fallback,
   `status` observability, `--stop`, `--idle`. Measured on coldwarm (128 chunks,
   f2llm-80m): cold in-process search 487 ms (`embedder_load` 479) vs warm

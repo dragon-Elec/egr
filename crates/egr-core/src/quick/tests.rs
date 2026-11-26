@@ -32,8 +32,7 @@ pub(super) fn tmp(tag: &str) -> PathBuf {
 /// (the shipped config's max_length=512 would otherwise silently cap it).
 #[test]
 fn potion_no_truncation_is_in_effect() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let p = potion::PotionEmbedder::open().unwrap();
@@ -293,6 +292,9 @@ unsafe fn libc_fifo_mkfifo(cpath: &std::ffi::CStr) -> i32 {
 /// NOT bypass a tiny --max-bytes; the refusal names --max-bytes.
 #[test]
 fn max_bytes_guard_fires_independently_of_budget() {
+    if !potion::staged_or_skip() {
+        return;
+    }
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
     let _env = crate::testlock::no_daemon();
@@ -315,8 +317,7 @@ fn quick_writes_nothing_into_the_target_tree() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
     let _env = crate::testlock::no_daemon();
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let dir = tmp("nostate");
@@ -352,8 +353,7 @@ fn list_tree(root: &Path) -> Vec<String> {
 
 #[test]
 fn fast_mode_is_static_only_zero_rerank() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -407,8 +407,7 @@ fn routing_is_deterministic() {
 /// pattern as the gemma end-to-end test).
 #[test]
 fn quick_finds_zero_shared_token_paraphrase() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -525,8 +524,7 @@ fn quick_reranks_end_to_end_with_f2llm() {
 /// token really sits on — 21 here, not the chunk start.
 #[test]
 fn rerank_only_hit_reports_occurrence_never_term() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -591,8 +589,7 @@ fn rerank_only_hit_reports_occurrence_never_term() {
 /// a claim we cannot back — the failure mode the label exists to prevent.
 #[test]
 fn paraphrase_hit_with_no_shared_token_stays_preview() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -633,8 +630,7 @@ fn paraphrase_hit_with_no_shared_token_stays_preview() {
 /// routes with a BM25 quota, so the deep line is found by the lexical leg.
 #[test]
 fn genuine_lexical_hit_on_deep_line_keeps_true_locator() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -689,8 +685,7 @@ fn genuine_lexical_hit_on_deep_line_keeps_true_locator() {
 /// `skipped.binary == N`.
 #[test]
 fn skipped_counters_are_single_counted() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -724,8 +719,7 @@ fn skipped_counters_are_single_counted() {
 /// stub run reported est_seconds=1.5 with mode=static-only).
 #[test]
 fn est_seconds_excludes_rerank_when_backend_is_stub() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();
@@ -753,8 +747,7 @@ fn est_seconds_excludes_rerank_when_backend_is_stub() {
 /// key; every hit must name its provenance.
 #[test]
 fn cosine_source_names_the_deciding_model() {
-    if !potion::potion_dir().join("model_int8.onnx").is_file() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::no_daemon();

@@ -60,10 +60,6 @@ fn corpus(tag: &str) -> PathBuf {
     dir
 }
 
-fn potion_present() -> bool {
-    potion::potion_dir().join("model_int8.onnx").is_file()
-}
-
 // ---- 1. the state decision itself (no model needed) ----------------------
 
 /// The pure verdict, including the precedence rule: a zero quota wins over
@@ -101,8 +97,7 @@ fn state_precedence_is_quota_then_tokens_then_ran() {
 /// and found nothing. This is the exact query from the defect report.
 #[test]
 fn nl_route_reports_skipped_not_a_miss() {
-    if !potion_present() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::env();
@@ -141,8 +136,7 @@ fn nl_route_reports_skipped_not_a_miss() {
 /// case 1, which is why this test uses `"::"`.
 #[test]
 fn empty_match_reports_empty_query_not_skipped() {
-    if !potion_present() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::env();
@@ -177,8 +171,7 @@ fn empty_match_reports_empty_query_not_skipped() {
 /// combination the old output could not express.
 #[test]
 fn ran_and_missed_is_distinguishable_from_not_looking() {
-    if !potion_present() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::env();
@@ -229,8 +222,7 @@ fn ran_and_missed_is_distinguishable_from_not_looking() {
 /// the same run re-rendered — i.e. the field is purely additive.
 #[test]
 fn state_fields_are_purely_additive() {
-    if !potion_present() {
-        eprintln!("skipped: potion artifact absent");
+    if !potion::staged_or_skip() {
         return;
     }
     let _env = crate::testlock::env();

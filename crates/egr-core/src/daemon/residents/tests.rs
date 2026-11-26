@@ -7,6 +7,24 @@
 
 use super::*;
 
+/// Presence-only skip for the identity tests, one shape with
+/// `quick::potion::staged_or_skip`: `ready()` is `is_file()` checks
+/// (`models/registry.rs`), so a staged-but-broken file still RUNS the test and
+/// fails — "no weights on this checkout" and "weights that do not work" stay
+/// distinguishable. Never a swallowed `identity` error.
+fn require_weights(spec: &'static registry::ModelSpec) -> bool {
+    if spec.ready(RuntimeKind::Ort) || spec.ready(RuntimeKind::Burn) {
+        return true;
+    }
+    eprintln!(
+        "skipped: {} artifacts absent at {} — stage {} or set EGR_REPO_ROOT to a checkout that has them",
+        spec.name,
+        spec.dir().display(),
+        spec.default_dir
+    );
+    false
+}
+
 /// A burn request on a build without the GPU backend names the missing backend and
 /// says what the daemon *can* do. The alternative — loading ort instead — would
 /// hand the caller vectors from a different kernel under the runtime they asked
@@ -26,6 +44,9 @@ fn burn_request_on_a_non_burn_build_names_the_feature() {
         .iter()
         .find(|s| s.role == registry::Role::Embedder && s.runtimes.contains(&RuntimeKind::Burn))
         .expect("some embedder ships burn weights");
+    if !require_weights(spec) {
+        return;
+    }
     let id = (spec.identity)(spec).expect("identity");
     // `ModelSpec` has no `Debug`, so `expect_err` cannot be used; the refusal
     // is the point and its text is what gets asserted.
@@ -84,6 +105,9 @@ fn a_scorer_id_does_not_resolve_as_an_embedder() {
         .iter()
         .find(|s| s.role == registry::Role::Judge)
         .expect("a judge is registered");
+    if !require_weights(judge) {
+        return;
+    }
     let id = (judge.identity)(judge).expect("identity");
     let err = match resolve_embedder(&id.0, RuntimeKind::Ort) {
         Err(e) => e.to_string(),
@@ -196,6 +220,9 @@ fn a_permanent_refusal_is_not_advertised_as_recoverable() {
         .iter()
         .find(|s| s.role == registry::Role::Embedder && s.runtimes.contains(&RuntimeKind::Burn))
         .expect("some embedder ships burn weights");
+    if !require_weights(spec) {
+        return;
+    }
     let id = (spec.identity)(spec).expect("identity");
     let err = match resolve_embedder(&id.0, RuntimeKind::Burn) {
         Err(e) => e,

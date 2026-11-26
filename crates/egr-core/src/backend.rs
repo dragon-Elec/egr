@@ -462,10 +462,16 @@ mod tests {
         let _env = crate::testlock::env();
         // SAFETY: the env lock above serializes every test that reads these.
         unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
-        // No daemon can be spawned here (the path's directory does not exist),
-        // which is the "spawn fails" arm of the fallback.
+        // A REGULAR FILE where the socket directory would go, which is the only
+        // shape that makes `resolve` fail: a merely MISSING directory is created
+        // by `ensure_dir`, so the spawn succeeds. Measured 2026-11-26 under
+        // `--profile iterate` (where `egr-gpu` exists): the daemon bound at
+        // `missing-dir/x.sock`, `via_daemon()` was TRUE (this test failed), and
+        // the daemon outlived the suite holding ~420 MB until killed by hand.
         let dir = tmp("fallback");
-        let nowhere = dir.join("missing-dir").join("x.sock");
+        let blocked = dir.join("blocked");
+        std::fs::write(&blocked, b"not a directory").unwrap();
+        let nowhere = blocked.join("x.sock");
         let mut b = select(Some(&nowhere)).unwrap();
         assert!(!b.via_daemon(), "an unreachable daemon must fall back");
         assert_eq!(b.daemon_ms(), 0);

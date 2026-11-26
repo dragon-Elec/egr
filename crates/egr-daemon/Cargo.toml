@@ -1,7 +1,0 @@
-[package]
-name = "egr-daemon"
-version = "0.9.1"
-edition = "2024"
-publish = false
-
-[dependencies]

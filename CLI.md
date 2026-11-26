@@ -19,17 +19,16 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
 | `--no-daemon` | do not use a daemon (`EGR_NO_DAEMON=1` does the same). `search`/`index` then embed in-process; `quick`'s judge runs in an `egr-gpu --oneshot` child — **slower by design**: every run pays the judge's load, measured 5,628-12,752 ms of judge against 171 ms warm. |
-| `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the shipped build carries it) when a usable adapter is found; the index embedder stays `ort`. `--infer-runtime ort` pins the CPU seat back. `burn` needs a build with the GPU feature, and `EGR_BURN_DEVICE=flex` runs it on the CPU; an ort-only build fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
-| `--check-burn vs-ref\|vs-ort` | numerics gate between runtimes; whole-process mode, no subcommand. `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). |
+| `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the `egr-gpu` binary always links the full fused+autotuned stack) when a usable adapter is found; the index embedder stays `ort`. `--infer-runtime ort` pins the CPU seat back. `burn` runs inside `egr-gpu`, which `egr` execs; `EGR_BURN_DEVICE=flex` runs it on the CPU, and an explicit `vulkan` with no usable adapter fails with a JSON error naming the adapter. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
+| `--check-burn vs-ref\|vs-ort\|gemma-vs-port\|gemma-vs-ort\|gemma-bench` | numerics gate between runtimes; whole-process mode, no subcommand, executed by `egr-gpu` (the front end execs it). f2llm: `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). gemma: `gemma-vs-port` is the gate against the probe reference at 768, `gemma-vs-ort` the informational q8 comparison at the 256-wide MRL slice, `gemma-bench` the throughput/anchor probe. |
 
 ## Commands
 
 ### `egr serve [--detach] [--idle SECONDS] [--stop [--all]] [--socket PATH] [--no-warm]`
 
 The model daemon (§2.1 of `SPEC.md`). One process holding up to N models —
-embedders and cross-encoder scorers, across `ort` and (with `--features
-burn-rt`) `burn` — behind **one socket**, scheduling all work onto one serial
-queue.
+embedders and cross-encoder scorers, across `ort` and `burn` — behind **one
+socket**, scheduling all work onto one serial queue.
 
 ```bash
 egr serve                      # foreground; Ctrl-C to stop
@@ -70,8 +69,8 @@ egr serve --detach --no-warm     # start without pre-loading the judge
   ort and `gemma-2-q8` on burn are two residents in one process, and the same
   weights could be held twice. That is deliberate — ort and burn vectors are
   not comparable, so a burn client must never land on an ort resident. A
-  `runtime` the model does not ship is refused naming the model; `burn` on a
-  build without `burn-rt` is refused naming the feature.
+  `runtime` the model does not ship is refused naming the model; `burn` with
+  no `egr-gpu` binary (or no usable Vulkan adapter) is refused by name.
 - **A client attaches to any model the daemon can SERVE, not only to its
   configured default.** `ping` carries `servable` (every embedder identity this
   build could load on demand, one row per model × runtime, gated on the weights

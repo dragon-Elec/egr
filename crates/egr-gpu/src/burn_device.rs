@@ -28,12 +28,12 @@ pub use egr_core::infer::NoAdapter;
 
 /// Where a burn forward runs.
 ///
-/// `flex` is the default and the only device linked into a `burn-rt` build;
-/// `vulkan` needs `--features burn-vulkan` AND a GPU. A value that is ever swept
-/// starts as a knob (repo rule), so this reads `EGR_BURN_DEVICE`. Env-only for
-/// now; a `--burn-device` flag can be added later without changing this parser
-/// (the flag tier would call [`Device::parse`] and set the env `Config::apply`
-/// already resolves).
+/// `vulkan` is the default in this binary (it always links the Vulkan stack;
+/// the probe decides whether the machine can open an adapter); `flex` is the
+/// CPU arm. A value that is ever swept starts as a knob (repo rule), so this
+/// reads `EGR_BURN_DEVICE`. Env-only for now; a `--burn-device` flag can be
+/// added later without changing this parser (the flag tier would call
+/// [`Device::parse`] and set the env `Config::apply` already resolves).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BurnDevice {
     Flex,
@@ -64,7 +64,7 @@ impl BurnDevice {
             Ok(v) => BurnDevice::parse(&v).ok_or_else(|| {
                 anyhow::anyhow!(
                     "EGR_BURN_DEVICE={v:?} is not a burn device — use `flex` (pure-Rust CPU) or \
-                     `vulkan` (fused GPU, needs --features burn-vulkan)"
+                     `vulkan` (fused GPU; needs a usable Vulkan adapter)"
                 )
             }),
         }
@@ -116,12 +116,11 @@ impl BurnDevice {
     /// means "explicitly asked for, or no adapter found". stderr, never stdout
     /// (stdout is the JSON contract, §2.10).
     pub(crate) fn announce(self) {
-        // The fused flag composes with autotune independently
-        // (burn-vulkan-fused vs burn-vulkan-autotuned vs burn-vulkan-full), so
-        // the device alone does not identify the feature state of the binary —
-        // name BOTH. The 2026-11-17 defect this closes: the unfused arm printed
-        // "(fused GPU)" because the string was gated on plain burn-vulkan,
-        // which every GPU build enables.
+        // Fusion and autotune are unconditional `burn-wgpu` features in this
+        // binary (crates/egr-gpu/Cargo.toml), so the fused flags below are the
+        // values this build really has. The 2026-11-17 defect the labels close:
+        // the unfused arm printed "(fused GPU)" because the string was gated on
+        // a build feature every GPU build enabled.
         let gpu = match (
             self,
             true,
@@ -132,13 +131,19 @@ impl BurnDevice {
             (BurnDevice::Vulkan, true, true, false) => "vulkan (fused GPU, autotune off)".to_string(),
             (BurnDevice::Vulkan, true, false, true) => "vulkan (autotuned GPU, fusion off)".to_string(),
             (BurnDevice::Vulkan, true, true, true) => "vulkan (fused + autotuned GPU)".to_string(),
-            (BurnDevice::Vulkan, false, _, _) => "flex CPU — EGR_BURN_DEVICE=vulkan                                                     was requested but this binary has no burn-vulkan                                                     feature; the load will fail rather than fall back"
-                .to_string(),
-            (BurnDevice::Flex, true, _, _) => {
-                "flex CPU (explicit, or no Vulkan adapter — see the line above; a vulkan feature IS compiled in)"
+            (BurnDevice::Vulkan, false, _, _) => {
+                "flex CPU — EGR_BURN_DEVICE=vulkan was requested, but this binary has no \
+                 Vulkan stack; the load will fail rather than fall back"
                     .to_string()
             }
-            (BurnDevice::Flex, false, _, _) => "flex CPU (vulkan feature not compiled in)".to_string(),
+            (BurnDevice::Flex, true, _, _) => {
+                "flex CPU (explicit, or no Vulkan adapter — see the line above; the GPU arm IS \
+                 compiled in)"
+                    .to_string()
+            }
+            (BurnDevice::Flex, false, _, _) => {
+                "flex CPU (no Vulkan stack in this binary)".to_string()
+            }
         };
         eprintln!("[burn] backend: {gpu}");
     }
@@ -178,14 +183,13 @@ impl BurnDevice {
                 // plain dependency of this crate.
                 #[cfg(any())]
                 {
-                    // Not linked in at all on a flex build, so a request for it
+                    // No Vulkan stack in the binary at all, so a request for it
                     // must fail loudly rather than fall back to CPU and produce
                     // a "GPU" number that is really a flex number.
                     anyhow::bail!(
-                        "EGR_BURN_DEVICE=vulkan needs a binary built with the `burn-vulkan` \
-                         feature, and this one was not (it links only the flex CPU backend). \
-                         Rebuild with `cargo build --release --features burn-vulkan`, or set \
-                         EGR_BURN_DEVICE=flex."
+                        "EGR_BURN_DEVICE=vulkan needs a binary that links the Vulkan stack, \
+                         and this one does not. The GPU arm lives in `egr-gpu` — run the \
+                         command through `egr`, which execs it — or set EGR_BURN_DEVICE=flex."
                     )
                 }
             }

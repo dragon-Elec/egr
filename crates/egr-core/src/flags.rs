@@ -46,11 +46,13 @@ pub struct GlobalFlags {
     pub embedder: Option<String>,
 
     /// Which inference runtime executes the forward: ort | burn (default: ort).
-    /// `burn` needs a binary built with `--features burn-rt`; asking for it on a
-    /// default build is a loud error naming the feature, never a silent
-    /// fallback. The runtime is NOT part of the index's model identity: same
-    /// weights and ceremony ⇒ same `model_id`, so switching runtimes never
-    /// forces a re-index (the ADR-001 §8 gates cover the numerics).
+    /// The burn arm lives in the `egr-gpu` binary, which `egr` execs; there is
+    /// no build flag on the front end. Asking for burn with no usable Vulkan
+    /// adapter is a loud error naming the adapter, never a silent flex fallback
+    /// unless `EGR_BURN_DEVICE=flex` asked for the CPU arm. The runtime is NOT
+    /// part of the index's model identity: same weights and ceremony ⇒ same
+    /// `model_id`, so switching runtimes never forces a re-index (the ADR-001
+    /// §8 gates cover the numerics).
     #[arg(long, global = true, value_name = "RT")]
     pub infer_runtime: Option<String>,
 
@@ -100,9 +102,10 @@ pub struct GlobalFlags {
     /// slice. `gemma-bench` is the throughput/anchor probe (bench shapes, tok/s,
     /// VmHWM, and the first vector when EGR_BENCH_DUMP is set) — it is what the
     /// fused-vs-unfused null test compares across two builds of one commit.
-    /// Requires a `--features burn-rt` build for the burn side; on a
-    /// default build it fails naming the feature. Prints one JSON object in
-    /// --json mode and exits 1 when a GATE is below tolerance.
+    /// Runs in `egr-gpu` (the front end execs it), so it needs that binary
+    /// beside `egr`; without it the mode fails naming the missing binary.
+    /// Prints one JSON object in --json mode and exits 1 when a GATE is below
+    /// tolerance.
     #[arg(long, global = true, value_name = "MODE", value_parser = ["vs-ort", "vs-ref", "gemma-vs-ort", "gemma-vs-port", "gemma-bench"])]
     pub check_burn: Option<String>,
 }

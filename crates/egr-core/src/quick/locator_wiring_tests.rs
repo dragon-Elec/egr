@@ -262,11 +262,40 @@ fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
 
 /// `pick` must cost exactly 1.0x: the located window REPLACES the head slice,
 /// so the pair count is unchanged from `off`.
+///
+/// The invariant is code-true (`rerank.rs`: `pairs.len() == order.len()` for
+/// both arms; only `maxsim-rrf` appends a second text). What made the test
+/// flaky was its inputs, not its arithmetic:
+///
+/// - `Choice::Embedder` resolves to whatever embedder the artifact tree
+///   yields at run time, and `rerank::stage` SKIPS a non-semantic one
+///   (`judge::semantic`). `judge_pairs` is therefore 0 or the candidate count,
+///   decided outside this test — and `EGR_REPO_ROOT`, which every artifact
+///   path goes through, is baked in at COMPILE time, so a shared target dir
+///   can hand the suite another worktree's model layout entirely.
+/// - `run()` opens the potion static filter first; with no artifact the test
+///   panicked instead of skipping, so a fresh worktree reported a failure
+///   that had nothing to do with the locator.
+///
+/// So: guard the artifact, pin `EGR_NO_DAEMON=1` (the daemon is ambient state
+/// a lock does not cover — it outlives the test that started it), and SKIP
+/// with a note when no semantic embedder is staged, because `0 == 0` is a pass
+/// that exercised nothing. With a real embedder staged this asserts 2 == 2
+/// (one chunk per file, one pair per candidate).
 #[test]
 fn pick_costs_the_same_pairs_as_off() {
-    // Reads process-global EGR_* knobs through the code under test, so it
-    // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    // `run()` opens the static filter before anything else, so a tree with no
+    // potion artifact is a panic, not a data point. Sibling tests in this file
+    // guard it the same way; a fresh worktree has no `models/` weights.
+    if !potion::potion_dir().join("model_int8.onnx").is_file() {
+        eprintln!("skipped: potion artifact absent");
+        return;
+    }
+    // Sets EGR_NO_DAEMON, so it is a WRITER: exclusive lock (src/testlock.rs).
+    // The lock separates this test from the other tests' env writers; the
+    // pin below additionally takes the daemon out of the picture, which a
+    // lock never did (a daemon outlives the test that started it).
+    let _env = crate::testlock::env();
     let d = tmp("locator-pick-cost");
     let long: String = "deployment rollout status tells whether the change took effect ".repeat(12);
     std::fs::write(d.join("long.md"), &long).unwrap();
@@ -276,13 +305,34 @@ fn pick_costs_the_same_pairs_as_off() {
     off.locator = LocatorMode::Off;
     let mut pick = opts_for("deployment rollout status", &d, 5.0, false);
     pick.locator = LocatorMode::Pick;
+
+    let prev = std::env::var("EGR_NO_DAEMON").ok();
+    // SAFETY: env write lock held; restored below.
+    unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
     let a = run(&off).expect("off");
     let b = run(&pick).expect("pick");
+    match prev {
+        Some(v) => unsafe { std::env::set_var("EGR_NO_DAEMON", v) },
+        None => unsafe { std::env::remove_var("EGR_NO_DAEMON") },
+    }
+
+    let (off_pairs, pick_pairs) = (a.timings.judge_pairs, b.timings.judge_pairs);
+    let _ = std::fs::remove_dir_all(&d);
+    if off_pairs == 0 && pick_pairs == 0 {
+        eprintln!(
+            "skipped: no semantic embedder staged, so the judge never ran \
+             (judge_pairs=0 on both arms)"
+        );
+        return;
+    }
     assert_eq!(
-        a.timings.judge_pairs, b.timings.judge_pairs,
+        off_pairs, pick_pairs,
         "`pick` replaces the judged text; it must not add a pair"
     );
-    let _ = std::fs::remove_dir_all(&d);
+    assert!(
+        off_pairs > 0,
+        "one arm judged, so both must have (a skip is a missing premise, not a pass)"
+    );
 }
 
 // ---- integration fixtures pinned to the banked predictions -------------

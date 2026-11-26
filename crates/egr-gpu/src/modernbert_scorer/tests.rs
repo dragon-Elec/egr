@@ -625,9 +625,8 @@ fn rope_tables_are_full_width_and_match_the_analytic_values() {
     assert_eq!(cos2.dims(), [64, HEAD_DIM]);
 }
 
-/// The refusal path: a build without `burn-rt` must name the feature, and a
-/// non-graph-scalar pooling must be refused before any load. Both are cheap and
-/// neither needs the artifact.
+/// The refusal path: a non-graph-scalar pooling must be refused before any
+/// load. It is cheap and needs no artifact.
 #[test]
 fn scorer_refuses_wrong_pooling_by_name() {
     let weight = weights_path();

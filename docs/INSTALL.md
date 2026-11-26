@@ -69,10 +69,28 @@ set the entry-point parity check drives: `--version`, `status`, `verify`, and
 into `model` (no inference, no daemon), so it needs the models root described
 under "The wheel"; the other three need nothing.
 
+`quick --no-daemon` is the escape hatch when no daemon can run: the potion static
+filter is read and gathered in Python, and the judge runs in an
+`egr-gpu --oneshot` child that loads the scorer, answers one request and exits.
+Nothing is left behind. It needs the models root (potion plus `hs-rerank-1/`) and
+the `egr-gpu` binary — `EGR_GPU_BIN`, else the one beside the `egr` on PATH:
+
+```console
+$ pyegr quick 'beta line' /tmp/corpus --no-daemon
+... 5 hits ...
+```
+
+The cost is stated rather than hidden: every run pays the judge's load.
+Measured 2026-11-26 on `probe/corpus`, k=5, hs1 on Vulkan, judge ms: **5,281-7,084
+one-shot** (total 5,385-7,360) against **197 warm / 5,340 cold on a daemon**
+(total 254 / 5,603). `search` and `index` still need a daemon for a real model:
+the one-shot child answers `Score` only, so both refuse `--no-daemon` by name
+unless the work needs no embed (`--embedder stub`, or `--vector-weight 0`).
+
 `--embedder stub` is a model-free embedder for `index` and `search`. It is **not**
 a `quick` escape hatch: `quick` rejects it as a usage error (exit 2,
-"`--embedder stub` has no effect on `quick`"), and `quick` requires a daemon
-whatever judge it is given. Use `quick` only with a daemon running.
+"`--embedder stub` has no effect on `quick`"); `quick` needs either a daemon or
+`--no-daemon` with the staged artifacts above.
 
 If the daemon is up but holds a different model, the error names both sides:
 

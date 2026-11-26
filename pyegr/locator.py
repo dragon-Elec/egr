@@ -343,8 +343,10 @@ def load_tokenizer(path: Path) -> Tokenizer:
         from tokenizers import Tokenizer
     except ImportError as exc:  # pragma: no cover - system python carries it
         raise CommandError(
-            "--locator needs the `tokenizers` Python package, which is not importable",
-            hint="install tokenizers (python3-tokenizers) or run without --locator",
+            "the `tokenizers` Python package is not importable, and this front end "
+            "needs it to read the potion tokenizer",
+            hint="install tokenizers (python3-tokenizers); it is needed by --locator "
+            "and by `quick --no-daemon`",
         ) from exc
     try:
         tok = Tokenizer.from_file(str(path))

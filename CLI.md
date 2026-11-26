@@ -24,17 +24,32 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 
 ### The Python front end (`pyegr`)
 
-`pyegr/` parses the same argv. Two flags that assume a local process differ,
-because the port has no in-process model and does not auto-spawn
-(`pyegr/daemon.py`):
+`pyegr/` parses the same argv. Two flags assume a local process, and the port
+honours them differently because it has no in-process model runtime and does
+not auto-spawn a daemon (`pyegr/daemon.py`):
 
-- `--no-daemon` is a **usage error (exit 2)** for `search` and `quick` — there
-  is no child to fall back to. It is honoured only where an in-process embedder
-  exists (`index --embedder stub`).
+- `--no-daemon` — **honoured** for `quick`, and it now means the same thing the
+  Rust front end means: no socket at any point. The static filter is the
+  potion table gather in Python (`pyegr/potion.py`), and the judge is one
+  `egr-gpu --oneshot` child per call (`pyegr/oneshot.py`), which answers one
+  `Score` frame and exits. The child is `EGR_GPU_BIN`, else the `egr-gpu` beside
+  the `egr` on PATH, else a refusal naming both. **Cost is the reason it is not
+  the default**, measured 2026-11-26 on `probe/corpus`, k=5, hs1 on Vulkan:
+  judge **5,281-7,084 ms** and total **5,385-7,360 ms**, because every run pays
+  the model load; the same query against a warm daemon is **197 ms** of judge,
+  **254 ms** total. The static leg pays for itself too (0.27 ms/chunk here,
+  0.67 ms/chunk on `pyegr/`) but that is ~30 ms, not seconds.
+  `--no-daemon` also works for `search` where no embed is needed — a stub index,
+  or `--vector-weight 0` — and refuses by name for a real model, because the
+  one-shot child answers `Score` only and this front end has no ort. `index`
+  refuses it for the same reason: document embeds are paged and have no
+  one-shot transport.
 - `--check-burn` exits 1 naming the Rust inference lane; the numerics gate has
   no Python runtime.
 
-Both are refusals by name (`ba45577`), not flags that quietly do nothing.
+The env form `EGR_NO_DAEMON=1` stays the Rust front end's: honouring it here
+would turn a working `search`/`index` into a refusal for anyone who exports
+it. `--no-daemon` is the port's switch, and `--no-daemon` alone.
 Everything else in this file describes the Rust front end.
 
 ## Commands

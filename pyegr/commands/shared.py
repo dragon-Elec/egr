@@ -13,7 +13,7 @@ import os
 import time
 from typing import TextIO
 
-from ..errors import InvalidValueError, UsageError
+from ..errors import InvalidValueError
 
 #: Model families `--embedder` accepts, in the order the usage message prints.
 EMBEDDER_NAMES = ("f2llm", "gemma", "stub")
@@ -25,6 +25,23 @@ def default_embedder() -> str:
     """`EGR_EMBEDDER` or the shipped default, matching the Rust resolution order
     for the one case this module needs: naming the identity in `--dry-run`."""
     return os.environ.get("EGR_EMBEDDER") or "f2llm"
+
+
+def no_daemon_requested(ns: argparse.Namespace) -> bool:
+    """Whether this run must not touch a daemon socket at all (`--no-daemon`).
+
+    The flag is honoured per verb, and the meaning is the caller's declaration,
+    never a hint: `quick` runs the static table and the judge's one-shot child
+    without a socket, `search` keeps it only where no embed is needed
+    (`--embedder stub`, or `--vector-weight 0`), and `index` refuses it because
+    a paged document embed has no one-shot transport.
+
+    Deliberately NOT `EGR_NO_DAEMON`: that env form is the Rust front end's, and
+    honouring it here would change `search`/`index` from working to refused for
+    anyone who exports it. Named in CLI.md as a difference, not silently
+    reinterpreted.
+    """
+    return bool(getattr(ns, "no_daemon", False))
 
 
 def _ms_since(start: float) -> int:
@@ -43,22 +60,6 @@ def _resolve_locator(flag: str | None) -> str:
         return value
     raise InvalidValueError(
         f"--locator must be one of: off (default), pick, maxsim-rrf (got '{value}')"
-    )
-
-
-def _reject_no_daemon(ns: argparse.Namespace) -> None:
-    """`--no-daemon` cannot be honoured by this front end, so it must not be ignored.
-
-    The port has no in-process model: every embed goes to a daemon. Accepting the
-    flag and quietly using one anyway is the `--embedder` defect in a new coat —
-    a documented knob that does nothing. `index` already refuses it in
-    `index_embed.open_embedder`; `search` and `quick` reach the same refusal here.
-    """
-    if not getattr(ns, "no_daemon", False):
-        return
-    raise UsageError(
-        "--no-daemon needs an in-process model, which this front end does not have",
-        hint="drop --no-daemon (a daemon must serve the model), or run the Rust binary",
     )
 
 

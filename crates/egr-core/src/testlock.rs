@@ -164,7 +164,6 @@ pub(crate) fn env_shared() -> EnvReader {
 pub(crate) struct EnvWriter {
     _guard: RwLockWriteGuard<'static, ()>,
 }
-
 pub(crate) struct EnvReader {
     _guard: RwLockReadGuard<'static, ()>,
 }
@@ -182,6 +181,61 @@ impl Drop for EnvReader {
         if !std::thread::panicking() {
             assert_real_dir_untouched("holding the reader lock");
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hermetic env pins
+// ---------------------------------------------------------------------------
+
+/// Hold the writer lock and pin one variable for the test's lifetime, restoring
+/// the previous value (or removing it) on drop.
+///
+/// The primitive the ad-hoc `set_var` / `remove_var` pairs should have been:
+/// those left the value set for whichever test ran next, and a forgotten
+/// restore is invisible until a neighbour fails.
+pub(crate) struct VarGuard {
+    _guard: RwLockWriteGuard<'static, ()>,
+    name: &'static str,
+    prev: Option<OsString>,
+}
+
+impl Drop for VarGuard {
+    fn drop(&mut self) {
+        match &self.prev {
+            // SAFETY: the writer lock is still held (field drops after this).
+            Some(v) => unsafe { std::env::set_var(self.name, v) },
+            None => unsafe { std::env::remove_var(self.name) },
+        }
+        if !std::thread::panicking() {
+            assert_real_dir_untouched("holding the writer lock");
+        }
+    }
+}
+
+/// `EGR_NO_DAEMON=1` for the test's lifetime, with the writer lock held.
+///
+/// Needed by `quick` tests that pin the judge to the embedder arm: that arm
+/// calls `backend::select(None)`, which SPAWNS a daemon when no flag says
+/// otherwise — measured 2026-11-26 as an `egr-gpu serve` left on
+/// `$XDG_RUNTIME_DIR/egr/daemon.sock` by a lib run. A private runtime dir would
+/// only move the daemon; this is what stops one existing.
+pub(crate) fn no_daemon() -> VarGuard {
+    pin("EGR_NO_DAEMON", "1")
+}
+
+/// Generic form of [`no_daemon`]: writer lock, set, restore on drop.
+pub(crate) fn pin(name: &'static str, value: &str) -> VarGuard {
+    let guard = lock().write().unwrap_or_else(|poison| poison.into_inner());
+    // Snapshot the developer's dir before the caller can change anything.
+    real_dir();
+    let prev = std::env::var_os(name);
+    // SAFETY: the writer lock is held for the guard's whole life.
+    unsafe { std::env::set_var(name, value) };
+    VarGuard {
+        _guard: guard,
+        name,
+        prev,
     }
 }
 

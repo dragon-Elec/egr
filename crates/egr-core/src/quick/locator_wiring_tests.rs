@@ -153,7 +153,7 @@ fn resolve_locator_rejects_junk_with_the_accepted_list() {
 fn locator_does_not_change_judge_identity_fields() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let d = tmp("locator-judge-agnostic");
     std::fs::write(
         d.join("a.md"),
@@ -202,7 +202,7 @@ fn locator_does_not_change_judge_identity_fields() {
 fn locator_off_does_not_pay_for_the_locator() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let d = tmp("locator-off-free");
     std::fs::write(d.join("a.md"), "some text about deployment rollouts").unwrap();
     let mut o = opts_for("deployment rollout", &d, 5.0, false);
@@ -223,9 +223,13 @@ fn locator_off_does_not_pay_for_the_locator() {
 /// `maxsim-rrf` must equal `candidates + windowed`, which is the formula.
 #[test]
 fn maxsim_rrf_pair_count_follows_the_windowed_fraction() {
-    // Reads process-global EGR_* knobs through the code under test, so it
-    // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    // Pins EGR_NO_DAEMON (the judge's embedder arm would otherwise SPAWN a
+    // daemon through select(None)), so it is a WRITER: that is why this is
+    // `no_daemon()` rather than the reader lock it used to hold with a bare
+    // set_var inside. Measured 2026-11-26: as a reader it raced a writer's
+    // VarGuard restore, the flag was gone when judge::open ran, and the run
+    // left `egr-gpu serve` on $XDG_RUNTIME_DIR/egr/daemon.sock.
+    let _env = crate::testlock::no_daemon();
     let d = tmp("locator-pair-formula");
     // Two chunks: one long enough to be windowed (>32 tokens), one short.
     let long: String = "the deployment rollout status shows the change took effect ".repeat(12);
@@ -357,7 +361,7 @@ fn pick_costs_the_same_pairs_as_off() {
 fn pick_moves_the_fixture_queries_as_banked() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let root = crate::repo_root();
     let corpus = root.join("probe/corpus");
     let hs1 = root.join("models/hs-rerank-1/model.onnx");

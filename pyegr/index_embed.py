@@ -30,6 +30,7 @@ from .ceremony import Kind
 from .daemon import NO_DAEMON_HINT, Daemon, DaemonError, DaemonUnavailable
 from .errors import CommandError
 from .identity import IdentityError, known_model_id
+from .models_root import ModelsRootError
 from .stub_embedder import STUB_DIM, embed_text
 from .wire import PingReply
 
@@ -269,7 +270,6 @@ def servable_choice(
 def open_embedder(
     backend: str,
     *,
-    repo_root: Path,
     runtime: str | None,
     no_daemon: bool,
     doc_title: str,
@@ -291,11 +291,12 @@ def open_embedder(
         )
     seat = runtime or "ort"  # the index embedder stays ort (CLI.md)
     try:
-        known = known_model_id(backend, repo_root)
-    except IdentityError:
-        # Weights not on disk (a worktree has no gitignored models/), so the
-        # daemon's advertised identities are the only source. A prefix match is
-        # safe here because the daemon carries the hash of what it loaded.
+        known = known_model_id(backend)
+    except (IdentityError, ModelsRootError):
+        # No models directory or no weights (a worktree, a wheel-only install),
+        # so the daemon's advertised identities are the only source. A prefix
+        # match is safe here because the daemon carries the hash of what it
+        # loaded.
         known = None
     daemon = Daemon.default()
     try:

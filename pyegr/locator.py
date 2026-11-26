@@ -43,6 +43,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .errors import CommandError
+from .models_root import models_root
 from .quick import QuickChunk
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, tokenizers loads lazily
@@ -472,12 +473,17 @@ def fuse_judged(order: list[int], window_score: dict[int, float]) -> list[int]:
     return [chunk_id for chunk_id, _score in fused]
 
 
-def default_potion_dir(repo_root: Path) -> Path:
-    """``EGR_POTION_DIR`` if set, else ``<repo>/models/potion``."""
+def default_potion_dir() -> Path:
+    """``EGR_POTION_DIR`` if set, else ``<models root>/potion``.
+
+    The per-model variable predates the shared root and still wins for its own
+    artifact; a wheel user who sets only ``EGR_MODELS_DIR`` gets the same place
+    an editable install uses.
+    """
     import os
 
     raw = os.environ.get("EGR_POTION_DIR")
-    return Path(raw) if raw else repo_root / "models" / "potion"
+    return Path(raw) if raw else models_root() / "potion"
 
 
 def run(
@@ -486,7 +492,6 @@ def run(
     order: Sequence[int],
     *,
     mode: str,
-    repo_root: Path,
     quiet: bool = False,
     err: TextIO,
 ) -> LocatorRun:
@@ -499,7 +504,7 @@ def run(
     the window text.
     """
     started = time.perf_counter()
-    potion_dir = default_potion_dir(repo_root)
+    potion_dir = default_potion_dir()
     onnx = potion_dir / "model_int8.onnx"
     tok_path = potion_dir / "tok_onnx.json"
     for f in (onnx, tok_path):

@@ -31,13 +31,19 @@ to `pyegr.cli:main`:
 # {"root":"...","indexed":false,"daemon":{"running":false,...}}
 ```
 
-`--version` prints `egr 0.9.1`, the same string the Rust binary prints, because
-the CLI surface is a port of that contract. The package version in
-`pyproject.toml` is `0.1.0`; `pip show pyegr` reports that one. Two numbers, two
-owners: the tool identity and the port's own release.
+`--version` prints `egr 0.9.1`, the same string the Rust binary prints, and
+`pyproject.toml` carries `0.9.1` for the package too. One number: this repo
+ships the front end and the oracle together, so the port's release is the
+tool's release. `pip show pyegr` and `pyegr --version` therefore agree.
 
-`pip install -e .` is the supported shape. A non-editable install works for
-everything that does not touch a model; see "The wheel" below for why.
+The string is parsed, not just displayed: `egr-mcp` runs
+`parse_egr_version` on it and refuses a binary below `MIN_EGR_VERSION` (0.5.0),
+so a package version of `0.1.0` would have made a fully capable front end fail
+that floor. `bench/tools/capture_wire_frames.py` and
+`make_search_cli_golden.py` record the same line beside each oracle run.
+
+`pip install -e .` is the supported development shape; a non-editable install
+needs a models root, described under "The wheel" below.
 
 ## The caveat: models live in the daemon
 
@@ -57,9 +63,11 @@ $ echo $?
 1
 ```
 
-Four commands need neither a daemon nor a model, and they are exactly the set the
-entry-point parity check drives: `--version`, `status`, `verify`, and
-`index --dry-run`.
+Four commands need neither a daemon nor a loaded model, and they are exactly the
+set the entry-point parity check drives: `--version`, `status`, `verify`, and
+`index --dry-run`. `index --dry-run` still reads the artifact files to hash them
+into `model` (no inference, no daemon), so it needs the models root described
+under "The wheel"; the other three need nothing.
 
 `--embedder stub` is a model-free embedder for `index` and `search`. It is **not**
 a `quick` escape hatch: `quick` rejects it as a usage error (exit 2,
@@ -77,28 +85,58 @@ $ pyegr search 'hashmap' --root ~/src
 ## The wheel
 
 ```bash
-~/.venvs/egr/bin/pip wheel --no-deps . -w /tmp/wheels
+pip wheel --no-deps . -w /tmp/wheels
+pip install /tmp/wheels/pyegr-0.9.1-py3-none-any.whl
 ```
 
-The wheel is 121,587 B and contains 25 `pyegr/*.py` files plus
-`pyegr-0.1.0.dist-info/` (METADATA, WHEEL, entry_points.txt, RECORD). No
-`tests/`, no `bench/`, no `models/`, no `docs/` — the file list is the source
-tree under `pyegr/` and nothing else.
+Measured 2026-11-26: 139,894 B, 35 `pyegr/*.py` files plus
+`pyegr-0.9.1.dist-info/` (METADATA, WHEEL, entry_points.txt, RECORD). No
+`tests/`, no `bench/`, no `models/`, no `docs/` — the weights are not packaged.
+A wheel install therefore needs a models directory; the editable install beside
+a checkout gets one for free.
 
-Installing that wheel non-editably puts `pyegr` in `site-packages`, and the
-package resolves model artifacts as `Path(__file__).parents[1]`. So
-`--version`, `status` and `verify` work, and `index --dry-run` fails naming the
-wrong path:
+### Where model artifacts are found
+
+One resolver, `pyegr/models_root.py`, answers this for `index`, `search`,
+`quick` and the identity hash. Priority:
+
+| # | source | who it serves |
+|---|---|---|
+| 1 | `EGR_MODELS_DIR` | a wheel install, or any explicit choice |
+| 2 | `<checkout>/models` | a source tree (`pyproject.toml` beside `pyegr/`); the editable install needs no setting |
+| 3 | `$XDG_DATA_HOME/egr/models`, else `~/.local/share/egr/models` | a per-user install |
+| 4 | refusal | names every path tried and `EGR_MODELS_DIR` |
+
+`EGR_MODELS_DIR` points at the directory HOLDING `f2llm80/`, `hs-rerank-1/` and
+`potion/` — for a checkout that is `<repo>/models`. Set but not a directory is a
+refusal, never a fall-through to the next candidate: a different directory has
+different weight bytes, and hashing them would change the `model` identity the
+index swap gate compares. The per-model variables `EGR_POTION_DIR` and
+`EGR_HS1_DIR` still override their own artifact.
 
 ```console
-$ pyegr index /tmp/corpus --dry-run --json
-{"error":{"message":"internal error: stat .../site-packages/models/f2llm80/model_int8.onnx for identity hash: [Errno 2] No such file or directory ...",
-          "hint":"re-run with the same arguments; if it repeats, this is an egr bug"}}
+$ EGR_MODELS_DIR=~/src/egr/models pyegr index --dry-run --json /tmp/corpus
+{"dry_run":true,"wrote":false,...,"model":"f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc",...}
+$ echo $?
+0
 ```
 
-Until artifact resolution stops assuming the checkout, install editable from the
-tree. The wheel is for inspection and for redistribution to a machine that will
-also have the trees; it is not a standalone artifact.
+With no artifact anywhere the failure is one object on stdout and exit 1:
+
+```console
+$ pyegr index --dry-run --json /tmp/corpus
+{"error":{"message":"no models directory: tried EGR_MODELS_DIR (unset); /.../site-packages/models (no pyproject.toml beside pyegr/); /home/ray/.local/share/egr/models (absent)","hint":"set EGR_MODELS_DIR to the directory that holds f2llm80/, hs-rerank-1/ and potion/, or install the artifacts under /home/ray/.local/share/egr/models"}}
+$ echo $?
+1
+```
+
+A weights directory that exists but lacks one model names the missing files and
+the variable, in the same envelope:
+
+```console
+$ pyegr index --dry-run --json /tmp/corpus
+{"error":{"message":"model artifacts for 'f2llm' are missing: /mnt/models/f2llm80/model_int8.onnx","hint":"stage them under /mnt/models/f2llm80/, or point EGR_MODELS_DIR at the directory that holds f2llm80/"}}
+```
 
 ## Entry-point parity
 

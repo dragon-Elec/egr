@@ -358,7 +358,6 @@ def run(
     backend: str,
     runtime: str | None,
     no_daemon: bool,
-    repo_root: Path,
     json_mode: bool,
     quiet: bool,
     out: TextIO,
@@ -392,7 +391,6 @@ def run(
 
     emb = open_embedder(
         backend,
-        repo_root=repo_root,
         runtime=runtime,
         no_daemon=no_daemon,
         doc_title=doc_title,

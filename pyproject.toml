@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyegr"
-version = "0.1.0"
+version = "0.9.1"
 description = "egr — embedding grep. Python front end; Rust keeps only the inference daemons."
 requires-python = ">=3.12"
 # Anything already installed (stdlib, distro packages, system libraries) is

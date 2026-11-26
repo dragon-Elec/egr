@@ -339,7 +339,6 @@ def test_force_restores_the_previous_index_when_the_rebuild_fails(
                 backend="stub",
                 runtime=None,
                 no_daemon=False,
-                repo_root=REPO,
                 json_mode=True,
                 quiet=True,
                 out=io.StringIO(),

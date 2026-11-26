@@ -1,7 +1,7 @@
 //! Race-condition integration tests: two processes competing over one socket
 //! path and the daemon whose node is unlinked underneath it.
 //!
-//! Each test drives the REAL binary (`CARGO_BIN_EXE_egr`) with the stub
+//! Each test drives the REAL binary (`support::exe()`) with the stub
 //! backend, against its own private socket path. Three fixtures:
 //!
 //! 1. `a_replaced_daemon_exits_loudly_and_quickly` — the "orphan self-check":
@@ -25,34 +25,28 @@
 //! seconds and nothing is flaky on a loaded box. `EGR_EMBEDDER=stub` and a
 //! private `--socket` keep every test off the developer's real daemon.
 
+mod support;
+
 use std::io::Write as _;
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
+/// A private world per test: `root/` is cwd, `rt/` is `XDG_RUNTIME_DIR`.
+/// Every daemon here also gets an explicit `--socket`, so the sandbox is the
+/// second belt on the same guarantee.
+type Sandbox = support::Sandbox;
 
-fn tmp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-race-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create test dir");
-    dir
+fn tmp(tag: &str) -> Sandbox {
+    Sandbox::new(tag)
 }
 
 /// Run `egr serve` with the stub backend on `socket`, extra env on top of the
 /// standard isolation set. `Stdio::piped` stderr so a loud exit line can be
 /// captured.
-fn serve_with(socket: &Path, extra: &[(&str, &str)]) -> std::process::Child {
-    Command::new(exe())
+fn serve_with(sb: &Sandbox, socket: &Path, extra: &[(&str, &str)]) -> std::process::Child {
+    sb.cmd()
         .args([
             "--embedder",
             "stub",
@@ -95,8 +89,9 @@ fn wait_for(what: &str, secs: u64, mut pred: impl FnMut() -> bool) {
 /// out of the real command's real output — one fewer hand-rolled protocol
 /// client to maintain. `EGR_SOCKET` env (not a flag) names the socket, per
 /// the CLI shape: `status` takes no `--socket`.
-fn daemon_alive(socket: &Path) -> bool {
-    let out = Command::new(exe())
+fn daemon_alive(sb: &Sandbox, socket: &Path) -> bool {
+    let out = sb
+        .cmd()
         .args(["--embedder", "stub", "status", "--json"])
         .env("EGR_EMBEDDER", "stub")
         .env("EGR_SOCKET", socket)
@@ -110,11 +105,11 @@ fn daemon_alive(socket: &Path) -> bool {
 ///    within ~3 s. Before the fix this daemon squatted forever, invisible.
 #[test]
 fn a_replaced_daemon_exits_loudly_and_quickly() {
-    let dir = tmp("orphan");
-    let socket = dir.join("d.sock");
-    let mut daemon = serve_with(&socket, &[]);
+    let sb = tmp("orphan");
+    let socket = sb.dir.join("d.sock");
+    let mut daemon = serve_with(&sb, &socket, &[]);
 
-    wait_for("the daemon to answer status", 10, || daemon_alive(&socket));
+    wait_for("the daemon to answer status", 10, || daemon_alive(&sb, &socket));
 
     // The race's losing move, made deliberate: unlink the live node, bind an
     // impostor at the same path. The daemon's bound inode is now unnameable.
@@ -155,7 +150,6 @@ fn a_replaced_daemon_exits_loudly_and_quickly() {
         "the loud line must appear on stderr, got: {err}"
     );
     let _ = ping_ok;
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 2. THE RACE, against the real binary: bind+drop leaves a YOUNG refused
@@ -166,13 +160,14 @@ fn a_replaced_daemon_exits_loudly_and_quickly() {
 ///    fixed binary has no path to the unlink.
 #[test]
 fn two_binds_on_a_young_refused_node_do_not_destroy_the_starter() {
-    let dir = tmp("youngrace");
-    let socket = dir.join("d.sock");
+    let sb = tmp("youngrace");
+    let socket = sb.dir.join("d.sock");
     // Grace 60 s > this node's lifetime: the gate can only answer "starting".
     let blocker = UnixListener::bind(&socket).expect("fixture: young node");
     drop(blocker); // fresh corpse = the starter's bind→listen window
 
-    let out = Command::new(exe())
+    let out = sb
+        .cmd()
         .args([
             "--embedder",
             "stub",
@@ -207,7 +202,6 @@ fn two_binds_on_a_young_refused_node_do_not_destroy_the_starter() {
         socket.exists(),
         "the young node must survive the competitor"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 3. Crash recovery still works behind the gate: a SIGKILL's corpse is a
@@ -216,8 +210,8 @@ fn two_binds_on_a_young_refused_node_do_not_destroy_the_starter() {
 ///    change of semantics — this pins that with grace 100 ms.
 #[test]
 fn an_old_corpse_is_still_reclaimed_after_the_race_window() {
-    let dir = tmp("reclaim");
-    let socket = dir.join("d.sock");
+    let sb = tmp("reclaim");
+    let socket = sb.dir.join("d.sock");
     let corpse = UnixListener::bind(&socket).expect("fixture");
     drop(corpse);
     // Let it age past an injected 100 ms grace so the verdict is Stale.
@@ -226,7 +220,8 @@ fn an_old_corpse_is_still_reclaimed_after_the_race_window() {
     // `--detach`, never a bare `serve`: the parent here would hang on a
     // foreground daemon. The env (grace, socket) must reach the spawned
     // child too, and Command env inheritance does that for free.
-    let out = Command::new(exe())
+    let out = sb
+        .cmd()
         .args([
             "--embedder",
             "stub",
@@ -259,9 +254,10 @@ fn an_old_corpse_is_still_reclaimed_after_the_race_window() {
     // deliberately E2E: a daemon just bounced from a reclaimed corpse must
     // still serve the round trip `egr` commands actually use.
     wait_for("the reclaimed daemon to answer status", 10, || {
-        daemon_alive(&socket)
+        daemon_alive(&sb, &socket)
     });
-    let stop = Command::new(exe())
+    let stop = sb
+        .cmd()
         .args([
             "--embedder",
             "stub",
@@ -279,5 +275,4 @@ fn an_old_corpse_is_still_reclaimed_after_the_race_window() {
         String::from_utf8_lossy(&stop.stderr)
     );
     let _ = std::io::stdout().flush();
-    let _ = std::fs::remove_dir_all(&dir);
 }

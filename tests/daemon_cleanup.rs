@@ -21,44 +21,27 @@
 mod support;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output};
+use std::process::{Child, Output};
 use std::time::{Duration, Instant};
 
 use support::DaemonGuard;
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
-
 /// One test's world: an indexed corpus, plus a private runtime dir so its
-/// `daemon.sock` cannot collide with the developer's live daemon.
-struct World {
-    dir: PathBuf,
-    root: PathBuf,
-    rt: PathBuf,
-}
+/// `daemon.sock` cannot collide with the developer's live daemon. The sandbox
+/// is also the cleanup and the "no daemon on the default socket" gate.
+type World = support::Sandbox;
 
 fn world(tag: &str) -> World {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-cleanup-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let root = dir.join("root");
-    let rt = dir.join("rt");
-    std::fs::create_dir_all(&root).expect("create root");
-    std::fs::create_dir_all(&rt).expect("create runtime dir");
+    let w = World::new(tag);
     std::fs::write(
-        root.join("doc.txt"),
+        w.root.join("doc.txt"),
         "the execution provider is selected here\nand the serial queue owns the model\n",
     )
     .expect("write corpus");
     // `--no-daemon`: the fixture must not start one, or every test would begin
     // with a daemon to clean up before it has asserted anything.
-    let out = cmd(&root, &rt)
+    let out = w
+        .cmd_no_daemon()
         .args(["--embedder", "stub", "--no-daemon", "index", ".", "--json"])
         .output()
         .expect("spawn index");
@@ -67,16 +50,7 @@ fn world(tag: &str) -> World {
         "index failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    World { dir, root, rt }
-}
-
-fn cmd(root: &Path, rt: &Path) -> Command {
-    let mut c = Command::new(exe());
-    c.env("EGR_EMBEDDER", "stub")
-        .env("XDG_RUNTIME_DIR", rt)
-        .env_remove("EGR_SOCKET")
-        .current_dir(root);
-    c
+    w
 }
 
 fn wait_for(what: &str, mut pred: impl FnMut() -> bool) {
@@ -97,7 +71,8 @@ fn proc_exists(pid: u32) -> bool {
 /// Spawn a daemon in the FOREGROUND, so the fixture holds a real `Child` and
 /// the test can prove the pid it kills is the pid that was running.
 fn serve_foreground(w: &World) -> (Child, PathBuf) {
-    let child = cmd(&w.root, &w.rt)
+    let child = w
+        .cmd()
         .args(["--embedder", "stub", "serve", "--idle", "120"])
         .spawn()
         .expect("spawn serve");
@@ -161,7 +136,8 @@ fn the_guard_fires_when_the_test_panics() {
 #[test]
 fn the_fleet_finds_a_private_runtime_dir_daemon_and_agrees_with_proc() {
     let w = world("fleet");
-    let out = cmd(&w.root, &w.rt)
+    let out = w
+        .cmd()
         .args(["--embedder", "stub", "serve", "--detach", "--idle", "120"])
         .output()
         .expect("spawn serve --detach");
@@ -176,7 +152,8 @@ fn the_fleet_finds_a_private_runtime_dir_daemon_and_agrees_with_proc() {
 
     // No EGR_TEST_FLEET_DIRS: the REAL scan must find it, through
     // `$XDG_RUNTIME_DIR/egr`, which is why the temp roots are scanned at all.
-    let fleet = cmd(&w.root, &w.rt)
+    let fleet = w
+        .cmd()
         .args(["status", "--fleet", "--json"])
         .output()
         .expect("spawn status --fleet");
@@ -206,7 +183,6 @@ fn the_fleet_finds_a_private_runtime_dir_daemon_and_agrees_with_proc() {
 
     drop(guard);
     assert!(!proc_exists(pid), "the detached daemon must be killed by its pid");
-    let _ = std::fs::remove_dir_all(&w.dir);
 }
 
 /// The same read `src/vram.rs` does, written independently on purpose: a test
@@ -286,7 +262,8 @@ fn field_opt_u64(body: &str, key: &str) -> Option<Option<u64>> {
 #[test]
 fn a_daemon_that_holds_no_gpu_reports_zero_not_null() {
     let w = world("zero");
-    let out: Output = cmd(&w.root, &w.rt)
+    let out: Output = w
+        .cmd()
         .args(["--embedder", "stub", "serve", "--detach", "--idle", "120"])
         .output()
         .expect("spawn serve --detach");
@@ -295,7 +272,8 @@ fn a_daemon_that_holds_no_gpu_reports_zero_not_null() {
     wait_for("the detached daemon to bind", || sock.exists());
     let guard = DaemonGuard::attach(&sock);
 
-    let fleet = cmd(&w.root, &w.rt)
+    let fleet = w
+        .cmd()
         .args(["status", "--fleet", "--json"])
         .output()
         .expect("spawn status --fleet");
@@ -306,5 +284,4 @@ fn a_daemon_that_holds_no_gpu_reports_zero_not_null() {
         "a readable /proc with no GPU fd is 0 MB, which is an answer: {body}"
     );
     drop(guard);
-    let _ = std::fs::remove_dir_all(&w.dir);
 }

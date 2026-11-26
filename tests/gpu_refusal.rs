@@ -19,24 +19,14 @@
 
 mod support;
 
-use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
+/// A private world per test: `root/` is the corpus (and cwd), `rt/` is
+/// `XDG_RUNTIME_DIR`. Neither refusal below may reach the developer's daemon.
+type Sandbox = support::Sandbox;
 
-fn tmp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-gpu-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create root");
-    dir
+fn tmp(tag: &str) -> Sandbox {
+    Sandbox::new(tag)
 }
 
 fn stdout(o: &Output) -> String {
@@ -57,9 +47,10 @@ fn bare_json_object(s: &str) -> bool {
 /// `NoAdapter` refusal rather than a downgrade to ort.
 #[test]
 fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
-    let root = tmp("noadapter");
-    std::fs::write(root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
-    let out = Command::new(exe())
+    let sb = tmp("noadapter");
+    std::fs::write(sb.root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
+    let out = sb
+        .cmd_no_daemon()
         .args([
             "quick",
             "alpha beta",
@@ -74,10 +65,7 @@ fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
         .env("EGR_NO_DAEMON", "1")
         .env("VK_ICD_FILENAMES", "/dev/null")
         .env("EGR_BURN_DEVICE", "vulkan")
-        .env_remove("EGR_SOCKET")
         .env_remove("EGR_INFER_RUNTIME")
-        .env_remove("ORT_DYLIB_PATH")
-        .current_dir(&root)
         .output()
         .expect("spawn egr");
 
@@ -132,16 +120,17 @@ fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
 /// daemon exited and names `serve.log`.
 #[test]
 fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
-    let root = tmp("daemondied");
-    std::fs::write(root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
-    let sock = root.join("test.sock");
+    let sb = tmp("daemondied");
+    std::fs::write(sb.root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
+    let sock = sb.root.join("test.sock");
     // The client auto-spawns a daemon on this socket; the guard kills whatever
     // ends up bound to it, by pid, and unlinks the node. `let _ = serve --stop`
     // (what this replaced) was a request whose failure was discarded — exactly
     // the `let _ =` on a `Result` that constraint 6 forbids, and the way an
     // orphan daemon holding ~880 MB of VRAM used to survive a suite run.
     let _guard = support::DaemonGuard::attach(&sock);
-    let out = Command::new(exe())
+    let out = sb
+        .cmd()
         .args([
             "quick",
             "alpha beta",
@@ -157,8 +146,6 @@ fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
         .env("EGR_BURN_DEVICE", "vulkan")
         .env_remove("EGR_NO_DAEMON")
         .env_remove("EGR_INFER_RUNTIME")
-        .env_remove("ORT_DYLIB_PATH")
-        .current_dir(&root)
         .output()
         .expect("spawn egr");
     let so = stdout(&out);

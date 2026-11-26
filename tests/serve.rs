@@ -28,66 +28,29 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-fn exe() -> PathBuf {
-    // `CARGO_BIN_EXE_<name>` is defined for integration tests only, which is
-    // exactly why this lives under `tests/`.
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
-
-/// One test's world: a corpus root and a *separate* runtime dir.
+/// One test's world: a corpus root and a *separate* runtime dir, both inside a
+/// [`support::Sandbox`] (which is what keeps the child off the developer's
+/// socket and reaps whatever the test leaves behind).
 ///
-/// Keeping them apart is not tidiness — it mirrors production, where
-/// `$XDG_RUNTIME_DIR` is never the index root. Sharing them would put the
+/// Keeping root and runtime dir apart is not tidiness — it mirrors production,
+/// where `$XDG_RUNTIME_DIR` is never the index root. Sharing them would put the
 /// socket inside `<root>/egr/`, which `egr index --force` wipes; a live
 /// daemon's socket would vanish with the index. That interaction is worth
 /// knowing about, so `SPEC.md` §7.0 says the socket is process state and
 /// belongs in the runtime dir.
-struct Env {
-    dir: PathBuf,
-    root: PathBuf,
-    rt: PathBuf,
-}
-
-/// Kill whatever daemon this test left behind, then remove the tree.
-///
-/// `serve --stop` in a test body is an assertion about the graceful path; it is
-/// NOT cleanup. When it failed the daemon survived with ~295 MB RSS and (for
-/// the burn judge) ~880 MB of VRAM, invisible to `status --fleet` because it
-/// lived in a private runtime dir (DISPATCH-GPU-PIPELINE §1). Drop runs on
-/// unwind too, so a failing test cannot leak one either.
-impl Drop for Env {
-    fn drop(&mut self) {
-        support::reap_sockets_under(&self.dir);
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
+type Env = support::Sandbox;
 
 fn tmp(tag: &str) -> Env {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-serve-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let root = dir.join("root");
-    let rt = dir.join("rt");
-    std::fs::create_dir_all(&root).expect("create root");
-    std::fs::create_dir_all(&rt).expect("create runtime dir");
-    Env { dir, root, rt }
+    Env::new(tag)
 }
 
 fn egr(env: &Env, args: &[&str]) -> Output {
-    Command::new(exe())
+    env.cmd()
         .args(["--embedder", "stub"])
         .args(args)
         // A stub daemon per test: never touch the developer's real socket, and
         // a private runtime dir so `daemon.sock` cannot collide.
         .env("EGR_EMBEDDER", "stub")
-        .env("XDG_RUNTIME_DIR", &env.rt)
-        .env_remove("EGR_SOCKET")
-        .current_dir(&env.root)
         .output()
         .expect("spawn egr")
 }
@@ -193,7 +156,6 @@ fn detach_serve_status_and_stop_roundtrip() {
     // Stopping twice is still success (nothing to stop is the end state).
     assert!(egr(&env, &["serve", "--stop"]).status.success());
 
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// `EGR_NO_DAEMON=1` and `--no-daemon` must produce the same answer as the
@@ -239,7 +201,6 @@ fn results_are_identical_with_and_without_the_daemon() {
     }
 
     assert!(egr(&env, &["serve", "--stop"]).status.success());
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// `--idle` must actually expire, and cleanly: the process exits, the socket
@@ -260,7 +221,6 @@ fn idle_timeout_exits_and_removes_the_socket() {
         stderr(&again)
     );
     assert!(egr(&env, &["serve", "--stop"]).status.success());
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// A client with no daemon spawns one and uses it on the first call — the path
@@ -276,7 +236,6 @@ fn first_search_auto_spawns_a_daemon() {
     assert!(body.contains("\"via_daemon\":true"), "{body}");
     assert!(sock.exists(), "the client must have spawned a daemon");
     assert!(egr(&env, &["serve", "--stop"]).status.success());
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Kill the daemon with SIGKILL so the socket file is left behind: the next
@@ -337,7 +296,6 @@ fn a_stale_socket_is_reclaimed_but_a_live_one_is_not() {
     assert!(after.contains("\"running\":true"), "{after}");
 
     assert!(egr(&env, &["serve", "--stop"]).status.success());
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// The index path's daemon-vs-in-process identity, which nothing else proves:
@@ -454,7 +412,6 @@ fn a_daemon_built_index_is_byte_identical_to_an_in_process_one() {
     );
 
     assert!(egr(&env, &["serve", "--stop"]).status.success());
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 // ---------------------------------------------------------------------------
@@ -535,13 +492,10 @@ fn spawn_proxy_daemon(
 /// Like [`egr`] but with extra env overrides, for the fixtures that need one
 /// environment variable more than the standard set.
 fn egr_with(env: &Env, args: &[&str], extra: &[(&str, &str)]) -> Output {
-    let mut cmd = Command::new(exe());
+    let mut cmd = env.cmd();
     cmd.args(["--embedder", "stub"])
         .args(args)
-        .env("EGR_EMBEDDER", "stub")
-        .env("XDG_RUNTIME_DIR", &env.rt)
-        .env_remove("EGR_SOCKET")
-        .current_dir(&env.root);
+        .env("EGR_EMBEDDER", "stub");
     for (k, v) in extra {
         cmd.env(k, v);
     }
@@ -633,25 +587,23 @@ fn a_mid_run_fallback_index_is_byte_identical_to_an_in_process_one() {
     //    holds the old socket path, so a real daemon must live elsewhere.
     let rt2 = env.dir.join("rt2");
     std::fs::create_dir_all(&rt2).expect("rt2");
-    let mut serve = Command::new(exe());
+    let mut serve = env.cmd();
     let clean = serve
         .args(["--embedder", "stub", "serve", "--detach", "--idle", "30"])
         .env("EGR_EMBEDDER", "stub")
         .env("XDG_RUNTIME_DIR", &rt2)
-        .env_remove("EGR_SOCKET")
-        .current_dir(&env.root)
+        .env("EGR_SOCKET", rt2.join("egr").join("daemon.sock"))
         .output()
         .expect("spawn serve");
     assert!(clean.status.success(), "serve --detach failed: {}", stderr(&clean));
     let sock2 = rt2.join("egr").join("daemon.sock");
     wait_for("the real daemon to bind", || sock2.exists());
-    let mut remote_cmd = Command::new(exe());
+    let mut remote_cmd = env.cmd();
     let remote = remote_cmd
         .args(["--embedder", "stub", "index", ".", "--force", "--json"])
         .env("EGR_EMBEDDER", "stub")
         .env("XDG_RUNTIME_DIR", &rt2)
-        .env_remove("EGR_SOCKET")
-        .current_dir(&env.root)
+        .env("EGR_SOCKET", &sock2)
         .output()
         .expect("spawn egr");
     assert!(remote.status.success(), "clean daemon index failed: {}", stderr(&remote));
@@ -664,14 +616,13 @@ fn a_mid_run_fallback_index_is_byte_identical_to_an_in_process_one() {
     let remote_bytes = std::fs::read(&vec_path).expect("read vectors.bin (daemon)");
     assert_eq!(local_bytes, remote_bytes, "daemon build must also match");
 
-    let mut stop = Command::new(exe());
+    let mut stop = env.cmd();
     let _ = stop
         .args(["--embedder", "stub", "serve", "--stop"])
         .env("EGR_EMBEDDER", "stub")
         .env("XDG_RUNTIME_DIR", &rt2)
-        .current_dir(&env.root)
+        .env("EGR_SOCKET", &sock2)
         .output();
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Read one integer field out of the flat `index --json` object. The
@@ -724,7 +675,6 @@ fn rss_stays_flat_over_many_requests() {
         "RSS grew {before} -> {after} MB over 25 requests; the daemon must not accumulate state"
     );
     assert!(egr(&env, &["serve", "--stop"]).status.success());
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 // ---------------------------------------------------------------------------
@@ -788,7 +738,6 @@ fn unchanged_file_with_same_ceremony_stays_unchanged() {
     // And the artifact is untouched by the cheap path.
     let bytes_after = std::fs::read(&vec_path).expect("reread vectors.bin");
     assert!(bytes_before == bytes_after, "warm run must not rewrite vectors.bin");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// THE repro, as it was reported: index, then `--chunk-max-chars 500` with no
@@ -868,7 +817,6 @@ fn chunk_cap_change_without_force_re_chunks() {
             "no--force and --force must quantize identically for the same ceremony ({name} differ)"
         );
     }
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// `--doc-title` changes the embedded text (not the boundaries), so the same
@@ -905,7 +853,6 @@ fn doc_title_change_without_force_re_embeds() {
     // happen again is files_updated == 0.
     assert_eq!(json_usize(&r, "chunks"), chunks, "boundaries unchanged: {r}");
     let _ = std::fs::read(&vec_path).expect("vectors.bin exists");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// `--chunk-overlap-lines` moves boundaries like the cap does (the CLI sets
@@ -940,7 +887,6 @@ fn overlap_change_without_force_re_chunks() {
     // copied lines, so all embedded texts change -> all miss.
     assert!(overlap_chunks >= default_chunks);
     let _ = std::fs::read(&vec_path).expect("vectors.bin exists");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Migration safety, end to end: an index.db written by a pre-0.8.0 binary
@@ -1000,5 +946,4 @@ fn pre_v080_index_is_re_embedded_not_skipped() {
     let t = stdout(&third);
     assert_eq!(json_usize(&t, "files_updated"), 0, "healed rows skip normally: {t}");
     assert_eq!(json_usize(&t, "cache_misses"), 0, "{t}");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }

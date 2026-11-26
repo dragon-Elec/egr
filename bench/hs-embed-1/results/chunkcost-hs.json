@@ -1,0 +1,17 @@
+{
+ "model": "hs",
+ "chars_per_chunk": 1800,
+ "n": 128,
+ "tokens_mean": 985.2,
+ "tokens_max": 1299,
+ "ms_per_chunk": 143.66,
+ "chunks_per_s": 6.96,
+ "tokens_per_s": 6857.4,
+ "ms_per_1k_chars": 79.81,
+ "peak_rss_mb": 571.3,
+ "runs_s": [
+  18.39,
+  18.21,
+  18.82
+ ]
+}

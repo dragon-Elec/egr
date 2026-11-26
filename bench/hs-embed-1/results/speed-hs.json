@@ -1,0 +1,43 @@
+{
+ "model": "hs",
+ "load_ms": 898,
+ "rss_after_load_mb": 547.3,
+ "chunk_140_200": {
+  "n": 94,
+  "mean_tok": 171.4,
+  "batches": 4,
+  "wall_s": 1.727,
+  "tokens_per_s": 9326.3,
+  "ms_per_chunk": 18.38,
+  "chunks_per_s": 54.42
+ },
+ "tokenise_ms_per_chunk": 0.682,
+ "query_20_40": {
+  "n": 3,
+  "mean_tok": 31.3,
+  "batches": 1,
+  "wall_s": 0.009,
+  "tokens_per_s": 10006.4,
+  "ms_per_chunk": 3.13,
+  "chunks_per_s": 319.35
+ },
+ "doc_700_850": {
+  "n": 32,
+  "mean_tok": 782.1,
+  "batches": 32,
+  "wall_s": 2.879,
+  "tokens_per_s": 8693.1,
+  "ms_per_chunk": 89.96,
+  "chunks_per_s": 11.12
+ },
+ "doc_2000_2048": {
+  "n": 8,
+  "mean_tok": 2048.0,
+  "batches": 8,
+  "wall_s": 4.227,
+  "tokens_per_s": 3876.4,
+  "ms_per_chunk": 528.33,
+  "chunks_per_s": 1.89
+ },
+ "peak_rss_mb": 856.5
+}

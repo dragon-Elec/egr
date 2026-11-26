@@ -1,0 +1,17 @@
+{
+ "model": "f2llm",
+ "chars_per_chunk": 1800,
+ "n": 128,
+ "tokens_mean": 464.4,
+ "tokens_max": 746,
+ "ms_per_chunk": 139.92,
+ "chunks_per_s": 7.15,
+ "tokens_per_s": 3318.7,
+ "ms_per_1k_chars": 77.73,
+ "peak_rss_mb": 681.8,
+ "runs_s": [
+  18.2,
+  17.77,
+  17.91
+ ]
+}

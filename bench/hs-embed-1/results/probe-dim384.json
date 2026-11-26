@@ -1,0 +1,1225 @@
+{
+ "summary": {
+  "model": "hs-embed-1",
+  "dim": 384,
+  "n": 50,
+  "found10": 47,
+  "top1": 33,
+  "by_stratum": {
+   "semantic": {
+    "n": 26,
+    "found10": 24,
+    "top1": 12
+   },
+   "lexical": {
+    "n": 24,
+    "found10": 23,
+    "top1": 21
+   }
+  }
+ },
+ "records": [
+  {
+   "query": "swapping a temporary ticket for permanent keys",
+   "stratum": "semantic",
+   "expected": [
+    "auth_server.rs"
+   ],
+   "top1": [
+    "bundle.min.js"
+   ],
+   "top10": [
+    "bundle.min.js",
+    "logs/syslog.log",
+    "lib/ratelimit.rs",
+    "data/notes.md",
+    "auth_server.rs",
+    "tests/ratelimit_test.rs",
+    "lib/html_escape.rs",
+    "login_page.ts",
+    "docs/api.md",
+    "lib/queue.rs"
+   ],
+   "rank": 5,
+   "found10": true
+  },
+  {
+   "query": "keeping a session alive without asking the person to sign in again",
+   "stratum": "semantic",
+   "expected": [
+    "auth_server.rs"
+   ],
+   "top1": [
+    "docs/onboarding.md"
+   ],
+   "top10": [
+    "docs/onboarding.md",
+    "tests/cache_test.rs",
+    "data/notes.md",
+    "data/users.csv",
+    "login_page.ts",
+    "auth_server.rs",
+    "bundle.min.js",
+    "logs/syslog.log",
+    "ops/k8s.yaml",
+    "logs/app.log"
+   ],
+   "rank": 6,
+   "found10": true
+  },
+  {
+   "query": "the control users press to hand off authentication to another service",
+   "stratum": "semantic",
+   "expected": [
+    "login_page.ts"
+   ],
+   "top1": [
+    "logs/syslog.log"
+   ],
+   "top10": [
+    "logs/syslog.log",
+    "auth_server.rs",
+    "login_page.ts",
+    "ops/nginx.conf",
+    "docs/onboarding.md",
+    "logs/dmesg.log",
+    "ops/k8s.yaml",
+    "ops/runbook.md",
+    "lib/json_rpc.rs",
+    "logs/app.log"
+   ],
+   "rank": 3,
+   "found10": true
+  },
+  {
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "stratum": "semantic",
+   "expected": [
+    "chunker.rs"
+   ],
+   "top1": [
+    "chunker.rs"
+   ],
+   "top10": [
+    "chunker.rs",
+    "embeddings.md",
+    "lib/csv_export.rs",
+    "tests/cache_test.rs",
+    "lib/cache.rs",
+    "ops/runbook.md",
+    "bundle.min.js",
+    "lib/html_escape.rs",
+    "lib/slugify.rs",
+    "store.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "stratum": "semantic",
+   "expected": [
+    "chunker.rs"
+   ],
+   "top1": [
+    "chunker.rs"
+   ],
+   "top10": [
+    "chunker.rs",
+    "bundle.min.js",
+    "embeddings.md",
+    "tests/ratelimit_test.rs",
+    "tests/slug_test.rs",
+    "lib/slugify.rs",
+    "lib/ratelimit.rs",
+    "ops/alerts.yaml",
+    "store.rs",
+    "lib/csv_export.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "linking stored coordinates to their originating records",
+   "stratum": "semantic",
+   "expected": [
+    "store.rs"
+   ],
+   "top1": [
+    "embeddings.md"
+   ],
+   "top10": [
+    "embeddings.md",
+    "lib/csv_export.rs",
+    "store.rs",
+    "bundle.min.js",
+    "lib/cache.rs",
+    "docs/faq.md",
+    "hybrid_search.rs",
+    "docs/onboarding.md",
+    "data/users.csv",
+    "ops/k8s.yaml"
+   ],
+   "rank": 3,
+   "found10": true
+  },
+  {
+   "query": "how do complementary orderings of answers cooperate",
+   "stratum": "semantic",
+   "expected": [
+    "hybrid_search.rs"
+   ],
+   "top1": [
+    "hybrid_search.rs"
+   ],
+   "top10": [
+    "hybrid_search.rs",
+    "bundle.min.js",
+    "tests/queue_test.rs",
+    "embeddings.md",
+    "lib/cache.rs",
+    "lib/json_rpc.rs",
+    "tests/cache_test.rs",
+    "auth_server.rs",
+    "lib/retry.rs",
+    "lib/queue.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "stratum": "semantic",
+   "expected": [
+    "embeddings.md"
+   ],
+   "top1": [
+    "bundle.min.js"
+   ],
+   "top10": [
+    "bundle.min.js",
+    "chunker.rs",
+    "hybrid_search.rs",
+    "embeddings.md",
+    "lib/csv_export.rs",
+    "docs/style.md",
+    "store.rs",
+    "tests/cache_test.rs",
+    "lib/slugify.rs",
+    "ops/alerts.yaml"
+   ],
+   "rank": 4,
+   "found10": true
+  },
+  {
+   "query": "where to start when the site is failing",
+   "stratum": "semantic",
+   "expected": [
+    "runbook.md"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "docs/faq.md",
+    "logs/syslog.log",
+    "ops/alerts.yaml",
+    "login_page.ts",
+    "logs/app.log",
+    "docs/onboarding.md",
+    "data/app.log",
+    "scraper.py",
+    "ops/k8s.yaml"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "after uploading, how do we know the change took effect",
+   "stratum": "semantic",
+   "expected": [
+    "deploy.sh"
+   ],
+   "top1": [
+    "ops/alerts.yaml"
+   ],
+   "top10": [
+    "ops/alerts.yaml",
+    "ops/k8s.yaml",
+    "data/notes.md",
+    "ops/runbook.md",
+    "bundle.min.js",
+    "logs/app.log",
+    "ops/deploy.sh",
+    "login_page.ts",
+    "auth_server.rs",
+    "lib/json_rpc.rs"
+   ],
+   "rank": 7,
+   "found10": true
+  },
+  {
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "stratum": "semantic",
+   "expected": [
+    "k8s.yaml"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "logs/app.log",
+    "logs/syslog.log",
+    "tests/queue_test.rs",
+    "data/app.log",
+    "tests/slug_test.rs",
+    "bundle.min.js",
+    "logs/dmesg.log",
+    "auth_server.rs",
+    "docs/faq.md"
+   ],
+   "rank": null,
+   "found10": false
+  },
+  {
+   "query": "things i need to restock in the pantry",
+   "stratum": "semantic",
+   "expected": [
+    "shopping.txt"
+   ],
+   "top1": [
+    "shopping.txt"
+   ],
+   "top10": [
+    "shopping.txt",
+    "bundle.min.js",
+    "lib/queue.rs",
+    "tests/queue_test.rs",
+    "docs/api.md",
+    "tests/cache_test.rs",
+    "ops/k8s.yaml",
+    "lib/cache.rs",
+    "lib/json_rpc.rs",
+    "lib/ratelimit.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "baking instructions for a sweet dessert",
+   "stratum": "semantic",
+   "expected": [
+    "recipe.md"
+   ],
+   "top1": [
+    "recipe.md"
+   ],
+   "top10": [
+    "recipe.md",
+    "shopping.txt",
+    "bundle.min.js",
+    "lib/retry.rs",
+    "tests/queue_test.rs",
+    "tests/slug_test.rs",
+    "ops/backup.sh",
+    "store.rs",
+    "lib/json_rpc.rs",
+    "lib/cache.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "numbers showing processor load over time",
+   "stratum": "semantic",
+   "expected": [
+    "metrics.csv"
+   ],
+   "top1": [
+    "data/metrics.csv"
+   ],
+   "top10": [
+    "data/metrics.csv",
+    "logs/dmesg.log",
+    "tests/cache_test.rs",
+    "ops/k8s.yaml",
+    "data/app.log",
+    "ops/runbook.md",
+    "logs/app.log",
+    "logs/syslog.log",
+    "bundle.min.js",
+    "docs/faq.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "record of a meltdown with clocks on every line",
+   "stratum": "semantic",
+   "expected": [
+    "app.log"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "data/metrics.csv",
+    "lib/retry.rs",
+    "lib/csv_export.rs",
+    "logs/syslog.log",
+    "data/app.log",
+    "logs/app.log",
+    "ops/alerts.yaml",
+    "embeddings.md",
+    "logs/dmesg.log"
+   ],
+   "rank": 6,
+   "found10": true
+  },
+  {
+   "query": "pulling headlines and anchors from a remote site",
+   "stratum": "semantic",
+   "expected": [
+    "scraper.py"
+   ],
+   "top1": [
+    "scraper.py"
+   ],
+   "top10": [
+    "scraper.py",
+    "login_page.ts",
+    "ops/nginx.conf",
+    "docs/api.md",
+    "bundle.min.js",
+    "docs/faq.md",
+    "ops/runbook.md",
+    "data/users.csv",
+    "lib/html_escape.rs",
+    "ops/k8s.yaml"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "where selected items persist between visits",
+   "stratum": "semantic",
+   "expected": [
+    "bundle.min.js"
+   ],
+   "top1": [
+    "bundle.min.js"
+   ],
+   "top10": [
+    "bundle.min.js",
+    "docs/api.md",
+    "lib/queue.rs",
+    "ops/k8s.yaml",
+    "hybrid_search.rs",
+    "tests/cache_test.rs",
+    "lib/cache.rs",
+    "ops/runbook.md",
+    "docs/faq.md",
+    "lib/retry.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "stratum": "semantic",
+   "expected": [
+    "bundle.min.js"
+   ],
+   "top1": [
+    "tests/ratelimit_test.rs"
+   ],
+   "top10": [
+    "tests/ratelimit_test.rs",
+    "logs/syslog.log",
+    "tests/queue_test.rs",
+    "docs/api.md",
+    "lib/ratelimit.rs",
+    "logs/app.log",
+    "logs/dmesg.log",
+    "ops/runbook.md",
+    "bundle.min.js",
+    "data/app.log"
+   ],
+   "rank": 9,
+   "found10": true
+  },
+  {
+   "query": "repeating a failed network call with increasing pause",
+   "stratum": "semantic",
+   "expected": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "logs/app.log",
+    "data/app.log",
+    "docs/faq.md",
+    "lib/retry.rs",
+    "logs/syslog.log",
+    "logs/dmesg.log",
+    "tests/queue_test.rs",
+    "tests/ratelimit_test.rs",
+    "bundle.min.js"
+   ],
+   "rank": 5,
+   "found10": true
+  },
+  {
+   "query": "how is the amount of everything added up",
+   "stratum": "semantic",
+   "expected": [
+    "bundle.min.js"
+   ],
+   "top1": [
+    "bundle.min.js"
+   ],
+   "top10": [
+    "bundle.min.js",
+    "tests/cache_test.rs",
+    "chunker.rs",
+    "shopping.txt",
+    "ops/k8s.yaml",
+    "embeddings.md",
+    "lib/cache.rs",
+    "tests/ratelimit_test.rs",
+    "hybrid_search.rs",
+    "docs/api.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "access_token refresh_token",
+   "stratum": "lexical",
+   "expected": [
+    "auth_server.rs"
+   ],
+   "top1": [
+    "auth_server.rs"
+   ],
+   "top10": [
+    "auth_server.rs",
+    "bundle.min.js",
+    "lib/ratelimit.rs",
+    "login_page.ts",
+    "tests/ratelimit_test.rs",
+    "ops/k8s.yaml",
+    "logs/syslog.log",
+    "logs/app.log",
+    "docs/api.md",
+    "docs/faq.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "token_endpoint grant_type",
+   "stratum": "lexical",
+   "expected": [
+    "auth_server.rs"
+   ],
+   "top1": [
+    "auth_server.rs"
+   ],
+   "top10": [
+    "auth_server.rs",
+    "lib/ratelimit.rs",
+    "docs/api.md",
+    "ops/k8s.yaml",
+    "tests/ratelimit_test.rs",
+    "bundle.min.js",
+    "ops/deploy.sh",
+    "embeddings.md",
+    "login_page.ts",
+    "ops/alerts.yaml"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "maxUnavailable maxSurge",
+   "stratum": "lexical",
+   "expected": [
+    "k8s.yaml"
+   ],
+   "top1": [
+    "ops/k8s.yaml"
+   ],
+   "top10": [
+    "ops/k8s.yaml",
+    "logs/syslog.log",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "data/app.log",
+    "tests/cache_test.rs",
+    "data/metrics.csv",
+    "tests/ratelimit_test.rs",
+    "chunker.rs",
+    "docs/api.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "livenessProbe healthz",
+   "stratum": "lexical",
+   "expected": [
+    "k8s.yaml"
+   ],
+   "top1": [
+    "ops/k8s.yaml"
+   ],
+   "top10": [
+    "ops/k8s.yaml",
+    "docs/faq.md",
+    "tests/cache_test.rs",
+    "logs/dmesg.log",
+    "logs/syslog.log",
+    "docs/api.md",
+    "logs/app.log",
+    "tests/slug_test.rs",
+    "auth_server.rs",
+    "ops/runbook.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "kubectl rollout status",
+   "stratum": "lexical",
+   "expected": [
+    "deploy.sh"
+   ],
+   "top1": [
+    "ops/deploy.sh"
+   ],
+   "top10": [
+    "ops/deploy.sh",
+    "ops/k8s.yaml",
+    "ops/runbook.md",
+    "logs/syslog.log",
+    "data/notes.md",
+    "logs/dmesg.log",
+    "tests/ratelimit_test.rs",
+    "data/metrics.csv",
+    "tests/queue_test.rs",
+    "logs/app.log"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "docker push registry.example.com",
+   "stratum": "lexical",
+   "expected": [
+    "deploy.sh"
+   ],
+   "top1": [
+    "ops/deploy.sh"
+   ],
+   "top10": [
+    "ops/deploy.sh",
+    "ops/k8s.yaml",
+    "logs/syslog.log",
+    "tests/queue_test.rs",
+    "logs/app.log",
+    "ops/nginx.conf",
+    "docs/faq.md",
+    "docs/onboarding.md",
+    "login_page.ts",
+    "lib/queue.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "reciprocal rank fusion",
+   "stratum": "lexical",
+   "expected": [
+    "hybrid_search.rs"
+   ],
+   "top1": [
+    "hybrid_search.rs"
+   ],
+   "top10": [
+    "hybrid_search.rs",
+    "lib/cache.rs",
+    "lib/json_rpc.rs",
+    "bundle.min.js",
+    "ops/k8s.yaml",
+    "lib/retry.rs",
+    "ops/runbook.md",
+    "lib/queue.rs",
+    "store.rs",
+    "tests/cache_test.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "HashMap total_cmp",
+   "stratum": "lexical",
+   "expected": [
+    "hybrid_search.rs"
+   ],
+   "top1": [
+    "bundle.min.js"
+   ],
+   "top10": [
+    "bundle.min.js",
+    "lib/json_rpc.rs",
+    "lib/cache.rs",
+    "hybrid_search.rs",
+    "ops/k8s.yaml",
+    "docs/api.md",
+    "ops/alerts.yaml",
+    "tests/cache_test.rs",
+    "store.rs",
+    "data/metrics.csv"
+   ],
+   "rank": 4,
+   "found10": true
+  },
+  {
+   "query": "is_char_boundary",
+   "stratum": "lexical",
+   "expected": [
+    "chunker.rs"
+   ],
+   "top1": [
+    "chunker.rs"
+   ],
+   "top10": [
+    "chunker.rs",
+    "lib/slugify.rs",
+    "lib/html_escape.rs",
+    "tests/ratelimit_test.rs",
+    "docs/api.md",
+    "tests/slug_test.rs",
+    "bundle.min.js",
+    "lib/config.rs",
+    "lib/csv_export.rs",
+    "docs/style.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "max_chars",
+   "stratum": "lexical",
+   "expected": [
+    "chunker.rs"
+   ],
+   "top1": [
+    "chunker.rs"
+   ],
+   "top10": [
+    "chunker.rs",
+    "ops/alerts.yaml",
+    "docs/api.md",
+    "tests/cache_test.rs",
+    "ops/k8s.yaml",
+    "lib/slugify.rs",
+    "tests/ratelimit_test.rs",
+    "bundle.min.js",
+    "lib/config.rs",
+    "lib/html_escape.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "EGR2 calibration scales",
+   "stratum": "lexical",
+   "expected": [
+    "store.rs"
+   ],
+   "top1": [
+    "store.rs"
+   ],
+   "top10": [
+    "store.rs",
+    "bundle.min.js",
+    "ops/alerts.yaml",
+    "logs/dmesg.log",
+    "ops/runbook.md",
+    "hybrid_search.rs",
+    "tests/slug_test.rs",
+    "data/metrics.csv",
+    "ops/k8s.yaml",
+    "logs/syslog.log"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "Matryoshka leading coordinates",
+   "stratum": "lexical",
+   "expected": [
+    "embeddings.md"
+   ],
+   "top1": [
+    "embeddings.md"
+   ],
+   "top10": [
+    "embeddings.md",
+    "store.rs",
+    "bundle.min.js",
+    "hybrid_search.rs",
+    "lib/cache.rs",
+    "data/metrics.csv",
+    "data/sales.tsv",
+    "ops/nginx.conf",
+    "chunker.rs",
+    "docs/api.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "BeautifulSoup html.parser",
+   "stratum": "lexical",
+   "expected": [
+    "scraper.py"
+   ],
+   "top1": [
+    "scraper.py"
+   ],
+   "top10": [
+    "scraper.py",
+    "lib/html_escape.rs",
+    "bundle.min.js",
+    "tests/slug_test.rs",
+    "lib/slugify.rs",
+    "login_page.ts",
+    "docs/faq.md",
+    "docs/api.md",
+    "ops/alerts.yaml",
+    "chunker.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "localStorage basket",
+   "stratum": "lexical",
+   "expected": [
+    "bundle.min.js"
+   ],
+   "top1": [
+    "bundle.min.js"
+   ],
+   "top10": [
+    "bundle.min.js",
+    "login_page.ts",
+    "ops/k8s.yaml",
+    "ops/backup.sh",
+    "shopping.txt",
+    "docs/api.md",
+    "data/users.csv",
+    "tests/cache_test.rs",
+    "lib/cache.rs",
+    "lib/ratelimit.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "dark chocolate bar",
+   "stratum": "lexical",
+   "expected": [
+    "shopping.txt"
+   ],
+   "top1": [
+    "recipe.md"
+   ],
+   "top10": [
+    "recipe.md",
+    "shopping.txt",
+    "bundle.min.js",
+    "tests/slug_test.rs",
+    "lib/retry.rs",
+    "docs/api.md",
+    "docs/style.md",
+    "tests/ratelimit_test.rs",
+    "ops/k8s.yaml",
+    "data/notes.md"
+   ],
+   "rank": 2,
+   "found10": true
+  },
+  {
+   "query": "180 C 35 minutes",
+   "stratum": "lexical",
+   "expected": [
+    "recipe.md"
+   ],
+   "top1": [
+    "recipe.md"
+   ],
+   "top10": [
+    "recipe.md",
+    "bundle.min.js",
+    "shopping.txt",
+    "data/metrics.csv",
+    "docs/api.md",
+    "docs/faq.md",
+    "data/notes.md",
+    "data/sales.tsv",
+    "ops/nginx.conf",
+    "logs/syslog.log"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "rss_mb latency_ms",
+   "stratum": "lexical",
+   "expected": [
+    "metrics.csv"
+   ],
+   "top1": [
+    "data/metrics.csv"
+   ],
+   "top10": [
+    "data/metrics.csv",
+    "logs/app.log",
+    "ops/alerts.yaml",
+    "ops/k8s.yaml",
+    "docs/faq.md",
+    "logs/dmesg.log",
+    "lib/ratelimit.rs",
+    "lib/csv_export.rs",
+    "data/app.log",
+    "logs/syslog.log"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "queue depth saturated",
+   "stratum": "lexical",
+   "expected": [
+    "app.log"
+   ],
+   "top1": [
+    "data/app.log"
+   ],
+   "top10": [
+    "data/app.log",
+    "logs/app.log",
+    "lib/queue.rs",
+    "bundle.min.js",
+    "tests/queue_test.rs",
+    "docs/faq.md",
+    "chunker.rs",
+    "lib/config.rs",
+    "tests/cache_test.rs",
+    "ops/alerts.yaml"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "on-call incident severity",
+   "stratum": "lexical",
+   "expected": [
+    "runbook.md"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "data/app.log",
+    "logs/syslog.log",
+    "docs/onboarding.md",
+    "logs/dmesg.log",
+    "ops/k8s.yaml",
+    "data/metrics.csv",
+    "data/notes.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "signin onclick",
+   "stratum": "lexical",
+   "expected": [
+    "login_page.ts"
+   ],
+   "top1": [
+    "login_page.ts"
+   ],
+   "top10": [
+    "login_page.ts",
+    "data/users.csv",
+    "bundle.min.js",
+    "docs/faq.md",
+    "logs/app.log",
+    "tests/slug_test.rs",
+    "docs/api.md",
+    "auth_server.rs",
+    "tests/queue_test.rs",
+    "tests/cache_test.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "which peripheral kept dropping and coming back",
+   "stratum": "semantic",
+   "expected": [
+    "dmesg.log"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "logs/syslog.log",
+    "logs/dmesg.log",
+    "bundle.min.js",
+    "data/app.log",
+    "ops/k8s.yaml",
+    "data/sales.tsv",
+    "logs/app.log",
+    "lib/queue.rs",
+    "lib/cache.rs"
+   ],
+   "rank": 3,
+   "found10": true
+  },
+  {
+   "query": "the machine punished a heavy compilation by terminating it",
+   "stratum": "semantic",
+   "expected": [
+    "dmesg.log"
+   ],
+   "top1": [
+    "chunker.rs"
+   ],
+   "top10": [
+    "chunker.rs",
+    "ops/runbook.md",
+    "tests/cache_test.rs",
+    "hybrid_search.rs",
+    "embeddings.md",
+    "tests/slug_test.rs",
+    "logs/syslog.log",
+    "ops/alerts.yaml",
+    "logs/app.log",
+    "docs/api.md"
+   ],
+   "rank": null,
+   "found10": false
+  },
+  {
+   "query": "the disk turned unwritable following metadata damage",
+   "stratum": "semantic",
+   "expected": [
+    "dmesg.log"
+   ],
+   "top1": [
+    "logs/dmesg.log"
+   ],
+   "top10": [
+    "logs/dmesg.log",
+    "store.rs",
+    "ops/backup.sh",
+    "logs/syslog.log",
+    "ops/runbook.md",
+    "embeddings.md",
+    "ops/k8s.yaml",
+    "lib/json_rpc.rs",
+    "tests/slug_test.rs",
+    "lib/csv_export.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "stratum": "semantic",
+   "expected": [
+    "syslog.log"
+   ],
+   "top1": [
+    "logs/syslog.log"
+   ],
+   "top10": [
+    "logs/syslog.log",
+    "logs/app.log",
+    "auth_server.rs",
+    "data/users.csv",
+    "docs/faq.md",
+    "login_page.ts",
+    "data/app.log",
+    "ops/k8s.yaml",
+    "bundle.min.js",
+    "docs/style.md"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "background dump finished and how big was it",
+   "stratum": "semantic",
+   "expected": [
+    "app.log"
+   ],
+   "top1": [
+    "ops/backup.sh"
+   ],
+   "top10": [
+    "ops/backup.sh",
+    "chunker.rs",
+    "logs/syslog.log",
+    "store.rs",
+    "logs/app.log",
+    "docs/onboarding.md",
+    "data/app.log",
+    "lib/queue.rs",
+    "data/sales.tsv",
+    "logs/dmesg.log"
+   ],
+   "rank": 5,
+   "found10": true
+  },
+  {
+   "query": "excessive heat triggered an emergency halt",
+   "stratum": "semantic",
+   "expected": [
+    "dmesg.log"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "logs/dmesg.log",
+    "ops/alerts.yaml",
+    "logs/syslog.log",
+    "tests/cache_test.rs",
+    "data/app.log",
+    "recipe.md",
+    "logs/app.log",
+    "tests/ratelimit_test.rs",
+    "lib/json_rpc.rs"
+   ],
+   "rank": 2,
+   "found10": true
+  },
+  {
+   "query": "Out of memory: Killed process",
+   "stratum": "lexical",
+   "expected": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "top1": [
+    "logs/dmesg.log"
+   ],
+   "top10": [
+    "logs/dmesg.log",
+    "logs/syslog.log",
+    "logs/app.log",
+    "ops/runbook.md",
+    "data/app.log",
+    "docs/onboarding.md",
+    "ops/backup.sh",
+    "lib/dates.rs",
+    "store.rs",
+    "lib/json_rpc.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "Failed password for invalid user",
+   "stratum": "lexical",
+   "expected": [
+    "syslog.log"
+   ],
+   "top1": [
+    "logs/syslog.log"
+   ],
+   "top10": [
+    "logs/syslog.log",
+    "logs/app.log",
+    "logs/dmesg.log",
+    "data/app.log",
+    "docs/faq.md",
+    "data/users.csv",
+    "ops/backup.sh",
+    "lib/config.rs",
+    "auth_server.rs",
+    "tests/cache_test.rs"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "device descriptor read/64",
+   "stratum": "lexical",
+   "expected": [
+    "dmesg.log"
+   ],
+   "top1": [
+    "logs/dmesg.log"
+   ],
+   "top10": [
+    "logs/dmesg.log",
+    "lib/config.rs",
+    "lib/json_rpc.rs",
+    "logs/syslog.log",
+    "logs/app.log",
+    "ops/k8s.yaml",
+    "lib/ratelimit.rs",
+    "ops/runbook.md",
+    "lib/csv_export.rs",
+    "data/metrics.csv"
+   ],
+   "rank": 1,
+   "found10": true
+  },
+  {
+   "query": "Call Trace",
+   "stratum": "lexical",
+   "expected": [
+    "dmesg.log"
+   ],
+   "top1": [
+    "ops/runbook.md"
+   ],
+   "top10": [
+    "ops/runbook.md",
+    "docs/faq.md",
+    "bundle.min.js",
+    "docs/onboarding.md",
+    "logs/app.log",
+    "login_page.ts",
+    "data/metrics.csv",
+    "ops/k8s.yaml",
+    "data/app.log",
+    "data/users.csv"
+   ],
+   "rank": null,
+   "found10": false
+  }
+ ]
+}

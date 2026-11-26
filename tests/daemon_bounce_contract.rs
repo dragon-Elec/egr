@@ -19,35 +19,32 @@
 //! client path the contract is about. The daemon-client code is shared; the
 //! command above it differs, and the contract lives in `main`'s error arm.
 
+mod support;
+
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 use std::time::Duration;
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
-
 struct Env {
-    dir: PathBuf,
-    root: PathBuf,
+    sb: support::Sandbox,
+    /// The fake daemon's socket, inside the sandbox tree.
     socket: PathBuf,
 }
 
+/// Field access (`env.root`, `env.dir`) goes through to the sandbox.
+impl std::ops::Deref for Env {
+    type Target = support::Sandbox;
+    fn deref(&self) -> &support::Sandbox {
+        &self.sb
+    }
+}
+
 fn tmp(tag: &str) -> Env {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-bounce-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let root = dir.join("root");
-    std::fs::create_dir_all(&root).expect("create root");
-    let socket = dir.join("fake.sock");
-    Env { dir, root, socket }
+    let sb = support::Sandbox::new(tag);
+    let socket = sb.dir.join("fake.sock");
+    Env { sb, socket }
 }
 
 impl Env {
@@ -69,15 +66,14 @@ impl Env {
     }
 
     fn egr(&self, args: &[&str]) -> Output {
-        Command::new(exe())
+        self.sb
+            .cmd()
             .args(["--embedder", "stub"])
             .args(args)
             .env("EGR_EMBEDDER", "stub")
-            // The fake daemon is found only through EGR_SOCKET; no runtime dir.
+            // The fake daemon is found only through EGR_SOCKET; this override
+            // is the point of the test, so it comes after the sandbox env.
             .env("EGR_SOCKET", &self.socket)
-            .env_remove("XDG_RUNTIME_DIR")
-            .env_remove("ORT_DYLIB_PATH")
-            .current_dir(&self.root)
             .output()
             .expect("spawn egr")
     }
@@ -195,7 +191,6 @@ fn a_daemon_that_dies_mid_embed_is_one_json_object_not_silence() {
         lower.contains("daemon") && (lower.contains("retry") || lower.contains("--no-daemon")),
         "the hint must be actionable for a dropped daemon request: {body}"
     );
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// A daemon that answers the embed with a structured refusal.
@@ -218,5 +213,4 @@ fn a_daemon_error_reply_is_one_json_object_not_silence() {
     );
     assert!(body.contains("\"error\":{\"message\":"), "{body}");
     assert!(body.contains("\"hint\":"), "{body}");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }

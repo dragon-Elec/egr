@@ -6,38 +6,36 @@
 //! literal text (documented, and special-cased by the MCP wrapper).
 //!
 //! All runs use the `stub` backend (no model artifacts, milliseconds) and
-//! `--no-daemon` where a daemon would otherwise be auto-spawned.
+//! `EGR_NO_DAEMON=1` throughout this file: nothing here needs a daemon, so
+//! nothing here may spawn one — on the developer's socket least of all.
 
-use std::path::PathBuf;
-use std::process::{Command, Output};
+mod support;
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
+use std::process::Output;
+
+type Sandbox = support::Sandbox;
 
 struct Env {
-    dir: PathBuf,
-    root: PathBuf,
+    sb: Sandbox,
 }
 
 fn tmp(tag: &str) -> Env {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-env-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let root = dir.join("root");
-    std::fs::create_dir_all(&root).expect("create root");
-    Env { dir, root }
+    Env { sb: Sandbox::new(tag) }
+}
+
+/// Field access (`env.root`, `env.dir`) goes straight through to the sandbox;
+/// `env.egr(..)` stays this file's helper.
+impl std::ops::Deref for Env {
+    type Target = Sandbox;
+    fn deref(&self) -> &Sandbox {
+        &self.sb
+    }
 }
 
 impl Env {
     fn setup(self) -> Self {
         std::fs::write(
-            self.root.join("doc.txt"),
+            self.sb.root.join("doc.txt"),
             "the execution provider is selected here\nand the serial queue owns the model\n",
         )
         .expect("write corpus");
@@ -51,13 +49,11 @@ impl Env {
     }
 
     fn egr(&self, args: &[&str]) -> Output {
-        Command::new(exe())
+        self.sb
+            .cmd_no_daemon()
             .args(["--embedder", "stub"])
             .args(args)
             .env("EGR_EMBEDDER", "stub")
-            .env_remove("EGR_SOCKET")
-            .env_remove("ORT_DYLIB_PATH")
-            .current_dir(&self.root)
             .output()
             .expect("spawn egr")
     }
@@ -112,7 +108,6 @@ fn json_no_results_is_an_empty_object_not_bare_text() {
     assert!(body.contains("\"query_embed\":0"), "{body}");
     assert!(body.contains("\"vector_scan\":0"), "{body}");
     assert!(body.contains("\"timings_ms\":"), "{body}");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// The vanished-`--path` arm of the same contract: `no results` (exit 0),
@@ -140,7 +135,6 @@ fn json_vanished_path_is_an_empty_object_not_bare_text() {
     );
     assert!(body.contains("\"results\":[]"), "{body}");
     assert!(body.contains("\"query\":\"execution\""), "{body}");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Human mode keeps the literal `no results` — that output is useful,
@@ -158,7 +152,6 @@ fn human_no_results_stays_bare_text() {
     ]);
     assert!(out.status.success(), "exit must be 0, got {}", out.status);
     assert_eq!(stdout(&out), "no results");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 // ---------------------------------------------------------------------
@@ -217,7 +210,6 @@ fn fresh_hit_reports_fresh_and_indexed_mtime() {
         mtime > 1_600_000_000,
         "must be a real unix second, got {mtime}"
     );
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Append to the cited file without re-indexing => `stale: "changed"`.
@@ -254,7 +246,6 @@ fn edited_file_reports_changed() {
         first_hit_field(&body, "indexed_mtime").is_some(),
         "indexed_mtime must still be reported when the file changed: {body}"
     );
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// The cited file is gone => `stale: "deleted"`, still with the DB mtime.
@@ -291,7 +282,6 @@ fn deleted_file_reports_deleted() {
         mtime > 1_600_000_000,
         "\"when we looked\" must survive deletion: {mtime}"
     );
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Freshness is emitted at EVERY `--detail` level, including the cheap
@@ -320,7 +310,6 @@ fn freshness_present_for_all_three_detail_levels() {
             "--detail {detail} must emit indexed_mtime: {body}"
         );
     }
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// Constraint #7 on the freshness path: a search against an UNINDEXED root
@@ -328,30 +317,19 @@ fn freshness_present_for_all_three_detail_levels() {
 /// have introduced a `create_dir_all` anywhere on the read path.
 #[test]
 fn search_on_unindexed_root_creates_no_state() {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-env-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let out = Command::new(exe())
+    let sb = Sandbox::new("unindexed");
+    let out = sb
+        .cmd_no_daemon()
         .args(["--embedder", "stub", "--no-daemon"])
         .args(["search", "execution", "--json"])
         .env("EGR_EMBEDDER", "stub")
-        .env_remove("EGR_SOCKET")
-        .env_remove("ORT_DYLIB_PATH")
-        .current_dir(&dir)
         .output()
         .expect("spawn egr");
     assert!(!out.status.success(), "an unindexed root must fail");
     assert!(
-        !dir.join("egr").exists(),
+        !sb.root.join("egr").exists(),
         "a read must never create <root>/egr/ (constraint #7)"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------------------------------------------------------------------
@@ -392,7 +370,6 @@ fn snippet_quote_is_the_verbatim_source_line() {
     // `synthetic` is still there and still false for a lexical hit — the
     // additive promise (nothing existing moved).
     assert!(body.contains("\"synthetic\":false"), "{body}");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// `quote` is null exactly when there is no honest line: a preview whose
@@ -401,30 +378,20 @@ fn snippet_quote_is_the_verbatim_source_line() {
 /// quote is the failure mode the field exists to prevent.
 #[test]
 fn preview_quote_is_null_never_the_chunk_start_line() {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-env-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let root = dir.join("root");
-    std::fs::create_dir_all(&root).unwrap();
+    let sb = Sandbox::new("preview-quote");
     // Three blank lines then content: a preview's `text` is the content line
     // while its `line` is the chunk start (line 1). Quoting line 1 would hand
     // back an empty string as if it were the cited text.
-    std::fs::write(root.join("pad.txt"), "\n\n\nthe distinctive payload\n").unwrap();
-    let index = Command::new(exe())
+    std::fs::write(sb.root.join("pad.txt"), "\n\n\nthe distinctive payload\n").unwrap();
+    let index = sb
+        .cmd_no_daemon()
         .args(["--embedder", "stub", "--no-daemon", "index", ".", "--json"])
         .env("EGR_EMBEDDER", "stub")
-        .env_remove("EGR_SOCKET")
-        .env_remove("ORT_DYLIB_PATH")
-        .current_dir(&root)
         .output()
         .expect("index");
     assert!(index.status.success());
-    let out = Command::new(exe())
+    let out = sb
+        .cmd_no_daemon()
         .args(["--embedder", "stub", "--no-daemon"])
         .args([
             "search",
@@ -434,9 +401,6 @@ fn preview_quote_is_null_never_the_chunk_start_line() {
             "--json",
         ])
         .env("EGR_EMBEDDER", "stub")
-        .env_remove("EGR_SOCKET")
-        .env_remove("ORT_DYLIB_PATH")
-        .current_dir(&root)
         .output()
         .expect("search");
     // Vector-only query: the stub backend returns rows for anything, so a
@@ -454,5 +418,4 @@ fn preview_quote_is_null_never_the_chunk_start_line() {
             );
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

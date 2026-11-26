@@ -13,44 +13,35 @@
 //! sockets inside that dir, the fleet-observability equivalent of a
 //! `--socket` daemon (the default-dir daemon case is the same code path —
 //! `fleet_dirs()` is unit-tested separately for candidate coverage).
+//! `tests/support::Sandbox` supplies the runtime dir and fails the test if a
+//! daemon ever reaches the developer's socket.
+
+mod support;
 
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 use std::time::{Duration, Instant};
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
-}
-
 struct Env {
-    dir: PathBuf,
+    sb: support::Sandbox,
     fleet_dir: PathBuf,
 }
 
 fn tmp(tag: &str) -> Env {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-fleet-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let fleet_dir = dir.join("fleet");
+    let sb = support::Sandbox::new(tag);
+    let fleet_dir = sb.dir.join("fleet");
     std::fs::create_dir_all(&fleet_dir).expect("create fleet dir");
-    Env { dir, fleet_dir }
+    Env { sb, fleet_dir }
 }
 
 /// One `egr` invocation with the fleet scan pinned at this test's dir.
 fn egr(env: &Env, args: &[&str]) -> Output {
-    Command::new(exe())
+    env.sb
+        .cmd()
         .args(["--embedder", "stub"])
         .args(args)
         .env("EGR_EMBEDDER", "stub")
         .env("EGR_TEST_FLEET_DIRS", &env.fleet_dir)
-        .env_remove("EGR_SOCKET")
-        .env_remove("XDG_RUNTIME_DIR")
-        .current_dir(&env.dir)
         .output()
         .expect("spawn egr")
 }
@@ -187,7 +178,6 @@ fn fleet_lists_and_stops_two_daemons_then_reports_none() {
     assert!(none_h.status.success());
     assert_eq!(stdout(&none_h), "no daemons running");
 
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// A refused node in the fleet dir (a crash corpse, or a daemon between
@@ -251,7 +241,6 @@ fn fleet_reports_a_refused_node_without_touching_it() {
         "status/stop --all must never remove a node"
     );
 
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// The exactly-one-of rule, matching `drop <path> | --all`: `--stop --all`
@@ -280,7 +269,6 @@ fn stop_all_with_socket_is_a_usage_error() {
         body.contains("cannot be used with"),
         "clap's conflict message is the error: {body}"
     );
-    let _ = std::fs::remove_dir_all(&env.dir);
 }
 
 /// `serve --stop --all` with an empty fleet dir: exit 0, explicit "no
@@ -299,5 +287,4 @@ fn stop_all_with_empty_dir_is_success() {
     let jout = egr(&env, &["serve", "--stop", "--all", "--json"]);
     assert!(jout.status.success());
     assert_eq!(stdout(&jout), "{\"stopped\":0,\"failed\":0,\"fleet\":[]}");
-    let _ = std::fs::remove_dir_all(&env.dir);
 }

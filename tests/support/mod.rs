@@ -14,15 +14,33 @@
 //! `serve --stop` may still be used by a test that is asserting the graceful
 //! path; it is no longer what guarantees the cleanup.
 //!
-//! Shared by `tests/serve.rs`, `tests/gpu_refusal.rs` and
-//! `tests/daemon_cleanup.rs` through `mod support;`.
+//! Shared by every integration test that spawns the binary through
+//! `mod support;`.
+//!
+//! ## Why the sandbox is not optional
+//!
+//! A test that lets a child inherit the developer's `XDG_RUNTIME_DIR` can
+//! create a daemon on `$XDG_RUNTIME_DIR/egr/daemon.sock` — the user's real
+//! socket. Measured 2026-11-26: three suite runs left daemons behind that had to
+//! be found and killed by hand, one at 935 MB and 86% CPU during a build, and
+//! they inherited `/tmp/opencode/egr-build.lock`, wedging the next `flock`.
+//! AGENTS.md already says a lane never uses the default socket; the tests broke
+//! that rule for every child they spawned without the env.
+//!
+//! So [`Sandbox`] is the only supported way to spawn: it puts `XDG_RUNTIME_DIR`
+//! and `EGR_SOCKET` inside a per-test temp dir, reaps what the test left on
+//! drop, and FAILS the test when a daemon carrying this sandbox's marker shows
+//! up on the default socket. `tests/runtime_isolation.rs` adds the static gate:
+//! no test file may construct the binary outside this module.
 
 #![allow(dead_code)] // each test binary uses a different subset
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::Child;
+use std::process::{Child, Command};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const SIGKILL: i32 = 9;
@@ -182,4 +200,226 @@ pub fn reap_sockets_under(root: &Path) {
             drop(DaemonGuard::attach(&sock));
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// The sandbox
+// ---------------------------------------------------------------------------
+
+/// The binary under test. `CARGO_BIN_EXE_<name>` exists for integration tests
+/// only, which is why every helper here lives under `tests/`.
+pub fn exe() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
+}
+
+fn nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
+/// `<tmp>/egr-harness-<pid>-<nanos>`: one per test PROCESS, 0700. Sandboxes
+/// live under it, so even a crashed test leaves its state in one known tree
+/// instead of beside the developer's sockets.
+fn tmp_root() -> &'static Path {
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    ROOT.get_or_init(|| {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("egr-harness-{}-{}", std::process::id(), nanos()));
+        std::fs::create_dir_all(&dir).expect("create the harness tmp root");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+            .expect("chmod 0700 the harness tmp root");
+        dir
+    })
+}
+
+/// The socket a developer's real daemon uses (SPEC §7.0): XDG first, then the
+/// `/tmp/egr-<uid>` fallback. The test process is the only place this is read —
+/// every CHILD gets a sandbox dir instead.
+pub fn default_socket() -> PathBuf {
+    if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR") {
+        if !rt.is_empty() {
+            return PathBuf::from(rt).join("egr").join("daemon.sock");
+        }
+    }
+    PathBuf::from(format!("/tmp/egr-{}/daemon.sock", uid()))
+}
+
+fn uid() -> u32 {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0)
+}
+
+/// One test's private world: `root/` is the corpus, `rt/` is `XDG_RUNTIME_DIR`.
+///
+/// Dropping it kills daemons bound under `dir`, removes the tree, and fails the
+/// test if a daemon spawned by THIS sandbox bound the default socket instead.
+/// The marker (`EGR_TEST_SANDBOX` in the child's environment) is what makes
+/// that check attributable: a sibling lane's daemon does not carry it.
+pub struct Sandbox {
+    /// Unique per sandbox; passed to every child as `EGR_TEST_SANDBOX`.
+    pub id: String,
+    /// The whole world (`root/`, `rt/`); removed on drop.
+    pub dir: PathBuf,
+    /// Corpus / cwd for every child.
+    pub root: PathBuf,
+    /// `XDG_RUNTIME_DIR` for every child.
+    pub rt: PathBuf,
+}
+
+impl Sandbox {
+    pub fn new(tag: &str) -> Sandbox {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let id = format!("{tag}-{}-{n}", std::process::id());
+        let dir = tmp_root().join(format!("{id}-{}", nanos()));
+        let root = dir.join("root");
+        let rt = dir.join("rt");
+        std::fs::create_dir_all(&root).expect("create the sandbox root");
+        std::fs::create_dir_all(&rt).expect("create the sandbox runtime dir");
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            // 0700: the daemon warns (correctly) about a shared socket dir.
+            std::fs::set_permissions(&rt, std::fs::Permissions::from_mode(0o700))
+                .expect("chmod 0700 the sandbox runtime dir");
+        }
+        Sandbox { id, dir, root, rt }
+    }
+
+    /// The socket this sandbox's daemons use — the same path `XDG_RUNTIME_DIR`
+    /// resolves to, stated explicitly so a client and a daemon cannot disagree.
+    pub fn socket(&self) -> PathBuf {
+        self.rt.join("egr").join("daemon.sock")
+    }
+
+    /// The real binary, isolated. Callers add args and, where a test owns a
+    /// special socket or flag, override the env AFTER this (last value wins).
+    pub fn cmd(&self) -> Command {
+        let mut c = Command::new(exe());
+        c.env("XDG_RUNTIME_DIR", &self.rt)
+            .env("EGR_SOCKET", self.socket())
+            .env("EGR_TEST_SANDBOX", &self.id)
+            // A developer's exported value must not silently change what a
+            // test exercises; a test that wants it asks through `cmd_no_daemon`.
+            .env_remove("EGR_NO_DAEMON")
+            // The fleet scan is process state, never the developer's daemons.
+            .env_remove("EGR_TEST_FLEET_DIRS")
+            .env_remove("ORT_DYLIB_PATH")
+            .current_dir(&self.root);
+        c
+    }
+
+    /// For tests that must never touch a daemon at all (SPEC §2.7, exit
+    /// taxonomy, JSON-shape contracts).
+    pub fn cmd_no_daemon(&self) -> Command {
+        let mut c = self.cmd();
+        c.env("EGR_NO_DAEMON", "1");
+        c
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        // 1. Kill first: a killed daemon cannot remove its own node.
+        reap_sockets_under(&self.dir);
+        // 2. The gate. Scoped to this sandbox's marker, so a daemon another
+        //    lane left on the same box is not blamed on this test.
+        let stray = daemons_on_default_socket_with_marker(&self.id);
+        if !stray.is_empty() {
+            let msg = format!(
+                "sandbox {} spawned a daemon on the DEVELOPER's socket {} (pids {stray:?}): \
+                 every child must go through Sandbox::cmd",
+                self.id,
+                default_socket().display()
+            );
+            // Panicking while unwinding aborts the whole binary; say it and
+            // let the original failure stand instead.
+            if std::thread::panicking() {
+                eprintln!("{msg}");
+            } else {
+                panic!("{msg}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&self.dir);
+        // Succeeds only when this was the last live sandbox in the process.
+        let _ = std::fs::remove_dir(tmp_root());
+    }
+}
+
+/// Pids whose argv is an egr process (the daemon is `egr-gpu` since 2026-11-26).
+pub fn daemon_pids() -> Vec<u32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+        .filter(|pid| is_egr(*pid))
+        .collect()
+}
+
+/// Daemons currently LISTENING on `socket`, found by inode: `--socket` is not
+/// always in the argv (a child that inherits `XDG_RUNTIME_DIR` has none), but
+/// the bound fd always points at the node's inode.
+pub fn daemons_on(socket: &Path) -> Vec<u32> {
+    use std::os::unix::fs::MetadataExt as _;
+    let Ok(meta) = std::fs::metadata(socket) else {
+        return Vec::new();
+    };
+    let needle = format!("socket:[{}]", meta.ino());
+    daemon_pids()
+        .into_iter()
+        .filter(|pid| holds_socket(*pid, &needle))
+        .collect()
+}
+
+/// The user's real daemons. This is the observable the suite must never touch.
+pub fn daemons_on_default_socket() -> Vec<u32> {
+    daemons_on(&default_socket())
+}
+
+/// The same, restricted to daemons that inherited `marker` — i.e. ones a test
+/// in this process spawned, not ones another lane left behind.
+pub fn daemons_on_default_socket_with_marker(marker: &str) -> Vec<u32> {
+    let needle = format!("EGR_TEST_SANDBOX={marker}");
+    daemons_on_default_socket()
+        .into_iter()
+        .filter(|pid| environ_has(*pid, &needle))
+        .collect()
+}
+
+/// Any sandbox marker on the default socket, whoever owns it. The dedicated
+/// gate test uses this; `Sandbox::drop` uses the scoped form.
+pub fn sandbox_markers_on_default_socket() -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    for pid in daemons_on_default_socket() {
+        let Ok(env) = std::fs::read(format!("/proc/{pid}/environ")) else {
+            continue;
+        };
+        for var in env.split(|c| *c == 0) {
+            if let Some(v) = var.strip_prefix(b"EGR_TEST_SANDBOX=") {
+                out.push((pid, String::from_utf8_lossy(v).to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn holds_socket(pid: u32, needle: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        std::fs::read_link(e.path())
+            .ok()
+            .and_then(|t| t.to_str().map(|s| s == needle))
+            .unwrap_or(false)
+    })
+}
+
+fn environ_has(pid: u32, needle: &str) -> bool {
+    std::fs::read(format!("/proc/{pid}/environ"))
+        .map(|b| b.split(|c| *c == 0).any(|v| v == needle.as_bytes()))
+        .unwrap_or(false)
 }

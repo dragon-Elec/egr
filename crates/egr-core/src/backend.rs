@@ -458,26 +458,33 @@ mod tests {
     /// An explicit socket path that cannot be served must fall back, not fail,
     /// and the fallback must still produce working vectors.
     ///
-    /// The spawn is made impossible by pointing `EGR_GPU_BIN` at a file that does
-    /// not exist. A missing socket DIRECTORY used to be enough, but the daemon
-    /// creates its runtime directory now, so with an `egr-gpu` on the search path
-    /// the old premise was false and the test measured a real daemon instead of a
-    /// fallback (2026-11-26).
+    /// The spawn is made impossible at the socket, not at the binary: `select`
+    /// resolves `egr-gpu` fine and then cannot create the socket's parent. A
+    /// missing DIRECTORY used to be enough, but the daemon creates its runtime
+    /// directory now, so with an `egr-gpu` on the search path the old premise was
+    /// false and the test spawned a real daemon instead of falling back
+    /// (2026-11-26).
     #[test]
     fn unreachable_daemon_falls_back_to_a_working_backend() {
         let _env = crate::testlock::env();
         // SAFETY: the env lock above serializes every test that reads these.
         unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
-        unsafe { std::env::set_var("EGR_GPU_BIN", "/nonexistent/egr-gpu") };
+        // A REGULAR FILE where the socket directory would go, which is the only
+        // shape that makes `resolve` fail: a merely MISSING directory is created
+        // by `ensure_dir`, so the spawn succeeds. Measured 2026-11-26 under
+        // `--profile iterate` (where `egr-gpu` exists): the daemon bound at
+        // `missing-dir/x.sock`, `via_daemon()` was TRUE (this test failed), and
+        // the daemon outlived the suite holding ~420 MB until killed by hand.
         let dir = tmp("fallback");
-        let nowhere = dir.join("missing-dir").join("x.sock");
+        let blocked = dir.join("blocked");
+        std::fs::write(&blocked, b"not a directory").unwrap();
+        let nowhere = blocked.join("x.sock");
         let mut b = select(Some(&nowhere)).unwrap();
         assert!(!b.via_daemon(), "an unreachable daemon must fall back");
         assert_eq!(b.daemon_ms(), 0);
         let v = b.embed_batch(&["hello".to_string()]).unwrap();
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].len(), STUB_DIM as usize);
-        unsafe { std::env::remove_var("EGR_GPU_BIN") };
         unsafe { std::env::remove_var("EGR_EMBEDDER") };
         let _ = std::fs::remove_dir_all(&dir);
     }

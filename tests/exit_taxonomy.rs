@@ -9,36 +9,26 @@
 //! `--vector-weight 9` was a silent clamp before v0.7.1 while the spec
 //! promised a warning.
 //!
-//! All runs use the `stub` backend (no model artifacts, milliseconds).
+//! All runs use the `stub` backend (no model artifacts, milliseconds) and a
+//! private runtime dir, so nothing here can reach a developer's daemon.
 
-use std::path::PathBuf;
-use std::process::{Command, Output};
+mod support;
 
-fn exe() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_egr"))
+use std::process::Output;
+
+/// These contracts are argv/stdout shapes: none of them needs a daemon, so
+/// `EGR_NO_DAEMON=1` is environment-wide rather than per case.
+type Sandbox = support::Sandbox;
+
+fn tmp(tag: &str) -> Sandbox {
+    Sandbox::new(tag)
 }
 
-fn tmp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "egr-it-tax-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create root");
-    dir
-}
-
-fn egr(root: &std::path::Path, args: &[&str]) -> Output {
-    Command::new(exe())
+fn egr(sb: &Sandbox, args: &[&str]) -> Output {
+    sb.cmd_no_daemon()
         .args(["--embedder", "stub"])
         .args(args)
         .env("EGR_EMBEDDER", "stub")
-        .env_remove("EGR_SOCKET")
-        .env_remove("ORT_DYLIB_PATH")
-        .current_dir(root)
         .output()
         .expect("spawn egr")
 }
@@ -55,13 +45,13 @@ fn bare_json_object(s: &str) -> bool {
 /// misrouted agents that branch on "exit 2 = fix my argv and retry".
 #[test]
 fn exit_code_taxonomy_per_class() {
-    let root = tmp("taxonomy");
+    let sb = tmp("taxonomy");
     std::fs::write(
-        root.join("doc.txt"),
+        sb.root.join("doc.txt"),
         "the execution provider is selected here\nand the serial queue owns the model\n",
     )
     .expect("write corpus");
-    let out = egr(&root, &["--no-daemon", "index", ".", "--json"]);
+    let out = egr(&sb, &["--no-daemon", "index", ".", "--json"]);
     assert!(
         out.status.success(),
         "index failed: {}",
@@ -121,7 +111,7 @@ fn exit_code_taxonomy_per_class() {
     ];
 
     for (label, argv, want) in cases {
-        let out = egr(&root, argv);
+        let out = egr(&sb, argv);
         assert_eq!(
             out.status.code(),
             Some(*want),
@@ -143,7 +133,7 @@ fn exit_code_taxonomy_per_class() {
     // legs weighted out. Exit 1, envelope present, class-map hint (not the
     // generic usage hint) — so exit 1 vs 2 stays distinguishable by hint too.
     let out = egr(
-        &root,
+        &sb,
         &[
             "--no-daemon",
             "search",
@@ -162,23 +152,21 @@ fn exit_code_taxonomy_per_class() {
         body.contains("set at least one of --vector-weight / --lexical-weight above 0"),
         "{body}"
     );
-
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// SPEC §2.6: clamps are visible. `--vector-weight 9`/`--lexical-weight 99`\nhad no warning before v0.7.1 while the spec promised one.
 #[test]
 fn clamped_weights_warn_on_stderr() {
-    let root = tmp("clampwarn");
+    let sb = tmp("clampwarn");
     std::fs::write(
-        root.join("doc.txt"),
+        sb.root.join("doc.txt"),
         "the execution provider is selected here\n",
     )
     .expect("write corpus");
-    let out = egr(&root, &["--no-daemon", "index", ".", "--json"]);
+    let out = egr(&sb, &["--no-daemon", "index", ".", "--json"]);
     assert!(out.status.success());
     let out = egr(
-        &root,
+        &sb,
         &[
             "--no-daemon",
             "search",
@@ -197,5 +185,4 @@ fn clamped_weights_warn_on_stderr() {
         stderr.contains("warning: --vector-weight clamped 9 -> 4"),
         "the clamp must be visible: stderr={stderr}"
     );
-    let _ = std::fs::remove_dir_all(&root);
 }

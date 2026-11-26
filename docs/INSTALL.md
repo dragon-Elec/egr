@@ -175,3 +175,23 @@ Measured 2026-11-26 against the editable install in
 `requests_served`, per-resident `idle_s`), so that one is only byte-stable when
 both runs see the same daemon state. Point `EGR_SOCKET` at a path with nothing
 listening and it reports `"running":false` deterministically.
+
+## Run from the checkout, with nothing installed
+
+The supported shape while the project is isolated from system directories. Two
+launchers live in the repo root and pin everything that would otherwise be
+ambiguous:
+
+```sh
+./egr --version                 # Rust front end, weights from ./models
+./egr quick "..." <tree> --json # no install, no XDG, no ~/.local
+./egr-py --version              # Python front end, same weights
+```
+
+`./egr` sets `EGR_MODELS_DIR=$PWD/models` and `EGR_GPU_BIN=<target>/<profile>/egr-gpu`
+before exec, because the binary's compiled-in root can be another worktree's when a
+shared target dir is used. Point it elsewhere with `EGR_TARGET_DIR` / `EGR_PROFILE`.
+
+Installing into `~/.local/bin` still works (`install -m755 ...`) but is optional: the
+binary finds `egr-gpu` beside itself either way, and the launchers exist so nobody has
+to remember that.

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run the Python front end from THIS checkout, with this checkout's weights.
+#
+# Called `egr-py` because `pyegr/` is the package directory — a script of that
+# name would shadow the package it runs.
+set -e
+root=$(cd "$(dirname "$0")" && pwd)
+python=${EGR_PYTHON:-$root/.venv/bin/python}
+[ -x "$python" ] || python=python3
+exec env \
+  EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
+  PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" \
+  "$python" -m pyegr.cli "$@"

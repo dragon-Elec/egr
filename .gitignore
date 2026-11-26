@@ -111,3 +111,8 @@ __pycache__/
 # working tree moves on. The manifest and launcher ARE tracked; the 218 MB of
 # binaries are not.
 releases/*/bin/
+
+# Repo-local runtime state: the daemon socket and the CubeCL tune cache live
+# inside the checkout, not in /run or ~/.cache.
+.run/
+.cache/

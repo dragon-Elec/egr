@@ -174,6 +174,14 @@ reasoning are in `docs/ARCH-BUILD.md`; the short version:
 
 Do not add a patch for a build-time problem. Change the boundary.
 
+**At v1.0.0-rc1 the duplicated Rust comes out.** Python owns the front end; Rust still
+implements the same product so it can be the parity oracle, and that duplication is
+bought and paid for until the cut. The plan, the line inventory (~17,400 of 37,268) and
+the precondition are in `docs/REMOVAL-rust.md`. The precondition is not a formality:
+`search`/`index` have no Python embedder until `egr-gpu --oneshot` serves `Embed`, so
+deleting Rust first removes the only model those verbs have. Do not start the deletion
+from a lane's own initiative; it is a release decision with a gate that must pass.
+
 ### The build loop, measured 2026-11-26 — read this before you build anything
 
 | you want | command | cost |

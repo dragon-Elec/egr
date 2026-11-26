@@ -7,7 +7,10 @@ set -e
 root=$(cd "$(dirname "$0")" && pwd)
 python=${EGR_PYTHON:-$root/.venv/bin/python}
 [ -x "$python" ] || python=python3
+mkdir -p "$root/.run" "$root/.cache"
 exec env \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
+  EGR_SOCKET="${EGR_SOCKET:-$root/.run/daemon.sock}" \
+  XDG_CACHE_HOME="${XDG_CACHE_HOME:-$root/.cache}" \
   PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" \
   "$python" -m pyegr.cli "$@"

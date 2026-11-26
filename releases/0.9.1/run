@@ -12,7 +12,10 @@ root=$(cd "$here/../.." && pwd)
   echo "release: no binaries in $here/bin — they are gitignored; rebuild and copy them, see MANIFEST.md" >&2
   exit 1
 }
+mkdir -p "$root/.run" "$root/.cache"
 exec env \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
   EGR_GPU_BIN="${EGR_GPU_BIN:-$here/bin/egr-gpu}" \
+  EGR_SOCKET="${EGR_SOCKET:-$root/.run/daemon.sock}" \
+  XDG_CACHE_HOME="${XDG_CACHE_HOME:-$root/.cache}" \
   "$here/bin/egr" "$@"

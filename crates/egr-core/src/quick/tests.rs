@@ -198,7 +198,7 @@ fn explicit_overrides_win_over_routing_for_both_shapes() {
 fn all_binary_tree_refuses_with_named_counts() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let dir = tmp("bin");
     let f = dir.join("blob.bin");
     let mut v = vec![0u8, 1, 2, 3];
@@ -215,7 +215,7 @@ fn all_binary_tree_refuses_with_named_counts() {
 fn budget_gate_refuses_oversize_tree_with_three_hints() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let dir = tmp("budget");
     // Tiny --budget trips the projection on a small tree; the gate must
     // fire in pass 1, before any body is read (see the sentinel test below
@@ -249,7 +249,7 @@ fn budget_gate_refuses_oversize_tree_with_three_hints() {
 fn refusal_happens_before_any_body_is_retained() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let dir = tmp("sentinel");
     std::fs::write(dir.join("a.txt"), "text file one\n").unwrap();
     let fifo = dir.join("pipe.fifo");
@@ -295,7 +295,7 @@ unsafe fn libc_fifo_mkfifo(cpath: &std::ffi::CStr) -> i32 {
 fn max_bytes_guard_fires_independently_of_budget() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     let dir = tmp("maxbytes");
     std::fs::write(dir.join("a.txt"), "alpha beta gamma\n".repeat(64)).unwrap();
     let mut opts = opts_for("alpha", &dir, 10_000.0, true); // budget: never trips
@@ -314,7 +314,7 @@ fn max_bytes_guard_fires_independently_of_budget() {
 fn quick_writes_nothing_into_the_target_tree() {
     // Reads process-global EGR_* knobs through the code under test, so it
     // depends on the env writers: hold the READ lock (src/testlock.rs).
-    let _env = crate::testlock::env_shared();
+    let _env = crate::testlock::no_daemon();
     if !potion::potion_dir().join("model_int8.onnx").is_file() {
         eprintln!("skipped: potion artifact absent");
         return;
@@ -356,7 +356,7 @@ fn fast_mode_is_static_only_zero_rerank() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub backend so a slow f2llm never loads.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("fastmode");
@@ -411,7 +411,7 @@ fn quick_finds_zero_shared_token_paraphrase() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held for the whole test.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") }; // keep any rerank off the clock
     let dir = tmp("semantic");
@@ -529,7 +529,7 @@ fn rerank_only_hit_reports_occurrence_never_term() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub rerank backend keeps the run hermetic and
     // forces the rerank-scored path's `static-only` fallback, which uses the
     // same snippet_for branch being tested (leg_lex == None).
@@ -595,7 +595,7 @@ fn paraphrase_hit_with_no_shared_token_stays_preview() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub backend keeps rerank hermetic.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("snip-preview");
@@ -637,7 +637,7 @@ fn genuine_lexical_hit_on_deep_line_keeps_true_locator() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub backend keeps rerank hermetic.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("snip-lexical");
@@ -693,7 +693,7 @@ fn skipped_counters_are_single_counted() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub keeps the rerank off the clock.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("skips");
@@ -728,7 +728,7 @@ fn est_seconds_excludes_rerank_when_backend_is_stub() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub rerank backend forces the skip.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("est-stub");
@@ -757,7 +757,7 @@ fn cosine_source_names_the_deciding_model() {
         eprintln!("skipped: potion artifact absent");
         return;
     }
-    let _env = crate::testlock::env();
+    let _env = crate::testlock::no_daemon();
     // SAFETY: env lock held; stub rerank backend -> static-only provenance.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
     let dir = tmp("cos-src");

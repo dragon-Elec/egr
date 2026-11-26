@@ -217,6 +217,20 @@ members rebuild in seconds) or export a private `CARGO_TARGET_DIR`. Exploratory
 and invalidates every fingerprint; `target.<triple>.linker = "mold"` changes only the
 link step.
 
+**`cargo:rustc-env` is exported to the TEST PROCESS ENVIRONMENT, not just the
+compiler.** Verified 2026-11-26 with a two-file crate: a build script emitting
+`cargo:rustc-env=X=y` makes `std::env::var("X")` return `y` and `X=y` appear in
+`/proc/self/environ` of the test binary, which never saw it from the shell. So
+`egr-core`'s baked `EGR_REPO_ROOT` silently overrode a lane's
+`EGR_REPO_ROOT=<checkout>`, and a `cargo test` run could load `models/` from
+another checkout — the baked value came from whichever worktree last compiled in
+the shared target dir (`repo_root() = /tmp/opencode/egr-base` was measured). A
+direct run of the same test binary honours the shell value, so the two disagree.
+The bake is now a compile-time `env!("CARGO_MANIFEST_DIR")` in `lib.rs` with no
+build script, and the pin works again; check what a run actually reads with
+`cargo test -p egr-core --lib -- repo_root_tests -- --nocapture` (prints
+`repo_root() = …`).
+
 ## Stage: alpha, and what that means for decisions
 
 (Ray, 2026-11-25.) egr is alpha. Polishing is always later work. When a choice

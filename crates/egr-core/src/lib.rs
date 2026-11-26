@@ -24,25 +24,36 @@ use std::path::{Path, PathBuf};
 ///    a directory holding BOTH `models/` and `Cargo.toml`; `models/` is the
 ///    discriminator because every workspace member has a `Cargo.toml` and only
 ///    the root has the weights tree.
-/// 3. The value `build.rs` baked in at compile time, unchanged, as the last
-///    resort.
+/// 3. The checkout this crate was COMPILED in — `CARGO_MANIFEST_DIR` two
+///    levels up — unchanged, as the last resort.
 ///
 /// Why the baked value is not first: every checkout shares one
 /// `CARGO_TARGET_DIR` (`.cargo/config.toml`, deliberate — see `AGENTS.md`), and
-/// build-script output is cached per package, so the path baked by whichever
-/// worktree compiled last is what every other worktree's binaries carry.
-/// Measured 2026-11-26: one test binary read `models/potion` from
+/// artifacts are reused by mtime across checkouts, so the path baked by
+/// whichever worktree compiled last is what every other worktree's binaries
+/// carry. Measured 2026-11-26: one test binary read `models/potion` from
 /// `scratch/egr-base` in one run and `scratch/egr-rustfix` in the next, so the
-/// same suite reported different failure counts per lane. The shared target dir
-/// stays; the machine-specific constant leaves the artifact.
+/// same suite reported different failure counts per lane.
+///
+/// Why it is a compile-time `env!` and not a build-script `rustc-env`:
+/// Cargo REPLAYS `rustc-env` values into the ENVIRONMENT of the processes it
+/// runs, so a `cargo:rustc-env=EGR_REPO_ROOT=…` silently overwrote a lane's
+/// `EGR_REPO_ROOT=` pin for `cargo test` with whichever path the last compiler
+/// baked. Measured 2026-11-26: the shell exported one checkout and the test
+/// process's `/proc/self/environ` carried another; verified in a two-file crate
+/// that a build script's `rustc-env` reaches the test's environment.
+/// `env!("CARGO_MANIFEST_DIR")` cannot do that — it is a compile-time constant
+/// with no runtime side effect, so the documented pin works again.
 pub fn repo_root() -> PathBuf {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let baked = manifest_dir.ancestors().nth(2).unwrap_or(manifest_dir);
     resolve(
         std::env::var_os("EGR_REPO_ROOT")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from),
         std::env::current_exe().ok(),
         std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from),
-        env!("EGR_REPO_ROOT"),
+        baked,
     )
 }
 
@@ -52,7 +63,7 @@ fn resolve(
     pinned: Option<PathBuf>,
     exe: Option<PathBuf>,
     manifest: Option<PathBuf>,
-    baked: &str,
+    baked: &Path,
 ) -> PathBuf {
     if let Some(p) = pinned {
         return p;
@@ -132,7 +143,7 @@ mod repo_root_tests {
         std::fs::create_dir_all(&manifest).unwrap();
         std::fs::create_dir_all(root.join("nothing/bin")).unwrap();
         let exe = walked.join("target/iterate/deps/egr-test");
-        let baked = "/baked/at/compile/time";
+        let baked = Path::new("/baked/at/compile/time");
 
         assert_eq!(
             resolve(
@@ -163,8 +174,7 @@ mod repo_root_tests {
             resolve(None, Some(root.join("nothing/bin/egr-test")), None, baked),
             PathBuf::from(baked),
             "the compile-time value is the last resort"
-        );
-        let _ = std::fs::remove_dir_all(&root);
+        );        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

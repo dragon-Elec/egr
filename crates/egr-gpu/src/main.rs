@@ -87,14 +87,16 @@ fn main() -> Result<()> {
     // SAFETY: single-threaded, before any model or worker thread exists.
     unsafe { cli.flags.apply_process_env() };
 
+    // SETTINGS BEFORE the mode branches: a `--oneshot` child must honour
+    // `--max-tokens`/`--threads`/`--infer-runtime` too, or a caller that names
+    // one gets a knob that quietly does nothing (the bug class `--embedder`
+    // under the default judge was). The parent already resolved the same
+    // tiers, so this is usually a second application of the same answers.
+    let cfg = resolve_config(&cli.flags, !cli.oneshot)?;
+
     if cli.oneshot {
         return egr_core::daemon::oneshot::serve_stdio();
     }
-
-    // Settings: file, then environment, then these flags — the same three
-    // tiers `egr` resolves, because a daemon started by `egr serve --socket X
-    // --max-tokens 512` must honour both.
-    let cfg = resolve_config(&cli.flags)?;
 
     // `--check-burn` is a whole-process MODE, not a command over a root: it
     // loads two runtimes in one process, the only way to compare them on
@@ -151,7 +153,7 @@ fn main() -> Result<()> {
 ///
 /// A rejected flag VALUE is usage (exit 2), exactly as in the front end — this
 /// binary can be run directly, so it must not accept a value `egr` rejects.
-fn resolve_config(flags: &GlobalFlags) -> Result<Config> {
+fn resolve_config(flags: &GlobalFlags, announce: bool) -> Result<Config> {
     let cwd = match flags.root.clone() {
         Some(r) => r,
         None => std::env::current_dir().context("read the working directory")?,
@@ -169,8 +171,9 @@ fn resolve_config(flags: &GlobalFlags) -> Result<Config> {
     })?;
     let mut cfg = Config::load(&cwd)?;
     // Report where settings came from — a silent config file is a silent lie
-    // when a user wonders why a backend changed. Same rule as the front end.
-    if !cfg.sources.is_empty() && !commands::quiet() {
+    // when a user wonders why a backend changed. Same rule as the front end,
+    // and NOT repeated under `--oneshot`: the parent already said it once.
+    if announce && !cfg.sources.is_empty() && !commands::quiet() {
         let list: Vec<String> = cfg.sources.iter().map(|p| p.display().to_string()).collect();
         eprintln!("config: {}", list.join(", "));
     }

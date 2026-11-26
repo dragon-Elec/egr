@@ -21,10 +21,14 @@ pub const ENV_BIN: &str = "EGR_GPU_BIN";
 
 /// The `egr-gpu` executable.
 ///
-/// Resolution order: `$EGR_GPU_BIN`, then the sibling of this executable. A
-/// sibling is right for every development and packaged layout cargo produces —
-/// both bins land in the same `target/<profile>/` directory — and it is how a
-/// test binary finds the daemon it was built beside.
+/// Resolution order: `$EGR_GPU_BIN`, then the sibling of this executable, then
+/// the profile directory one level up.
+///
+/// The second and third cover cargo's two layouts: a shipped/release binary sits
+/// beside `egr-gpu`, while an integration or unit TEST binary sits in
+/// `target/<profile>/deps/`, one level below the binary it drives. A test lane
+/// therefore needs `egr-gpu` built in the same profile (`cargo build -p egr-gpu
+/// --profile <p>`), or `EGR_GPU_BIN` pointed at one.
 pub fn path() -> Result<PathBuf> {
     if let Some(p) = std::env::var_os(ENV_BIN) {
         let p = PathBuf::from(p);
@@ -39,17 +43,24 @@ pub fn path() -> Result<PathBuf> {
     let dir = exe
         .parent()
         .with_context(|| format!("{} has no parent directory", exe.display()))?;
-    let candidate = dir.join(format!("{BIN_NAME}{}", std::env::consts::EXE_SUFFIX));
+    let name = format!("{BIN_NAME}{}", std::env::consts::EXE_SUFFIX);
+    let candidates = [dir.join(&name), dir.join("..").join(&name)];
+    if let Some(found) = candidates.iter().find(|p| p.is_file()) {
+        return Ok(found.clone());
+    }
+    let tried: Vec<String> = candidates
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect();
     // Named refusal, with the command that fixes it: a missing daemon binary is
     // a broken install, and "No such file or directory" from a spawn three
     // layers down tells the user nothing (constraint 6).
-    anyhow::ensure!(
-        candidate.is_file(),
-        "the daemon binary `{BIN_NAME}` is missing from {} — build it with \
-         `cargo build -p egr-gpu`, or set {ENV_BIN} to its path",
-        dir.display()
-    );
-    Ok(candidate)
+    anyhow::bail!(
+        "the daemon binary `{BIN_NAME}` was not found (tried {}), so `serve` and the \
+         judge's one-shot fallback cannot run — build it with `cargo build -p egr-gpu`, \
+         or set {ENV_BIN} to its path",
+        tried.join(", ")
+    )
 }
 
 #[cfg(test)]

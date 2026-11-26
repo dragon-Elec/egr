@@ -22,8 +22,8 @@ from .shared import (
     EMBEDDER_NAMES,
     _check_usize,
     _clamp_k,
-    _reject_no_daemon,
     _resolve_locator,
+    no_daemon_requested,
 )
 
 
@@ -36,8 +36,8 @@ def _cmd_quick(
     out: TextIO,
     err: TextIO,
 ) -> int:
-    _reject_no_daemon(ns)
     _clamp_k(ns.k, err)
+    no_daemon = no_daemon_requested(ns)
 
     if ns.budget <= 0.0:
         raise InvalidValueError(f"--budget must be > 0 (got {ns.budget:g})")
@@ -50,6 +50,16 @@ def _cmd_quick(
     slice_words, depth, quota, union_cap = _resolve_quick_knobs(ns)
     judge, judge_explicit = _resolve_judge(ns.judge)
     locator = _resolve_locator(ns.locator)
+    if no_daemon and judge == "embedder" and not ns.fast:
+        # The one-shot child is a SCORER: it answers `Score` and nothing else,
+        # so the cosine judge has no transport without a socket. Refused at the
+        # argv boundary, before a tree is walked for a run that cannot finish.
+        raise UsageError(
+            "--no-daemon cannot serve --judge embedder: the one-shot child "
+            "(`egr-gpu --oneshot`) answers Score only, and this front end has no "
+            "in-process embedder",
+            hint="start a daemon (`egr serve --detach`), or drop --judge embedder",
+        )
     _embedder_scope(
         explicit=getattr(ns, "embedder", None),
         judge=judge,
@@ -88,6 +98,7 @@ def _cmd_quick(
         max_bytes=ns.max_bytes,
         embedder=getattr(ns, "embedder", None),
         quiet=quiet,
+        no_daemon=no_daemon,
         infer_runtime=getattr(ns, "infer_runtime", None),
     )
     document = quick_run.run(opts, err=err)

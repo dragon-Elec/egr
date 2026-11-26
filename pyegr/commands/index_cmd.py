@@ -16,7 +16,7 @@ from typing import TextIO
 from .. import errors, walk
 from ..errors import InvalidValueError, UsageError
 from ..identity import known_model_id
-from .shared import default_embedder
+from .shared import default_embedder, no_daemon_requested
 
 
 def _cmd_index(
@@ -86,7 +86,7 @@ def _cmd_index(
             no_ignore=bool(ns.no_ignore),
             backend=getattr(ns, "embedder", None) or default_embedder(),
             runtime=getattr(ns, "infer_runtime", None),
-            no_daemon=bool(getattr(ns, "no_daemon", False)),
+            no_daemon=no_daemon_requested(ns),
             json_mode=json_mode,
             quiet=bool(getattr(ns, "quiet", False)),
             out=out,

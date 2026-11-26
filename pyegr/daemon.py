@@ -10,7 +10,9 @@ this client and the daemon cannot disagree about where to meet.
 when none listens and falls back in-process if that fails; this lane is the
 Python front end, which has no in-process model and no ``egr serve`` to hand.
 So an absent daemon is a typed :class:`DaemonUnavailable` that names the socket
-and the remedy, never a silent in-process load.
+and the remedy, never a silent in-process load. `--no-daemon` is not this
+module's business: `quick` then never constructs a `Daemon` at all — the static
+filter is `pyegr/potion.py` and the judge is `pyegr/oneshot.py`.
 
 The socket directory is deliberately NOT created here (unlike
 ``daemon::socket::resolve``, whose callers include ``serve``): a read must not

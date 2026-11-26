@@ -14,9 +14,13 @@ oracle's order (`src/quick/mod.rs`):
 
 Two boundaries this module keeps:
 
-* **No in-process model.** Stage 1 and the judge are `Daemon.embed` /
-  `Daemon.score` requests. A missing daemon is a typed error naming the
-  socket, never a silent in-process load (the Python front end has no model).
+* **A model is never loaded here, but a table can be.** The static leg is
+  `Embed` over the daemon by default; under `--no-daemon` it is the potion
+  table gather in this process (`pyegr/potion.py`) — the same static model Rust
+  loads in-process, and a 16 MB table, not a session. The judge is `Score` over
+  the daemon, or one `egr-gpu --oneshot` child per call when no socket may be
+  used (`pyegr/oneshot.py`). A missing daemon is a typed error naming the
+  socket, never a silent in-process load.
 * **The oracle's float arithmetic.** The static score is a SEQUENTIAL f32 dot
   of the query vector and a graph-normalized row, and the query vector is
   re-normalized sequentially (`src/quick/slice.rs`). numpy's pairwise sum
@@ -45,6 +49,8 @@ from .errors import CommandError
 from .identity import IdentityError, model_id_for
 from .models_root import ModelsRootError, models_root
 from .index_embed import servable_choice
+from .oneshot import OneshotScorer
+from .potion import POTION_PREFIX, LocalStaticEmbedder
 from .quick import (
     MODE_RERANK,
     QuickChunk,
@@ -59,9 +65,8 @@ from .route import UNION_CAP, Overrides, Plan, plan_with
 from .search import fts_query, lexical_hits
 from .wire import EmbedKind, EmbedReply, PingReply, ScoreReply
 
-#: The static filter's registry prefix. `quick` is the only command that loads
-#: it, and the daemon advertises it under this name (`Role::Static`).
-POTION_PREFIX = "potion-code-16m-v2"
+#: The static filter's registry prefix lives with its local implementation;
+#: the daemon advertises the model under the same name (`Role::Static`).
 #: The rerank unit's registry prefix (`Role::Scorer`), never an index embedder.
 HS1_PREFIX = "hs-rerank-1"
 #: `potion::POTION_BATCH_ROWS`: rows per forward. Paging at the DAEMON is what
@@ -93,6 +98,10 @@ class RunOptions:
     max_bytes: int
     embedder: str | None
     quiet: bool
+    #: `--no-daemon`: no socket at all — the static filter is the local table
+    #: gather (`pyegr/potion.py`) and every judge call is one
+    #: `egr-gpu --oneshot` child (`pyegr/oneshot.py`).
+    no_daemon: bool = False
     #: An explicit `--infer-runtime`: a PIN on the seat, never a default. `None`
     #: leaves hs1 to the daemon's own judge resolver (GPU when usable).
     infer_runtime: str | None = None
@@ -255,14 +264,44 @@ def _embedder_backend(opts: RunOptions) -> str:
 
 
 def _judge_seat(
-    ping: PingReply, opts: RunOptions, *, err: TextIO
+    ping: PingReply | None, opts: RunOptions, *, err: TextIO
 ) -> JudgeSeat:
     """Resolve the stage-2 model, including the hs1 -> embedder fallback.
 
     The fallback is the oracle's `judge::open_with`: an UNSTAGED hs1 with no
     explicit `--judge` downgrades to the configured embedder with one stderr
     line; an explicit `--judge hs1` fails naming the missing files.
+
+    Under `--no-daemon` there is no served embedder to fall back TO — the
+    one-shot child answers Score only — so hs1 is the only seat a daemon-free
+    run can hold, and an unstaged hs1 is refused instead of downgraded.
     """
+    if opts.no_daemon:
+        if opts.judge != "hs1":
+            raise CommandError(
+                "--no-daemon cannot serve --judge embedder: `egr-gpu --oneshot` answers "
+                "Score only, and this front end has no in-process embedder",
+                hint="start a daemon (`egr serve --detach`), or drop --judge embedder",
+            )
+        hid = _hs1_model_id()
+        if hid is not None:
+            return JudgeSeat("hs1", hid, 0, HS1_PREFIX)
+        try:
+            missing = ", ".join(_hs1_missing())
+        except ModelsRootError:
+            missing = "no models directory (set EGR_MODELS_DIR)"
+        raise CommandError(
+            f"--no-daemon needs the hs1 judge and its artifacts are missing: {missing}",
+            hint="stage models/hs-rerank-1/ (model.onnx + model.onnx.data + "
+            "tokenizer.json), or drop --no-daemon so a daemon can serve the judge",
+        )
+    if ping is None:
+        # Every non-`--no-daemon` caller has a ping; this guards a wiring change
+        # rather than a user-reachable state.
+        raise CommandError(
+            "quick resolved a judge seat with no daemon ping",
+            hint="report this; the daemon path must ping before resolving a seat",
+        )
     if opts.judge == "hs1":
         hid = _hs1_model_id()
         if hid is not None:
@@ -581,24 +620,45 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
         n_chunks=len(chunks),
     )
 
-    # ---- daemon: both seats are requests, never an in-process load -------
-    daemon = Daemon.default()
-    try:
-        ping = daemon.ping()
-    except DaemonUnavailable as exc:
-        raise CommandError(
-            f"no daemon for `quick`: {exc.message}",
-            hint="start one with `egr serve --detach`, or run the Rust oracle",
-        ) from exc
-    except DaemonError as exc:
-        raise CommandError(exc.message, hint=exc.hint) from exc
+    # ---- models: a daemon, or one-shot children + the local static table ---
+    # `--no-daemon` means NO socket: the static filter is the table gather in
+    # this process and the judge is `egr-gpu --oneshot`, the two arms Rust uses
+    # once `egr` stopped linking burn. The child is resolved BEFORE the 16 MB
+    # table is read: with no `egr-gpu` there is no judge at all, and that
+    # refusal names the variable that fixes it.
+    ping: PingReply | None = None
+    judge_transport: ScoreTransport | None = None
+    #: Where an Embed goes: the local table under `--no-daemon`, the daemon
+    #: otherwise. The cosine judge shares it with the static leg — the same
+    #: model call path, so one variable cannot disagree with itself.
+    embed_transport: EmbedTransport
+    if opts.no_daemon:
+        if plan.rerank and opts.judge == "hs1":
+            judge_transport = OneshotScorer.open(HS1_PREFIX)
+        local = LocalStaticEmbedder.open()
+        potion_id, potion_dim = local.model_id, local.dim
+        embed_transport = local
+    else:
+        daemon = Daemon.default()
+        try:
+            ping = daemon.ping()
+        except DaemonUnavailable as exc:
+            raise CommandError(
+                f"no daemon for `quick`: {exc.message}",
+                hint="start one with `egr serve --detach`, or pass --no-daemon to run "
+                "the judge in an `egr-gpu --oneshot` child",
+            ) from exc
+        except DaemonError as exc:
+            raise CommandError(exc.message, hint=exc.hint) from exc
 
-    potion_id, potion_dim = _potion_seat(ping, daemon.socket_path)
+        potion_id, potion_dim = _potion_seat(ping, daemon.socket_path)
+        embed_transport = daemon
+        judge_transport = daemon
 
     # ---- static leg -------------------------------------------------------
     t = time.perf_counter()
     try:
-        scored = _static_scores(daemon, potion_id, potion_dim, opts.query, chunks)
+        scored = _static_scores(embed_transport, potion_id, potion_dim, opts.query, chunks)
     except DaemonError as exc:
         raise _daemon_failure(exc, doing="static filter failed") from exc
     timings = replace(timings, static=_ms_since(t))
@@ -629,6 +689,13 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
             seat = _judge_seat(ping, opts, err=err)
         except DaemonError as exc:
             raise _daemon_failure(exc, doing="judge resolution failed") from exc
+        if seat.kind == "hs1" and opts.no_daemon and not opts.quiet:
+            # Named, because the cost is the reason this is not the default: a
+            # child pays the load the daemon does not.
+            err.write(
+                f"judge: {seat.name} (one-shot child — the load is paid by this run; "
+                "drop --no-daemon or run `egr serve --detach` to keep it warm)\n"
+            )
         if seat.kind != "none" and order:
             # The locator pass runs BEFORE judging: under `pick` the located
             # window decides which TEXT each windowed candidate is judged on,
@@ -673,13 +740,23 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
             slices = [text for _chunk, text in pairs]
             try:
                 if seat.kind == "hs1":
+                    if judge_transport is None:
+                        # Unreachable through argv (the child is resolved for
+                        # exactly this case), kept so a wiring change cannot
+                        # score nothing and call it a rerank.
+                        raise CommandError(
+                            "quick resolved an hs1 judge with no transport for "
+                            "--no-daemon",
+                            hint="report this; --no-daemon must resolve the one-shot "
+                            "child whenever a rerank is planned",
+                        )
                     scores, judge_ms = _score_hs1(
-                        daemon, seat, opts.query, slices, opts.infer_runtime
+                        judge_transport, seat, opts.query, slices, opts.infer_runtime
                     )
                     source = "rerank"
                 else:
                     scores, judge_ms = _score_embedder(
-                        daemon,
+                        embed_transport,
                         seat,
                         opts.query,
                         pairs,
@@ -715,15 +792,22 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
                     order[slot]: scores[slot] for slot in range(len(order))
                 },
                 mode=MODE_RERANK,
-                judge=seat.name,
+                # The ARTIFACT identity, as the oracle emits it
+                # (`judge.name()` is the model_id): `hs-rerank-1:<hash>:<hash>`,
+                # never the registry prefix. The short name stays in messages.
+                judge=seat.model_id,
                 judge_source=source,
                 pairs=len(pairs),
             )
             timings = replace(
                 timings,
                 judge=judge_ms,
-                daemon=judge_ms,
-                via_daemon=True,
+                # `daemon` is the socket round trip only; a one-shot child is
+                # not a daemon (`judge.via_daemon()` is false in Rust for the
+                # same reason), and its load is inside `judge`/`rerank` because
+                # that is when the spawn happened.
+                daemon=0 if opts.no_daemon else judge_ms,
+                via_daemon=not opts.no_daemon,
                 judge_pairs=len(pairs),
             )
     timings = replace(timings, rerank=_ms_since(t))

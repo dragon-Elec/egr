@@ -33,7 +33,7 @@ from ..search import (
 )
 from ..store import Store, StoreError
 from ..stub_embedder import query_vector
-from .shared import _check_usize, _clamp_k, _ms_since, _reject_no_daemon
+from .shared import _check_usize, _clamp_k, _ms_since, no_daemon_requested
 
 
 def _cmd_search(
@@ -44,7 +44,7 @@ def _cmd_search(
     out: TextIO,
     err: TextIO,
 ) -> int:
-    _reject_no_daemon(ns)
+    no_daemon = no_daemon_requested(ns)
     started = time.perf_counter()
     k = _clamp_k(ns.k, err)
     detail = parse_detail(ns.detail)
@@ -94,7 +94,13 @@ def _cmd_search(
     if vector_weight > 0.0:
         t_query = time.perf_counter()
         qvec, via_daemon = _query_vector(
-            ns, model_id=model_id, dim=dim, runtime=runtime, query_task=query_task, err=err
+            ns,
+            model_id=model_id,
+            dim=dim,
+            runtime=runtime,
+            query_task=query_task,
+            no_daemon=no_daemon,
+            err=err,
         )
         query_embed_ms = _ms_since(t_query)
 
@@ -290,6 +296,7 @@ def _query_vector(
     dim: int,
     runtime: str,
     query_task: str,
+    no_daemon: bool,
     err: TextIO,
 ) -> tuple[npt.NDArray[np.float32], bool]:
     """Embed the query for the index's model, through the daemon when needed.
@@ -305,6 +312,18 @@ def _query_vector(
     kind = Kind.from_model_id(model_id)
     if kind is Kind.Stub:
         return query_vector(ns.query), False
+    if no_daemon:
+        # The one-shot child `egr-gpu --oneshot` answers Score only; the Rust
+        # front end embeds in-process here because it links ort. Reported, not
+        # faked and not silently ignored: this front end has no embedder to
+        # fall back to, so the honest answer is the missing capability.
+        raise CommandError(
+            f"--no-daemon cannot embed the query with '{model_id}': the one-shot "
+            "child (`egr-gpu --oneshot`) answers Score only, and this front end has "
+            "no in-process embedder",
+            hint="start a daemon (`egr serve --detach`), search a stub index with "
+            "`--embedder stub`, or pass `--vector-weight 0` for the lexical leg alone",
+        )
     text = ceremony.query(kind, query_task, ns.query)
     daemon = Daemon.default()
     ping = daemon.ping()

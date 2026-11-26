@@ -480,22 +480,29 @@ def test_errors_have_typed_families() -> None:
     assert cli.UsageError.exit_code == 2
 
 
-def test_no_daemon_is_refused_by_the_verbs_that_cannot_honour_it(tmp_path: Path) -> None:
-    """`--no-daemon` must not be accepted and ignored.
+def test_no_daemon_is_honoured_not_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--no-daemon` stopped being a blanket usage error.
 
-    The port has no in-process model, so the flag can only mean "refuse". Being
-    silently ignored is the `--embedder` defect in a new coat: a documented knob
-    that changes nothing. `index` already refused it; `search` and `quick` did
-    not, so they used a daemon while the caller believed otherwise.
+    It was one while the port had no in-process model and no child to spawn
+    (`ba45577`). `quick` now runs the static table here and the judge in an
+    `egr-gpu --oneshot` child (`tests/test_oneshot.py` gates that), so neither
+    verb rejects the flag: each proceeds to its own real refusal. Being
+    accepted and ignored was the `--embedder` defect; refusing outright is now
+    the wrong answer too.
     """
     (tmp_path / "a.txt").write_text("needle\n", encoding="utf-8")
-    for argv in (
-        ["search", "needle", "--no-daemon", "--json", "--root", str(tmp_path)],
-        ["quick", "needle", str(tmp_path), "--no-daemon", "--json"],
-    ):
-        out = io.StringIO()
-        code = cli.main(argv, stdout=out)
-        assert code == 2, argv
-        payload = json.loads(out.getvalue())
-        assert "in-process" in payload["error"]["message"]
-        assert "--no-daemon" in payload["error"]["hint"]
+    code, stdout, _ = run_cli(
+        ["search", "needle", "--no-daemon", "--json", "--root", str(tmp_path)]
+    )
+    assert code == 1
+    assert "not indexed" in json.loads(stdout)["error"]["message"]
+
+    # `quick`'s remaining refusal for this shape is the child binary, named.
+    monkeypatch.setenv("EGR_GPU_BIN", str(tmp_path / "missing-egr-gpu"))
+    code, stdout, _ = run_cli(
+        ["quick", "needle", str(tmp_path), "--no-daemon", "--json"]
+    )
+    assert code == 1
+    assert "EGR_GPU_BIN" in json.loads(stdout)["error"]["message"]

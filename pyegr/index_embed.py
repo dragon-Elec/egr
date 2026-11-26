@@ -285,9 +285,11 @@ def open_embedder(
         return StubEmbedder()
     if no_daemon:
         raise CommandError(
-            f"--no-daemon needs an in-process '{backend}' embedder; this front end "
-            "has none",
-            hint="use `--embedder stub`, start `egr serve`, or run the Rust oracle",
+            f"--no-daemon cannot embed documents for `index`: '{backend}' needs a "
+            "paged document embedder and this front end has none in process",
+            hint="the one-shot child (`egr-gpu --oneshot`) answers Score only; start "
+            "a daemon (`egr serve --detach`), or use `--embedder stub`, which needs "
+            "no model",
         )
     seat = runtime or "ort"  # the index embedder stays ort (CLI.md)
     try:

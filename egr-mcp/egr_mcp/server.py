@@ -21,7 +21,11 @@ binary's ``{"error":{message,hint}}`` so the hint always reaches the agent.
 
 from __future__ import annotations
 
+import os
 import sys
+import threading
+import time
+from pathlib import Path
 from typing import Literal
 
 from fastmcp import FastMCP
@@ -268,9 +272,72 @@ def create(client: EgrClient | None = None) -> FastMCP:
     return mcp
 
 
+IDLE_EXIT_ENV = "EGR_MCP_IDLE_EXIT"
+
+
+#: Monotonic time of the last tool call, refreshed by the wrapper below.
+_LAST_CALL = [time.monotonic()]
+
+_TOOL_METHODS = ("search", "quick", "index", "status", "verify", "drop")
+
+
+def _touch_tool_calls(client: object) -> None:
+    """Refresh the idle clock on every tool call.
+
+    CPU ticks were the first idea and they are wrong for this process: measured
+    2026-11-26, an idle server still burned ~36% CPU (10.9 s user over 30 s wall)
+    waiting on stdio, so "no CPU" never happened and the watchdog never fired.
+    Counting calls at the client boundary is exact instead.
+    """
+    for name in _TOOL_METHODS:
+        fn = getattr(client, name, None)
+        if fn is None:
+            continue
+
+        def wrapper(*args: object, _fn: object = fn, **kwargs: object) -> object:
+            _LAST_CALL[0] = time.monotonic()
+            return _fn(*args, **kwargs)  # type: ignore[operator]
+
+        setattr(client, name, wrapper)
+
+
+def _has_children() -> bool:
+    """True while any child process is alive, i.e. a tool call is in flight."""
+    for task in Path("/proc/self/task").iterdir():
+        children = task / "children"
+        try:
+            if children.read_text(encoding="utf-8").strip():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _idle_watchdog(idle_s: float) -> None:
+    """Exit when the host is gone, or when no tool has run for `idle_s`.
+
+    opencode spawns one MCP server per connection and does not reap the previous
+    one, so a session's reconnects accumulate as live processes: measured
+    2026-11-26, 12 pairs (egr-mcp at 85 MB plus free-search-mcp at 127 MB) in one
+    burst, ~2.5 GB. Nothing is left to answer, so exiting cannot break a client
+    that still cares.
+    """
+    parent = os.getppid()
+    while True:
+        time.sleep(min(15.0, max(1.0, idle_s / 2)))
+        if os.getppid() != parent:
+            os._exit(0)
+        if _has_children():
+            _LAST_CALL[0] = time.monotonic()
+            continue
+        if time.monotonic() - _LAST_CALL[0] >= idle_s:
+            os._exit(0)
+
+
 def main() -> None:
     """Console-script entry point: build the app and run it over stdio."""
     client = EgrClient()
+    _touch_tool_calls(client)
     mcp = create(client)
     # Startup log to stderr (stdout belongs to the MCP stdio protocol).
     # Probe once here and freeze the verdict; below the floor or missing a
@@ -290,6 +357,25 @@ def main() -> None:
         print(f"egr-mcp ERROR: {exc.message}", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001 - startup log is best-effort
         print(f"egr-mcp WARNING: startup probe failed: {exc}", file=sys.stderr)
+    raw_idle = os.environ.get(IDLE_EXIT_ENV, "").strip()
+    if raw_idle:
+        try:
+            idle_s = float(raw_idle)
+        except ValueError:
+            print(
+                f"egr-mcp WARNING: {IDLE_EXIT_ENV}={raw_idle!r} is not a number; "
+                "idle exit disabled",
+                file=sys.stderr,
+            )
+        else:
+            if idle_s > 0:
+                # Daemon thread: it must never hold the process open on its own,
+                # and os._exit from it skips interpreter teardown on purpose —
+                # the stdio transport owns a reader thread that would block join.
+                threading.Thread(
+                    target=_idle_watchdog, args=(idle_s,), daemon=True
+                ).start()
+                print(f"egr-mcp: idle exit after {idle_s:g}s", file=sys.stderr)
     mcp.run()
 
 

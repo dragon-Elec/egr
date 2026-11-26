@@ -498,8 +498,8 @@ All of these run through the `shell` tool (there is no `bash` tool).
 
 ```bash
 cd /media/ray/data/maintainance/basic-RE/egr
-env -u ORT_DYLIB_PATH cargo build --release   # ORT_DYLIB_PATH MUST be unset
-env -u ORT_DYLIB_PATH cargo test --release
+env -u ORT_DYLIB_PATH cargo build --release --workspace   # both binaries
+env -u ORT_DYLIB_PATH cargo test --profile iterate --workspace
 ```
 
 `ORT_DYLIB_PATH` points at a stale 1.24 dylib on this machine; the crate
@@ -693,11 +693,25 @@ minutes**; a wedged process looks identical to a working one from inside the lan
 
 - **A build uses the RAM that is free, not a cautious default.** (Ray,
   2026-11-25, twice: "eat the ram during build", "every build must consume
-  maximum ram to get the build done faster".) `jobs = min(physical_cores,
-  (avail_mb - 800) / 1200)` — one job per ~1.2 GB of `egr`-crate rustc, with
-  ~800 MB kept back for the desktop. At 3.7 GB available that is 2-3 jobs, at
-  6 GB it is 4, and 1 is only for under ~2.4 GB. A build that uses 1.3 GB while
-  3.5 GB sits idle is a scheduling bug, not caution.
+  maximum ram to get the build done faster".) Ask the box instead of guessing:
+
+      python3 bench/tools/jobs.py            # prints CARGO_BUILD_JOBS=<n>
+      python3 bench/tools/jobs.py --command  # prints the whole command, sentinel included
+
+  It reads `MemAvailable`, counts PHYSICAL cores (6 here, not 12 threads), and
+  divides by a measured peak. Measured peaks 2026-11-26: our crates ~1.15 GB,
+  burn/cubecl 1.2-1.8 GB, `pliron_spirv` **1.85 GB** — so pass `--peak 1850`
+  when a cold SPIR-V build is expected. Verified: a two-job release build of
+  `egr-gpu` took 5m16 real / 9m55 user and never fell below ~2.1 GB available,
+  so **2 was correct at 3.4 GB and 3 would not have fitted**. More RAM, not a
+  bigger number, is what buys more jobs on this box.
+
+- **One command shape: `--workspace`, never `-p <member>` for a build.** Cargo
+  re-resolves feature unification per selection, so `-p egr-gpu` can rebuild a
+  dependency graph the workspace build already had (measured: 87 `Compiling`
+  lines on a member build whose deps were current). A full `--workspace` build
+  is the cheap one, because it reuses exactly what the last one produced. `-p`
+  is for `check` and for tests, not for producing artifacts.
 - **No build at all while the architecture work is open.** Until the workspace
   split and the build-optimisation pass land, a lane verifies with
   `cargo check` (a few seconds) and reports anything it could not verify without

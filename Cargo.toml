@@ -32,7 +32,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 blake3 = "1"
 
 [workspace]
-members = ["crates/egr-proto", "crates/egr-core", "crates/egr-daemon", "crates/egr-gpu"]
+members = ["crates/egr-proto", "crates/egr-core", "crates/egr-gpu"]
 # Edition 2024 packages: workspace resolver defaults to "1" unless named, and
 # resolver 1 merges features across build/test edges (the 20-30 min rebuild trap
 # docs/ARCH-BUILD.md names).

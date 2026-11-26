@@ -161,11 +161,44 @@ reasoning are in `docs/ARCH-BUILD.md`; the short version:
   binary choice (`-p`), because a feature flag rewrites dependency flags and
   costs a 20-30 minute dependency rebuild every time it flips
 - Python owns everything that does not call a model, so most edits compile nothing
-- `sccache` and a shared `CARGO_TARGET_DIR` in every lane
-- `lld`, the `iterate` profile (no LTO), and incremental compilation for
-  development work
+- a shared `CARGO_TARGET_DIR` for every checkout, so a worktree lane does not
+  compile its own dependency tree (`.cargo/config.toml` sets it; `CARGO_TARGET_DIR`
+  still overrides)
+- `lld` for linking
+- `sccache` is **OFF by default** and stays off unless someone asks for a cold
+  cache-filling build: it wedged three times in one night (a rustc sat 6h40m on a
+  futex, then two builds died inside the wrapper without compiling), and it cannot
+  cache crates built with `incremental = true`, which is exactly the dev profile
 
 Do not add a patch for a build-time problem. Change the boundary.
+
+### The build loop, measured 2026-11-26 — read this before you build anything
+
+| you want | command | cost |
+|---|---|---|
+| to know it type-checks | `cargo check -p <crate>` | **0.2-2.5 s** |
+| a runnable binary to test against | `cargo build --profile iterate` | seconds once populated |
+| the artifact you ship or benchmark | `cargo build --release` | **~10 min** |
+
+The last row is not a slow machine, it is `lto = "thin"`: measured `real 9m55`,
+`user 9m34`, for a change to **one file**, because thin LTO re-optimises the whole
+dependency graph — 179 MB of binary with burn, cubecl, wgpu and ORT inside it. Do
+not measure anything in `release` that `iterate` can answer, and do not run a
+release build to smoke-test a code change. That mistake cost two hours today.
+
+`[profile.iterate]` inherits release but sets `lto = "off"`, `incremental = true`,
+`opt-level = 1` for our crates and `opt-level = 3` for dependencies. Use it for
+development; ship from `release`.
+
+**A profile or feature change recompiles everything.** Two of today's four killed
+builds were this in disguise: `--config 'profile.release.lto=false'`, a changed
+`rustflags`, or a linker swap rewrites compiler flags for every crate, so cargo
+invalidates the whole graph and a "quick check" becomes a 20-30 minute rebuild. If a
+build starts compiling `syn` or `turso`, you changed configuration, not code.
+
+**Never put a linker in `rustflags`.** `-C link-arg=-fuse-ld=mold` is a rustc flag
+and invalidates every fingerprint; `target.<triple>.linker = "mold"` changes only the
+link step.
 
 ## Stage: alpha, and what that means for decisions
 

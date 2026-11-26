@@ -40,8 +40,8 @@
 //! so no sampler can miss a spike.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -123,7 +123,9 @@ pub fn cli(args: impl Iterator<Item = String>) -> Result<()> {
                 corpus = Some(PathBuf::from(it.next().context("--corpus needs a value")?))
             }
             other if other.starts_with('-') => {
-                anyhow::bail!("unknown flag {other:?}; usage: f2llm-bench <gates|bench> [--arm burn|ort] [--json]")
+                anyhow::bail!(
+                    "unknown flag {other:?}; usage: f2llm-bench <gates|bench> [--arm burn|ort] [--json]"
+                )
             }
             other => {
                 anyhow::ensure!(mode.is_none(), "two modes given: {mode:?} and {other:?}");
@@ -181,9 +183,13 @@ fn open_arm(kind: RuntimeKind) -> Result<(Box<dyn LoadedModel>, u64)> {
         output: "last_hidden_state",
     };
     let t = Instant::now();
-    let model = infer::runtime(kind)?
-        .load(&req)
-        .with_context(|| format!("load f2llm through {} from {}", kind.as_str(), weights.display()))?;
+    let model = infer::runtime(kind)?.load(&req).with_context(|| {
+        format!(
+            "load f2llm through {} from {}",
+            kind.as_str(),
+            weights.display()
+        )
+    })?;
     let ms = t.elapsed().as_millis() as u64;
     Ok((model, ms))
 }
@@ -258,7 +264,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     for entry in std::fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
         let entry = entry.with_context(|| format!("iterate {}", dir.display()))?;
         let path = entry.path();
-        let ty = entry.file_type().with_context(|| format!("stat {}", path.display()))?;
+        let ty = entry
+            .file_type()
+            .with_context(|| format!("stat {}", path.display()))?;
         if ty.is_dir() {
             walk(&path, out)?;
         } else if ty.is_file() {
@@ -317,7 +325,11 @@ fn gates(corpus: Option<&Path>, json: bool) -> Result<()> {
 
     // ORT first, burn second: the int8 session is dropped before the f32
     // weights are read, so peak host RAM is one model, not two.
-    eprintln!("[f2llm-bench] gate: ort on {} chunks / {} queries", texts.len(), qs.len());
+    eprintln!(
+        "[f2llm-bench] gate: ort on {} chunks / {} queries",
+        texts.len(),
+        qs.len()
+    );
     let (mut ort, ort_load_ms) = open_arm(RuntimeKind::Ort)?;
     let (ort_vecs, _) = infer::embed_all(&mut *ort, &tok, &texts, 1_000_000, token_limit())?;
     let ort_q: Vec<Vec<f32>> = {
@@ -386,7 +398,11 @@ fn gates(corpus: Option<&Path>, json: bool) -> Result<()> {
         let a = &alone.vectors[0];
         let b = &pooled.vectors[pos];
         let cos = cosine(a, b).context("gate 1: degenerate vector")?;
-        let abs = a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0f32, f32::max);
+        let abs = a
+            .iter()
+            .zip(b)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0f32, f32::max);
         self_min = self_min.min(cos);
         self_max_abs = self_max_abs.max(abs);
         reps += 1;
@@ -461,10 +477,7 @@ fn gates(corpus: Option<&Path>, json: bool) -> Result<()> {
     let hwm = rss_hwm_mb();
 
     if json {
-        let swap_json: Vec<String> = swaps
-            .iter()
-            .map(|s| crate::commands::json_str(s))
-            .collect();
+        let swap_json: Vec<String> = swaps.iter().map(|s| crate::commands::json_str(s)).collect();
         println!(
             "{{\"mode\":\"gates\",\"chunks\":{},\"queries\":{},\"tokenizer_ms\":{tok_ms},\
              \"ort_load_ms\":{ort_load_ms},\"burn_load_ms\":{burn_load_ms},\
@@ -483,13 +496,14 @@ fn gates(corpus: Option<&Path>, json: bool) -> Result<()> {
         );
     } else {
         println!("f2llm-bench gates");
-        println!(
-            "  load: tokenizer {tok_ms} ms, ort {ort_load_ms} ms, burn {burn_load_ms} ms"
-        );
+        println!("  load: tokenizer {tok_ms} ms, ort {ort_load_ms} ms, burn {burn_load_ms} ms");
         println!(
             "  gate 1 self-consistency: {reps} texts (pad batch {pad_rows} rows, max_len {pad_max}, {padded_reps} strictly padded), min cos {self_min:.9}, max abs {self_max_abs:.9}"
         );
-        println!("  gate 4 determinism: {} rows bit-identical = {bit_identical}", pad_batch.len());
+        println!(
+            "  gate 4 determinism: {} rows bit-identical = {bit_identical}",
+            pad_batch.len()
+        );
         println!(
             "  gate 2 vs ort int8: n {} min {min:.6} p10 {p10:.6} median {median:.6} mean {mean:.6}",
             cosines.len()
@@ -622,7 +636,9 @@ fn bench(kind: RuntimeKind, shapes: Option<&str>, json: bool) -> Result<()> {
         println!(
             "f2llm-bench {} on {device} (load {load_ms} ms, peak VRAM {} MB, VmHWM {hwm} MB)",
             kind.as_str(),
-            vram_peak.map(|v| v.to_string()).unwrap_or_else(|| "?".into())
+            vram_peak
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "?".into())
         );
         for r in &rows {
             println!(
@@ -635,7 +651,9 @@ fn bench(kind: RuntimeKind, shapes: Option<&str>, json: bool) -> Result<()> {
                 r.ms,
                 r.tok_s(),
                 r.chunks_s(),
-                r.vram_mb.map(|v| v.to_string()).unwrap_or_else(|| "?".into())
+                r.vram_mb
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".into())
             );
         }
     }
@@ -656,8 +674,12 @@ fn parse_shapes(raw: Option<&str>) -> Result<Vec<(usize, usize)>> {
             .split_once(':')
             .with_context(|| format!("shape {part:?} is not rows:seq"))?;
         out.push((
-            r.trim().parse().with_context(|| format!("shape {part:?}: bad rows"))?,
-            s.trim().parse().with_context(|| format!("shape {part:?}: bad seq"))?,
+            r.trim()
+                .parse()
+                .with_context(|| format!("shape {part:?}: bad rows"))?,
+            s.trim()
+                .parse()
+                .with_context(|| format!("shape {part:?}: bad seq"))?,
         ));
     }
     anyhow::ensure!(!out.is_empty(), "--shapes produced no shapes");

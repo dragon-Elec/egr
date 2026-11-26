@@ -213,6 +213,14 @@ correct move in a lane: `cargo clean -p egr-core -p egr-proto` (dependencies sur
 members rebuild in seconds) or export a private `CARGO_TARGET_DIR`. Exploratory
 `cargo check` can share; a number cannot.
 
+**The baked `EGR_REPO_ROOT` no longer decides where MODEL artifacts come from.**
+`models_root()` resolves `EGR_MODELS_DIR` → `<checkout>/models` →
+`$XDG_DATA_HOME/egr/models` → a refusal listing all three
+(`crates/egr-core/src/models/root.rs`), so a binary run out of `target/` finds the
+user's weights instead of whichever worktree compiled last; a lane that wants
+determinism sets `EGR_MODELS_DIR` rather than trusting the bake. The paragraph
+above still holds for `probe/` and `bench/` fixtures, which stay checkout-relative.
+
 **Never put a linker in `rustflags`.** `-C link-arg=-fuse-ld=mold` is a rustc flag
 and invalidates every fingerprint; `target.<triple>.linker = "mold"` changes only the
 link step.

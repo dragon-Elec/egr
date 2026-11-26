@@ -145,8 +145,10 @@ pub(crate) struct SearchTimingsForJson {
 /// The hint carried ON the error, when the failing type knows its own remedy.
 ///
 /// Preferred over [`default_hint`] because the type is beside the refusal: the
-/// flag name cannot drift from the message that names it. Only the two typed
-/// refusals exist today; everything else falls to the class map.
+/// flag name cannot drift from the message that names it. Three typed refusals
+/// exist today (`NoAdapter`, the daemon's permanent refusals, and
+/// [`crate::models::root::MissingArtifacts`]); everything else falls to the
+/// class map.
 pub fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
     if let Some(na) = e
         .chain()
@@ -156,7 +158,11 @@ pub fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
     }
     // The daemon's permanent refusals already carry their remedy out of band;
     // `is_daemon_loss` also refuses to classify them transient.
-    crate::daemon::residents::permanent_hint(e).map(str::to_string)
+    crate::daemon::residents::permanent_hint(e).map(str::to_string).or_else(|| {
+        e.chain()
+            .find_map(|c| c.downcast_ref::<crate::models::root::MissingArtifacts>())
+            .map(|m| m.hint().to_string())
+    })
 }
 
 pub fn default_hint(message: &str) -> String {

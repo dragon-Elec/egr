@@ -16,6 +16,9 @@ pub use egr_proto as proto;
 
 pub mod burn_bench;
 pub mod burn_device;
+/// f2llm-80M on burn/Vulkan: the measurement harness behind
+/// `bench/f2llm-gpu/REPORT.md`. No shipped path calls it.
+pub mod f2llm_bench;
 pub mod burn_rt;
 pub mod check_burn;
 pub use check_burn::check_burn;

@@ -332,7 +332,7 @@ fn trim_allocator() {
 }
 
 fn fixture_path() -> std::path::PathBuf {
-    std::path::Path::new(egr_core::REPO_ROOT)
+    egr_core::repo_root()
         .join("bench/hs-rerank-1/results/hs1_ort_logits.json")
 }
 

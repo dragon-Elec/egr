@@ -10,7 +10,7 @@
 use super::{MaxSimTable, TABLE_DIM, UNK_ID};
 
 fn potion_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("EGR_REPO_ROOT")).join("models/potion")
+    crate::repo_root().join("models/potion")
 }
 
 fn table() -> Option<MaxSimTable> {
@@ -35,7 +35,7 @@ fn locator_table_shape_and_constants() {
 fn locator_dequant_matches_reference_rows() {
     let Some(t) = table() else { return };
     let ref_path =
-        std::path::Path::new(env!("EGR_REPO_ROOT")).join("bench/locator-rust/ref_rows.tsv");
+        crate::repo_root().join("bench/locator-rust/ref_rows.tsv");
     if !ref_path.is_file() {
         eprintln!("skipping row gate: {} absent", ref_path.display());
         return;
@@ -80,7 +80,7 @@ fn locator_dequant_matches_reference_rows() {
 fn locator_window_scores_match_reference() {
     let Some(t) = table() else { return };
     let ref_path =
-        std::path::Path::new(env!("EGR_REPO_ROOT")).join("bench/locator-rust/ref_scores.tsv");
+        crate::repo_root().join("bench/locator-rust/ref_scores.tsv");
     if !ref_path.is_file() {
         eprintln!("skipping score gate: {} absent", ref_path.display());
         return;

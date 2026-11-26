@@ -38,3 +38,14 @@ resolver = "3"
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# The dev build profile. `release` re-optimises the whole dependency graph through
+# thin LTO on every edit: measured 9m55s to rebuild the thin front end alone
+# (`user 9m34`, so it is LTO codegen, not linking). This profile keeps release's
+# optimisations but drops LTO and re-enables incremental, so an edit costs seconds
+# instead of minutes. Ship from `release`; iterate in this.
+[profile.iterate]
+inherits = "release"
+lto = false
+incremental = true
+codegen-units = 16

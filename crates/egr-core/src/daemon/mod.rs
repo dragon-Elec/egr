@@ -30,6 +30,9 @@ pub(crate) mod residents;
 pub(crate) mod server;
 pub(crate) mod socket;
 pub(crate) mod stale;
+/// Per-process GPU memory from `/proc/<pid>/fdinfo` — the `vram_mb` field of
+/// `stats` and of `status --fleet`. No driver dependency, no new crate.
+mod vram;
 pub(crate) mod worker;
 
 use anyhow::{Context, Result};

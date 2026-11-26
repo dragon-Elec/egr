@@ -538,6 +538,10 @@ fn fleet_json_shape_is_documented() {
         uptime_s: 17,
         rss_mb: 232,
         requests_served: 3,
+        // A CPU-only daemon holds no VRAM: 0, not null. `vram_peak_mb` is the
+        // high-water mark, which is the bigger number here on purpose.
+        vram_mb: Some(0),
+        vram_peak_mb: Some(896),
         default_model_id: "my-model".into(),
         socket: PathBuf::from("/tmp/egr-1000/m.sock"),
         // One row, so the test pins the resident table's shape as well as the
@@ -558,7 +562,8 @@ fn fleet_json_shape_is_documented() {
     assert_eq!(
         json,
         "{\"running\":true,\"pid\":4021,\"uptime_s\":17,\"rss_mb\":232,\
- \"requests_served\":3,\"socket\":\"/tmp/egr-1000/m.sock\",\
+ \"requests_served\":3,\"vram_mb\":0,\"vram_peak_mb\":896,\
+ \"socket\":\"/tmp/egr-1000/m.sock\",\
  \"residents\":[{\"model\":\"f2llm-80m\",\"kind\":\"embedder\",\
  \"model_id\":\"f2llm-80m-q8:abc:def\",\"runtime\":\"ort\",\"idle_s\":4}]}"
     );

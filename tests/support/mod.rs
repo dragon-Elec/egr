@@ -71,9 +71,18 @@ fn stats_pid(socket: &Path) -> Option<u32> {
 
 /// True when `pid` is an egr daemon — the check that keeps a stray pid from
 /// turning a cleanup into a kill of something else.
+///
+/// BOTH names: since 2026-11-26 the daemon is the separate `egr-gpu` binary
+/// (`egr serve` execs it), so its argv[0] ends with `egr-gpu`. `"egr-gpu"` does
+/// not end with `"egr"`, so the old one-name check refused to kill the very
+/// process this guard exists to remove — measured 2026-11-26 as
+/// "the detached daemon must be killed by its pid".
 fn is_egr(pid: u32) -> bool {
     std::fs::read(format!("/proc/{pid}/cmdline"))
-        .map(|b| b.split(|c| *c == 0).any(|arg| arg.ends_with(b"egr")))
+        .map(|b| {
+            b.split(|c| *c == 0)
+                .any(|arg| arg.ends_with(b"egr") || arg.ends_with(b"egr-gpu"))
+        })
         .unwrap_or(false)
 }
 

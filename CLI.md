@@ -841,14 +841,24 @@ row count **and the dim**: a `vectors.bin` written at a different width is
 `daemon` is always present and is never an error:
 
 ```json
-{"running":true,"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"socket":"/run/user/1000/egr/daemon.sock","residents":[…]}
+{"running":true,"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"vram_mb":860,"vram_peak_mb":1240,"socket":"/run/user/1000/egr/daemon.sock","residents":[…]}
 {"running":false,"pid":null,"uptime_s":null,"rss_mb":null,"socket":"/run/user/1000/egr/daemon.sock"}
 ```
 
 The socket path is reported even when nothing is listening — it is where a
 daemon *would* be, which is the string an agent needs to debug "why is this
 slow". `rss_mb` is 0 on a platform without `/proc/self/status` (unknown, not a
-number invented). `egr status` on an unindexed root reports the same `daemon`
+number invented).
+
+`vram_mb` is MiB the daemon holds on the card **right now**, read from its own
+`/proc/<pid>/fdinfo` and folded per device (`drm-total-vram` first, then the
+legacy `drm-memory-vram`; every fd of one `drm-pdev` counted once at its max), so
+two render fds of one card cannot double it. `vram_peak_mb` is that process's
+high-water mark, sampled every 250 ms. **0 and `null` are different answers**: 0
+is a daemon that opened no GPU (a stub, or ort with no card), `null` is a `/proc`
+that could not be read. Measured on this box with hs1 on Vulkan:
+`vram_mb: 860`, `vram_peak_mb: 1240` (the load transient), `rss_mb: 268`.
+`egr status` on an unindexed root reports the same `daemon`
 object alongside `indexed:false`.
 
 ### `egr status --check`
@@ -873,7 +883,7 @@ $ egr status --fleet
 daemon: /run/user/1000/egr/daemon.sock (pid 4021, uptime 432s, rss 232 MB, 117 requests, 2 resident)
 ```
 
-JSON: `{"fleet":[{"running":true,"pid":4021,"uptime_s":432,"rss_mb":232,"requests_served":117,"socket":"…","residents":[{"model":"f2llm-80m","kind":"embedder","model_id":"…","runtime":"ort","idle_s":0}, …]}, …]}`
+JSON: `{"fleet":[{"running":true,"pid":4021,"uptime_s":432,"rss_mb":232,"requests_served":117,"vram_mb":0,"vram_peak_mb":0,"socket":"…","residents":[{"model":"f2llm-80m","kind":"embedder","model_id":"…","runtime":"ort","idle_s":0}, …]}, …]}`
 
 There is **no daemon-level `model_id`** in this object, and that is deliberate:
 one daemon holds a *set* of models, so a single id could only name one of them
@@ -1033,7 +1043,7 @@ Responses:
 ```json
 {"vectors":[[0.1,-0.2,…]],"dim":320,"truncated":0}
 {"version":"0.5.3","model_id":"…","pid":4021,"uptime_s":17,"dim":320}
-{"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"model_id":"…"}
+{"pid":4021,"uptime_s":17,"rss_mb":232,"requests_served":3,"model_id":"…","vram_mb":860,"vram_peak_mb":1240}
 {"ok":true}
 {"error":{"message":"…","hint":"…"}}
 ```

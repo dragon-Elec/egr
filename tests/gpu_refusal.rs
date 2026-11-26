@@ -40,6 +40,29 @@ fn bare_json_object(s: &str) -> bool {
     s.starts_with('{') && s.ends_with('}') && s.matches('{').count() == s.matches('}').count()
 }
 
+/// The potion stage-1 artifact must be staged before `quick` can reach the
+/// adapter check these tests are about; a worktree without `models/potion`
+/// refuses earlier, for an unrelated reason.
+///
+/// Skip only on ABSENCE (named reason), never on a broken artifact: if potion is
+/// present the tests run and must fail on a wrong refusal. Same convention as
+/// `quick::potion::staged_or_skip` in the unit tests, and the lookup is the
+/// registry's, not a second copy of the models-root walk.
+fn potion_staged_or_skip() -> bool {
+    let spec = egr_core::models::registry::by_cli_name("potion")
+        .expect("the registry always carries `potion`");
+    let model = spec.dir().join("model_int8.onnx");
+    if model.is_file() {
+        return true;
+    }
+    eprintln!(
+        "skipped: potion artifact absent at {} — stage models/potion, or set \
+         EGR_POTION_DIR / EGR_MODELS_DIR to a checkout that has it",
+        model.display()
+    );
+    false
+}
+
 /// A refusal, not a panic and not silence.
 ///
 /// Runs with no daemon (the in-process path, which is where the panic was
@@ -47,6 +70,9 @@ fn bare_json_object(s: &str) -> bool {
 /// `NoAdapter` refusal rather than a downgrade to ort.
 #[test]
 fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
+    if !potion_staged_or_skip() {
+        return;
+    }
     let sb = tmp("noadapter");
     std::fs::write(sb.root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
     let out = sb
@@ -120,6 +146,9 @@ fn a_missing_vulkan_adapter_is_one_json_object_at_exit_1() {
 /// daemon exited and names `serve.log`.
 #[test]
 fn a_daemon_that_died_scoring_names_its_log_not_the_reset() {
+    if !potion_staged_or_skip() {
+        return;
+    }
     let sb = tmp("daemondied");
     std::fs::write(sb.root.join("doc.txt"), "alpha beta gamma\n").expect("write corpus");
     let sock = sb.root.join("test.sock");

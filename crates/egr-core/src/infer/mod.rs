@@ -147,11 +147,13 @@ impl RuntimeKind {
     /// 1. `EGR_INFER_RUNTIME` set (flag/env/file) WINS — an explicit pin is
     ///    never overridden, so `--infer-runtime ort` stays a real escape hatch
     ///    and the burn/ort gate fixtures keep driving the arm they name.
-    /// 2. `burn-vulkan` compiled in AND [`gpu::probe`] — the probe is
-    ///    the non-panicking one; without it this function would have to guess,
-    ///    and guessing wrong exits 101 (T4 §2.1).
-    /// 3. Otherwise `ort`: an ort-only build, or a machine with no usable
-    ///    Vulkan adapter. The caller that cares prints the reason.
+    /// 2. A GPU-capable build AND [`gpu::probe`] — the probe is the
+    ///    non-panicking one; without it this function would have to guess, and
+    ///    guessing wrong exits 101 (T4 §2.1). The probe is installed by
+    ///    `egr-gpu`, which always links the Vulkan stack.
+    /// 3. Otherwise `ort`: the front-end `egr` (no burn linked), or a machine
+    ///    with no usable Vulkan adapter. The caller that cares prints the
+    ///    reason.
     pub fn resolved_judge() -> Result<Self> {
         if std::env::var("EGR_INFER_RUNTIME").is_ok() {
             return Self::resolved();

@@ -22,9 +22,10 @@
 //! mean creating a device on every start to ask a question the answer to which
 //! is almost always yes; the case is a broken driver, not a missing GPU.
 //!
-//! Not compiled at all without `burn-vulkan`: an ort-only build has no GPU arm
-//! to fall back FROM, and linking wgpu to answer a question nothing asks is not
-//! the 41 MB binary's budget.
+//! This module lives in `egr-gpu`, the binary that always links the Vulkan
+//! stack (`crates/egr-gpu/Cargo.toml` declares burn/burn-wgpu unconditionally).
+//! The front end `egr` links no burn at all and execs `egr-gpu`, so an ort-only
+//! `egr` never pays wgpu's compile time or its 41 MB-binary budget.
 
 use std::sync::OnceLock;
 
@@ -105,7 +106,7 @@ fn block_on<F: std::future::Future>(fut: F) -> F::Output {
 // plain dependency of this crate.
 #[cfg(any())]
 fn probe_uncached() -> Result<(), String> {
-    Err("this binary has no `burn-vulkan` feature, so it has no GPU arm".to_string())
+    Err("this binary has no Vulkan stack; the GPU arm lives in `egr-gpu`".to_string())
 }
 
 #[cfg(test)]

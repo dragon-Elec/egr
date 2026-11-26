@@ -1,9 +1,10 @@
-//! The burn runtime: embedding models on burn + flex (and, under
-//! `--features burn-vulkan`, the fused Vulkan/GPU arm).
+//! The burn runtime: embedding models on the fused Vulkan/GPU arm or on flex
+//! (pure-Rust CPU).
 //!
-//! Compiled ONLY under `--features burn-rt`; the default build does not link
-//! burn at all (ADR-001: the ort path is the shipped baseline until the §8
-//! gates pass).
+//! Compiled ONLY into `egr-gpu`, the binary that always links burn+cubecl
+//! (`crates/egr-gpu/Cargo.toml` declares it unconditionally). The front end
+//! `egr` links none of it and execs `egr-gpu`; `egr-core` reaches burn only
+//! through the `provider` fn-pointer table.
 //!
 //! ## Dispatch, not a hard gate
 //! This module is DISPATCH + the shared embed plumbing. Which decoder runs is
@@ -637,16 +638,18 @@ mod tests {
         assert_eq!(BurnDevice::parse("vulkan"), Some(BurnDevice::Vulkan));
         assert_eq!(BurnDevice::parse("vulcan"), None);
         assert_eq!(BurnDevice::parse(""), None);
-        // On a build without the feature, asking for vulkan must be a loud
-        // error naming the build flag, not a silent flex fallback.
+        // Asking for vulkan on a machine with no adapter must be a loud error
+        // naming the adapter, not a silent flex fallback. Gated off because on
+        // a box that HAS an adapter this would create a Vulkan device, and
+        // burn's init panics where there is none.
         if !true {
             let err = BurnDevice::Vulkan
                 .device()
                 .err()
-                .expect("flex-only build must refuse vulkan");
+                .expect("a build with no adapter must refuse vulkan");
             assert!(
-                format!("{err:#}").contains("burn-vulkan"),
-                "the refusal must name the build feature: {err:#}"
+                format!("{err:#}").contains("Vulkan adapter"),
+                "the refusal must name the missing adapter: {err:#}"
             );
         }
     }

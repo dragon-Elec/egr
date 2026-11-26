@@ -355,12 +355,14 @@ Shipped as the default backend (speed profile).
   linked. Session: `GraphOptimizationLevel::Level3`, intra-op threads = half the
   cores capped at 8 (`--threads` overrides). It is the EMBEDDER's default and
   the judge's fallback (next bullet).
-- Runtime: **`burn`** — burn 0.22, f32 from the official safetensors. Two
-  devices: `vulkan` (the fused GPU seat) and `flex` (pure-Rust CPU, the
-  explicit null arm). **The shipped build carries `burn-vulkan-full` and the
-  JUDGE defaults to it** (§5.7a, 2026-11-24); the embedder stays ort. Asking for
-  burn on a build without the feature is a loud error naming it, never a silent
-  fallback.
+- Runtime: **`burn`** — burn 0.22, f32 from the official safetensors, linked
+  only into the `egr-gpu` binary (which `egr` execs; the front end links no
+  burn). Two devices: `vulkan` (the fused GPU seat) and `flex` (pure-Rust CPU,
+  the explicit null arm). **`egr-gpu` always carries the full fused+autotuned
+  stack and the JUDGE defaults to Vulkan** (§5.7a, 2026-11-24); the embedder
+  stays ort. Asking for burn on a box with no usable Vulkan adapter, or with no
+  `egr-gpu` binary beside `egr`, is a loud error naming the cause, never a
+  silent fallback.
   Measured 2026-11-17 (i5-12400F, 6 cores, probe corpus, 20 texts):
   **burn vs an f32 reference forward = min cosine 0.9999999** (gate 0.999);
   burn is **~4.9× slower** than ORT int8 (7.3-7.5 s vs 1.5 s for the same 20

@@ -195,3 +195,18 @@ shared target dir is used. Point it elsewhere with `EGR_TARGET_DIR` / `EGR_PROFI
 Installing into `~/.local/bin` still works (`install -m755 ...`) but is optional: the
 binary finds `egr-gpu` beside itself either way, and the launchers exist so nobody has
 to remember that.
+
+## A frozen release beside a moving tree
+
+Two launchers, two jobs:
+
+| launcher | runs | changes |
+|---|---|---|
+| `./egr` | whatever was compiled last | every build |
+| `releases/<version>/run` | the binaries recorded in that release's manifest | only when a release is cut |
+
+`releases/<version>/bin/` is gitignored — 218 MB of binaries do not belong in history —
+while `MANIFEST.md` and `run` are tracked. So the release is a fact in git and the
+artifact on disk can be proven identical by hash. Cutting one is: copy the built pair
+into `releases/<next>/bin/`, write the manifest, commit. Old releases stay; they are the
+only way to answer "did this used to work?".

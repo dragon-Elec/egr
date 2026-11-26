@@ -1,0 +1,18 @@
+#!/bin/sh
+# Run the FROZEN build for this release, not the working tree.
+#
+# `./egr` at the repo root runs whatever was compiled last — that is the dev loop
+# and it changes constantly. This runs the binaries recorded in this directory's
+# manifest, with this checkout's weights, so a known-good build stays runnable
+# while the working tree moves on.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+[ -x "$here/bin/egr" ] || {
+  echo "release: no binaries in $here/bin — they are gitignored; rebuild and copy them, see MANIFEST.md" >&2
+  exit 1
+}
+exec env \
+  EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
+  EGR_GPU_BIN="${EGR_GPU_BIN:-$here/bin/egr-gpu}" \
+  "$here/bin/egr" "$@"

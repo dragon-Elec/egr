@@ -93,22 +93,27 @@ pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteE
         .with_context(|| format!("daemon at {} did not come up", socket.display()))
 }
 
-/// Make sure SOME daemon answers on `socket`, spawning one if none does.
+/// Require SOME daemon to answer on `socket`; do not start one.
 ///
 /// Used by the judge seat, which needs a live daemon but not an *embedder*
 /// identity: `connect_or_spawn` resolves the index model first, and a scorer
 /// has no business opening the embedder's artifacts just to check liveness.
-pub(crate) fn ensure_running(socket: &Path) -> Result<()> {
+///
+/// **No spawn, deliberately (2026-11-26).** A client that starts a daemon as a
+/// side effect of one query leaves a ~300 s process behind that nobody asked
+/// for — AGENTS.md's "daemons belong to the lane that started them", except the
+/// lane is somebody's shell. The judge's answer when nothing is listening is
+/// `egr-gpu --oneshot`: load, score, exit. `egr serve --detach` is how a box
+/// gets a warm daemon.
+pub(crate) fn require_running(socket: &Path) -> Result<()> {
     if ping_ok(socket) {
         return Ok(());
     }
-    // `warm: false` on purpose. This is the path a user's FIRST query takes,
-    // and it must return inside `READY_TIMEOUT`; warming takes ~6.7 s on
-    // Vulkan, so asking for it here would time the spawn out, kill the child
-    // and fall back in-process — strictly worse than the cold query it was
-    // meant to speed up. The first query pays the load itself and everything
-    // after it is warm either way.
-    spawn(socket, SPAWN_IDLE_S, false)
+    anyhow::bail!(
+        "no daemon is answering at {} — one is started by `egr serve --detach`, \
+         never by a query",
+        socket.display()
+    )
 }
 
 /// One bounded `Ping`. Any failure means "not running", which is the cold path.
@@ -130,7 +135,11 @@ fn ping_ok(socket: &Path) -> bool {
 /// timeout applies: `--detach` asks for a warm daemon and waits
 /// [`READY_TIMEOUT_WARM`], auto-spawn refuses it and waits [`READY_TIMEOUT`].
 pub(crate) fn spawn(socket: &Path, idle_s: u64, warm: bool) -> Result<()> {
-    let exe = std::env::current_exe().context("resolve this binary's path for spawn")?;
+    // NOT `current_exe()`: the front end executes `egr-gpu`, so a spawn that
+    // re-invoked this binary would fork `egr serve` into itself forever. The one
+    // resolver lives in `daemon::binary`.
+    let exe = crate::daemon::binary::path()
+        .context("resolve the daemon binary for spawn")?;
     let log = crate::daemon::socket::log_path()?;
     let log_file = std::fs::OpenOptions::new()
         .create(true)
@@ -194,7 +203,7 @@ pub(crate) fn spawn(socket: &Path, idle_s: u64, warm: bool) -> Result<()> {
 
 /// First line of an error chain, capped — the fallback note must stay one line
 /// so a machine caller's stderr does not become prose.
-pub(super) fn short(e: &anyhow::Error) -> String {
+pub(crate) fn short(e: &anyhow::Error) -> String {
     let s = format!("{e:#}");
     let first = s.lines().next().unwrap_or_default();
     let mut out: String = first.chars().take(200).collect();

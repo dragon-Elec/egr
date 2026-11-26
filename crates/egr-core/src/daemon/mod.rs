@@ -22,6 +22,10 @@
 //! refused, protocol error).
 
 pub(crate) mod lifecycle;
+/// Where the `egr-gpu` binary is (spawn target and the front end's exec target).
+pub mod binary;
+/// `egr-gpu --oneshot`: one request over stdin/stdout, then exit.
+pub mod oneshot;
 pub(crate) mod residents;
 pub(crate) mod server;
 pub(crate) mod socket;

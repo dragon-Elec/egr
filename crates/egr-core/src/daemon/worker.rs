@@ -322,7 +322,7 @@ fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &Atom
             Ok(scorer) => score_response(scorer.as_mut(), &query, &documents),
             Err(e) if super::residents::is_transient(&e) => Response::error(
                 format!("{e:#}"),
-                "the client scores in-process for this run",
+                "the client falls back to a one-shot scorer for this run",
             ),
             Err(e) => Response::error(
                 format!("{e:#}"),
@@ -380,7 +380,7 @@ fn embed_response(emb: &mut dyn Embedder, texts: &[String]) -> Response {
 /// applies exactly the pair template the in-process path does. The wire carries
 /// RAW query/document text and the daemon builds the pairs — one implementation
 /// of "what the judge reads", not two that can drift.
-fn score_response(
+pub(super) fn score_response(
     scorer: &mut dyn crate::judge::Scorer,
     query: &str,
     documents: &[String],
@@ -417,7 +417,8 @@ fn score_response(
         ),
         Err(e) => Response::error(
             format!("{e:#}"),
-            "the daemon could not score; the client falls back in-process",
+            "the scorer could not score these pairs; `--judge embedder` ranks by cosine \
+             instead and needs no cross-encoder",
         ),
     }
 }

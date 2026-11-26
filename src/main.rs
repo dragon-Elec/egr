@@ -11,20 +11,18 @@ use clap::Parser;
 
 use cli::{Cli, Cmd};
 
-use egr_core::{backend, commands, config, daemon, infer, limits, quick};
+use egr_core::{commands, config, quick};
 use egr_core::commands::{
     Detail, cmd_drop, cmd_index, cmd_quick, cmd_search, cmd_status, cmd_status_fleet, cmd_verify,
-    default_hint, hint_from_chain, json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
+    json_str, parse_detail, resolve_judge, resolve_knobs, resolve_locator,
 };
 
 fn main() -> Result<()> {
-    // ONE link from core to the heavy backend crates. It runs before argv is
-    // parsed and before any command can resolve a runtime, so no seat can see
-    // a half-installed process. A second install is a bug and is reported.
-    if let Err(e) = egr_gpu::install() {
-        eprintln!("backend: {e:#}");
-        std::process::exit(1);
-    }
+    // The burn backend used to be installed here (`egr_gpu::install()`). The
+    // front end no longer links that crate: it is the 179 MB artifact and the
+    // 9m55s release edit (docs/ARCH-BUILD.md). `serve` and `--check-burn` EXEC
+    // `egr-gpu`, which installs the backend in the process that needs it — see
+    // `exec_gpu`.
     // `Cli::parse()` exits the process itself on bad argv (clap's behaviour)
     // and its message is plain text. That is fine for a human and hostile to
     // an agent that asked for --json. Detect --json from raw argv first so
@@ -42,7 +40,7 @@ fn main() -> Result<()> {
     // (`burn_device::NoAdapter`, `residents::permanent`) are the fix; this only
     // guarantees a `--json` caller is never answered with silence.
     if wants_json {
-        install_json_panic_hook();
+        commands::install_json_panic_hook();
     }
     let cli = match Cli::try_parse() {
         Ok(c) => c,
@@ -64,30 +62,32 @@ fn main() -> Result<()> {
     // 2>/dev/null`) previously got an empty stream plus exit 1, with the
     // reason unreachable — it could only guess. Now it gets
     // {"error": {...}} and can act on `hint`.
-    let json_errors = cli.json;
-    // --quiet is implemented by setting one env var that `status_line()`
-    // checks, so there is a single definition of "quiet" and the MCP layer
-    // can get the same behaviour without argv (EGR_QUIET=1).
-    if cli.quiet {
-        // SAFETY: single-threaded at this point, before any embedder or
-        // walker thread exists.
-        unsafe { std::env::set_var("EGR_QUIET", "1") };
-    }
-    if cli.no_daemon {
-        // Same pattern as --quiet: one definition of the predicate
-        // (`remote::disabled`), reachable from argv and from the environment
-        // (`EGR_NO_DAEMON=1`, which the daemon itself must not inherit in a way
-        // that blocks its own clients — it does not read this flag at all).
-        // SAFETY: single-threaded, before any daemon or worker exists.
-        unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
-    }
-    if cli.allow_truncation {
-        // `--max-tokens` rides the Config tiers (file/env/flag); this one
-        // deliberately has no config-file form (limits.rs's module doc: an
-        // escape hatch must not be persistable by accident). One definition
-        // of the predicate, in `limits::allow_truncation`.
-        // SAFETY: single-threaded, before any daemon or worker exists.
-        unsafe { std::env::set_var(limits::ENV_ALLOW_TRUNCATION, "1") };
+    let json_errors = cli.flags.json;
+    // Three flags ride environment variables rather than `Config` (no
+    // config-file form, by design: `limits.rs` explains why an escape hatch
+    // must not be persistable). One implementation, shared with `egr-gpu`,
+    // because `serve` execs it with this argv forwarded.
+    // SAFETY: single-threaded at this point, before any embedder, walker or
+    // daemon thread exists.
+    unsafe { cli.flags.apply_process_env() };
+    // `serve` and `--check-burn` BELONG to the other binary: `serve` is the
+    // daemon (it loads models and holds them) and `--check-burn` loads two
+    // runtimes in one process on purpose. Both are `egr-gpu`, and this process
+    // replaces itself with it, argv forwarded verbatim, BEFORE doing any work
+    // of its own — so the child's exit code, stdout and stderr are the user's,
+    // and no config is resolved twice.
+    //
+    // Exec rather than spawn+wait: a daemon must outlive its caller (`--detach`
+    // is the detach) and a foreground `serve` must own the terminal, which is
+    // exactly what `exec` gives and what a wrapper would have to re-implement.
+    if cli.flags.check_burn.is_some() || matches!(cli.cmd.as_ref(), Some(Cmd::Serve(_))) {
+        if let Err(e) = exec_gpu() {
+            // Constraint 10: a --json caller gets one object, never silence.
+            if json_errors {
+                commands::print_error_json(&e);
+            }
+            return Err(e);
+        }
     }
     // U2/U3: canonicalize the root ONCE, at the boundary. Every path
     // comparison in the codebase (walk exclusion, --path scope, drop
@@ -97,8 +97,11 @@ fn main() -> Result<()> {
     //
     // Root is resolved BEFORE config load because the project config lives at
     // <root>/.egr.toml.
-    let root_explicit = cli.root.is_some();
-    let cwd = match cli.root.clone() {
+    let root_explicit = cli.flags.root.is_some();
+    // Cloned once: the closure below must not borrow `cli.flags` while the
+    // value it formats has been moved out of it.
+    let root_flag = cli.flags.root.clone();
+    let cwd = match root_flag.clone() {
         Some(r) => r,
         None => std::env::current_dir()?,
     }
@@ -106,7 +109,8 @@ fn main() -> Result<()> {
     .with_context(|| {
         format!(
             "--root not accessible: {}",
-            cli.root
+            root_flag
+                .as_ref()
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "(cwd)".into())
         )
@@ -154,91 +158,12 @@ fn main() -> Result<()> {
     // persisted export from a flag typed at this call.
     let embedder_env_raw = std::env::var("EGR_EMBEDDER").ok();
 
-    // Tier 3 overrides. Collect the first validation failure instead of bailing
-    // immediately so it can go through the JSON error path.
+    // Tier 3 overrides, in one shared implementation: `egr-gpu` parses the
+    // same flags (this argv is forwarded to it by `exec_gpu`), so the
+    // validation and the messages live in `flags::GlobalFlags`.
     let mut flag_err: Option<anyhow::Error> = None;
-    if let Some(v) = &cli.embedder {
-        match config::Backend::parse_public(v) {
-            Some(b) => cfg.backend = b,
-            None => {
-                flag_err.get_or_insert_with(|| {
-                    anyhow::anyhow!(
-                        "--embedder must be one of: {} (got '{v}')",
-                        egr_core::models::registry::cli_names()
-                    )
-                });
-            }
-        }
-    }
-    if let Some(v) = &cli.infer_runtime {
-        match infer::RuntimeKind::parse_public(v) {
-            Some(k) => cfg.infer_runtime = Some(k),
-            None => {
-                flag_err.get_or_insert_with(|| {
-                    anyhow::anyhow!("--infer-runtime must be ort or burn (got '{v}')")
-                });
-            }
-        }
-    }
-    if let Some(v) = cli.threads {
-        if v == 0 || v > 32 {
-            flag_err.get_or_insert_with(|| anyhow::anyhow!("--threads must be 1..=32 (got {v})"));
-        } else {
-            cfg.threads = Some(v);
-        }
-    }
-    if let Some(v) = cli.attention_units {
-        if v < 10_000 {
-            flag_err.get_or_insert_with(|| {
-                anyhow::anyhow!(
-                    "--attention-units must be >= 10000 (got {v}); smaller than one \
-                     short chunk and the batcher would loop forever"
-                )
-            });
-        } else {
-            cfg.attention_units = Some(v);
-        }
-    }
-    if let Some(v) = cli.max_tokens {
-        // Flag-layer bounds only: the backend may still be Auto, so the REAL
-        // per-model ceiling is `limits::resolve`'s job once a model is
-        // chosen. Validating against the resolved backend here still turns
-        // `--embedder f2llm --max-tokens 100000` into a usage error (exit 2)
-        // instead of a model-open failure.
-        let ceil = match cfg.backend {
-            // The stub hashes text: no tokenizer, so no per-model ceiling.
-            // `resolve` warns that the variable is inert there rather than
-            // refusing a value it cannot judge.
-            config::Backend::Stub => limits::CEILING_MAX,
-            b => limits::ceiling_for(b.as_str()),
-        };
-        if v == 0 || v > ceil {
-            flag_err.get_or_insert_with(|| {
-                anyhow::anyhow!(
-                    "--max-tokens must be 1..={ceil} for backend '{}' (got {v}) — the ceiling \
-                     is that model's max_position_embeddings, and attention cost grows with \
-                     the SQUARE of sequence length",
-                    cfg.backend.as_str()
-                )
-            });
-        } else {
-            cfg.max_tokens = Some(v);
-        }
-    }
-    if let Some(v) = cli.chunk_overlap_lines {
-        if v > 20 {
-            flag_err.get_or_insert_with(|| {
-                anyhow::anyhow!("--chunk-overlap-lines must be 0..=20 (got {v})")
-            });
-        } else {
-            // Not routed through Config::apply: the knob is chunker-local and
-            // read straight from the environment (same pattern as EGR_QUIET).
-            // A different overlap value produces different chunks; since 0.8.0
-            // it rides in the ceremony digest, so the next `index` re-chunks
-            // without --force.
-            // SAFETY: single-threaded, before any embedder or walker thread.
-            unsafe { std::env::set_var("EGR_CHUNK_OVERLAP_LINES", v.to_string()) };
-        }
+    if let Err(e) = cli.flags.apply_to_config(&mut cfg) {
+        flag_err = Some(e);
     }
     match cli.cmd.as_ref() {
         None => {}
@@ -318,17 +243,8 @@ fn main() -> Result<()> {
     // of a config dependency and testable in isolation.
     unsafe { cfg.apply() };
 
-    // `--check-burn` is a whole-process MODE, not a command over a root: it
-    // loads two runtimes in one process, which is the only way to compare them
-    // on identical input. Handled before dispatch so no command can run with a
-    // half-built index behind it.
-    if let Some(mode) = cli.check_burn.as_deref() {
-        // SAFETY: single-threaded, before any embedder exists; the daemon must
-        // not serve one side of a numerics comparison.
-        unsafe { std::env::set_var("EGR_NO_DAEMON", "1") };
-        return egr_gpu::check_burn(mode, cli.json);
-    }
-
+    // `--check-burn` never reaches here: it was exec'd into `egr-gpu` at the
+    // top, because it loads two runtimes in one process by design.
     let Some(cmd) = cli.cmd else {
         // No subcommand and no mode: the invocation is malformed. Exit 2 (SPEC
         // §7.4) rather than printing help on the failure path.
@@ -359,7 +275,7 @@ fn main() -> Result<()> {
                     t.parent().map(|p| p.to_path_buf()).unwrap_or(t)
                 }
             };
-            cmd_index(&root, &path, force, cli.json, no_ignore, dry_run)
+            cmd_index(&root, &path, force, cli.flags.json, no_ignore, dry_run)
         }
         Cmd::Search {
             query,
@@ -385,7 +301,7 @@ fn main() -> Result<()> {
                 );
             }
             let level = if show { Detail::Full } else { level };
-            cmd_search(&cwd, &query, path.as_deref(), k, level, per_file, cli.json)
+            cmd_search(&cwd, &query, path.as_deref(), k, level, per_file, cli.flags.json)
         }
         Cmd::Quick {
             query,
@@ -446,13 +362,13 @@ fn main() -> Result<()> {
             };
             // See `quick::embedder_scope` for the rule and its evidence.
             quick::embedder_scope::check(
-                cli.embedder.as_deref(),
+                cli.flags.embedder.as_deref(),
                 embedder_env_raw.as_deref(),
                 cfg.backend,
                 judge,
                 judge_explicit,
                 fast,
-                cli.json,
+                cli.flags.json,
             );
             cmd_quick(
                 &query,
@@ -469,17 +385,17 @@ fn main() -> Result<()> {
                 judge,
                 judge_explicit,
                 locator,
-                cli.json,
+                cli.flags.json,
             )
         }
         Cmd::Status { fleet, check } => {
             if fleet {
-                cmd_status_fleet(cli.json)
+                cmd_status_fleet(cli.flags.json)
             } else {
-                cmd_status(&cwd, cli.json, check)
+                cmd_status(&cwd, cli.flags.json, check)
             }
         }
-        Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.json),
+        Cmd::Drop { path, all } => cmd_drop(&cwd, path.as_deref(), all, cli.flags.json),
         Cmd::Verify(a) => {
             // A citation that is not `PATH:LINE` is a malformed invocation, so
             // it takes the usage class (exit 2, SPEC §7.4) — the same rule as
@@ -497,136 +413,41 @@ fn main() -> Result<()> {
                     ),
                 );
             }
-            cmd_verify(&cwd, &a.path_line, &a.quote, cli.json)
+            cmd_verify(&cwd, &a.path_line, &a.quote, cli.flags.json)
         }
-        Cmd::Serve {
-            detach,
-            idle,
-            stop,
-            all,
-            socket,
-            no_warm,
-        } => {
-            // `serve` is the one command that is not about a root: skip root
-            // canonicalization errors by not depending on them (already done
-            // above, harmlessly). Its exit code is a value, not an error: a
-            // second `serve` finding a live daemon is success.
-            //
-            // NOTE: no bare `?` here. `?` inside a match arm is `return
-            // Err(..)` from main, which BYPASSES the `.inspect_err` chained
-            // onto this match — the `--json` error envelope is constraint 10
-            // ("every failure in --json mode is one JSON object on stdout")
-            // and a serve bind failure that skipped it produced exit 1 with
-            // EMPTY stdout, the exact worst failure shape the bounce tests
-            // exist for. Handle the error inside the arm instead.
-            let code = match daemon::run(
-                daemon::ServeArgs {
-                    detach: detach && !stop,
-                    idle_s: idle,
-                    stop,
-                    stop_all: all,
-                    socket: backend::socket_override(socket.as_deref()),
-                    json: cli.json,
-                    no_warm,
-                },
-                cli.quiet,
-            ) {
-                Ok(code) => code,
-                Err(e) => {
-                    if json_errors {
-                        let full = format!("{e:#}");
-                        let class_hint =
-                            hint_from_chain(&e).unwrap_or_else(|| default_hint(&full));
-                        let hint = if class_hint.starts_with("run with --help") {
-                            full.rsplit_once(" — ")
-                                .map(|(_, h)| h.to_string())
-                                .unwrap_or(class_hint)
-                        } else {
-                            class_hint
-                        };
-                        println!(
-                            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-                            json_str(&full),
-                            json_str(&hint)
-                        );
-                    }
-                    return Err(e);
-                }
-            };
-            std::process::exit(code);
+        // UNREACHABLE: `serve` was exec'd into `egr-gpu` before the config was
+        // even loaded (see `exec_gpu`). Kept as an arm so the match stays
+        // exhaustive and a future edit cannot silently drop the subcommand.
+        Cmd::Serve(_) => {
+            unreachable!("`serve` is dispatched by exec_gpu before this match")
         }
     }
     .inspect_err(|e| {
         if json_errors {
-            // `{:#}` renders the whole anyhow chain ("a: b: c"), which is
-            // what a caller needs; `hint` is the actionable half when the
-            // message follows our "… — run `egr index <path>`" convention.
-            let full = format!("{e:#}");
-            // Prefer the hint the failing TYPE carries (beside the refusal it
-            // belongs to), then the class map, then the message's own "— do X"
-            // tail. The class map produces consistent wording across commands.
-            let class_hint = hint_from_chain(e).unwrap_or_else(|| default_hint(&full));
-            let hint = if class_hint.starts_with("run with --help") {
-                full.rsplit_once(" — ")
-                    .map(|(_, h)| h.to_string())
-                    .unwrap_or(class_hint)
-            } else {
-                class_hint
-            };
-            println!(
-                "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-                json_str(&full),
-                json_str(&hint)
-            );
+            // One renderer, shared with `egr-gpu` (a bind refusal raised in the
+            // daemon must produce the same object as one raised here).
+            commands::print_error_json(e);
         }
     })
 }
 
-/// A `--json` run must never end with an empty stdout and exit 101 (constraint 10).
+/// Replace this process with the `egr-gpu` binary, forwarding argv verbatim.
 ///
-/// BACKSTOP only. The real fixes are the named refusals; this catches the shapes
-/// they cannot cover — chiefly cubecl's device init, which does `.expect(..)` on
-/// its own client thread, so the panic never crosses this thread's
-/// `catch_unwind` (T4 §2.1, measured 2026-11-24: exit 101, 0 bytes on stdout).
+/// Verbatim is the point: `egr serve --idle 60 --socket P` becomes `egr-gpu
+/// serve --idle 60 --socket P` with no re-serialisation, so a flag added or
+/// changed on the `serve` surface needs no edit here. It works because both
+/// binaries parse the SAME `GlobalFlags`/`ServeCli` (`egr_core::flags`).
 ///
-/// The envelope is printed from the hook, then the process exits 1 in it. A
-/// panic message is not a `{:#}` anyhow chain, so it is also printed to stderr
-/// (the JSON stream is the contract; the backtrace stays where a human looks).
-fn install_json_panic_hook() {
-    let prev = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        // Keep the default rendering (file:line, payload, backtrace hint) so
-        // nothing a developer relies on is lost.
-        prev(info);
-        let msg = match info.payload().downcast_ref::<&str>() {
-            Some(s) => (*s).to_string(),
-            None => match info.payload().downcast_ref::<String>() {
-                Some(s) => s.clone(),
-                None => "panic (non-string payload)".to_string(),
-            },
-        };
-        // The panicking thread, by name where it has one: cubecl's `expect`
-        // runs on `egr-embed`-style workers, and knowing that is what separates
-        // "our bug" from "the backend's init refused".
-        let thread = std::thread::current().name().unwrap_or("<unnamed>").to_string();
-        let envelope = format!(
-            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
-            json_str(&format!(
-                "internal panic on thread `{thread}`: {msg} — this is a bug, not a \
-                 usage error; the JSON contract still holds so a caller is not left \
-                 guessing"
-            )),
-            json_str("re-run with the same arguments; if it repeats, this is an egr bug — \
-                      `RUST_BACKTRACE=1` and the stderr trace will place it")
-        );
-        println!("{envelope}");
-        // Flush before exiting: `std::process::exit` does not run destructors,
-        // and an unflushed line buffer is exactly the empty stdout this exists
-        // to prevent.
-        use std::io::Write;
-        let _ = std::io::stdout().flush();
-        std::process::exit(1);
-    }));
+/// `exec`, not spawn-and-wait: the daemon outlives its caller, owns the
+/// terminal in the foreground case, and its exit code IS the user's. The one
+/// failure mode is a missing binary, which is named with the command that
+/// builds it (`daemon::binary::path`).
+fn exec_gpu() -> Result<()> {
+    use std::os::unix::process::CommandExt;
+    let bin = egr_core::daemon::binary::path()?;
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let err = std::process::Command::new(&bin).args(&argv).exec();
+    Err(anyhow::Error::new(err)).with_context(|| format!("exec {}", bin.display()))
 }
 
 // `cli` stays here: it is the argv surface, and nothing below this crate

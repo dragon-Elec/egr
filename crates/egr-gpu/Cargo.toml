@@ -4,10 +4,22 @@ version = "0.9.1"
 edition = "2024"
 publish = false
 
+# The daemon, declared rather than discovered: this package is a LIBRARY that
+# the front end used to link (`install`, `check_burn`) and now a BINARY that owns
+# everything needing burn. `egr serve` execs it; a client with no daemon spawns
+# it with `--oneshot`.
+[[bin]]
+name = "egr-gpu"
+path = "src/main.rs"
+
 [dependencies]
 egr-core = { path = "../egr-core" }
 egr-proto = { path = "../egr-proto" }
 anyhow = "1"
+# The daemon's argv is `egr_core::flags`'s `GlobalFlags`/`ServeCli` (shared with
+# the front end so a forwarded argv cannot hit `unexpected argument`), and those
+# derive clap's `Args`.
+clap = { version = "4", features = ["derive"] }
 tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
 ndarray = { version = "0.17", features = ["std"] }
 # The GPU dependency family, declared unconditionally: this crate EXISTS to link

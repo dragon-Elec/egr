@@ -130,10 +130,11 @@ impl RemoteScorer {
         // forbids.
         let socket =
             crate::daemon::socket::resolve(crate::backend::socket_override(None).as_deref())?;
-        // Reuse the embedder's spawn path so the daemon is started exactly one
-        // way (idle timeout, detach, log file) rather than a second time with
-        // subtly different flags.
-        super::lifecycle::ensure_running(&socket)?;
+        // `require`, not `ensure`: this seat never starts a daemon. A box with
+        // none gets `judge::open`'s one-shot child instead, and a daemon is
+        // started by `egr serve --detach` — never as a side effect of a query
+        // (2026-11-26).
+        super::lifecycle::require_running(&socket)?;
         Ok(Self {
             model_id: model_id.to_string(),
             name,
@@ -196,17 +197,17 @@ impl RemoteScorer {
             }
             Response::Error { message, hint } => {
                 // Two shapes, and the difference decides the client's advice.
-                // A TRANSIENT refusal (busy, artifacts just staged) really can
-                // be retried or embedded in-process; a PERMANENT one (no
+                // A TRANSIENT refusal (busy, artifacts just staged) can be
+                // retried, or answered by a one-shot scorer; a PERMANENT one (no
                 // adapter, no GPU backend) fails identically there, so "retry;
                 // --no-daemon" would send the caller into the worse failure
                 // (T4 §2.1). The daemon states which via the hint it sends —
                 // `worker.rs` passes the transient string, and
                 // `residents::permanent_hint` the remedy.
-                if hint.contains("scores in-process") {
-                    // Transient: the daemon's own advice ("the client scores
-                    // in-process") is the actionable half, so it rides in the
-                    // message where a human reading stderr sees it.
+                if hint.contains("one-shot scorer") {
+                    // Transient: the daemon's own advice ("the client falls
+                    // back to a one-shot scorer") is the actionable half, so it
+                    // rides in the message where a human reading stderr sees it.
                     anyhow::bail!("daemon refused the score request: {message} ({hint})")
                 }
                 // Permanent: the message already names the cause, and the JSON

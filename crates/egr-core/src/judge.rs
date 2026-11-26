@@ -402,19 +402,16 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
     if choice == Choice::Hs1 {
         let spec = crate::models::registry::judge_spec();
-        // The JUDGE's runtime, not the embedder's default: the GPU is the
-        // judge seat's default, downgraded to ort when only the ONNX is staged
-        // (see `judge_runtime`).
-        let rt = judge_runtime()?;
-        if !spec.ready(rt) {
-            // The runtime's OWN weights file must be in the list. `always_required`
-            // is the identity anchor and is runtime-independent (for hs1 it is the
-            // ONNX pair), so a `--infer-runtime burn` request against a directory
-            // holding only the ONNX was reporting `missing: ` — EMPTY — because
-            // every always_required file was present while `model.safetensors`
-            // was not. A refusal that names nothing is the worst shape: it tells
-            // the user they are missing nothing. Measured 2026-11-23 on a staged
-            // ONNX-only dir.
+        // Runtime-BLIND readiness, deliberately. This process has no GPU
+        // backend installed (the front end links `egr-core` only), so it cannot
+        // answer "will this score on burn or ort" — the daemon or the one-shot
+        // child decides that, and answering here picks the wrong rendering: an
+        // ONNX-only dir under `--infer-runtime burn` used to be reported as
+        // `missing: ` — EMPTY — because every runtime-independent file was
+        // present while `model.safetensors` was not (measured 2026-11-23). Ask
+        // whether ANY declared runtime's rendering is staged instead.
+        let staged = spec.runtimes.iter().any(|k| spec.ready(*k));
+        if !staged {
             let mut missing: Vec<String> = spec
                 .always_required
                 .iter()
@@ -422,33 +419,28 @@ pub fn open_with(choice: Choice, explicit: bool) -> Result<Box<dyn Scorer>> {
                 .map(|f| spec.dir().join(f).display().to_string())
                 .filter(|p| !std::path::Path::new(p).is_file())
                 .collect();
-            if let Some(w) = spec.weights_for(&spec.dir(), rt) {
-                let p = w.display().to_string();
-                if !w.is_file() && !missing.contains(&p) {
-                    missing.push(p);
+            if missing.is_empty() {
+                // The identity anchor is present; what is absent is a seat's
+                // weights. Name them, or the refusal names nothing.
+                for k in spec.runtimes {
+                    if let Some(w) = spec.weights_for(&spec.dir(), *k) {
+                        missing.push(w.display().to_string());
+                    }
                 }
             }
             if explicit {
                 anyhow::bail!(
                     "--judge hs1 was requested but its artifacts are missing: {} \
                      — stage models/hs-rerank-1/ (model.onnx + model.onnx.data + \
-                     tokenizer.json{}), or run with --judge embedder to score with the \
-                     configured embedder's cosine",
-                    missing.join(", "),
-                    // Name the burn-only file so a `--infer-runtime burn` user is
-                    // told which artifact their runtime needs, not just the ONNX.
-                    if rt == RuntimeKind::Burn {
-                        " + model.safetensors"
-                    } else {
-                        ""
-                    }
+                     tokenizer.json, plus model.safetensors for the GPU seat), or run with \
+                     --judge embedder to score with the configured embedder's cosine",
+                    missing.join(", ")
                 );
             }
             embedder::status_line(&format!(
-                "note: the default judge (hs1) is not staged for {} — missing {}. Falling \
-                 back to `--judge embedder` (f2llm cosine). Stage models/hs-rerank-1/ for \
-                 the measured-better judge.",
-                rt.as_str(),
+                "note: the default judge (hs1) is not staged — missing {}. Falling back to \
+                 `--judge embedder` (f2llm cosine). Stage models/hs-rerank-1/ for the \
+                 measured-better judge.",
                 missing.join(", ")
             ));
             return open_with(Choice::Embedder, false);
@@ -530,90 +522,150 @@ impl Scorer for DaemonJudge {
     }
 }
 
+/// The hs1 seat answered by a one-shot child (`egr-gpu --oneshot`).
+///
+/// Identical ranking to [`DaemonJudge`] — same model, same wire, same pair
+/// ceremony, because the child runs the daemon's own `score_response` — but
+/// the child is spawned by the first `score` and exits after answering, so the
+/// load is paid by THIS run. That is the trade: no daemon is left behind, and
+/// no burn is linked into the front end.
+struct OneshotJudge {
+    remote: crate::remote::OneshotScorer,
+    name: &'static str,
+    truncated: Truncated,
+    /// The token limit THIS client resolved; see `DaemonJudge::limit`.
+    limit: usize,
+}
+
+impl Scorer for OneshotJudge {
+    fn name(&self) -> &str {
+        self.name
+    }
+    fn source(&self) -> &'static str {
+        // A logit decided the order, exactly as over the daemon: the transport
+        // must not change what `cosine_source` means.
+        "rerank"
+    }
+    fn score(&mut self, pairs: &[Pair<'_>]) -> Result<Vec<f32>> {
+        if pairs.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = pairs[0].query.to_string();
+        let documents: Vec<String> = pairs.iter().map(|p| p.body.to_string()).collect();
+        let scores = self.remote.score(&query, &documents)?;
+        // Same `Truncated` contract as the daemon arm: the child reports the
+        // cut and the client owns the decision to refuse.
+        let cut = self.remote.truncated();
+        if cut != self.truncated.count {
+            self.truncated = Truncated {
+                count: cut,
+                limit: self.limit,
+                ..self.truncated
+            };
+        }
+        Ok(scores)
+    }
+    fn truncated(&self) -> Truncated {
+        self.truncated
+    }
+    fn load_ms(&self) -> u64 {
+        // The child paid it, and it is inside `timings_ms.rerank` because that
+        // is when the spawn happened. Reporting it here would claim a cost this
+        // process did not pay at load time.
+        0
+    }
+}
+
 pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
     match choice {
         Choice::Hs1 => {
             let spec = crate::models::registry::judge_spec();
-            let rt = judge_runtime()?;
-            // The token cap THIS client resolved. The daemon resolves its own
-            // when it loads the scorer, and the two can differ (a daemon
-            // started with a different `--max-tokens` keeps it) — which is
-            // exactly why the refusal message qualifies the number when
-            // `via_daemon` is true. Without a value here the `Truncated`
-            // record would carry 0 and the message would print a limit no one
-            // set.
+            // The token cap THIS client resolved. The daemon (or the one-shot
+            // child) resolves its own when it loads the scorer, and the two can
+            // differ (a daemon started with a different `--max-tokens` keeps
+            // it) — which is why the refusal message qualifies the number when
+            // the scoring happened elsewhere. Without a value here the
+            // `Truncated` record would carry 0 and the message would print a
+            // limit no one set.
             let limit = limits::resolve(crate::ceremony::Kind::Judge)?
                 .context("hs1 must have a token-limit policy")?
                 .token_limit;
-            // `identity` fails when the artifacts are absent — that is the
-            // one case where a daemon CANNOT help, so it is reported on the
-            // weird path rather than swallowed: an in-process run after this
-            // message is expected, an unexplained slow run is not.
+            // `identity` hashes the artifacts, so this is also "is hs1
+            // staged?". It fails only when the identity anchor is absent —
+            // which `open_with` has already turned into the embedder fallback —
+            // and it is reported rather than swallowed: an unexplained slow run
+            // is worse than a line on the weird path.
             let model_id = match (spec.identity)(spec) {
-                Ok((id, _dim)) => Some(id),
-                Err(e) => {
-                    if !crate::commands::quiet() {
-                        eprintln!(
-                            "judge: {} identity unavailable ({e:#}) — scoring in-process",
-                            spec.name
-                        );
-                    }
-                    None
-                }
+                Ok((id, _dim)) => id,
+                Err(e) => anyhow::bail!(
+                    "the judge `{}` cannot be addressed: {e:#} — stage \
+                     models/hs-rerank-1/ or run with --judge embedder",
+                    spec.name
+                ),
             };
-            // Daemon first: it holds the session warm, so the ~820 ms load is
-            // paid once instead of per invocation. `--no-daemon` opts out, and
-            // ANY failure falls through to in-process below — the judge must
-            // never be the reason a search fails.
+            // ROUTE 1 — a daemon that is ALREADY running. It holds the session
+            // warm, so the load was paid once instead of per invocation, and the
+            // runtime stays the daemon's decision (GPU when its probe finds an
+            // adapter). `--no-daemon` opts out.
+            //
+            // No spawn here (2026-11-26): a query must not leave a 300 s daemon
+            // behind that nobody asked for. `egr serve --detach` is how a box
+            // gets one.
             if !crate::remote::disabled() {
-                if let Some(id) = model_id.as_deref() {
-                    match crate::remote::RemoteScorer::open(id, spec.name) {
-                        Ok(remote) => {
-                            embedder::status_line(&format!(
-                                "judge: {} [{}] ({}, daemon — 0 ms load here)",
-                                spec.name,
-                                choice.as_str(),
-                                rt.as_str()
-                            ));
-                            return Ok(Box::new(DaemonJudge {
-                                remote,
-                                name: spec.name,
-                                truncated: Truncated::default(),
-                                daemon_ms: 0,
-                                limit,
-                            }));
-                        }
-                        Err(e) => {
-                            // The weird path, named: a run that silently pays
-                            // the in-process load would look like a regression
-                            // against the daemon numbers.
-                            if !crate::commands::quiet() {
-                                eprintln!("judge: daemon unavailable ({e:#}) — scoring in-process");
-                            }
+                match crate::remote::RemoteScorer::open(&model_id, spec.name) {
+                    Ok(remote) => {
+                        embedder::status_line(&format!(
+                            "judge: {} [{}] (daemon — 0 ms load here)",
+                            spec.name,
+                            choice.as_str()
+                        ));
+                        return Ok(Box::new(DaemonJudge {
+                            remote,
+                            name: spec.name,
+                            truncated: Truncated::default(),
+                            daemon_ms: 0,
+                            limit,
+                        }));
+                    }
+                    Err(e) => {
+                        // The weird path, named: a run that silently pays a
+                        // child's load would look like a regression against the
+                        // daemon numbers.
+                        if !crate::commands::quiet() {
+                            eprintln!(
+                                "judge: no daemon ({}) — one-shot scorer, the load is paid \
+                                 by this run",
+                                crate::remote::short(&e)
+                            );
                         }
                     }
                 }
             }
-            let t = std::time::Instant::now();
-            let open = spec
-                .open_scorer
-                .context("hs1 is registered without a scorer constructor")?;
-            let (s, _load) = open(spec, rt)?;
-            let ms = t.elapsed().as_millis();
+            // ROUTE 2 — one request in `egr-gpu --oneshot`. This is the
+            // reliability property: `quick` answers with no daemon, without
+            // burn in this binary. The child owns the runtime seat (it has the
+            // probe), so nothing runtime-specific is decided here.
+            let remote = crate::remote::OneshotScorer::open(&model_id, spec.name).with_context(
+                || {
+                    format!(
+                        "start the one-shot judge for {} — the front end does not link burn, \
+                         so the scorer runs in the `egr-gpu` binary",
+                        spec.name
+                    )
+                },
+            )?;
             embedder::status_line(&format!(
-                "judge: {} [{}] ({}, in-process — --no-daemon or no daemon answered; \
-                 +{ms} ms load, {:.0} MB weights)",
-                s.name(),
-                choice.as_str(),
-                rt.as_str(),
-                spec.always_required
-                    .iter()
-                    .filter_map(|f| std::fs::metadata(spec.dir().join(f)).ok())
-                    .map(|m| m.len())
-                    .sum::<u64>() as f64
-                    / 1e6
+                "judge: {} [{}] (one-shot child — the load is paid by this run; \
+                 `egr serve --detach` makes the next one warm)",
+                spec.name,
+                choice.as_str()
             ));
-            Ok(s)
+            Ok(Box::new(OneshotJudge {
+                remote,
+                name: spec.name,
+                truncated: Truncated::default(),
+                limit,
+            }))
         }
         Choice::Embedder => {
             // The SAME constructor `search`/`index` use, so the rollback's

@@ -17,18 +17,22 @@
 
 mod embed;
 mod lifecycle;
+mod oneshot;
 mod score;
 
 pub(crate) use embed::RemoteEmbedder;
 pub(crate) use lifecycle::{
     DaemonInfo, StopAllOutcome, connect_or_spawn, disabled, identity, is_busy, is_timeout,
-    scan_fleet, spawn, status_json, stop, stop_all,
+    scan_fleet, short, spawn, status_json, stop, stop_all,
 };
 /// The explicit-dir scan. Only tests need it today (they must never touch the
 /// developer's real fleet), and an unused re-export is a build warning.
 #[cfg(test)]
 pub(crate) use lifecycle::scan_fleet_dirs;
 pub(crate) use score::RemoteScorer;
+/// The judge's last resort when no daemon answers: one request in a child
+/// process (`egr-gpu --oneshot`), no daemon left behind.
+pub(crate) use oneshot::OneshotScorer;
 
 #[cfg(test)]
 mod tests;

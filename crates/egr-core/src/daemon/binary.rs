@@ -1,0 +1,73 @@
+//! Where the daemon binary is: `egr-gpu`, a separate executable because it is
+//! the only artifact that links burn/CubeCL (docs/ARCH-BUILD.md).
+//!
+//! Two callers, one answer:
+//!   - `remote::lifecycle::spawn` starts it as `egr-gpu serve …`;
+//!   - `main.rs` EXECS it for `egr serve` and `--check-burn`, forwarding argv.
+//!
+//! `current_exe()` used to be the spawn target, which worked while the front
+//! end linked the GPU family and became a fork bomb the moment `egr serve`
+//! turned into an exec of `egr-gpu` (child `egr` → exec `egr` → …). The path is
+//! therefore resolved ONCE, here, and both callers ask this module.
+
+use anyhow::{Context, Result};
+use std::path::PathBuf;
+
+/// The binary's name, without `EXE_SUFFIX`.
+pub const BIN_NAME: &str = "egr-gpu";
+
+/// Override for packagers and tests that place the binary elsewhere.
+pub const ENV_BIN: &str = "EGR_GPU_BIN";
+
+/// The `egr-gpu` executable.
+///
+/// Resolution order: `$EGR_GPU_BIN`, then the sibling of this executable. A
+/// sibling is right for every development and packaged layout cargo produces —
+/// both bins land in the same `target/<profile>/` directory — and it is how a
+/// test binary finds the daemon it was built beside.
+pub fn path() -> Result<PathBuf> {
+    if let Some(p) = std::env::var_os(ENV_BIN) {
+        let p = PathBuf::from(p);
+        anyhow::ensure!(
+            p.is_file(),
+            "{ENV_BIN}={} is not a file — point it at the `{BIN_NAME}` binary",
+            p.display()
+        );
+        return Ok(p);
+    }
+    let exe = std::env::current_exe().context("resolve this binary's path")?;
+    let dir = exe
+        .parent()
+        .with_context(|| format!("{} has no parent directory", exe.display()))?;
+    let candidate = dir.join(format!("{BIN_NAME}{}", std::env::consts::EXE_SUFFIX));
+    // Named refusal, with the command that fixes it: a missing daemon binary is
+    // a broken install, and "No such file or directory" from a spawn three
+    // layers down tells the user nothing (constraint 6).
+    anyhow::ensure!(
+        candidate.is_file(),
+        "the daemon binary `{BIN_NAME}` is missing from {} — build it with \
+         `cargo build -p egr-gpu`, or set {ENV_BIN} to its path",
+        dir.display()
+    );
+    Ok(candidate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wrong `EGR_GPU_BIN` is refused by name, never spawned blindly: the
+    /// hint has to name the variable, or the operator cannot tell which of the
+    /// two resolution paths failed.
+    #[test]
+    fn a_bad_override_is_named() {
+        // Writer lock: this test sets an `EGR_*` variable (testlock's rule).
+        let _guard = crate::testlock::env();
+        // SAFETY: single-threaded inside the lock; nothing else reads it here.
+        unsafe { std::env::set_var(ENV_BIN, "/nonexistent/egr-gpu") };
+        let err = path().expect_err("a missing override must fail");
+        unsafe { std::env::remove_var(ENV_BIN) };
+        let msg = format!("{err:#}");
+        assert!(msg.contains(ENV_BIN), "must name the variable: {msg}");
+    }
+}

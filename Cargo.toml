@@ -46,6 +46,17 @@ lto = "thin"
 # instead of minutes. Ship from `release`; iterate in this.
 [profile.iterate]
 inherits = "release"
-lto = false
+# Workspace code at 1: the expensive LLVM passes (auto-vectorisation, unrolling) are
+# most of a release compile, and our crates are orchestration, not kernels.
+opt-level = 1
+# "off" is not the same as false: false still runs thin-LOCAL LTO across the crate's
+# own codegen units, "off" skips it.
+lto = "off"
 incremental = true
 codegen-units = 16
+strip = "debuginfo"
+
+# Dependencies keep full optimisation: they are compiled once and cached, and they
+# are where the runtime actually goes (burn, cubecl, ort, SQLite).
+[profile.iterate.package."*"]
+opt-level = 3

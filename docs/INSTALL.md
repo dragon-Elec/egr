@@ -26,13 +26,13 @@ to `pyegr.cli:main`:
 
 ```bash
 ~/.venvs/egr/bin/pyegr --version
-# egr 0.9.1
+# egr 0.9.2
 ~/.venvs/egr/bin/pyegr status --json
 # {"root":"...","indexed":false,"daemon":{"running":false,...}}
 ```
 
-`--version` prints `egr 0.9.1`, the same string the Rust binary prints, and
-`pyproject.toml` carries `0.9.1` for the package too. One number: this repo
+`--version` prints `egr 0.9.2`, the same string the Rust binary prints, and
+`pyproject.toml` carries `0.9.2` for the package too. One number: this repo
 ships the front end and the oracle together, so the port's release is the
 tool's release. `pip show pyegr` and `pyegr --version` therefore agree.
 
@@ -104,11 +104,11 @@ $ pyegr search 'hashmap' --root ~/src
 
 ```bash
 pip wheel --no-deps . -w /tmp/wheels
-pip install /tmp/wheels/pyegr-0.9.1-py3-none-any.whl
+pip install /tmp/wheels/pyegr-0.9.2-py3-none-any.whl
 ```
 
 Measured 2026-11-26: 139,894 B, 35 `pyegr/*.py` files plus
-`pyegr-0.9.1.dist-info/` (METADATA, WHEEL, entry_points.txt, RECORD). No
+`pyegr-0.9.2.dist-info/` (METADATA, WHEEL, entry_points.txt, RECORD). No
 `tests/`, no `bench/`, no `models/`, no `docs/` — the weights are not packaged.
 A wheel install therefore needs a models directory; the editable install beside
 a checkout gets one for free.
@@ -163,7 +163,7 @@ output is byte-identical on all four model-free commands:
 
 | command | bytes (both entry points) |
 |---|---|
-| `--version` | `egr 0.9.1\n` |
+| `--version` | `egr 0.9.2\n` |
 | `status --json` | one line, `indexed`/`daemon` object |
 | `index PATH --dry-run --json` | one line, `dry_run`/`files_seen`/`chunks`/`timings_ms` |
 | `verify PATH:LINE --quote ... --json` | one line, `found`/`byte_offset`/`line`/`crlf`/`stale` |

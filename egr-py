@@ -8,6 +8,8 @@ root=$(cd "$(dirname "$0")" && pwd)
 python=${EGR_PYTHON:-$root/.venv/bin/python}
 [ -x "$python" ] || python=python3
 mkdir -p "$root/.run" "$root/.cache"
+# 0700: the daemon refuses a socket dir another user could write (SPEC §7.0).
+chmod 700 "$root/.run" "$root/.cache" 2>/dev/null || :
 exec env \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
   EGR_SOCKET="${EGR_SOCKET:-$root/.run/daemon.sock}" \

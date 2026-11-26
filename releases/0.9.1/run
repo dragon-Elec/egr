@@ -13,6 +13,8 @@ root=$(cd "$here/../.." && pwd)
   exit 1
 }
 mkdir -p "$root/.run" "$root/.cache"
+# 0700: the daemon refuses a socket dir another user could write (SPEC §7.0).
+chmod 700 "$root/.run" "$root/.cache" 2>/dev/null || :
 exec env \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
   EGR_GPU_BIN="${EGR_GPU_BIN:-$here/bin/egr-gpu}" \

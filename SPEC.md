@@ -1,9 +1,9 @@
 # egr — embedding grep · SPEC v0.9
 
-Status: **shipped through v0.9.1** — CLI surface complete (index/search/status/
+Status: **shipped through v0.9.2** — CLI surface complete (index/search/status/
 drop/quick/serve), two real embedding backends plus potion (quick's static gate),
 MCP server shipped, agent-facing error contract. `egr --version` prints
-`egr 0.9.1` (the package version; `pyproject.toml` agrees). This document is the
+`egr 0.9.2` (the package version; `pyproject.toml` agrees). This document is the
 contract of record: audit the implementation against it, and treat any place
 the code and this document disagree as a finding (§12.7).
 

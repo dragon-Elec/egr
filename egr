@@ -17,6 +17,8 @@ profile=${EGR_PROFILE:-release}
 bin="$target/$profile/egr"
 [ -x "$bin" ] || { echo "egr: no binary at $bin — run: cargo build --profile $profile --workspace" >&2; exit 1; }
 mkdir -p "$root/.run" "$root/.cache"
+# 0700: the daemon refuses a socket dir another user could write (SPEC §7.0).
+chmod 700 "$root/.run" "$root/.cache" 2>/dev/null || :
 exec env \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
   EGR_GPU_BIN="${EGR_GPU_BIN:-$target/$profile/egr-gpu}" \

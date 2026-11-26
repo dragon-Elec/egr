@@ -475,12 +475,13 @@ statically links ORT 1.31 and misbehaves against the dynamic one. Always unset i
 
 **The daemon is a separate binary, and tests that reach a model need it built in
 the SAME profile.** Since 2026-11-26 `egr` does not link burn: `serve` execs
-`egr-gpu`, and `quick`'s judge falls back to `egr-gpu --oneshot`. A test that
-drives `quick::run` therefore needs `target/<profile>/egr-gpu` beside the test
-binary (the resolver looks in `deps/../`), so run
+`egr-gpu`, and `quick`'s judge SPAWNS `egr-gpu serve` when no daemon answers
+(falling back to `egr-gpu --oneshot` only when that spawn cannot happen). A test
+that drives `quick::run` therefore needs `target/<profile>/egr-gpu` beside the
+test binary (the resolver looks in `deps/../`), so run
 `env -u ORT_DYLIB_PATH cargo build -p egr-gpu --release` before
 `cargo test --release`, or set `EGR_GPU_BIN` to one. A missing binary is a named
-refusal, not a silent in-process load.
+refusal, not a silent in-process load — with no binary there is no scorer.
 
 **Do not run `probe/run.sh`** unless asked: it indexes the probe corpus once per
 backend and pins all six cores for minutes. It is the model gate, not a unit test.

@@ -21,14 +21,11 @@ pub const ENV_BIN: &str = "EGR_GPU_BIN";
 
 /// The `egr-gpu` executable.
 ///
-/// Resolution order: `$EGR_GPU_BIN`, then the sibling of this executable, then
-/// the profile directory one level up.
+/// The daemon binary, STRICTLY: an override that is not a file is an error.
 ///
-/// The second and third cover cargo's two layouts: a shipped/release binary sits
-/// beside `egr-gpu`, while an integration or unit TEST binary sits in
-/// `target/<profile>/deps/`, one level below the binary it drives. A test lane
-/// therefore needs `egr-gpu` built in the same profile (`cargo build -p egr-gpu
-/// --profile <p>`), or `EGR_GPU_BIN` pointed at one.
+/// Used for the daemon spawn. A misconfigured `EGR_GPU_BIN` is the user's own
+/// setting, and quietly running a different binary while they believe they set
+/// one is the class of silent repair this repo bans — so this path refuses.
 pub fn path() -> Result<PathBuf> {
     if let Some(p) = std::env::var_os(ENV_BIN) {
         let p = PathBuf::from(p);
@@ -39,6 +36,51 @@ pub fn path() -> Result<PathBuf> {
         );
         return Ok(p);
     }
+    sibling_or_err()
+}
+
+/// The daemon binary for the ONE-SHOT fallback: LENIENT about a broken
+/// override.
+///
+/// The one-shot child replaced the in-process judge load, and that load never
+/// consulted `EGR_GPU_BIN` at all. So the last resort must not be defeated by a
+/// typo in it: an unusable override gets one stderr line and the sibling binary
+/// is used, which keeps `quick` answering. The daemon path ([`path`]) reports
+/// the same misconfiguration strictly, so nothing is swallowed — the user sees
+/// the note on every run until the override is fixed.
+pub fn path_fallback() -> Result<PathBuf> {
+    if let Some(p) = std::env::var_os(ENV_BIN) {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Ok(p);
+        }
+        if let Ok(sibling) = sibling_or_err() {
+            if !crate::commands::quiet() {
+                eprintln!(
+                    "judge: {ENV_BIN}={} is not a file — using {} for the one-shot scorer",
+                    p.display(),
+                    sibling.display()
+                );
+            }
+            return Ok(sibling);
+        }
+        anyhow::bail!(
+            "{ENV_BIN}={} is not a file, and no `{BIN_NAME}` sits beside this binary",
+            p.display()
+        );
+    }
+    sibling_or_err()
+}
+
+/// Resolution order for both: the sibling of this executable, then the profile
+/// directory one level up.
+///
+/// The two cover cargo's layouts: a shipped/release binary sits beside
+/// `egr-gpu`, while an integration or unit TEST binary sits in
+/// `target/<profile>/deps/`, one level below the binary it drives. A test lane
+/// therefore needs `egr-gpu` built in the same profile (`cargo build -p egr-gpu
+/// --profile <p>`), or `EGR_GPU_BIN` pointed at one.
+fn sibling_or_err() -> Result<PathBuf> {
     let exe = std::env::current_exe().context("resolve this binary's path")?;
     let dir = exe
         .parent()

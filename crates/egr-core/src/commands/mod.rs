@@ -177,6 +177,13 @@ pub fn default_hint(message: &str) -> String {
         "read the last line of the daemon log named here — it says why the daemon \
          died, and the same command in-process fails the same way"
             .into()
+    } else if m.contains("one-shot scorer failed") || m.contains("must run in `egr-gpu`") {
+        // The judge's last resort needs the daemon BINARY even when no daemon is
+        // wanted. `--no-daemon` would pick the same failing path, so the
+        // daemon-loss advice below would send an agent into a second failure.
+        "install the `egr-gpu` binary beside `egr` (`cargo build -p egr-gpu`), or point \
+         EGR_GPU_BIN at it, then retry"
+            .into()
     } else if is_daemon_loss(&m) {
         // A daemon that died, refused, or never came up mid-request is a
         // SPEC §7.0 daemon problem, not a usage mistake: the model is fine and

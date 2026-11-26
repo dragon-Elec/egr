@@ -130,11 +130,12 @@ impl RemoteScorer {
         // forbids.
         let socket =
             crate::daemon::socket::resolve(crate::backend::socket_override(None).as_deref())?;
-        // `require`, not `ensure`: this seat never starts a daemon. A box with
-        // none gets `judge::open`'s one-shot child instead, and a daemon is
-        // started by `egr serve --detach` — never as a side effect of a query
-        // (2026-11-26).
-        super::lifecycle::require_running(&socket)?;
+        // Reuse the embedder's spawn path so the daemon is started exactly one
+        // way (idle timeout, detach, log file) rather than a second time with
+        // subtly different flags. Spawning is what keeps the second query
+        // warm; `judge::open` falls back to a one-shot child only when this
+        // cannot happen.
+        super::lifecycle::ensure_running(&socket)?;
         Ok(Self {
             model_id: model_id.to_string(),
             name,

@@ -89,7 +89,8 @@ egr-core    chunker, ceremony, store, search, quick, commands, daemon
    |             and the daemon binary (`serve`, `--oneshot`, `--check-burn`)
    |
   egr       argv + dispatch, links CORE ONLY; `serve`/`--check-burn` exec
-            `egr-gpu`, the judge fallback spawns `egr-gpu --oneshot`
+            `egr-gpu`; `quick`'s judge spawns `egr-gpu serve` and falls back to
+            `egr-gpu --oneshot` only when that spawn cannot happen
 ```
 
 - **`egr-daemon` is still a placeholder.** Ort models are still inside

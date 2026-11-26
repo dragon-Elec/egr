@@ -1,5 +1,5 @@
-//! The client half of `egr-gpu --oneshot` — the judge's fallback when no
-//! daemon is running.
+//! The client half of `egr-gpu --oneshot` — the judge's fallback when no daemon
+//! can be started at all.
 //!
 //! The wire is `egr-proto` frames over the child's stdin/stdout: the same
 //! `Request::Score` / `Response::Score` a daemon would answer, so the child
@@ -45,7 +45,10 @@ impl OneshotScorer {
     /// nothing.
     pub(crate) fn open(model_id: &str, name: &'static str) -> Result<Self> {
         Ok(Self {
-            bin: crate::daemon::binary::path()?,
+            // LENIENT resolution: this is the last resort, and it replaced an
+            // in-process load that never consulted `EGR_GPU_BIN`. See
+            // `daemon::binary::path_fallback`.
+            bin: crate::daemon::binary::path_fallback()?,
             model_id: model_id.to_string(),
             name,
             truncated: 0,

@@ -32,11 +32,13 @@
 //! # Cost
 //!
 //! Load is the expensive part of a judge: hs1 is 160 MB of f32 weights behind
-//! a 34 MB tokenizer. A `quick` run pays it once per invocation unless a
-//! daemon is already serving the same judge: this binary links no scorer, so the
-//! load happens either in the daemon or in an `egr-gpu --oneshot` child (see
-//! [`open`]). `quick` reports `judge_load` as what THIS process paid, so both of
-//! those routes report 0 and `timings_ms.rerank` carries the child's cost.
+//! a 34 MB tokenizer. A `quick` run pays it once per BOX, not per invocation: a
+//! daemon holds the session, and a client with none spawns one (`serve --detach`
+//! does the same thing eagerly). This binary links no scorer, so the load always
+//! happens in another process — the daemon, or an `egr-gpu --oneshot` child when
+//! that spawn cannot happen (see [`open`]). `quick` reports `judge_load` as what
+//! THIS process paid, so both routes report 0 and `timings_ms.judge` carries the
+//! cost.
 
 use anyhow::{Context, Result};
 
@@ -606,14 +608,17 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
                     spec.name
                 ),
             };
-            // ROUTE 1 — a daemon that is ALREADY running. It holds the session
-            // warm, so the load was paid once instead of per invocation, and the
-            // runtime stays the daemon's decision (GPU when its probe finds an
-            // adapter). `--no-daemon` opts out.
+            // ROUTE 1 — a daemon, spawned if none answers. It holds the session
+            // warm, so the load is paid once for the box instead of once per
+            // invocation, and the runtime stays the daemon's decision (GPU when
+            // its probe finds an adapter). `--no-daemon` opts out.
             //
-            // No spawn here (2026-11-26): a query must not leave a 300 s daemon
-            // behind that nobody asked for. `egr serve --detach` is how a box
-            // gets one.
+            // The spawn is the point (restored 2026-11-26 after one day without
+            // it): with no daemon every `quick` costs 5,628-10,494 ms of judge
+            // on hs1-Vulkan against 176 ms warm, because nothing stays loaded.
+            // `ensure_running` passes `--no-warm`, so this query pays the load
+            // itself and the NEXT one is warm.
+            let mut daemon_err: Option<String> = None;
             if !crate::remote::disabled() {
                 match crate::remote::RemoteScorer::open(&model_id, spec.name) {
                     Ok(remote) => {
@@ -641,25 +646,44 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
                                 crate::remote::short(&e)
                             );
                         }
+                        daemon_err = Some(crate::remote::short(&e));
                     }
                 }
             }
-            // ROUTE 2 — one request in `egr-gpu --oneshot`. This is the
-            // reliability property: `quick` answers with no daemon, without
-            // burn in this binary. The child owns the runtime seat (it has the
-            // probe), so nothing runtime-specific is decided here.
-            let remote = crate::remote::OneshotScorer::open(&model_id, spec.name).with_context(
-                || {
-                    format!(
-                        "start the one-shot judge for {} — the front end does not link burn, \
-                         so the scorer runs in the `egr-gpu` binary",
+            // ROUTE 2 — one request in `egr-gpu --oneshot`: the reliability
+            // property. Reached when `--no-daemon` was asked for, or when a
+            // daemon could not be started at all (no binary, broken socket
+            // dir, a spawn that never answered). `quick` still answers, still
+            // without burn in this binary, and pays the load per run.
+            let remote = crate::remote::OneshotScorer::open(&model_id, spec.name).map_err(|e| {
+                // One sentence per CAUSE: a wrong `EGR_GPU_BIN` breaks both
+                // resolvers, and printing the same line twice reads like two
+                // bugs (constraint 6 is about silence, not repetition).
+                let detail = crate::remote::short(&e);
+                let why = match &daemon_err {
+                    // Same root cause (a wrong `EGR_GPU_BIN`, a missing binary):
+                    // the source already names it, so the context does not.
+                    Some(d) if d.contains(&detail) || detail.contains(d.as_str()) => format!(
+                        "no daemon could be started and the one-shot scorer failed for {} — \
+                         the front end does not link burn, so a scorer must run in `egr-gpu`",
                         spec.name
-                    )
-                },
-            )?;
+                    ),
+                    Some(d) => format!(
+                        "no daemon ({d}) and the one-shot scorer failed for {} — the front \
+                         end does not link burn, so a scorer must run in `egr-gpu`",
+                        spec.name
+                    ),
+                    None => format!(
+                        "no daemon could be started and the one-shot scorer failed for {} — \
+                         the front end does not link burn, so a scorer must run in `egr-gpu`",
+                        spec.name
+                    ),
+                };
+                e.context(why)
+            })?;
             embedder::status_line(&format!(
-                "judge: {} [{}] (one-shot child — the load is paid by this run; \
-                 `egr serve --detach` makes the next one warm)",
+                "judge: {} [{}] (one-shot child — slower: the load is paid by every run; \
+                 drop --no-daemon or run `egr serve --detach` to keep a daemon warm)",
                 spec.name,
                 choice.as_str()
             ));

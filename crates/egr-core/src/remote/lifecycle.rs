@@ -93,27 +93,28 @@ pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteE
         .with_context(|| format!("daemon at {} did not come up", socket.display()))
 }
 
-/// Require SOME daemon to answer on `socket`; do not start one.
+/// Make sure SOME daemon answers on `socket`, spawning one if none does.
 ///
 /// Used by the judge seat, which needs a live daemon but not an *embedder*
 /// identity: `connect_or_spawn` resolves the index model first, and a scorer
 /// has no business opening the embedder's artifacts just to check liveness.
 ///
-/// **No spawn, deliberately (2026-11-26).** A client that starts a daemon as a
-/// side effect of one query leaves a ~300 s process behind that nobody asked
-/// for — AGENTS.md's "daemons belong to the lane that started them", except the
-/// lane is somebody's shell. The judge's answer when nothing is listening is
-/// `egr-gpu --oneshot`: load, score, exit. `egr serve --detach` is how a box
-/// gets a warm daemon.
-pub(crate) fn require_running(socket: &Path) -> Result<()> {
+/// **Auto-spawn is the anti-flood device, not a nicety** (restored 2026-11-26
+/// after one day without it): with no daemon every `quick` pays the judge's
+/// load and first forward — measured 5,628 / 8,154 / 10,494 ms on hs1-Vulkan
+/// against 176 ms warm. The one-shot child in `judge::open` is the FALLBACK for
+/// a spawn that cannot happen, never the default.
+pub(crate) fn ensure_running(socket: &Path) -> Result<()> {
     if ping_ok(socket) {
         return Ok(());
     }
-    anyhow::bail!(
-        "no daemon is answering at {} — one is started by `egr serve --detach`, \
-         never by a query",
-        socket.display()
-    )
+    // `warm: false` on purpose. This is the path a user's FIRST query takes,
+    // and it must return inside `READY_TIMEOUT`; warming takes ~6.7 s on
+    // Vulkan, so asking for it here would time the spawn out and kill the
+    // child — strictly worse than the cold query it was meant to speed up.
+    // The first query pays the load itself and everything after it is warm
+    // either way; `--detach` is the explicit request for a warmed daemon.
+    spawn(socket, SPAWN_IDLE_S, false)
 }
 
 /// One bounded `Ping`. Any failure means "not running", which is the cold path.

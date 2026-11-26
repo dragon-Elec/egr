@@ -7,9 +7,10 @@
 //!     one serial queue (SPEC §2.1). `egr serve` EXECS this with its own argv
 //!     forwarded, so the two binaries parse the same flags and the user's
 //!     `serve` is unchanged.
-//!   - `--oneshot` — one `Score` request on stdin, one response on stdout, then
-//!     exit. The front end's fallback when no daemon answers: `egr quick` keeps
-//!     answering with no daemon and without burn in its own binary.
+//!   - `--oneshot` — one `Score` or `Embed` request on stdin, one response on
+//!     stdout, then exit. The front end's fallback when no daemon answers:
+//!     `egr quick` keeps answering with no daemon and without burn in its own
+//!     binary, and a Python front end can embed with no daemon at all.
 //!   - `--check-burn` — the numerics gate, which loads two runtimes in one
 //!     process by design; that process is this one.
 //!
@@ -28,12 +29,12 @@ use egr_core::flags::{GlobalFlags, ServeCli};
 #[command(
     name = "egr-gpu",
     version,
-    about = "egr inference daemon: serve, one-shot scoring, numerics gates"
+    about = "egr inference daemon: serve, one-shot requests, numerics gates"
 )]
 struct GpuCli {
-    /// Answer ONE `Score` request on stdin, write the reply on stdout, exit.
-    /// The front end spawns this when no daemon answers (no socket, no
-    /// lifetime, no state).
+    /// Answer ONE `Score` or `Embed` request on stdin, write the reply on
+    /// stdout, exit. The front end spawns this when no daemon answers (no
+    /// socket, no lifetime, no state).
     #[arg(long, global = true)]
     oneshot: bool,
 
@@ -141,7 +142,7 @@ fn main() -> Result<()> {
             cli.flags.json,
             &anyhow::anyhow!(
                 "a mode is required: `serve` (the daemon), `--oneshot` (one score \
-                 request) or `--check-burn <mode>`"
+                 or embed request) or `--check-burn <mode>`"
             ),
         ),
     }

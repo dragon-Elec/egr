@@ -25,8 +25,13 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 # change this line on a different box.
 target-dir = "/media/ray/data/scratch/egr-target"
 
-# Compile through sccache; the cache lives on the big disk, not on `/`.
-rustc-wrapper = "sccache"
+# sccache is OFF by default. It failed three times in one night on this box: a rustc
+# sat 6h40m on a futex at 0.7% CPU (server wedged), a rebuild then died with
+# `sccache ... exit status: 2`, and an iterate build died the same way on
+# unicode-ident. It caches per-crate rustc invocations, so it helps a cold dependency
+# compile and does nothing for LTO or the link. Turn it on deliberately for cold work:
+#   RUSTC_WRAPPER=sccache cargo build --release
+# rustc-wrapper = "sccache"
 
 [env]
 SCCACHE_DIR = "/media/ray/data/scratch/sccache"

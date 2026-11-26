@@ -24,6 +24,7 @@ pub mod config;
 pub mod daemon;
 pub mod embedder;
 pub mod f2llm;
+pub mod flags;
 pub mod freshness;
 pub mod infer;
 pub mod judge;

@@ -98,16 +98,22 @@ pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteE
 /// Used by the judge seat, which needs a live daemon but not an *embedder*
 /// identity: `connect_or_spawn` resolves the index model first, and a scorer
 /// has no business opening the embedder's artifacts just to check liveness.
+///
+/// **Auto-spawn is the anti-flood device, not a nicety** (restored 2026-11-26
+/// after one day without it): with no daemon every `quick` pays the judge's
+/// load and first forward — measured 5,628 / 8,154 / 10,494 ms on hs1-Vulkan
+/// against 176 ms warm. The one-shot child in `judge::open` is the FALLBACK for
+/// a spawn that cannot happen, never the default.
 pub(crate) fn ensure_running(socket: &Path) -> Result<()> {
     if ping_ok(socket) {
         return Ok(());
     }
     // `warm: false` on purpose. This is the path a user's FIRST query takes,
     // and it must return inside `READY_TIMEOUT`; warming takes ~6.7 s on
-    // Vulkan, so asking for it here would time the spawn out, kill the child
-    // and fall back in-process — strictly worse than the cold query it was
-    // meant to speed up. The first query pays the load itself and everything
-    // after it is warm either way.
+    // Vulkan, so asking for it here would time the spawn out and kill the
+    // child — strictly worse than the cold query it was meant to speed up.
+    // The first query pays the load itself and everything after it is warm
+    // either way; `--detach` is the explicit request for a warmed daemon.
     spawn(socket, SPAWN_IDLE_S, false)
 }
 
@@ -130,7 +136,11 @@ fn ping_ok(socket: &Path) -> bool {
 /// timeout applies: `--detach` asks for a warm daemon and waits
 /// [`READY_TIMEOUT_WARM`], auto-spawn refuses it and waits [`READY_TIMEOUT`].
 pub(crate) fn spawn(socket: &Path, idle_s: u64, warm: bool) -> Result<()> {
-    let exe = std::env::current_exe().context("resolve this binary's path for spawn")?;
+    // NOT `current_exe()`: the front end executes `egr-gpu`, so a spawn that
+    // re-invoked this binary would fork `egr serve` into itself forever. The one
+    // resolver lives in `daemon::binary`.
+    let exe = crate::daemon::binary::path()
+        .context("resolve the daemon binary for spawn")?;
     let log = crate::daemon::socket::log_path()?;
     let log_file = std::fs::OpenOptions::new()
         .create(true)
@@ -194,7 +204,7 @@ pub(crate) fn spawn(socket: &Path, idle_s: u64, warm: bool) -> Result<()> {
 
 /// First line of an error chain, capped — the fallback note must stay one line
 /// so a machine caller's stderr does not become prose.
-pub(super) fn short(e: &anyhow::Error) -> String {
+pub(crate) fn short(e: &anyhow::Error) -> String {
     let s = format!("{e:#}");
     let first = s.lines().next().unwrap_or_default();
     let mut out: String = first.chars().take(200).collect();

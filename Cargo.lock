@@ -2544,7 +2544,6 @@ dependencies = [
  "blake3",
  "clap",
  "egr-core",
- "egr-gpu",
  "rusqlite",
 ]
 
@@ -2578,6 +2577,7 @@ dependencies = [
  "anyhow",
  "burn",
  "burn-wgpu",
+ "clap",
  "cubecl",
  "cubecl-environment",
  "cubecl-wgpu",

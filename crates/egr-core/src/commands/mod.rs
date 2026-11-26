@@ -177,6 +177,13 @@ pub fn default_hint(message: &str) -> String {
         "read the last line of the daemon log named here — it says why the daemon \
          died, and the same command in-process fails the same way"
             .into()
+    } else if m.contains("one-shot scorer failed") || m.contains("must run in `egr-gpu`") {
+        // The judge's last resort needs the daemon BINARY even when no daemon is
+        // wanted. `--no-daemon` would pick the same failing path, so the
+        // daemon-loss advice below would send an agent into a second failure.
+        "install the `egr-gpu` binary beside `egr` (`cargo build -p egr-gpu`), or point \
+         EGR_GPU_BIN at it, then retry"
+            .into()
     } else if is_daemon_loss(&m) {
         // A daemon that died, refused, or never came up mid-request is a
         // SPEC §7.0 daemon problem, not a usage mistake: the model is fine and
@@ -275,6 +282,87 @@ impl FileStats {
 
 #[cfg(test)]
 mod cli_tests;
+
+/// The §7.4 error envelope for a COMMAND failure (exit 1), with the hint the
+/// failing type carries, else the class map, else the message's own `— do X`
+/// tail.
+///
+/// One definition because TWO binaries render it now (`egr` and `egr-gpu`):
+/// `egr serve` execs the daemon, and a bind refusal raised inside that process
+/// must produce a byte-identical object to one raised here, or an agent parsing
+/// the stream sees two shapes for one failure class.
+///
+/// `{:#}` renders the whole anyhow chain ("a: b: c"), which is what a caller
+/// needs; `hint` is the actionable half.
+pub fn print_error_json(e: &anyhow::Error) {
+    let full = format!("{e:#}");
+    let class_hint = hint_from_chain(e).unwrap_or_else(|| default_hint(&full));
+    let hint = if class_hint.starts_with("run with --help") {
+        full.rsplit_once(" — ")
+            .map(|(_, h)| h.to_string())
+            .unwrap_or(class_hint)
+    } else {
+        class_hint
+    };
+    println!(
+        "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+        json_str(&full),
+        json_str(&hint)
+    );
+}
+
+/// A `--json` run must never end with an empty stdout and exit 101
+/// (constraint 10).
+///
+/// BACKSTOP only. The real fixes are the named refusals; this catches the shapes
+/// they cannot cover — chiefly cubecl's device init, which does `.expect(..)` on
+/// its own client thread, so the panic never crosses this thread's
+/// `catch_unwind` (T4 §2.1, measured 2026-11-24: exit 101, 0 bytes on stdout).
+///
+/// The envelope is printed from the hook, then the process exits 1 in it. A
+/// panic message is not a `{:#}` anyhow chain, so it is also printed to stderr
+/// (the JSON stream is the contract; the backtrace stays where a human looks).
+///
+/// Installed by both binaries: `egr-gpu` runs the same model code, and its
+/// stdout is a pipe to `egr` under `--oneshot` — where a bare panic would look
+/// like a truncated frame.
+pub fn install_json_panic_hook() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        // Keep the default rendering (file:line, payload, backtrace hint) so
+        // nothing a developer relies on is lost.
+        prev(info);
+        let msg = match info.payload().downcast_ref::<&str>() {
+            Some(s) => (*s).to_string(),
+            None => match info.payload().downcast_ref::<String>() {
+                Some(s) => s.clone(),
+                None => "panic (non-string payload)".to_string(),
+            },
+        };
+        // The panicking thread, by name where it has one: cubecl's `expect`
+        // runs on `egr-embed`-style workers, and knowing that is what separates
+        // "our bug" from "the backend's init refused".
+        let thread = std::thread::current().name().unwrap_or("<unnamed>").to_string();
+        let envelope = format!(
+            "{{\"error\":{{\"message\":{},\"hint\":{}}}}}",
+            json_str(&format!(
+                "internal panic on thread `{thread}`: {msg} — this is a bug, not a \
+                 usage error; the JSON contract still holds so a caller is not left \
+                 guessing"
+            )),
+            json_str("re-run with the same arguments; if it repeats, this is an egr bug — \
+                      `RUST_BACKTRACE=1` and the stderr trace will place it")
+        );
+        println!("{envelope}");
+        // Flush before exiting: `std::process::exit` does not run destructors,
+        // and an unflushed line buffer is exactly the empty stdout this exists
+        // to prevent.
+        if let Err(e) = std::io::Write::flush(&mut std::io::stdout()) {
+            eprintln!("could not flush the panic envelope: {e}");
+        }
+        std::process::exit(1);
+    }));
+}
 
 /// Emit the §7.4 envelope on stdout (when `--json`) with the usage hint and
 /// exit 2. One definition for every argv-level usage failure: rejected flag

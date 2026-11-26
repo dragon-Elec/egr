@@ -1,6 +1,6 @@
 [package]
 name = "egr-core"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2024"
 description = "egr core: chunker, ceremony, store, search, quick orchestration, commands"
 

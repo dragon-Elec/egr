@@ -1,6 +1,6 @@
 [package]
 name = "egr"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2024"
 description = "embedding grep: hybrid BM25+vector semantic search over any text on disk"
 # The binary is declared, not discovered. `src/bin/` holds an untracked bench

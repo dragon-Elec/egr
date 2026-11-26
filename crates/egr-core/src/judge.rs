@@ -200,7 +200,7 @@ struct CrossEncoder {
 impl CrossEncoder {
     fn open(spec: &'static crate::models::registry::ModelSpec, rt: RuntimeKind) -> Result<Self> {
         let mut load = LoadTimings::default();
-        let dir = spec.dir();
+        let dir = spec.dir_or_refuse()?;
         let tok_path = spec.tokenizer_path(&dir);
         // The small graph AND its external-data blob: ORT resolves the
         // reference relative to the graph, so a missing blob is a load

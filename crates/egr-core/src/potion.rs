@@ -96,7 +96,7 @@ impl PotionEmbedder {
         kind: RuntimeKind,
     ) -> Result<(Self, LoadTimings)> {
         let mut timing = LoadTimings::default();
-        let dir = spec.dir();
+        let dir = spec.dir_or_refuse()?;
         let weights = spec.weights_for(&dir, kind).with_context(|| {
             format!(
                 "`{}` ships no weights for runtime `{}`",

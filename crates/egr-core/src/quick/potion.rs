@@ -37,12 +37,20 @@ pub(crate) const POTION_BATCH_ROWS: usize = 64;
 /// Fixed by the graph (`embeddings` output dim).
 pub(crate) const POTION_DIM: usize = 256;
 
-/// Model dir override, same pattern as `f2llm_dir` / `model_dir`.
+/// The potion artifact directory.
+///
+/// This used to repeat the env+default rule here (`EGR_POTION_DIR`, else
+/// `repo_root()/models/potion`), which meant `EGR_MODELS_DIR` and the XDG
+/// fallback could never reach `quick --locator`. It asks the registry entry
+/// instead, like every other model: one statement of where potion lives.
 pub(crate) fn potion_dir() -> std::path::PathBuf {
-    if let Ok(dir) = std::env::var("EGR_POTION_DIR") {
-        return dir.into();
-    }
-    crate::repo_root().join("models/potion")
+    potion_spec().dir()
+}
+
+/// The potion entry, or a refusal naming every models path tried.
+fn potion_spec() -> &'static crate::models::registry::ModelSpec {
+    crate::models::registry::by_cli_name("potion")
+        .expect("the registry always carries `potion`")
 }
 
 /// True when the static-filter artifact is staged; otherwise prints the ONE
@@ -80,7 +88,10 @@ pub(crate) struct PotionEmbedder {
 
 impl PotionEmbedder {
     pub(crate) fn open() -> Result<Self> {
-        let dir = potion_dir();
+        // The loud lookup: `quick` is the command a foreign tree is searched
+        // with, so "no models anywhere" must name the three places it looked in
+        // rather than one path a stale bake guessed.
+        let dir = potion_spec().dir_or_refuse()?;
         let onnx = dir.join("model_int8.onnx");
         let tok_path = dir.join("tok_onnx.json");
         for f in [&onnx, &tok_path] {

@@ -8,7 +8,8 @@
 //!
 //! Each entry carries the five things that used to be scattered across
 //! `embedder.rs`, `f2llm.rs`, `remote/lifecycle.rs` and `limits.rs`:
-//!   1. **artifacts** — dir (env + default), tokenizer name, and the weight
+//!   1. **artifacts** — dir (env override, else the model's directory under
+//!      [`crate::models::root`]), tokenizer name, and the weight
 //!      file *per runtime*, because ort loads ONNX while burn loads
 //!      safetensors;
 //!   2. **identity** — how `model_id` is derived. This is the swap gate's input
@@ -75,7 +76,9 @@ pub struct ModelSpec {
     pub cli_name: &'static str,
     /// Env override for the artifact directory, if this model has one.
     pub dir_env: Option<&'static str>,
-    /// Default artifact directory, relative to the crate root.
+    /// Directory name under the models root ([`crate::models::root`]), i.e.
+    /// `potion` for `<models>/potion`. Empty for the stub, which has no
+    /// artifacts.
     pub default_dir: &'static str,
     /// Tokenizer file inside `dir()` (all shipped models ship one).
     pub tokenizer: &'static str,
@@ -115,15 +118,54 @@ pub struct ModelSpec {
 }
 
 impl ModelSpec {
-    /// Resolved artifact directory: the model's env override, else the default
-    /// under the crate root.
+    /// The model's own directory override, if set and non-empty.
+    ///
+    /// Empty means unset: an empty path would resolve against the caller's cwd,
+    /// which is a different directory in every process.
+    fn env_dir(&self) -> Option<PathBuf> {
+        let key = self.dir_env?;
+        std::env::var_os(key)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    }
+
+    /// Resolved artifact directory: the model's env override, else the first
+    /// models root that actually has this model staged.
+    ///
+    /// Infallible on purpose — readiness probes and fixtures call it — so when
+    /// nothing is staged it names a path anyway. An OPEN path wants
+    /// [`Self::dir_or_refuse`], which refuses by listing every candidate instead
+    /// of stat-ing one guess.
     pub fn dir(&self) -> PathBuf {
-        if let Some(key) = self.dir_env {
-            if let Ok(dir) = std::env::var(key) {
-                return dir.into();
-            }
+        if let Some(dir) = self.env_dir() {
+            return dir;
         }
-        crate::repo_root().join(self.default_dir)
+        crate::models::root::model_dir_lenient(self.default_dir, &|d| self.staged_in(d))
+    }
+
+    /// [`Self::dir`] for an OPEN path: refuses when this model is staged under
+    /// no models directory, naming every path tried and the variable that pins
+    /// one.
+    pub fn dir_or_refuse(&self) -> Result<PathBuf> {
+        if let Some(dir) = self.env_dir() {
+            return Ok(dir);
+        }
+        crate::models::root::model_dir(
+            self.name,
+            self.default_dir,
+            self.dir_env,
+            &|d| self.staged_in(d),
+        )
+    }
+
+    /// True when this entry's own files sit in `dir`: the tokenizer plus every
+    /// `always_required` artifact. Runtime weights are a SEAT question that
+    /// [`Self::ready`] answers; this one answers "is there a real copy of this
+    /// model here", which is what the models-root walk needs — a checkout with
+    /// an empty directory of the right name must not shadow an install.
+    fn staged_in(&self, dir: &Path) -> bool {
+        let tokenizer = self.tokenizer.is_empty() || dir.join(self.tokenizer).is_file();
+        tokenizer && self.always_required.iter().all(|f| dir.join(f).is_file())
     }
 
     pub fn tokenizer_path(&self, dir: &Path) -> PathBuf {
@@ -162,7 +204,7 @@ pub static MODELS: &[ModelSpec] = &[
         name: "f2llm-80m",
         cli_name: "f2llm",
         dir_env: Some("EGR_F2LLM_DIR"),
-        default_dir: "models/f2llm80",
+        default_dir: "f2llm80",
         tokenizer: "tokenizer.json",
         weights: &[
             (RuntimeKind::Ort, "model_int8.onnx"),
@@ -190,7 +232,7 @@ pub static MODELS: &[ModelSpec] = &[
         name: "gemma-2-q8",
         cli_name: "gemma",
         dir_env: None,
-        default_dir: "models/embeddinggemma-2",
+        default_dir: "embeddinggemma-2",
         tokenizer: "tokenizer.json",
         // gemma's q8 weights are a graph file plus an external-data blob; both
         // are required, and both are listed in `always_required`. The burn arm
@@ -229,7 +271,7 @@ pub static MODELS: &[ModelSpec] = &[
         name: "hs-rerank-1",
         cli_name: "hs1",
         dir_env: Some("EGR_HS1_DIR"),
-        default_dir: "models/hs-rerank-1",
+        default_dir: "hs-rerank-1",
         tokenizer: "tokenizer.json",
         // The graph and its external-data blob are ONE artifact: the export
         // was already split (`initializer_cutoff_factor: 2.0`), ORT resolves
@@ -272,7 +314,7 @@ pub static MODELS: &[ModelSpec] = &[
         name: "potion-code-16m-v2",
         cli_name: "potion",
         dir_env: Some("EGR_POTION_DIR"),
-        default_dir: "models/potion",
+        default_dir: "potion",
         tokenizer: "tok_onnx.json",
         // One artifact, one runtime: the ORT arm reads this graph. There is no
         // second encoding to keep in sync — a burn arm would read the SAME
@@ -406,7 +448,7 @@ fn open_f2llm(
 }
 
 fn identity_f2llm(spec: &'static ModelSpec) -> Result<(String, u32)> {
-    let dir = spec.dir();
+    let dir = spec.dir_or_refuse()?;
     let onnx = dir.join("model_int8.onnx");
     anyhow::ensure!(
         onnx.is_file(),
@@ -458,7 +500,7 @@ fn open_potion(
 }
 
 fn identity_potion(spec: &'static ModelSpec) -> Result<(String, u32)> {
-    let dir = spec.dir();
+    let dir = spec.dir_or_refuse()?;
     for f in spec.always_required {
         anyhow::ensure!(
             dir.join(f).is_file(),
@@ -509,7 +551,7 @@ fn open_hs1_scorer(
 }
 
 fn identity_hs1(spec: &'static ModelSpec) -> Result<(String, u32)> {
-    let dir = spec.dir();
+    let dir = spec.dir_or_refuse()?;
     for f in spec.always_required {
         anyhow::ensure!(
             dir.join(f).is_file(),
@@ -531,7 +573,7 @@ fn identity_hs1(spec: &'static ModelSpec) -> Result<(String, u32)> {
 }
 
 fn identity_gemma(spec: &'static ModelSpec) -> Result<(String, u32)> {
-    let dir = spec.dir();
+    let dir = spec.dir_or_refuse()?;
     for f in spec.always_required {
         anyhow::ensure!(
             dir.join(f).is_file(),

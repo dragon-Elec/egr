@@ -196,6 +196,21 @@ builds were this in disguise: `--config 'profile.release.lto=false'`, a changed
 invalidates the whole graph and a "quick check" becomes a 20-30 minute rebuild. If a
 build starts compiling `syn` or `turso`, you changed configuration, not code.
 
+**A shared target dir is safe for dependencies, not for workspace members at
+different commits.** Measured 2026-11-26 across four worktrees: `cargo check` in one
+lane failed with "variant `Response::Stats` has no field named `vram_mb`" against an
+`egr-proto` rmeta built by another lane's commit, and a test binary built here carried
+`EGR_REPO_ROOT` from a third worktree's build-script output (`strings` showed four
+occurrences of a sibling path). Cargo reuses build-script output and member artifacts
+by mtime across checkouts, so whichever lane compiled last owns the artifact and a
+stale one is accepted as fresh.
+
+Consequence: **anything you intend to quote — a measurement, a gate, a green suite —
+must come from a target dir only your tree has used since its last edit.** Cheapest
+correct move in a lane: `cargo clean -p egr-core -p egr-proto` (dependencies survive,
+members rebuild in seconds) or export a private `CARGO_TARGET_DIR`. Exploratory
+`cargo check` can share; a number cannot.
+
 **Never put a linker in `rustflags`.** `-C link-arg=-fuse-ld=mold` is a rustc flag
 and invalidates every fingerprint; `target.<triple>.linker = "mold"` changes only the
 link step.

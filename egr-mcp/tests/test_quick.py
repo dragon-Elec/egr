@@ -74,6 +74,33 @@ def tree() -> Generator[Path, None, None]:
     shutil.rmtree(root, ignore_errors=True)
 
 
+@pytest.fixture(scope="session")
+def multichunk_tree() -> Generator[Path, None, None]:
+    """A tree whose one file holds several separately-chunked blocks.
+
+    The per-file cap is only observable when one path has more than one chunk:
+    chunks are cut at ~2000 chars, so each block here is padded past that.
+    """
+    root = Path(
+        subprocess.run(
+            ["mktemp", "-d", "/tmp/opencode/egrquickmulti.XXXXXX"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    blocks = []
+    for i in range(6):
+        filler = " ".join(f"padding{i}word{j}" for j in range(120))
+        blocks.append(
+            f"Block {i}: alpha topic {i} discusses grant exchange variant {i}.\n{filler}\n"
+        )
+    (root / "manychunks.md").write_text("\n".join(blocks))
+    (root / "other.md").write_text("A separate file about build profiles.\n")
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
 # ----------------------------------------------------------------------
 # Shaping (pure, no binary)
 # ----------------------------------------------------------------------
@@ -192,6 +219,37 @@ class TestQuickShaping:
         assert hit["truncated"] is True
         assert len(hit["body"]) == BODY_CHAR_LIMIT
 
+    def test_timings_pass_through_verbatim(self) -> None:
+        """``timings_ms`` becomes ``timings`` unchanged: the wrapper may expose
+        the binary's cost measurement, never compute, round or sum one. A
+        caller must be able to see that most of a run was the judge."""
+        raw = {
+            "query": "q",
+            "k": 1,
+            "est_seconds": 1.5,
+            "timings_ms": {
+                "walk": 1,
+                "static": 82,
+                "rerank": 8704,
+                "judge": 8704,
+                "via_daemon": True,
+                "judge_pairs": 2,
+                "total": 8788,
+            },
+            "results": [],
+        }
+        shaped = shape_quick_results(raw, 1, "paths")
+        assert shaped["timings"] == raw["timings_ms"]
+        assert shaped["timings"]["judge"] == 8704
+        assert shaped["timings"]["total"] == 8788
+        assert "timings_ms" not in shaped, "the wire name must not leak through"
+
+    def test_absent_timings_stay_absent(self) -> None:
+        """No ``timings_ms`` on the wire means ``None``, never zeroes: an
+        invented timing is a false claim about cost."""
+        shaped = shape_quick_results({"query": "q", "k": 1, "results": []}, 1)
+        assert shaped["timings"] is None
+
 
 # ----------------------------------------------------------------------
 # Arguments
@@ -229,6 +287,44 @@ class TestQuickArguments:
         client.quick(query="token", path=str(tree), k=1)
         assert captured["pass_root"] is False
         assert "--root" not in captured["args"]
+
+    def _args_for(self, client: EgrClient, **kwargs) -> list[str]:
+        """Capture the argv a ``quick`` call would build, without running it."""
+        captured: dict = {}
+        original = client.run_egr
+
+        def spy(args, **spy_kwargs):
+            captured["args"] = args
+            return original(args, **spy_kwargs)
+
+        client.run_egr = spy  # type: ignore[method-assign]
+        try:
+            client.quick(query="token", path=str(client.root), k=1, **kwargs)
+        finally:
+            client.run_egr = original  # type: ignore[method-assign]
+        return captured["args"]
+
+    def test_per_file_default_is_omitted_from_argv(self, tree: Path) -> None:
+        """At the CLI's own default (1) the flag is not sent, so a call stays
+        byte-identical to the argv this wrapper built before the parameter."""
+        args = self._args_for(EgrClient(root=tree))
+        assert "--per-file" not in args
+
+    def test_per_file_zero_disables_the_cap(self, tree: Path) -> None:
+        """``0`` means unlimited and MUST reach the binary: it is the CLI's
+        documented escape from the default cap of 1."""
+        args = self._args_for(EgrClient(root=tree), per_file=0)
+        assert args[args.index("--per-file") + 1] == "0"
+
+    def test_per_file_is_clamped_and_defaults_to_quick_not_search(
+        self, tree: Path
+    ) -> None:
+        """A junk value falls back to ``quick``'s 1, never ``search``'s 3."""
+        args = self._args_for(EgrClient(root=tree), per_file=500)
+        assert args[args.index("--per-file") + 1] == "100"
+        assert "--per-file" not in self._args_for(
+            EgrClient(root=tree), per_file="not-a-number"  # type: ignore[arg-type]
+        )
 
 
 # ----------------------------------------------------------------------
@@ -303,3 +399,38 @@ class TestQuickLive:
         err = excinfo.value
         assert "path" in err.message.lower()
         assert err.hint, "the structured hint must survive"
+
+    def test_per_file_two_keeps_two_rows_of_one_file(
+        self, multichunk_tree: Path
+    ) -> None:
+        """The cap is observable in the result, not only in the argv: at the
+        default (1) one file contributes one hit, at 2 it contributes two."""
+        client = EgrClient(root=multichunk_tree)
+        query = "alpha topic grant exchange"
+        capped = client.quick(query=query, path=str(multichunk_tree), k=6, per_file=1)
+        raised = client.quick(query=query, path=str(multichunk_tree), k=6, per_file=2)
+        for out in (capped, raised):
+            assert out["results"], "the multi-chunk tree must answer"
+            per_path: dict[str, int] = {}
+            for hit in out["results"]:
+                per_path[hit["path"]] = per_path.get(hit["path"], 0) + 1
+            assert max(per_path.values()) <= 2, per_path
+        capped_per_path: dict[str, int] = {}
+        raised_per_path: dict[str, int] = {}
+        for hit in capped["results"]:
+            capped_per_path[hit["path"]] = capped_per_path.get(hit["path"], 0) + 1
+        for hit in raised["results"]:
+            raised_per_path[hit["path"]] = raised_per_path.get(hit["path"], 0) + 1
+        manychunks = next(p for p in raised_per_path if p.endswith("manychunks.md"))
+        assert capped_per_path[manychunks] == 1
+        assert raised_per_path[manychunks] == 2, raised_per_path
+        assert capped["suppressed_same_file"] > raised["suppressed_same_file"]
+
+    def test_live_result_carries_timings(self, tree: Path) -> None:
+        """The new ``timings`` object comes off the real binary, so an agent
+        can attribute the cost: ``total`` covers every stage the binary names."""
+        client = EgrClient(root=tree)
+        out = client.quick(query="oauth grant", path=str(tree), k=2)
+        assert isinstance(out["timings"], dict), out.get("timings")
+        assert out["timings"]["total"] >= 0
+        assert "walk" in out["timings"]

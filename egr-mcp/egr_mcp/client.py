@@ -56,6 +56,7 @@ from .shaping import (
 
 __all__ = [
     "BODY_CHAR_LIMIT",
+    "DEFAULT_QUICK_PER_FILE",
     "EgrBinaryMissingError",
     "EgrCapabilityError",
     "EgrClient",
@@ -113,6 +114,13 @@ DEFAULT_INDEX_TIMEOUT_SECONDS = 1800.0
 #: guard: a cold judge load plus a large tree can exceed the budget without
 #: the binary noticing. Overridable via ``EGR_MCP_QUICK_TIMEOUT``.
 DEFAULT_QUICK_TIMEOUT_SECONDS = 300.0
+
+#: ``quick``'s own ``--per-file`` default (0 disables). It is 1, not
+#: ``search``'s 3, because ``quick`` DROPS later chunks of a repeated path
+#: instead of backfilling: a never-seen tree's top-k should be k distinct
+#: answers, where ``search`` promises k rows from a known index. Pinned to the
+#: CLI's default in ``CLI.md`` ("`--per-file N` (default 1, `0` disables)").
+DEFAULT_QUICK_PER_FILE = 1
 
 
 class EgrError(Exception):
@@ -513,12 +521,17 @@ def clamp_k(k: int) -> int:
     return value
 
 
-def clamp_per_file(per_file: int) -> int:
-    """Clamp ``per_file`` into 0..=100 (0 disables the cap)."""
+def clamp_per_file(per_file: int, default: int = 3) -> int:
+    """Clamp ``per_file`` into 0..=100 (0 disables the cap).
+
+    ``default`` is what a non-numeric value becomes: 3 for ``search`` and 1 for
+    ``quick``, each verb's own CLI default. Lending ``quick`` ``search``'s 3
+    would silently widen the cap past what the binary does on its own.
+    """
     try:
         value = int(per_file)
     except (TypeError, ValueError):
-        return 3
+        return default
     if value < 0:
         return 0
     if value > 100:
@@ -747,6 +760,7 @@ class EgrClient:
         k: int = 10,
         detail: str = "snippet",
         judge: str | None = None,
+        per_file: int = DEFAULT_QUICK_PER_FILE,
         timeout: float | None = None,
     ) -> dict[str, Any]:
         """Run ``egr quick``: index-free search over ``path``.
@@ -758,9 +772,17 @@ class EgrClient:
         ``judge`` is ``hs1`` (cross-encoder, the default the binary uses) or
         ``embedder`` (cosine rollback); ``None`` omits the flag so the binary's
         own default applies.
+
+        ``per_file`` is the CLI's strict per-path cap (default
+        :data:`DEFAULT_QUICK_PER_FILE` = 1, ``0`` disables). Unlike ``search``,
+        ``quick`` drops the later chunks of a repeated path instead of
+        backfilling, so the cap decides how many distinct answers fit in ``k``;
+        the flag is omitted at the default so a call stays byte-identical to
+        the pre-parameter argv.
         """
         detail = validate_detail(detail)
         clamped_k = clamp_k(k)
+        clamped_pf = clamp_per_file(per_file, DEFAULT_QUICK_PER_FILE)
         if not str(path).strip():
             raise EgrUsageError(
                 "quick requires a path: pass the file or folder to search "
@@ -776,6 +798,8 @@ class EgrClient:
         args = ["quick", query, str(path), "--k", str(clamped_k), "--detail", detail]
         if judge is not None:
             args += ["--judge", judge]
+        if clamped_pf != DEFAULT_QUICK_PER_FILE:
+            args += ["--per-file", str(clamped_pf)]
         raw = self.run_egr(args=args, timeout=timeout, pass_root=False)
         return shape_quick_results(raw, clamped_k, detail)
 

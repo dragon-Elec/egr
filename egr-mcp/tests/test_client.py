@@ -178,6 +178,25 @@ class TestHelpers:
         assert shaped["files"] == 2
         assert shaped["suppressed_same_file"] == 1
 
+    def test_shape_carries_timings_verbatim(self) -> None:
+        """``search`` exposes the binary's ``timings_ms`` as ``timings`` — the
+        same pass-through ``quick`` gets, from the same helper, so the two
+        tools cannot drift."""
+        raw = {
+            "query": "q",
+            "k": 1,
+            "timings_ms": {
+                "query_embed": 4,
+                "vector_scan": 0,
+                "daemon": 4,
+                "total": 5,
+            },
+            "results": [],
+        }
+        shaped = shape_search_results(raw, 1, "paths")
+        assert shaped["timings"] == raw["timings_ms"]
+        assert "timings_ms" not in shaped
+
     def test_shape_paths_omits_match_and_body(self) -> None:
         raw = {
             "query": "q",
@@ -525,12 +544,38 @@ class TestErrorPaths:
 
 
 class TestServerCreation:
+    @pytest.mark.requires_fastmcp
     def test_create_yields_callable(self) -> None:
         from egr_mcp.server import create
 
         app = create(client=EgrClient(root=Path("/tmp/opencode")))
         assert app is not None
 
+    @pytest.mark.requires_fastmcp
+    def test_quick_schema_exposes_per_file(self) -> None:
+        """A parameter an agent cannot see does not exist: ``per_file`` must be
+        in the derived schema with the CLI's default of 1, and the docstring
+        (the tool's description) must say 0 means unlimited."""
+        import asyncio
+
+        from egr_mcp.server import create
+
+        app = create(client=EgrClient(root=Path("/tmp/opencode")))
+
+        async def go():
+            return {t.name: t for t in await app.list_tools()}
+
+        quick_tool = asyncio.run(go())["quick"]
+        props = quick_tool.parameters["properties"]
+        assert props["per_file"]["default"] == 1
+        assert set(props.keys()) == {
+            "query", "path", "k", "detail", "judge", "per_file"
+        }
+        description = str(quick_tool.description).lower()
+        assert "per_file" in description
+        assert "unlimited" in description, "0 must be documented as unlimited"
+
+    @pytest.mark.requires_fastmcp
     def test_search_schema_detail_enum(self) -> None:
         """fastmcp 4.1.7 must render Literal[...] as a real JSON enum."""
         import asyncio

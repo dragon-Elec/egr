@@ -59,6 +59,20 @@ def _shape_body(hit: dict[str, Any]) -> dict[str, Any] | None:
     return {"body": body, "truncated": False}
 
 
+def _shape_timings(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """Pass the binary's ``timings_ms`` through under the name ``timings``.
+
+    An agent that cannot see that 1.8 s of a 2.0 s ``quick`` was the judge
+    cannot tell a slow tree from a cold scorer, and the fleet tool answers
+    only the daemon question. The object is passed through **verbatim** —
+    never summed, rounded or recomputed here; the wrapper may expose cost, not
+    produce it. Absent or non-object input yields ``None`` rather than zeroes,
+    because an invented timing is a false statement about cost.
+    """
+    timings = raw.get("timings_ms")
+    return timings if isinstance(timings, dict) else None
+
+
 def _detail_parts(hit: dict[str, Any], detail: str) -> dict[str, Any]:
     """The detail-gated keys shared by ``search`` and ``quick``."""
     extra: dict[str, Any] = {}
@@ -91,7 +105,8 @@ def shape_search_results(
 
     Kept per hit: ``rank``, ``path``, ``line``, ``line_end``, ``stale``,
     ``indexed_mtime``, ``legs``, ``cosine``, ``bm25``; ``match`` when detail is
-    snippet/full; ``body`` + ``truncated`` when detail is full.
+    snippet/full; ``body`` + ``truncated`` when detail is full. The run's
+    ``timings_ms`` becomes ``timings`` verbatim (see :func:`_shape_timings`).
 
     ``stale``/``indexed_mtime`` are passed through unchanged rather than
     defaulted: a missing value must read as *unknown to this wrapper*, not as
@@ -134,6 +149,7 @@ def shape_search_results(
         "k": raw.get("k", k),
         "files": raw.get("files"),
         "suppressed_same_file": raw.get("suppressed_same_file"),
+        "timings": _shape_timings(raw),
         "results": results,
     }
 
@@ -162,8 +178,10 @@ def shape_quick_results(
 
     ``mode``, ``judge`` and ``est_seconds`` are kept because they are what make
     the hits readable (did rerank run, which scorer produced ``cosine``, what
-    the run projected before starting). ``timings_ms`` is dropped — the fleet
-    status tool is the honest place to answer "is the daemon warm".
+    the run projected before starting). ``timings_ms`` is kept too, as
+    ``timings``: it is the only place a caller can see that most of a run was
+    ``judge`` (the hs1 forward, cold-load included) rather than the walk, and
+    ``est_seconds`` is a projection while ``timings.total`` is the measurement.
     """
     results: list[dict[str, Any]] = []
     for hit in raw.get("results", []):
@@ -186,6 +204,7 @@ def shape_quick_results(
         "mode": raw.get("mode"),
         "judge": raw.get("judge"),
         "est_seconds": raw.get("est_seconds"),
+        "timings": _shape_timings(raw),
         "files": raw.get("files"),
         "suppressed_same_file": raw.get("suppressed_same_file"),
         # Coverage: files quick could not read are named, not hidden.

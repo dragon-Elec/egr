@@ -71,6 +71,87 @@ _DETAIL_DOC = """
       "truncated" flag — only when a hit is already judged worth reading.
 """
 
+#: The two tools' schema prose, built from the shared pieces above so the
+#: citation contract has exactly one definition.
+#:
+#: These are passed as ``description=`` rather than written as docstrings
+#: because an **f-string is not a docstring**: the previous ``f"""..."""`` form
+#: interpolated ``_DETAIL_DOC``/``_READING_HITS`` inline and left
+#: ``quick.__doc__`` and ``search.__doc__`` both ``None``, so fastmcp published
+#: two tools with no description at all (measured against fastmcp 4.2.4:
+#: ``list_tools()["quick"].description is None``). A documented contract that
+#: never reaches the agent is the same bug class as a knob that does nothing.
+_QUICK_DOC = (
+    """Semantic search over a tree that has NEVER been indexed.
+
+    This is the no-preparation path: no index, no daemon state, nothing
+    written to disk. Call it first on any directory you have not indexed —
+    it walks, chunks, ranks and returns in one shot. Use `search` instead
+    when the tree is already indexed and you want the cheap incremental
+    path; use `index` first only if you expect to query the same tree
+    repeatedly.
+
+    Requires `path` (a file or folder). Cost is bounded by the binary's
+    own --budget (default 10 s) before it embeds anything, so a run that
+    would be slow refuses rather than crawling.
+
+    Unlike `search`, hits carry NO stale/indexed_mtime: the bytes were read
+    during this call, so they are current by construction. `cosine` here is
+    NOT bounded 0..1 — `cosine_source` says what produced it: "rerank" is
+    the hs1 cross-encoder's logit (unbounded, often negative, comparable
+    only within this query's hits), "rerank_cosine" is --judge embedder's
+    cosine (0..1). Always read cosine together with cosine_source.
+
+    judge: "hs1" (cross-encoder; the binary's default and the better
+    ranking) or "embedder" (cosine rollback). Omit to use the default.
+
+    per_file (default 1, 0 means UNLIMITED) is the STRICT cap on hits per
+    distinct path: later chunks of a repeated file are DROPPED, not
+    backfilled, so the top-k stays k distinct answers. This differs from
+    `search` (default 3, backfilled) on purpose — a never-seen tree's
+    second chunk of an already-listed file spends a slot better used
+    elsewhere. Raise it when you want several chunks of one file;
+    suppressed_same_file counts what the cap dropped, and `files` counts
+    distinct paths returned.
+
+    mode/judge/est_seconds are echoed so you can see which stage-2 ran.
+    skipped counts files the walk could not read, so coverage gaps are
+    visible rather than silent. timings is the binary's own per-stage
+    milliseconds, verbatim — use it to tell a cold judge from a big tree;
+    est_seconds is the projection, timings.total the measurement.
+    """
+    + _DETAIL_DOC
+    + _READING_HITS
+)
+
+_SEARCH_DOC = (
+    """Hybrid (BM25 + vector) search over files that have been INDEXED.
+
+    Use when the tree is already indexed and you want the fast incremental
+    path. If the root is not indexed this fails with a hint naming
+    `index`; if you have not indexed anything yet, prefer `quick`, which
+    needs no preparation. k is clamped to 1..=100.
+
+    per_file (default 3, 0 disables) caps hits per file; capped rows are
+    backfilled at the tail in rank order, so recall never drops — only
+    ordering changes.
+
+    timings is the binary's own per-stage milliseconds (walk, embed/rerank,
+    daemon, total), passed through verbatim. It is the measurement;
+    est_seconds, where present, is only a projection.
+
+    Every hit carries `stale` and `indexed_mtime`, so a citation is
+    checkable without re-indexing: "fresh" (mtime and size match),
+    "changed" (the file moved since — line numbers may have shifted),
+    "deleted" (nothing at that path), "unknown" (could not stat it). Read
+    freshness before quoting a hit as current fact; only "fresh" makes a
+    quote a statement about the file today. A stat cannot see content, so
+    an in-place rewrite that kept size and mtime still reads "fresh".
+    """
+    + _DETAIL_DOC
+    + _READING_HITS
+)
+
 
 def _fail(label: str, exc: EgrError) -> Exception:
     """Render any client failure as one exception carrying message AND hint.
@@ -104,48 +185,25 @@ def create(client: EgrClient | None = None) -> FastMCP:
 
     mcp = FastMCP("egr")
 
-    @mcp.tool
+    @mcp.tool(description=_QUICK_DOC)
     def quick(
         query: str,
         path: str,
         k: int = 10,
         detail: Literal["paths", "snippet", "full"] = "snippet",
         judge: Literal["hs1", "embedder"] | None = None,
+        per_file: int = 1,
     ) -> dict:
-        f"""Semantic search over a tree that has NEVER been indexed.
-
-        This is the no-preparation path: no index, no daemon state, nothing
-        written to disk. Call it first on any directory you have not indexed —
-        it walks, chunks, ranks and returns in one shot. Use `search` instead
-        when the tree is already indexed and you want the cheap incremental
-        path; use `index` first only if you expect to query the same tree
-        repeatedly.
-
-        Requires `path` (a file or folder). Cost is bounded by the binary's
-        own --budget (default 10 s) before it embeds anything, so a run that
-        would be slow refuses rather than crawling.
-
-        Unlike `search`, hits carry NO stale/indexed_mtime: the bytes were read
-        during this call, so they are current by construction. `cosine` here is
-        NOT bounded 0..1 — `cosine_source` says what produced it: "rerank" is
-        the hs1 cross-encoder's logit (unbounded, often negative, comparable
-        only within this query's hits), "rerank_cosine" is --judge embedder's
-        cosine (0..1). Always read cosine together with cosine_source.
-
-        judge: "hs1" (cross-encoder; the binary's default and the better
-        ranking) or "embedder" (cosine rollback). Omit to use the default.
-        mode/judge/est_seconds are echoed so you can see which stage-2 ran.
-        skipped counts files the walk could not read, so coverage gaps are
-        visible rather than silent.
-        {_DETAIL_DOC}{_READING_HITS}"""
+        """Index-free search. Schema prose: ``_QUICK_DOC`` (see its comment)."""
         try:
             return egr.quick(
-                query=query, path=path, k=k, detail=detail, judge=judge
+                query=query, path=path, k=k, detail=detail, judge=judge,
+                per_file=per_file,
             )
         except EgrError as exc:
             raise _fail("quick failed", exc) from exc
 
-    @mcp.tool
+    @mcp.tool(description=_SEARCH_DOC)
     def search(
         query: str,
         root: str | None = None,
@@ -154,25 +212,7 @@ def create(client: EgrClient | None = None) -> FastMCP:
         detail: Literal["paths", "snippet", "full"] = "snippet",
         per_file: int = 3,
     ) -> dict:
-        f"""Hybrid (BM25 + vector) search over files that have been INDEXED.
-
-        Use when the tree is already indexed and you want the fast incremental
-        path. If the root is not indexed this fails with a hint naming
-        `index`; if you have not indexed anything yet, prefer `quick`, which
-        needs no preparation. k is clamped to 1..=100.
-
-        per_file (default 3, 0 disables) caps hits per file; capped rows are
-        backfilled at the tail in rank order, so recall never drops — only
-        ordering changes.
-
-        Every hit carries `stale` and `indexed_mtime`, so a citation is
-        checkable without re-indexing: "fresh" (mtime and size match),
-        "changed" (the file moved since — line numbers may have shifted),
-        "deleted" (nothing at that path), "unknown" (could not stat it). Read
-        freshness before quoting a hit as current fact; only "fresh" makes a
-        quote a statement about the file today. A stat cannot see content, so
-        an in-place rewrite that kept size and mtime still reads "fresh".
-        {_DETAIL_DOC}{_READING_HITS}"""
+        """Index-backed search. Schema prose: ``_SEARCH_DOC``."""
         try:
             return egr.search(
                 query=query, root=root, path=path, k=k, detail=detail,

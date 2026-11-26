@@ -38,7 +38,7 @@
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::{Child, Command, Output};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -187,7 +187,7 @@ impl Drop for DaemonGuard {
 }
 
 /// Reap every `<sub>/egr/daemon.sock` under `root`, one level deep — the shape
-/// `tests/serve.rs` builds (a test's `rt` and `rt2`). Kills first, unlinks
+/// the `serve` test modules build (a test's `rt` and `rt2`). Kills first, unlinks
 /// after, and never fails the test: cleanup runs during unwind too.
 pub fn reap_sockets_under(root: &Path) {
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -422,4 +422,92 @@ fn environ_has(pid: u32, needle: &str) -> bool {
     std::fs::read(format!("/proc/{pid}/environ"))
         .map(|b| b.split(|c| *c == 0).any(|v| v == needle.as_bytes()))
         .unwrap_or(false)
+}
+
+// ---------------------------------------------------------------------------
+// Stub-backend fixtures shared by the `serve` test modules
+// ---------------------------------------------------------------------------
+//
+// These live here rather than in a `serve` submodule because the lifecycle,
+// parity and socket modules all spawn the binary, and the structural gate
+// (`runtime_isolation::only_the_support_module_names_the_binary`) wants every
+// spawn to go through `Sandbox::cmd`. `egr`/`egr_with` are that spawn plus the
+// one convention the serve tests share: `--embedder stub` and `EGR_EMBEDDER`.
+
+/// The binary under test with the stub backend, in `env`'s sandbox.
+pub fn egr(env: &Sandbox, args: &[&str]) -> Output {
+    egr_with(env, args, &[])
+}
+
+/// Like [`egr`], plus the env overrides a fixture needs on top of the standard
+/// set (last value wins; `Sandbox::cmd` has already set the sandbox socket).
+pub fn egr_with(env: &Sandbox, args: &[&str], extra: &[(&str, &str)]) -> Output {
+    let mut cmd = env.cmd();
+    cmd.args(["--embedder", "stub"])
+        .args(args)
+        // A stub daemon per test: never touch the developer's real socket, and
+        // a private runtime dir so `daemon.sock` cannot collide.
+        .env("EGR_EMBEDDER", "stub");
+    for (k, v) in extra {
+        cmd.env(k, v);
+    }
+    cmd.output().expect("spawn egr")
+}
+
+pub fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
+}
+
+pub fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).to_string()
+}
+
+/// Wait until `pred` holds, or panic after ~10 s with the given context.
+pub fn wait_for(what: &str, mut pred: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if pred() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    panic!("timed out waiting for {what}");
+}
+
+/// A tiny index built with the stub backend, and the path its socket will use
+/// (`<runtime>/egr/daemon.sock` — one fixed name, no model id).
+///
+/// The index is built with `--no-daemon` on purpose: otherwise the fixture
+/// itself spawns a daemon (correct behaviour, but it makes every test start
+/// with one already running, which is exactly what some of them assert against).
+pub fn seeded_root(tag: &str) -> (Sandbox, PathBuf) {
+    let env = Sandbox::new(tag);
+    std::fs::write(
+        env.root.join("doc.txt"),
+        "the execution provider is selected here\nand the serial queue owns the model\n",
+    )
+    .expect("write corpus");
+    let out = egr(&env, &["--no-daemon", "index", ".", "--json"]);
+    assert!(out.status.success(), "index failed: {}", stderr(&out));
+    let sock = env.socket();
+    (env, sock)
+}
+
+/// Read one integer field out of the flat `index --json` object. The
+/// hand-rolled reader in `src/proto.rs` is a private module, and the shape here
+/// is one object whose remaining values are strings/floats, so `"key":N` is
+/// unambiguous for the counters these tests read.
+pub fn json_usize(body: &str, key: &str) -> usize {
+    let needle = format!("\"{key}\":");
+    let start = body
+        .find(&needle)
+        .unwrap_or_else(|| panic!("key {key} missing from {body}"))
+        + needle.len();
+    let digits: String = body[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits
+        .parse()
+        .unwrap_or_else(|_| panic!("key {key} is not an integer in {body}"))
 }

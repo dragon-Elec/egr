@@ -455,15 +455,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// An explicit socket path that nothing serves must fall back, not fail, and
-    /// the fallback must still produce working vectors.
+    /// An explicit socket path that cannot be served must fall back, not fail,
+    /// and the fallback must still produce working vectors.
+    ///
+    /// The spawn is made impossible by pointing `EGR_GPU_BIN` at a file that does
+    /// not exist. A missing socket DIRECTORY used to be enough, but the daemon
+    /// creates its runtime directory now, so with an `egr-gpu` on the search path
+    /// the old premise was false and the test measured a real daemon instead of a
+    /// fallback (2026-11-26).
     #[test]
     fn unreachable_daemon_falls_back_to_a_working_backend() {
         let _env = crate::testlock::env();
         // SAFETY: the env lock above serializes every test that reads these.
         unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
-        // No daemon can be spawned here (the path's directory does not exist),
-        // which is the "spawn fails" arm of the fallback.
+        unsafe { std::env::set_var("EGR_GPU_BIN", "/nonexistent/egr-gpu") };
         let dir = tmp("fallback");
         let nowhere = dir.join("missing-dir").join("x.sock");
         let mut b = select(Some(&nowhere)).unwrap();
@@ -472,6 +477,7 @@ mod tests {
         let v = b.embed_batch(&["hello".to_string()]).unwrap();
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].len(), STUB_DIM as usize);
+        unsafe { std::env::remove_var("EGR_GPU_BIN") };
         unsafe { std::env::remove_var("EGR_EMBEDDER") };
         let _ = std::fs::remove_dir_all(&dir);
     }

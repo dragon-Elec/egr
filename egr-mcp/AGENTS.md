@@ -118,8 +118,10 @@ fastmcp-dependent tests `requires_fastmcp` and **skips** them with the install
 command when the package is absent (never an import error at collection), and it
 moves every daemon the suite spawns onto a private socket directory
 (`EGR_SOCKET` + `EGR_TEST_FLEET_DIRS`), stopping it at teardown. Measured
-2026-11-26: **101 passed, 2 skipped** with the models present; the two skips are
-the pyegr backend, absent from this worktree.
+2026-11-26, models present: **103 passed, 0 skipped** from the repo root
+(`pytest egr-mcp/tests`), and **101 passed, 2 skipped** from `egr-mcp/`, where
+the two pyegr probes skip because the repo root is not on `sys.path` and the
+port is a separate checkout.
 
 Requires **fastmcp == 4.2.4**, pinned exactly in `pyproject.toml`. The 2.x API
 differs (no `get_tools()`, different `run()` signature) and 4.x minors have moved

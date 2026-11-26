@@ -99,3 +99,10 @@ __pycache__/
 /dist/
 /build/
 *.egg-info/
+
+# Bytecode and build output never belong in git.
+__pycache__/
+*.pyc
+/dist/
+/build/
+*.egg-info/

@@ -99,7 +99,7 @@ egr-core    chunker, ceremony, store, search, quick, commands, daemon
 | claim | today (measured 2026-11-26) |
 |---|---|
 | `egr-gpu` is the only burn artifact | 179 MB with the fused+autotuned stack; the front end is `src/main.rs` + `src/cli.rs`, 28,886 B, and links `egr-core` only |
-| `egr-daemon` | empty placeholder: `lib.rs` is one comment line, no dependencies |
+| `egr-daemon` | **DELETED 2026-11-26** — it was an empty placeholder, and `serve` has to live where burn is (`egr-gpu`) |
 | crates declaring a Cargo feature | none; the GPU family is a plain `egr-gpu` dependency, chosen by `-p` |
 | `iterate` | `cargo check -p <crate>` 0.2-2.5 s; a profile build is seconds once populated; a one-file `release` edit is 9m55s (`user 9m34`) |
 | `sccache` | OFF (`e8e4952`): three wedges in one night, and it cannot cache the incremental profile |

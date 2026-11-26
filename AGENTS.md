@@ -157,7 +157,7 @@ Violating these is a design regression, not a trade-off. Each has a reason in
 rebuild, that is an architecture bug, not a slow machine. The design and the
 reasoning are in `docs/ARCH-BUILD.md`; the short version:
 
-- one binary per heavy dependency family (`egr-daemon` links ort, `egr-gpu` links
+- one binary per heavy dependency family (`egr` links ort, `egr-gpu` links
   burn/cubecl), so editing one never rebuilds the other
 - no Cargo features that select a backend in the shipped path; the backend is a
   binary choice (`-p`), because a feature flag rewrites dependency flags and
@@ -542,7 +542,6 @@ crates/egr-core/       chunker, ceremony, store (`store/`), search, quick
 crates/egr-gpu/        LIB + BIN. burn/cubecl: burn_rt, gemma2_rt, gemma2_rope,
                        modernbert_scorer, safetensors, `--check-burn`; the bin
                        is `egr-gpu` (`serve`, `--oneshot`, `--check-burn`)
-crates/egr-daemon/     EMPTY placeholder (`lib.rs` is one comment line)
 pyegr/                 Python front end, ported layer by layer
                        (docs/MIGRATION-PYTHON.md)
 egr-mcp/               FastMCP stdio wrapper shelling out to `egr --json`

@@ -155,6 +155,12 @@ pub(crate) fn serve(
 
     super::lifecycle::install_signal_handlers();
 
+    // VRAM high-water sampler. Stopped by the same flag the accept loop watches,
+    // so a graceful shutdown ends it within one 250 ms slice; a kill ends it with
+    // the process. `stats` samples on demand too (`vram::sample`), so the FIRST
+    // status after startup already has a number rather than racing this thread.
+    super::vram::start_sampler(shutdown.clone());
+
     // Grab the listener-visible snapshot handle BEFORE the worker takes
     // ownership of the table, and publish an initial (empty) view.
     let residents_view = residents.shared();
@@ -330,6 +336,11 @@ fn handle(
         }
         Ok(Request::Stats) => {
             let _ = stream.set_read_timeout(None);
+            // (current, peak) for THIS process. `sample` folds the read into the
+            // peak, so `vram_peak_mb` is a number on the first stats call even
+            // if the sampler thread has not ticked yet; `null` only when /proc
+            // is unreadable, which is not the same answer as 0 MB.
+            let (vram_mb, vram_peak_mb) = super::vram::sample();
             worker::reply(
                 stream,
                 &Response::Stats {
@@ -342,6 +353,8 @@ fn handle(
                     // a forward is in flight, so it reads the copy the worker
                     // republished after its last job (see `Residents::publish`).
                     residents: residents_snapshot(residents),
+                    vram_mb,
+                    vram_peak_mb,
                 },
             )
         }

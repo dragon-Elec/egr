@@ -95,6 +95,10 @@ fn every_op_and_response_roundtrips() {
                 runtime: "ort",
                 idle_s: 1,
             }],
+            // A number and an explicit null in one message: the pair is what
+            // makes the round trip prove BOTH spellings, not just the easy one.
+            vram_mb: Some(0),
+            vram_peak_mb: None,
         },
         Response::Shutdown { ok: true },
         Response::error("boom \"x\"", "try again"),
@@ -228,6 +232,8 @@ fn resident_runtime_survives_the_stats_wire() {
         rss_mb: 3,
         requests_served: 4,
         model_id: "hs-rerank-1".into(),
+        vram_mb: None,
+        vram_peak_mb: None,
         residents: vec![
             crate::ResidentInfo {
                 label: "hs-rerank-1".into(),
@@ -446,4 +452,44 @@ fn non_finite_vectors_are_refused_not_emitted() {
         truncated: 0,
     };
     assert!(encode_response(&r).is_err());
+}
+
+/// `vram_mb` distinguishes "holds no GPU memory" (0) from "could not read"
+/// (null). Collapsing either into the other is the failure the field exists to
+/// prevent: a null read as 0 makes an unreadable `/proc` look like a daemon that
+/// holds nothing, and a 0 read as null makes a CPU-only daemon look unknown.
+#[test]
+fn vram_reports_zero_and_unknown_differently() {
+    fn stats(vram: Option<u64>, peak: Option<u64>) -> Response {
+        Response::Stats {
+            pid: 9,
+            uptime_s: 1,
+            rss_mb: 2,
+            requests_served: 0,
+            model_id: "stub-256".into(),
+            residents: vec![],
+            vram_mb: vram,
+            vram_peak_mb: peak,
+        }
+    }
+    let body = encode_response(&stats(Some(0), None)).unwrap();
+    assert!(body.contains("\"vram_mb\":0,"), "{body}");
+    assert!(body.contains("\"vram_peak_mb\":null"), "{body}");
+    let Response::Stats {
+        vram_mb,
+        vram_peak_mb,
+        ..
+    } = decode_response(body.as_bytes()).unwrap()
+    else {
+        panic!("stats did not round-trip as stats");
+    };
+    assert_eq!(vram_mb, Some(0), "0 MB must survive as a number");
+    assert_eq!(vram_peak_mb, None, "null must survive as unknown");
+
+    let body = encode_response(&stats(None, None)).unwrap();
+    assert!(body.contains("\"vram_mb\":null"), "{body}");
+    let Response::Stats { vram_mb, .. } = decode_response(body.as_bytes()).unwrap() else {
+        panic!("stats did not round-trip as stats");
+    };
+    assert_eq!(vram_mb, None, "an unreadable /proc must not decode as 0 MB");
 }

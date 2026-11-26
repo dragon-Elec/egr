@@ -230,13 +230,13 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
         Ok(socket) => {
             socket_display = crate::commands::json_str(&socket.display().to_string());
             match query_stats(&socket) {
-                Ok((pid, uptime_s, rss_mb, served, _default_model_id, residents)) => {
-                    // The resident table rides along: a multi-model daemon's
-                    // most useful status fact is WHAT it is holding, and RSS
-                    // alone cannot answer that (the weights are shared/mmap'd).
-                    // The row formatter is `ResidentInfo::to_json` — one owner,
-                    // so this and `stats` cannot disagree about a field.
-                    let rows: Vec<String> = residents.iter().map(|r| r.to_json()).collect();
+                Ok(s) => {
+                    // `vram_mb` rides beside `rss_mb` because the two answer
+                    // different questions about the same process: RSS is where
+                    // the weights live when nothing is on the card, VRAM is
+                    // what the card holds instead. `null` = /proc unreadable;
+                    // 0 = a daemon that opened no GPU (a real answer).
+                    let rows: Vec<String> = s.residents.iter().map(|r| r.to_json()).collect();
                     // NO closing brace here: `socket` is appended below and closes
                     // the object. Emitting one here put `socket` OUTSIDE `daemon` and
                     // left a stray `}`, so `status --json` was unparseable exactly when
@@ -244,9 +244,16 @@ pub(crate) fn status_json(explicit_socket: Option<&Path>) -> String {
                     // absent-daemon test asserted brace balance and the live one did
                     // not, which is how it survived).
                     body = format!(
-                        "{{\"running\":true,\"pid\":{pid},\"uptime_s\":{uptime_s},\
-                         \"rss_mb\":{rss_mb},\"requests_served\":{served},\
+                        "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\
+                         \"rss_mb\":{},\"requests_served\":{},\
+                         \"vram_mb\":{},\"vram_peak_mb\":{},\
                          \"residents\":[{}]",
+                        s.pid,
+                        s.uptime_s,
+                        s.rss_mb,
+                        s.requests_served,
+                        proto::opt_u64(s.vram_mb),
+                        proto::opt_u64(s.vram_peak_mb),
                         rows.join(",")
                     );
                 }
@@ -331,6 +338,11 @@ pub(crate) struct DaemonInfo {
     pub uptime_s: u64,
     pub rss_mb: u64,
     pub requests_served: u64,
+    /// MiB the daemon holds in VRAM right now (`None` = `/proc` unreadable).
+    /// Distinct from 0: a stub daemon holds none, which is an answer.
+    pub vram_mb: Option<u64>,
+    /// The daemon's own high-water mark since startup.
+    pub vram_peak_mb: Option<u64>,
     /// The `ping` identity, kept for the human `--stop --all` line only.
     /// Never printed as JSON — see `json_obj`.
     pub default_model_id: String,
@@ -343,35 +355,44 @@ pub(crate) struct DaemonInfo {
 impl DaemonInfo {
     /// The `--json` object for one fleet entry: the field order matches the
     /// per-root `status` daemon object (running/pid/uptime_s/rss_mb/
-    /// requests_served) plus `model_id` and `socket`, so a parser that
-    /// already reads `status`'s `daemon` needs only the two new keys.
+    /// requests_served/vram_mb/vram_peak_mb) plus `socket` and `residents`, so
+    /// a parser that already reads `status`'s `daemon` needs only the new keys.
     pub(crate) fn json_obj(&self, socket: &Path) -> String {
         let rows: Vec<String> = self.residents.iter().map(|r| r.to_json()).collect();
         // No daemon-level `model_id`: the daemon holds a SET of models, and
         // `residents` is the only honest answer to "what is in there". This
         // matches `status`'s `daemon` object field-for-field.
         format!(
-            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"socket\":{},\"residents\":[{}]}}",
+            "{{\"running\":true,\"pid\":{},\"uptime_s\":{},\"rss_mb\":{},\"requests_served\":{},\"vram_mb\":{},\"vram_peak_mb\":{},\"socket\":{},\"residents\":[{}]}}",
             self.pid,
             self.uptime_s,
             self.rss_mb,
             self.requests_served,
+            proto::opt_u64(self.vram_mb),
+            proto::opt_u64(self.vram_peak_mb),
             crate::commands::json_str(&socket.display().to_string()),
             rows.join(",")
         )
     }
 }
 
-fn query_stats(
-    socket: &Path,
-) -> Result<(
-    u32,
-    u64,
-    u64,
-    u64,
-    String,
-    Vec<crate::daemon::residents::ResidentInfo>,
-)> {
+/// One daemon's `stats` reply, as `status` and `--stop --all` read it.
+///
+/// A named struct rather than an eight-tuple: the VRAM pair pushed the tuple
+/// past the point where a reader can tell the fields apart, and the callers
+/// already name every field they use.
+struct Stats {
+    pid: u32,
+    uptime_s: u64,
+    rss_mb: u64,
+    requests_served: u64,
+    default_model_id: String,
+    residents: Vec<crate::daemon::residents::ResidentInfo>,
+    vram_mb: Option<u64>,
+    vram_peak_mb: Option<u64>,
+}
+
+fn query_stats(socket: &Path) -> Result<Stats> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
@@ -388,8 +409,18 @@ fn query_stats(
             requests_served,
             model_id,
             residents,
-            ..
-        } => Ok((pid, uptime_s, rss_mb, requests_served, model_id, residents)),
+            vram_mb,
+            vram_peak_mb,
+        } => Ok(Stats {
+            pid,
+            uptime_s,
+            rss_mb,
+            requests_served,
+            default_model_id: model_id,
+            residents,
+            vram_mb,
+            vram_peak_mb,
+        }),
         Response::Error { message, .. } => anyhow::bail!("{message}"),
         other => anyhow::bail!("unexpected stats reply: {other:?}"),
     }
@@ -441,16 +472,18 @@ pub(crate) fn scan_fleet_dirs(dirs: &[PathBuf]) -> Vec<(PathBuf, Option<DaemonIn
                 continue;
             }
             match query_stats(&path) {
-                Ok((pid, uptime_s, rss_mb, requests_served, model_id, residents)) => {
+                Ok(s) => {
                     out.push((
                         path.clone(),
                         Some(DaemonInfo {
-                            pid,
-                            uptime_s,
-                            rss_mb,
-                            requests_served,
-                            default_model_id: model_id,
-                            residents,
+                            pid: s.pid,
+                            uptime_s: s.uptime_s,
+                            rss_mb: s.rss_mb,
+                            requests_served: s.requests_served,
+                            vram_mb: s.vram_mb,
+                            vram_peak_mb: s.vram_peak_mb,
+                            default_model_id: s.default_model_id,
+                            residents: s.residents,
                             socket: path,
                         }),
                     ));

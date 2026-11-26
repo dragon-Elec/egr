@@ -25,6 +25,19 @@ pub fn json_str(s: &str) -> String {
     out
 }
 
+/// One optional counter, as JSON: a number, or `null` for "unknown".
+///
+/// `null` and `0` are different answers (constraint 6): a process that holds no
+/// GPU memory holds 0 MB, while a `/proc` that cannot be read is unknown. Both
+/// the daemon's encoder and the client's `status` renderer go through this one
+/// function so the two cannot disagree about which spelling means which.
+pub fn opt_u64(v: Option<u64>) -> String {
+    match v {
+        Some(n) => n.to_string(),
+        None => "null".to_string(),
+    }
+}
+
 /// One resident, as `stats` reports it.
 ///
 /// RSS is deliberately absent: every resident shares one process heap and the

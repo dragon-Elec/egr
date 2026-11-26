@@ -167,6 +167,14 @@ pub enum Response {
         /// on a freshly started daemon: models are loaded on demand now, so
         /// "nothing resident" is a normal state, not an error.
         residents: Vec<ResidentInfo>,
+        /// MiB of VRAM this process holds RIGHT NOW, from `/proc/<pid>/fdinfo`
+        /// folded per device (`daemon::vram`). `None` = `/proc` unreadable,
+        /// which is not the same answer as `Some(0)`: a daemon that opened no
+        /// GPU holds zero.
+        vram_mb: Option<u64>,
+        /// High-water mark since startup (250 ms sampler). `None` until a
+        /// sample succeeds.
+        vram_peak_mb: Option<u64>,
     },
     Shutdown {
         ok: bool,
@@ -486,13 +494,17 @@ pub fn encode_response(resp: &Response) -> Result<String> {
             requests_served,
             model_id,
             residents,
+            vram_mb,
+            vram_peak_mb,
         } => {
             let rows: Vec<String> = residents.iter().map(|r| r.to_json()).collect();
             out.push_str(&format!(
                 "{{\"pid\":{pid},\"uptime_s\":{uptime_s},\"rss_mb\":{rss_mb},\
                  \"requests_served\":{requests_served},\"model_id\":{},\
-                 \"residents\":[{}]}}",
+                 \"vram_mb\":{},\"vram_peak_mb\":{},\"residents\":[{}]}}",
                 json_str(model_id),
+                opt_u64(*vram_mb),
+                opt_u64(*vram_peak_mb),
                 rows.join(",")
             ))
         }
@@ -632,6 +644,11 @@ pub fn decode_response(body: &[u8]) -> Result<Response> {
             // reading ("this daemon does not report residents"), and every
             // consumer treats it as informational rather than load-bearing.
             residents: ResidentInfo::list_from_json(field("residents")),
+            // Additive exactly like `residents`: a pre-VRAM daemon omits both
+            // keys, and `null` (unknown) is what the decoder reports for an
+            // absent or null field — never 0.
+            vram_mb: field("vram_mb").and_then(|v| v.as_f64()).map(|f| f as u64),
+            vram_peak_mb: field("vram_peak_mb").and_then(|v| v.as_f64()).map(|f| f as u64),
         });
     }
     bail!("unrecognised response object: {text:.200}")
@@ -930,7 +947,7 @@ impl Parser<'_> {
 }
 
 mod rows;
-pub use rows::{ResidentInfo, ServableModel, json_str};
+pub use rows::{ResidentInfo, ServableModel, json_str, opt_u64};
 
 #[cfg(test)]
 mod tests;

@@ -32,11 +32,11 @@
 //! # Cost
 //!
 //! Load is the expensive part of a judge: hs1 is 160 MB of f32 weights behind
-//! a 34 MB tokenizer. A `quick` run pays it once, in-process, unless a daemon
-//! is already serving the same judge (`crate::daemon` has no scorer request
-//! kind yet — see [`open`]). Measured numbers live in `bench/` and in the
-//! commit that added this file; `quick` reports `judge_load` separately so a
-//! slow run is never ambiguous about whether it paid for a load.
+//! a 34 MB tokenizer. A `quick` run pays it once per invocation unless a
+//! daemon is already serving the same judge: this binary links no scorer, so the
+//! load happens either in the daemon or in an `egr-gpu --oneshot` child (see
+//! [`open`]). `quick` reports `judge_load` as what THIS process paid, so both of
+//! those routes report 0 and `timings_ms.rerank` carries the child's cost.
 
 use anyhow::{Context, Result};
 
@@ -155,9 +155,12 @@ pub trait Scorer: Send + Sync {
     fn load(&self) -> LoadTimings {
         LoadTimings::default()
     }
-    /// True when a daemon answered the scoring (SPEC §7.0). False for the
-    /// cross-encoder — [`open`] runs it in-process — and delegated for the
-    /// cosine arm, which shares the embedder's daemon.
+    /// True when a DAEMON answered the scoring (SPEC §7.0). False for both
+    /// cross-encoder routes — this process never loads that model, and a
+    /// one-shot child is not a daemon — and delegated for the cosine arm, which
+    /// shares the embedder's daemon. `false` beside `load_ms() == 0` therefore
+    /// means a one-shot child paid the load, and `timings_ms.rerank` carries
+    /// it.
     fn via_daemon(&self) -> bool {
         false
     }

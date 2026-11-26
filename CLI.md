@@ -18,7 +18,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--attention-units <N>` | `batch × max_len²` budget, >=10000. Lower = less RAM. |
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
-| `--no-daemon` | run in-process even if `egr serve` is available (`EGR_NO_DAEMON=1` does the same). |
+| `--no-daemon` | do not use a daemon (`EGR_NO_DAEMON=1` does the same). `search`/`index` then embed in-process; `quick`'s judge runs in an `egr-gpu --oneshot` child, because this binary does not link the scorer. |
 | `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the shipped build carries it) when a usable adapter is found; the index embedder stays `ort`. `--infer-runtime ort` pins the CPU seat back. `burn` needs a build with the GPU feature, and `EGR_BURN_DEVICE=flex` runs it on the CPU; an ort-only build fails with a JSON error naming the feature. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
 | `--check-burn vs-ref\|vs-ort` | numerics gate between runtimes; whole-process mode, no subcommand. `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). |
 
@@ -52,6 +52,13 @@ egr serve --detach --no-warm     # start without pre-loading the judge
   behaviour (the first query pays the load). Warming is skipped too when the
   default embedder is the test stub (no judge will be asked for) and when
   `--judge embedder` is the configured judge.
+- **A query never starts a daemon.** `quick` attaches to a daemon only when one
+  is ALREADY answering; otherwise it spawns `egr-gpu --oneshot`, which loads the
+  judge, answers one `Score` and exits — no socket, no lifetime, no 300 s process
+  left behind by one search (2026-11-26). The cost is the load, paid per run:
+  measured on `probe/corpus` k=3, `quick` took **5,780 ms** through a one-shot
+  child against **281 ms** through a warm daemon. `egr serve --detach` is how a
+  box gets the warm one.
 - **Models load lazily beyond that, one per `(model_id, runtime)`.** A fresh daemon holds
   **nothing**; the first request for a model pays that model's load (the same
   cold cost as in-process), and every later request is warm. The runtime is
@@ -807,9 +814,11 @@ purely additive reporting: order, `cosine` and every score are unchanged by
 their presence.
 
 Measured on `probe/corpus` (6 cores, 42 files; median of 50 queries, hs1
-judge, in-process): walk 10 ms, static 88 ms, fts 1 ms, **judge load 845 ms**,
-judge scoring ~851 ms → **total ~1.8 s**, **peak RSS ~568 MB** (median; max
-595). With `--judge embedder` on the same box: judge load 472 ms, scoring
+judge; the load/scoring split below is the 2026-11-24 **in-process** figure, a
+path removed on 2026-11-26 — `quick` now scores through a daemon or a one-shot
+child, and those numbers are in the `egr serve` section): walk 10 ms, static 88 ms,
+fts 1 ms, **judge load 845 ms**, judge scoring ~851 ms → **total ~1.8 s**, **peak
+RSS ~568 MB** (median; max 595). With `--judge embedder` on the same box: judge load 472 ms, scoring
 1434 ms, total ~2.0 s, peak ~530 MB. `--fast` is ~0.1 s + potion load.
 Peak RSS stays O(retained text + model), bounded by `--max-bytes` rather than
 tree size — but note the hs1 session is the dominant term (~450 MB marginal,

@@ -85,25 +85,26 @@ egr-proto   wire types + frame codec          (anyhow only)
    |
 egr-core    chunker, ceremony, store, search, quick, commands, daemon
    |        supervisor, remote client, registry metadata, ort models
-   +--> egr-gpu   burn + CubeCL: the judge, gemma-on-burn, safetensors
+   +--> egr-gpu   LIB + BIN: burn + CubeCL judge, gemma-on-burn, safetensors,
+   |             and the daemon binary (`serve`, `--oneshot`, `--check-burn`)
    |
-  egr       argv + dispatch, links core + gpu, installs the backend
+  egr       argv + dispatch, links CORE ONLY; `serve`/`--check-burn` exec
+            `egr-gpu`, the judge fallback spawns `egr-gpu --oneshot`
 ```
 
 - **`egr-daemon` is still a placeholder.** Ort models are still inside
-  `egr-core`, because `egr serve` lives in the binary and `quick`'s potion leg
-  and `check_burn` construct ort sessions directly. Moving them means the
-  daemon owns `serve`, which changes CLI behaviour; that is the next pass, not
-  a pure move.
+  `egr-core`; the daemon binary itself is `egr-gpu`'s, because `serve` must be
+  able to load BOTH runtimes from one socket (SPEC §2.1) and only that binary
+  links burn.
 - **`burn-vulkan-full` no longer exists as a feature.** The GPU family is a
   plain dependency of `egr-gpu`; the backend is chosen by building `-p egr-gpu`.
   No crate in this workspace declares any feature now.
 - **Python is not yet the front end.** `pyegr/` exists and the port order is in
   `docs/MIGRATION-PYTHON.md`; the binary in this workspace is still the oracle.
-- **The static-link relink remains.** `egr` links `egr-gpu`, so an argv edit
-  still relinks a binary containing the CUDA-free Vulkan stack. Killing that
-  needs the front end to stop linking the model crates, which is the two-daemon
-  shape above.
+- **The static-link relink is GONE (2026-11-26).** `egr` no longer links
+  `egr-gpu`: an argv edit rebuilds the front end in seconds, and the 179 MB
+  Vulkan/ORT artifact is rebuilt only when the daemon or a model file changes.
+  Measured numbers are in the lane report that landed this (`fix/serve-split`).
 
 ## What this costs
 

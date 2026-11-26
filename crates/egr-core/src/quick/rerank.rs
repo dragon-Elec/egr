@@ -197,8 +197,11 @@ pub(crate) fn stage(
     // index embedder, so this key has only ever meant "what THIS process paid
     // to open its rerank model". A daemon-served judge reports 0 here, which
     // is the truth — the session was opened by the daemon, not by us — and
-    // `via_daemon` beside it says where the load actually happened. Do not
-    // "fix" the 0: it is the measurement this lane exists to produce.
+    // `via_daemon` beside it says where the load actually happened. A
+    // one-shot child reports 0 too (it is not a daemon, so `via_daemon` is
+    // false), and its load is inside `timings.rerank` because that is when the
+    // spawn happened. Do not "fix" the 0: it is the measurement this lane
+    // exists to produce.
     timings.embedder_load = timings.judge_load;
     let load = judge.load();
     timings.session_load = load.session_load_ms;

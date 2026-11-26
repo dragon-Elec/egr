@@ -276,26 +276,25 @@ mod tests {
 
     /// Overlap tests change chunk boundaries, and the boundary logic reads
     /// TWO process-global env vars (EGR_CHUNK_OVERLAP_LINES + the cap's
-    /// EGR_CHUNK_MAX_CHARS). Rust runs #[test]s in one process with N
-    /// threads, so a test that sets one while another reads it is a race
-    /// — cfg tests read EGR_CHUNK_MAX_CHARS too (config::Config::load).
-    /// A static mutex serializes every test that touches those vars, and
-    /// the RAII guard restores the previous value on the way out so a
-    /// poisoned/panicking test cannot leak its setting into the next one.
+    /// EGR_CHUNK_MAX_CHARS), which `ceremony::document_digest` also hashes.
+    ///
+    /// The lock is `testlock::env()`, NOT a private mutex. A private one is the
+    /// bug this fixed: measured 2026-11-26, `document_digest_tracks_ceremony_knobs`
+    /// failed at "restored env = restored digest" because a chunker test set
+    /// overlap=2 under its own lock while the digest test held testlock's.
+    /// Two locks over one resource is no lock. The RAII guard restores the
+    /// previous value on the way out so a panicking test cannot leak its setting.
     struct EnvGuard {
         saved: Vec<(&'static str, Option<String>)>,
-        _lock: std::sync::MutexGuard<'static, ()>,
+        _lock: crate::testlock::EnvWriter,
     }
 
-    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     impl EnvGuard {
-        /// Several vars at once under ONE lock: two separate `set` calls would
-        /// deadlock on the already-held, non-reentrant ENV_LOCK.
+        /// Several vars at once under ONE lock.
         fn set(pairs: &[(&'static str, Option<&str>)]) -> Self {
-            let lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+            let lock = crate::testlock::env();
             let mut saved = Vec::with_capacity(pairs.len());
-            // SAFETY: ENV_LOCK is held for the whole guard lifetime, so no
+            // SAFETY: the env lock is held for the whole guard lifetime, so no
             // other test touches these vars concurrently; the non-test
             // program never runs this code.
             unsafe {
@@ -313,7 +312,7 @@ mod tests {
 
     impl Drop for EnvGuard {
         fn drop(&mut self) {
-            // SAFETY: still holding ENV_LOCK via _lock (dropped after this).
+            // SAFETY: still holding the env lock via _lock (dropped after this).
             unsafe {
                 for (key, prev) in &self.saved {
                     match prev {
@@ -327,7 +326,7 @@ mod tests {
 
     #[test]
     fn normal_code() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _lock = crate::testlock::env();
         let src = "fn a() {}\n".repeat(200);
         let chunks = chunk(&src);
         assert!(!chunks.is_empty());
@@ -336,9 +335,9 @@ mod tests {
 
     #[test]
     fn minified_single_line() {
-        // reads EGR_CHUNK_MAX_CHARS via chunk_max_chars(): hold ENV_LOCK so a
+        // reads EGR_CHUNK_MAX_CHARS via chunk_max_chars(): hold the env lock so a
         // concurrent overlap test's env mutation cannot change the cap here.
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _lock = crate::testlock::env();
         let src = "x".repeat(500_000);
         let chunks = chunk(&src);
         assert!(!chunks.is_empty() && chunks.len() <= 250);
@@ -350,7 +349,7 @@ mod tests {
     /// ≤2000-char pieces (bytes/char ≠ 1 for CJK).
     #[test]
     fn cjk_long_line_char_boundaries() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _lock = crate::testlock::env();
         let src = "漢".repeat(5000); // 3 bytes/char => 15000 bytes
         let chunks = chunk(&src);
         assert!(!chunks.is_empty());
@@ -368,7 +367,7 @@ mod tests {
     /// N3 regression: whitespace-only spans produce no chunks.
     #[test]
     fn blank_lines_make_no_chunks() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _lock = crate::testlock::env();
         let src = "\n".repeat(70) + "real content here\n";
         let chunks = chunk(&src);
         assert_eq!(chunks.len(), 1, "{:?}", chunks.len());
@@ -377,7 +376,7 @@ mod tests {
 
     #[test]
     fn empty() {
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _lock = crate::testlock::env();
         assert!(chunk("").is_empty());
         assert!(chunk("   \n\t\n").is_empty());
     }
@@ -389,8 +388,8 @@ mod tests {
     #[test]
     fn whole_chunk_cap_keeps_tail_content() {
         // This test reads chunk_max_chars() after chunk(); every chunker test
-        // that TOUCHES that env var must hold ENV_LOCK so the two never race.
-        let _lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        // that TOUCHES that env var must hold the env lock so the two never race.
+        let _lock = crate::testlock::env();
         let src = "function f(){return 1}".repeat(600); // 12,000 chars, 1 line
         let chunks = chunk(&src);
         let cap = chunk_max_chars();

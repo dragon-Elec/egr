@@ -341,7 +341,7 @@ fn dispatch(residents: &mut super::residents::Residents, job: Job, served: &Atom
     }
 }
 
-fn embed_response(emb: &mut dyn Embedder, texts: &[String]) -> Response {
+pub(super) fn embed_response(emb: &mut dyn Embedder, texts: &[String]) -> Response {
     let dim = emb.dim();
     // §9.8: the daemon REPORTS loss and keeps serving; the client owns the
     // policy (refuse unless --allow-truncation), because only the client knows

@@ -16,6 +16,8 @@ import pathlib
 
 import blake3
 
+from .models_root import ENV as MODELS_ENV, ModelsRootError, models_root
+
 CACHE_NAME = ".egr-identity"
 
 
@@ -103,20 +105,26 @@ def model_id_for(directory: pathlib.Path, weights: str, tokenizer: str, prefix: 
     return f"{prefix}:{w[:16]}:{t[:16]}"
 
 
-#: Embedders whose artifacts live in this repo, with the prefix the Rust registry
-#: uses. Adding one here is one line, the same as adding a registry entry.
+#: Embedders whose artifacts we ship, with the prefix the Rust registry uses.
+#: The first field is the SUBDIRECTORY under the resolved models root; adding a
+#: model is one line here, the same as adding a registry entry.
 _KNOWN: dict[str, tuple[str, str, str, str]] = {
-    # cli name -> (directory, weights, tokenizer, prefix)
-    "f2llm": ("models/f2llm80", "model_int8.onnx", "tokenizer.json", "f2llm-80m-q8"),
+    # cli name -> (subdirectory, weights, tokenizer, prefix)
+    "f2llm": ("f2llm80", "model_int8.onnx", "tokenizer.json", "f2llm-80m-q8"),
 }
 
 
-def known_model_id(embedder: str, repo_root: pathlib.Path) -> str:
+def known_model_id(embedder: str) -> str:
     """The `model` string for an embedder name, without loading anything.
 
     `stub` is synthetic and needs no artifacts. Any other name must be in
     `_KNOWN`; an unknown one is an error rather than a silently wrong identity,
     because a wrong identity is what the swap gate exists to catch.
+
+    Artifact paths come from :func:`pyegr.models_root.models_root`, so a wheel
+    install works the same as an editable one. A missing artifact is named here,
+    with the directory and the variable that would fix it, instead of escaping
+    as a bare ``stat`` failure.
     """
     if embedder == "stub":
         return "stub-256"
@@ -126,5 +134,18 @@ def known_model_id(embedder: str, repo_root: pathlib.Path) -> str:
             f"no identity for embedder '{embedder}' — add it to _KNOWN with its "
             "artifact paths and Rust prefix"
         )
-    directory, weights, tokenizer, prefix = entry
-    return model_id_for(repo_root / directory, weights, tokenizer, prefix)
+    directory_name, weights, tokenizer, prefix = entry
+    root = models_root()
+    directory = root / directory_name
+    missing = [
+        str(path)
+        for path in (directory / weights, directory / tokenizer)
+        if not path.is_file()
+    ]
+    if missing:
+        raise ModelsRootError(
+            f"model artifacts for '{embedder}' are missing: {', '.join(missing)}",
+            hint=f"stage them under {root}/{directory_name}/, or point "
+            f"{MODELS_ENV} at the directory that holds {directory_name}/",
+        )
+    return model_id_for(directory, weights, tokenizer, prefix)

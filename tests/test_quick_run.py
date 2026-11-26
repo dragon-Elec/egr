@@ -104,10 +104,15 @@ def test_refusal_gets_the_quick_context_prefix() -> None:
     assert "--max-bytes if you have the memory" in maxb.hint
 
 
-def test_hs1_identity_is_absent_without_artifacts(tmp_path: Path) -> None:
-    assert quick_run._hs1_model_id(tmp_path) is None
+def test_hs1_identity_is_absent_without_artifacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The per-model override replaces the old `repo_root` argument: artifact
+    # location is resolved in one place now (pyegr.models_root).
+    monkeypatch.setenv("EGR_HS1_DIR", str(tmp_path / "models" / "hs-rerank-1"))
+    assert quick_run._hs1_model_id() is None
     stage = tmp_path / "models" / "hs-rerank-1"
-    assert quick_run._hs1_missing(tmp_path) == [
+    assert quick_run._hs1_missing() == [
         str(stage / "model.onnx"),
         str(stage / "model.onnx.data"),
         str(stage / "tokenizer.json"),

@@ -18,10 +18,6 @@ from ..errors import InvalidValueError, UsageError
 from ..identity import known_model_id
 from .shared import default_embedder
 
-#: The repo checkout this package lives in. Artifact paths are relative to it, the
-#: same way the Rust registry's `default_dir` is.
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
 
 def _cmd_index(
     ns: argparse.Namespace,
@@ -91,7 +87,6 @@ def _cmd_index(
             backend=getattr(ns, "embedder", None) or default_embedder(),
             runtime=getattr(ns, "infer_runtime", None),
             no_daemon=bool(getattr(ns, "no_daemon", False)),
-            repo_root=REPO_ROOT,
             json_mode=json_mode,
             quiet=bool(getattr(ns, "quiet", False)),
             out=out,
@@ -99,7 +94,7 @@ def _cmd_index(
         )
 
     backend = getattr(ns, "embedder", None) or default_embedder()
-    model = known_model_id(backend, REPO_ROOT)
+    model = known_model_id(backend)
 
     # The real run refuses a chunk cap the model cannot attend to; a dry run that
     # predicted a cap the run would refuse is the same class of lie as a read

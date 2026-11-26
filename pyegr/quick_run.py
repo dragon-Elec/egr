@@ -43,6 +43,7 @@ from .chunker import chunk
 from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
 from .errors import CommandError
 from .identity import IdentityError, model_id_for
+from .models_root import ModelsRootError, models_root
 from .index_embed import servable_choice
 from .quick import (
     MODE_RERANK,
@@ -66,8 +67,6 @@ HS1_PREFIX = "hs-rerank-1"
 #: `potion::POTION_BATCH_ROWS`: rows per forward. Paging at the DAEMON is what
 #: turns 900 chunks into 15 round trips instead of 900.
 STATIC_BATCH_ROWS = 64
-
-_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 _DETAIL_NAMES = ("paths", "snippet", "full")
 
@@ -222,24 +221,27 @@ def _potion_seat(ping: PingReply, socket_path: Path) -> tuple[str, int]:
     return row
 
 
-def _hs1_model_id(repo_root: Path = _REPO_ROOT) -> str | None:
+def _hs1_dir() -> Path:
+    """``EGR_HS1_DIR`` if set, else ``<models root>/hs-rerank-1``."""
+    raw = os.environ.get("EGR_HS1_DIR")
+    return Path(raw) if raw else models_root() / "hs-rerank-1"
+
+
+def _hs1_model_id() -> str | None:
     """The judge's hashed identity, or `None` when its artifacts are absent.
 
     `identity_hs1` hashes the ONNX GRAPH and the tokenizer, not the 160 MB
     external-data blob: the graph pins the weights and hashing the blob on
     every `quick` would cost more than the rerank.
     """
-    raw = os.environ.get("EGR_HS1_DIR")
-    directory = Path(raw) if raw else repo_root / "models" / "hs-rerank-1"
     try:
-        return model_id_for(directory, "model.onnx", "tokenizer.json", HS1_PREFIX)
-    except IdentityError:
+        return model_id_for(_hs1_dir(), "model.onnx", "tokenizer.json", HS1_PREFIX)
+    except (IdentityError, ModelsRootError):
         return None
 
 
-def _hs1_missing(repo_root: Path = _REPO_ROOT) -> list[str]:
-    raw = os.environ.get("EGR_HS1_DIR")
-    directory = Path(raw) if raw else repo_root / "models" / "hs-rerank-1"
+def _hs1_missing() -> list[str]:
+    directory = _hs1_dir()
     return [
         str(directory / name)
         for name in ("model.onnx", "model.onnx.data", "tokenizer.json")
@@ -265,7 +267,15 @@ def _judge_seat(
         hid = _hs1_model_id()
         if hid is not None:
             return JudgeSeat("hs1", hid, 0, HS1_PREFIX)
-        missing = ", ".join(_hs1_missing())
+        try:
+            missing = ", ".join(_hs1_missing())
+        except ModelsRootError:
+            # No models directory at all. An explicit request must say that;
+            # the default judge still falls back, as it does for a staged tree
+            # without hs1.
+            if opts.judge_explicit:
+                raise
+            missing = None
         if opts.judge_explicit:
             raise CommandError(
                 "--judge hs1 was requested but its artifacts are missing: "
@@ -274,9 +284,13 @@ def _judge_seat(
                 "to score with the configured embedder's cosine"
             )
         if not opts.quiet:
+            if missing is not None:
+                reason = f"missing {missing}."
+            else:
+                reason = "no models directory (set EGR_MODELS_DIR)."
             err.write(
-                "note: the default judge (hs1) is not staged — missing "
-                f"{missing}. Falling back to `--judge embedder` (f2llm cosine). "
+                "note: the default judge (hs1) is not staged — "
+                f"{reason} Falling back to `--judge embedder` (f2llm cosine). "
                 "Stage models/hs-rerank-1/ for the measured-better judge.\n"
             )
     backend = _embedder_backend(opts)
@@ -513,7 +527,7 @@ def _score_embedder(
 # ---------------------------------------------------------------------------
 
 
-def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[str, object]:
+def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     """Execute one `quick` run and return its `--json` document."""
     started = time.perf_counter()
     timings = QuickTimings()
@@ -629,7 +643,6 @@ def run(opts: RunOptions, *, err: TextIO, repo_root: Path = _REPO_ROOT) -> dict[
                     chunks,
                     order,
                     mode=opts.locator,
-                    repo_root=_REPO_ROOT,
                     quiet=opts.quiet,
                     err=err,
                 )

@@ -28,6 +28,13 @@ try:
 except EgrBinaryMissingError:  # pragma: no cover - environment guard
     BIN = None
 
+#: The checkout's probe corpus, resolved from THIS file rather than the cwd.
+#: The test used ``../probe/corpus`` and so failed with "path not accessible"
+#: whenever pytest ran from the repo root (the documented gate command) instead
+#: of ``egr-mcp/`` — a path that depends on where the runner started is not a
+#: fixture, it is an accident waiting for the next harness.
+_PROBE_CORPUS = Path(__file__).resolve().parents[2] / "probe" / "corpus"
+
 
 # ----------------------------------------------------------------------
 # status --json parses as-is, with and without a resident daemon
@@ -79,7 +86,7 @@ class TestStatusEnvelopeParses:
         client = EgrClient(root="/tmp/opencode")
         # A quick call guarantees a daemon with a resident, so the branch that
         # used to emit the extra brace is the branch under test.
-        client.quick(query="token", path="../probe/corpus", k=1)
+        client.quick(query="token", path=str(_PROBE_CORPUS), k=1)
         raw = self._raw_status(Path("/tmp/opencode"))
         assert raw.count("{") == raw.count("}"), (
             f"unbalanced JSON with a live daemon: {raw.count('{')} open / "

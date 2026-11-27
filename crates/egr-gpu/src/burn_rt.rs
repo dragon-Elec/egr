@@ -173,6 +173,14 @@ impl LoadedModel for BurnModel {
             .unwrap_or(1)
             .max(1);
 
+        // The f32 readback is this port's HOST peak: `hidden` is
+        // [batch, max_len, HIDDEN] f32. Measured failure: a padded batch asked
+        // for 2,362,318,848 bytes and `into_data()` aborted the daemon process,
+        // killing every resident model. Refuse the shape BEFORE any allocation
+        // (`output_bytes` is pure arithmetic), and read back with
+        // `try_into_vec_as` so a device-side failure is an Err as well.
+        output_bytes(batch, max_len)?;
+
         // §2.5: the pooling index is THE silent-corruption risk in batched
         // inference. `len-1` is the last REAL token; `max_len-1` is a padding
         // position for every short row here.
@@ -217,8 +225,7 @@ impl LoadedModel for BurnModel {
 
         let hidden = self.model.forward(ids_t, mask_t)?;
         let vals: Vec<f32> = hidden
-            .into_data()
-            .try_to_vec::<f32>()
+            .try_into_vec_as::<f32>()
             .map_err(|e| anyhow::anyhow!("decode burn output: {e}"))?;
 
         let mut out = Vec::with_capacity(batch);
@@ -592,6 +599,39 @@ fn expect1(name: &str, t: &Tensor<1>, want: [usize; 1]) -> Result<()> {
     Ok(())
 }
 
+/// Largest f32 readback this port will allocate on the HOST.
+///
+/// 1 GiB is not a device limit: a forward whose output does not fit here is
+/// already a shape bug (the attention-unit budget caps `batch x max_len²`), and
+/// the measured failure was a 2.36 GB readback aborting the WHOLE daemon. The
+/// cap turns that into a per-request Err, which the daemon survives.
+const MAX_OUTPUT_BYTES: usize = 1 << 30;
+
+/// Host-side readback bytes for a `[batch, max_len, HIDDEN]` f32 output.
+///
+/// Pure arithmetic, so it runs before any allocation. Overflow is an Err, never
+/// a wrap: `batch * max_len * HIDDEN * 4` with a hostile shape would otherwise
+/// pass a saturating check and allocate something small (or nothing).
+fn output_bytes(batch: usize, max_len: usize) -> Result<usize> {
+    let bytes = batch
+        .checked_mul(max_len)
+        .and_then(|n| n.checked_mul(HIDDEN))
+        .and_then(|n| n.checked_mul(std::mem::size_of::<f32>()))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "burn output shape {batch}x{max_len}x{HIDDEN} overflows usize — refusing"
+            )
+        })?;
+    anyhow::ensure!(
+        bytes <= MAX_OUTPUT_BYTES,
+        "refusing a burn forward whose f32 readback is {bytes} bytes \
+         ({batch}x{max_len}x{HIDDEN}) — cap is {MAX_OUTPUT_BYTES}. A padded batch with one \
+         long row is the usual cause (cap `batch x seq²` before the forward); lower \
+         EGR_ATTENTION_UNITS or the chunk cap."
+    );
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,29 +669,72 @@ mod tests {
         );
     }
 
-    /// `EGR_BURN_DEVICE` must parse both documented spellings and refuse junk —
-    /// a typo that fell back to flex would report CPU numbers as GPU numbers.
+    /// `EGR_BURN_DEVICE` must accept the one documented spelling and refuse
+    /// junk AND the removed CPU arm — `flex` is not a device any more, and
+    /// quietly accepting it would bring back a CPU run labelled as the GPU
+    /// seat.
     #[test]
     fn burn_device_parser_is_explicit() {
-        assert_eq!(BurnDevice::parse("flex"), Some(BurnDevice::Flex));
-        assert_eq!(BurnDevice::parse(" CPU "), Some(BurnDevice::Flex));
         assert_eq!(BurnDevice::parse("vulkan"), Some(BurnDevice::Vulkan));
+        assert_eq!(BurnDevice::parse(" GPU "), Some(BurnDevice::Vulkan));
         assert_eq!(BurnDevice::parse("vulcan"), None);
+        assert_eq!(BurnDevice::parse("flex"), None, "flex was removed as a device");
+        assert_eq!(BurnDevice::parse("cpu"), None, "ORT owns the CPU seat");
         assert_eq!(BurnDevice::parse(""), None);
-        // Asking for vulkan on a machine with no adapter must be a loud error
-        // naming the adapter, not a silent flex fallback. Gated off because on
-        // a box that HAS an adapter this would create a Vulkan device, and
-        // burn's init panics where there is none.
-        if !true {
-            let err = BurnDevice::Vulkan
-                .device()
-                .err()
-                .expect("a build with no adapter must refuse vulkan");
-            assert!(
-                format!("{err:#}").contains("Vulkan adapter"),
-                "the refusal must name the missing adapter: {err:#}"
-            );
-        }
+    }
+
+    /// An oversized readback must be a REFUSAL before anything is allocated:
+    /// the measured failure was `into_data()` aborting the whole daemon on a
+    /// 2,362,318,848-byte output, taking every resident model with it.
+    #[test]
+    fn an_oversized_readback_is_refused_not_allocated() {
+        // 512 x 2048 x 320 x 4 = 1.34 GiB, the shape class a padded batch
+        // produces when one row is long.
+        let err = output_bytes(512, 2048).expect_err("over the 1 GiB cap");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("refusing a burn forward"), "{msg}");
+        assert!(
+            msg.contains(&MAX_OUTPUT_BYTES.to_string()),
+            "the cap must be named: {msg}"
+        );
+        // A normal forward is allowed, with the arithmetic spelled out.
+        assert_eq!(output_bytes(8, 512).unwrap(), 8 * 512 * HIDDEN * 4);
+        // Overflow must be an Err, never a wrapped small number.
+        assert!(output_bytes(usize::MAX, 2).is_err());
+    }
+
+    /// The same guard through the real `embed` path, with a real model. Ignored
+    /// because it needs the 160 MB safetensors and a Vulkan adapter; the shape
+    /// it refuses is safe to construct BECAUSE the guard runs before the ids
+    /// tensor — ~13 MB of encodings and nothing on the device.
+    #[test]
+    #[ignore = "requires models/f2llm80/model.safetensors and a Vulkan adapter"]
+    fn an_oversized_request_returns_err_instead_of_aborting() {
+        let spec = crate::models::registry::by_cli_name("f2llm").expect("f2llm");
+        let device = BurnDevice::Vulkan.device().expect("a Vulkan device");
+        let weights = spec
+            .weights_for(&spec.dir(), RuntimeKind::Burn)
+            .expect("burn weights for f2llm");
+        let model = Qwen3Model::load(weights.to_str().expect("utf-8 path"), &device)
+            .expect("load f2llm through burn");
+        let mut model = BurnModel { model, device };
+        let one = Encoding::new(
+            vec![0u32; 2048],
+            vec![0u32; 2048],
+            vec![String::new(); 2048],
+            vec![None; 2048],
+            vec![(0usize, 0usize); 2048],
+            vec![0u32; 2048],
+            vec![1u32; 2048],
+            Vec::new(),
+            Default::default(),
+        );
+        let batch = vec![one; 512];
+        let err = model
+            .embed(&batch)
+            .expect_err("an oversized forward must be an Err, not an abort");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("refusing a burn forward"), "{msg}");
     }
 
     /// ADR-001 §8 gate 1, as a test: the burn forward against the f32 reference

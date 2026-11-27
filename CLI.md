@@ -19,7 +19,7 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
 | `--no-daemon` | do not use a daemon (`EGR_NO_DAEMON=1` does the same). `search`/`index` then embed in-process; `quick`'s judge runs in an `egr-gpu --oneshot` child — **slower by design**: every run pays the judge's load, measured 5,628-12,752 ms of judge against 171 ms warm. |
-| `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the `egr-gpu` binary always links the full fused+autotuned stack) when a usable adapter is found; the index embedder stays `ort`. `--infer-runtime ort` pins the CPU seat back. `burn` runs inside `egr-gpu`, which `egr` execs; `EGR_BURN_DEVICE=flex` runs it on the CPU, and an explicit `vulkan` with no usable adapter fails with a JSON error naming the adapter. **Not part of the index identity** — switching runtimes never re-indexes. `EGR_INFER_RUNTIME` is the env form. |
+| `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the `egr-gpu` binary always links the full fused+autotuned stack) when a usable adapter is found; a fresh index's embedder prefers it too (2.7× warm indexing), and an existing index keeps the runtime it recorded in `meta.runtime`. `--infer-runtime ort` pins the CPU seat back. `burn` runs inside `egr-gpu`, which `egr` execs; there is no CPU burn device (ORT owns the CPU seat), and an explicit `vulkan` with no usable adapter fails with a JSON error naming the adapter. **Not part of the index identity** — but it IS recorded, and a pin that contradicts the index is refused rather than mixed. `EGR_INFER_RUNTIME` is the env form. |
 | `--check-burn vs-ref\|vs-ort\|gemma-vs-port\|gemma-vs-ort\|gemma-bench` | numerics gate between runtimes; whole-process mode, no subcommand, executed by `egr-gpu` (the front end execs it). f2llm: `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). gemma: `gemma-vs-port` is the gate against the probe reference at 768, `gemma-vs-ort` the informational q8 comparison at the 256-wide MRL slice, `gemma-bench` the throughput/anchor probe. |
 
 ### The Python front end (`pyegr`)
@@ -576,14 +576,14 @@ capped at 28) is then **judged** over ~110-word slices in ONE batched call.
   burn path reads the F16 `model.safetensors` (a second rendering of the SAME
   weights, twice the bytes). It was built for **system RAM**, not speed — but
   it wins on both, which is why it is the default. `--infer-runtime ort` is
-  the escape hatch and `EGR_BURN_DEVICE=flex` runs burn on the CPU.
+  the escape hatch (and the only CPU story: burn has no CPU device).
   Measured end-to-end on this box (`quick`, `probe/corpus`, `--k 8`, judge
   resident in one daemon, identical 8-hit ranking): **530 MB daemon RSS on ort**
   against **240 MB on burn-Vulkan**, at **+1760 MB of VRAM**, and the judge is
   **~5x faster warm** (830-891 ms against 159-179 ms). The FIRST scored request
   after a load pays **~16.6 s** of one-time per-shape autotune/shader compile
   (burn-wgpu, persistence off), so a latency-sensitive caller should warm the
-  seat rather than measure from cold. On flex it is a CPU number.
+  seat rather than measure from cold. A CPU run is `--infer-runtime ort`.
   The two runtimes are numerically gated against each other — 24 queries / 72
   pairs, logit cosine 0.9999937, ranking agreement 24/24 EXACT, max |logit
   delta| 7.6e-2, where the residual is ORT's uint8 vocabulary table and not the

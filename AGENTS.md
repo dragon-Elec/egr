@@ -843,8 +843,12 @@ here, dated.
     cannot see another thread's panic (T4 §2.1). Without the probe the default
     would panic on every box without a working driver; with it, the fallback is
     one stderr line and ort.
-  Any measurement taken on flex is a CPU measurement and must be labelled one;
-  `EGR_BURN_DEVICE=flex` is now the explicit null arm, not the default.
+  burn has NO CPU device: `flex` was removed as a selectable backend
+  (2026-11-27) and ORT owns the CPU seat, so `--infer-runtime ort` is the only
+  CPU story. An index records the runtime that wrote its vectors
+  (`meta.runtime`) and a contradicting `--infer-runtime` is refused by name
+  (`crates/egr-core/src/commands/runtime.rs`) — the two populations are ~0.95
+  cosine apart.
   The one real cost is the SPIR-V compile (`pliron_spirv`, measured **1,852 MB**
   rustc peak) and it is a SEQUENCING problem, not a reason to pick the wrong
   backend: `free -m` ≥ 3,000 MB, `pgrep -c rustc` = 0, no model loaded anywhere,
@@ -1147,7 +1151,10 @@ here, dated.
   + burn GPU co-resident, cfg-gated), global serial queue preserved (SPEC
   §2.1), `Request::Score` so the hs1 judge stops paying ~820 ms in-process load
   per `quick` run, per-model idle timers.
-- **Model seats:** index embedder = f2llm-80m-q8 (ort CPU); `quick` judge = hs1
+- **Model seats:** index embedder = f2llm-80m-q8; a FRESH index runs it on
+  burn (Vulkan) when the box can — 2.7× faster warm indexing, 413 MB host RSS
+  at batch against ort's 1,097 MB — else ort with one stderr line, and an
+  existing index keeps its recorded runtime (`meta.runtime`). `quick` judge = hs1
   cross-encoder (registry `Role::Scorer`, `open_scorer`, `ceremony::pair`) on
   the **GPU by default** since 2026-11-24 (`--infer-runtime ort` pins it back);
   static leg = potion-code-16M. Gemma-2-q8 serves the burn/GPU axis. Measured

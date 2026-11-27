@@ -351,10 +351,16 @@ Shipped as the default backend (speed profile).
   it gets it. Dispatch chains do not exist: `build_embedder` walks the registry,
   and `--embedder <typo>` lists the valid names from it.
 - **`model_id` is runtime-independent** (§5.5). Same weights + same ceremony ⇒
-  same identity under every runtime, so switching `--infer-runtime ort|burn` on
-  an existing index does NOT re-index and does NOT trip the swap gate. A runtime
-  in the hash would silently invalidate every index the day a second engine is
-  enabled; the numerics gate (ADR-001 §8) is what guards correctness instead.
+  same identity under every runtime, so the identity hash never changes when a
+  second engine is enabled; the numerics gate (ADR-001 §8) is what guards
+  correctness instead.
+- **The index records the runtime anyway.** `index` writes `meta.runtime`
+  (`ort`/`burn`) before the first vector, and every open treats that value as the
+  authority: a pin that contradicts it is a typed refusal naming both runtimes
+  and both fixes (`crates/egr-core/src/commands/runtime.rs`). The two runtimes
+  are **~0.95 cosine apart** (f32 vs int8), so one `vectors.bin` holding both
+  would silently degrade every query. A pre-recording index is treated as `ort`
+  — the compatibility choice for every index that exists today.
 - **Tokenization, length bucketing, the attention budget, order restoration,
   normalisation and truncation evidence all live above the runtime**
   (`infer::embed_all`), so two engines see identical batch shapes and report
@@ -362,21 +368,22 @@ Shipped as the default backend (speed profile).
   the kernel.
 - Runtime: **`ort`** — ONNX Runtime via the `ort` crate, in-process, statically
   linked. Session: `GraphOptimizationLevel::Level3`, intra-op threads = half the
-  cores capped at 8 (`--threads` overrides). It is the EMBEDDER's default and
-  the judge's fallback (next bullet).
+  cores capped at 8 (`--threads` overrides). It is the embedder's default where
+  the index records `ort` (or predates recording), and the judge's fallback
+  (next bullet).
 - Runtime: **`burn`** — burn 0.22, f32 from the official safetensors, linked
   only into the `egr-gpu` binary (which `egr` execs; the front end links no
-  burn). Two devices: `vulkan` (the fused GPU seat) and `flex` (pure-Rust CPU,
-  the explicit null arm). **`egr-gpu` always carries the full fused+autotuned
-  stack and the JUDGE defaults to Vulkan** (§5.7a, 2026-11-24); the embedder
-  stays ort. Asking for burn on a box with no usable Vulkan adapter, or with no
-  `egr-gpu` binary beside `egr`, is a loud error naming the cause, never a
-  silent fallback.
-  Measured 2026-11-17 (i5-12400F, 6 cores, probe corpus, 20 texts):
-  **burn vs an f32 reference forward = min cosine 0.9999999** (gate 0.999);
-  burn is **~4.9× slower** than ORT int8 (7.3-7.5 s vs 1.5 s for the same 20
-  texts) — the flex backend dequantizes nothing and has no integer GEMM
-  (ADR-001 §4), so this is the honest CPU number, not a tuning failure.
+  burn). One device: `vulkan` (the fused GPU seat). burn's portable CPU backend
+  (`flex`) is **not a selectable device**: ORT owns the CPU seat, so the CPU
+  story is exactly `--infer-runtime ort`. **`egr-gpu` always carries the full
+  fused+autotuned stack; the JUDGE defaults to Vulkan** (§5.7a, 2026-11-24) and
+  a FRESH index's embedder prefers it too when the machine can run it (§5.6).
+  Asking for burn on a box with no usable Vulkan adapter, or with no `egr-gpu`
+  binary beside `egr`, is a loud error naming the cause, never a silent
+  fallback.
+  Measured 2026-11-17 on the (since removed) flex CPU arm: burn vs an f32
+  reference forward = min cosine 0.9999999 (gate 0.999), and ~4.9× slower than
+  ORT int8 — that number is why ORT keeps the CPU seat.
   An important measurement for the gate's premise: **the int8 ONNX export itself
   sits at min cosine 0.937 from that same f32 reference** on this corpus. The
   burn port is the numerically exact arm; the int8 export is the lossy one
@@ -427,12 +434,12 @@ overrides both.
 
 | seat | default | why |
 |---|---|---|
-| index EMBEDDER (`index`, `search`, `--judge embedder`) | `ort` | every index built so far was built through it. The runtime is not in `model_id`, so a flip is allowed by the gate — but it would put burn kernels behind ort-named vectors and needs its own measurement. |
+| index EMBEDDER (`index`, `search`, `--judge embedder`) | **the index's recorded runtime**; a FRESH index prefers `burn` on Vulkan, else `ort` | warm daemon, `probe/corpus`, 50 chunks: burn **32.74 chunks/s** against ort-int8 **11.97** (2.7×), host RSS at batch **413 MB** against **1,097 MB**. The recorded value is the authority on every open because the two runtimes' vectors are ~0.95 cosine apart. |
 | JUDGE (`quick` stage 2, hs1) | `burn` on Vulkan | measured 4-5x faster warm and ~290 MB less daemon RSS (`bench/hs-rerank-1/gpu-gate/`). |
 
-Three rules make the judge default safe:
+Three rules make these defaults safe:
 
-1. **No adapter, no GPU judge.** `infer::gpu::probe()` enumerates Vulkan
+1. **No adapter, no GPU seat.** `infer::gpu::probe()` enumerates Vulkan
    adapters through the wgpu cubecl links, once per process. It exists because
    cubecl's device init panics — on its own worker thread, where `catch_unwind`
    cannot reach it — so a no-ICD machine would exit 101 with empty stdout
@@ -441,10 +448,12 @@ Three rules make the judge default safe:
 2. **Weights-aware.** The burn seat reads `model.safetensors`, a second
    rendering of the ONNX pair that `SHA256SUMS` pins. With only the ONNX staged,
    an unpinned GPU choice downgrades to ort rather than to the embedder-judge
-   fallback: a missing file must not cost quality (`judge::judge_runtime`).
+   fallback: a missing file must not cost quality (`judge::judge_runtime`,
+   `infer::embedder_seat`).
 3. **A pin is never overridden.** `--infer-runtime burn` on a box with no GPU
-   runs burn on `flex` (labelled); `EGR_BURN_DEVICE=vulkan` with no adapter is a
-   named error, never a CPU run reported as a GPU one.
+   is a named `NoAdapter` error (burn has no CPU device; `--infer-runtime ort`
+   is the CPU answer), and `EGR_BURN_DEVICE=vulkan` with no adapter is the same
+   error — never a CPU run reported as a GPU one.
 
 The daemon owns the choice for its own machine: a `Score` request with no
 `runtime` carries "your judge default", and the daemon resolves it with the

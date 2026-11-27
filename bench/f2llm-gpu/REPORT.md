@@ -3,14 +3,128 @@
 **Verdict: the GPU embedder is worth having for `index`, not for `search`.**
 Burn-f32 on the RX 580 embeds batched chunks at **22.4 chunks/s** where the
 shipped ort-int8 arm does **6.73** on the same box and harness — **3.3x** — while
-using **413 MB** of host RSS against ort's **1,097 MB**. A single query is the
-opposite: burn pays a ~40 ms launch-latency floor at batch 1 and ort answers in
-20 ms. The path is compute-bound from ~8 rows up, not dispatch-bound.
+using **413 MB** of host RSS against ort's **1,097 MB**. That 3.3x is a
+uniform-length ceiling: on the shipped path (`probe/corpus`, mixed chunk
+lengths) the margin is **2.7x** warm, 32.74 against 11.97 chunks/s. A single
+query is the opposite: burn pays a ~40 ms launch-latency floor at batch 1 and
+ort answers in 20 ms. The path is compute-bound from ~8 rows up, not
+dispatch-bound.
 
 Measured 2026-11-26/27 on the RX 580 (RADV POLARIS10), `--profile iterate`,
 worktree `bench/f2llm-gpu` of `f249bd2`. f32 only: the card reports
 `shaderFloat16 = false`, so bf16/fp16 compute is not an option and the port
 widens BF16 weights to f32 at load (exact — a bit shift).
+
+## What the `egr-gpu` daemon does with RAM and CPU while the GPU "sits idle"
+
+Short answer: **it does not sit idle while a page is in flight.** Sampling the
+driver's own counter (`/sys/class/drm/card*/device/gpu_busy_percent`) every
+50 ms says the card is **96.1-99.0% busy (mean) and 100% at peak** for both a
+4-row and a 16-row page. The low number a human sees is the daemon *between*
+requests (baseline 0%) and a monitor window that averages a 300 ms burst.
+
+The host cost around the card is real but small. Stage clocks come from
+`f2llm-bench stages` (`EGR_BURN_STAGES=1`; `BurnModel::embed` prints them).
+Rows are real `probe/corpus` chunks, `max_len` 649:
+
+| stage | batch 4 (steady) | batch 16 | where it happens |
+|---|---:|---:|---|
+| tokenisation | 2.4-2.9 ms | 1.6-2.0 ms | harness `Tokenizer::encode_batch`, Rust `tokenizers`, outside `embed` |
+| ids/mask build | 0.02 ms | 0.05 ms | `burn_rt.rs` `BurnModel::embed` (host `Vec`s) |
+| H2D upload | 0.11 ms | 0.22 ms | `Tensor::from_data` for ids + mask |
+| forward (dispatch) | 10-12 ms | 51-214 ms | `Qwen3Model::forward` returns before the card has finished |
+| readback (wait + D2H) | 276-288 ms | 923-1057 ms | `hidden.try_into_vec_as::<f32>()` — **this is where the queued forward is awaited** |
+| pool + finite check | 0.01 ms | 0.02 ms | last-token slice, `HIDDEN` floats per row |
+| **page total** | **296-302 ms** | **1108-1157 ms** | |
+| **GPU busy (mean / peak)** | **96.1-99.0% / 100%** | **95.7-98.3% / 100%** | driver `gpu_busy_percent` |
+
+The `forward`/`readback` split is an enqueue-vs-wait split, not compute-vs-copy.
+Burn dispatches the graph and returns; `try_into_vec_as` allocates the host
+buffer and blocks until the card has run the graph, so ~285 ms of the 296 ms
+page is *the card working while the host waits*. The host is not doing the
+model's work.
+
+### RSS composition
+
+| point | RSS MB | what the increment is |
+|---|---:|---|
+| process start | 21-22 | bare harness |
+| tokenizer loaded | 114 | +92-93: `tokenizer.json` for the 151,936-token vocabulary (`f2llm_bench::open_tokenizer`) |
+| model loaded | 284-285 | +170: cubecl/wgpu/RADV host state (device, queue, descriptor pools, compiled kernels, command buffers) — **not the weights** |
+| after first 4-row page | 278-282 | flat: the 3.3 MB readback `Vec` is freed per call |
+| after 10 × 4-row pages | 278-282 | flat: no per-page leak |
+| after one 16-row page | 291-295 | +13.3 MB: that page's readback `Vec` (16×649×320×4), retained by the allocator, not by us |
+| **`VmHWM`** | **468-469** | +184 over post-load: the loader's **transient** f32 staging buffer (`safetensors.rs:200`, `vec![0f32; rows*cols]`) — 151936×320×4 = 194.5 MB for the embedding table, dropped after upload |
+
+VRAM tells the other half: 703 MB after load (f32 weights + the cubecl pool),
+642 MB after ten 4-row pages (pool reuse), 1,284 MB after the 16-row page (the
+pool grows for the larger readback). So the weights are on the card, the
+resident host bytes are the tokenizer plus driver bookkeeping, and nothing in
+the per-page path grows RSS.
+
+### CPU while the card runs
+
+Not tokenisation (1.6-2.9 ms, <1%), not widening (load-time only — the 184 MB
+transient), not the PCIe copy (0.1-0.2 ms). What a profiler shows during a page
+is cubecl's client thread submitting ops and polling the compute channel plus
+the D2H copy, while the card is busy. The observed CPU share is therefore the
+*driver's* client thread, not model arithmetic and not a host bottleneck.
+
+### Is this expected, or wasteful?
+
+- **The RAM and CPU pattern is expected** for an 80M-parameter model (31M of
+  them non-embedding) on this stack: weights in VRAM, tokenizer + driver state
+  resident, host work <1% of a page.
+- **The "card finishes in microseconds" hypothesis is false here.** The card is
+  the bottleneck: 96-99% busy. A 4-row, 649-token page takes ~296 ms, which is
+  ~1.1 TFLOP/s effective against the RX 580's ~6 TFLOP/s fp32 peak. That gap is
+  the hand-written per-op forward, not host staging — the place to look if
+  throughput matters.
+- **Batch 16 is not 2.7× batch 4 at this shape.** 16 rows cost 1,108-1,157 ms
+  against 4 × 296 = 1,184 ms, i.e. ~1.04× per row (14.4 vs 13.5 chunks/s). The
+  2.7× figure is batch-1 vs batched at short sequences (40 ms floor at 1×160
+  against 13.75 ms/row at 8×160), not 4→16 at 649 tokens.
+
+Method: `EGR_MODELS_DIR=models f2llm-bench stages --json`, plus the
+`[burn-stages]` stderr lines. The kernel exposes no `drm-engine-*` counters
+(`/proc/<pid>/fdinfo` on a live amdgpu client shows only memory counters), so
+the card's busy share is the driver's sysfs percentage, sampled at 50 ms.
+
+## Shipped path (2026-11-27)
+
+Same daemon, `probe/corpus` (50 chunks), `index --json`; these are the numbers
+the shipped path is judged by (banked by Ray on the shipped binary):
+
+| arm | embed ms (warm) | chunks/s |
+|---|---:|---:|
+| ORT int8 (CPU) | 4,178 | 11.97 |
+| burn/Vulkan | **1,527** | **32.74** |
+
+**2.74×**, and an independent run of the same commands here measured burn
+1,554 ms / 32.18 against ort 4,321 ms / 11.57 (2.78×), so the margin is stable
+to ~1.5%. Host RSS at batch: burn **413 MB**, ort **1,097 MB**.
+
+Cold daemon (same commands, daemon restarted): ORT **5,203 ms**, burn
+**6,925 ms**. Burn's larger cold figure is **model load**, not throughput — the
+daemon log decomposes it as `loaded embedder ... session 1,076 ms + tokenizer
+338 ms` for burn against `session 4,773 ms + tokenizer 376 ms` for ORT on this
+box. `timings_ms.embed` includes that load on a cold daemon, which is why a
+cold ratio reads as a regression; measure warm, and never quote `embed` from a
+cold daemon as throughput.
+
+A 688-chunk tree (`crates/egr-core/src` copied to `/tmp`, fresh index per arm,
+never the repo tree in place): burn warm **40.4 s / 17.03 chunks/s**, burn cold
+51.8 s (load included), ort warm **103.7 s / 6.63 chunks/s**, ort cold 124.5 s.
+The burn/ort margin is **2.57×** warm on this shape; absolute throughput is
+lower than the 50-chunk corpus because Rust chunks are longer and this port's
+cost tracks sequence length. (The first ort tree run at 124.5 s also carried
+its 5.1 s session load and per-shape warmup; the warm run is the number to
+compare.)
+
+**The earlier 3.1× was a uniform-length ceiling.** The sweep's 3.1× came from
+`8×460` with every row the same length, which removes padding waste; the
+shipped path draws mixed lengths from the chunker, pads to the longest row per
+batch, and measures **2.7-2.8×** warm on `probe/corpus`. Quote 2.7×.
 
 ## The contradiction this lane found first
 
@@ -169,6 +283,8 @@ env -u ORT_DYLIB_PATH $B gates --json                 > bench/f2llm-gpu/gates.js
 env -u ORT_DYLIB_PATH $B bench --arm burn --json      > bench/f2llm-gpu/bench-burn.json
 env -u ORT_DYLIB_PATH $B bench --arm ort \
     --shapes 1:160,8:160,32:160,8:460,8:500 --json    > bench/f2llm-gpu/bench-ort.json
+# The RAM/CPU explanation at the top of this file:
+env -u ORT_DYLIB_PATH $B stages --json                 > bench/f2llm-gpu/stages.json
 ```
 
 The sweep itself ran under `bench/tools/sentinel.py --ceiling-ram 2200`
@@ -187,8 +303,13 @@ the one first-ever run before the tune cache existed; they cannot be reproduced
 without clearing `~/.cache/egr/cubecl`, which is shared with other lanes, so
 treat 17.9 s as a recorded observation rather than a repeatable benchmark. The
 "compute-bound vs dispatch-bound" verdict is inferred from the shape comparison,
-not from a GPU profiler. Finally, `burn_rt.rs:220` uses `.into_data()`, so a
-VRAM-exhausted forward **panics** (`can't allocate buffer of size: 2362318848`,
-observed while the harness still padded to ~1,050 tokens) rather than returning
-an error — loud, so not a silent failure, but a rough edge the daemon would
-inherit on an 8 GB card with a full desktop.
+not from a GPU profiler — the later `stages` run adds the driver's own
+`gpu_busy_percent` (96-99% mean), which is stronger evidence than the shape
+inference alone.
+
+The old rough edge at `burn_rt.rs:220` is **fixed** (2026-11-27): the readback
+uses `try_into_vec_as` and the shape is refused by `output_bytes` above 1 GiB
+before anything is allocated, so an oversized forward returns `Err` instead of
+aborting the daemon. The pure guard test runs in `cargo test`; the end-to-end
+version is `#[ignore]`d because it needs the 160 MB safetensors and a Vulkan
+adapter.

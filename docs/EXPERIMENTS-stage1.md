@@ -42,6 +42,16 @@ Gate protocol (used by every item unless stated):
 E0.3 needs a parser, so it borrows E2.1's tree-sitter dependency in dry-run mode.
 That is the only ordering exception in this table.
 
+**E0.2 measured 2026-11-27, `quick` only: the path is absent from all three legs.**
+Static embeds `c.body` alone (`pyegr/quick_run.py:412`); FTS5 indexes one `body`
+column (`:472`, `:485`) while `path` lives in the sibling `chunks` table used for
+attribution; the judge slice is `slice_words(chunks[i].body)` (`:694`) and the
+hs1 carrier is one `query` plus documents (`pyegr/wire.py:124-130`). The
+`--judge embedder` arm is the only one that passes a path, and its title is the
+constant `EGR_DOC_TITLE` (default `"file"`), not the candidate's. So E1.1 is
+unclaimed in every leg, and on `quick` it needs no rebuild because nothing is
+persisted.
+
 ---
 
 ## Tier 1 — hours, no parser, no new dependency
@@ -58,6 +68,15 @@ That is the only ordering exception in this table.
 
 E1.4 is the one to reach for if time is short: no rebuild, no parser, and it
 tests the same hypothesis as Tier 2 from the other side.
+
+**E1.5 measured 2026-11-27 — the premise is false, and the arm is dead.**
+`quick` already hands every chunk in the union to the judge (`_union_order`
+dedupes by chunk id only) and `cap_paths` runs *after* scoring
+(`pyegr/quick.py:356`), so `dmesg.log`'s two chunks are both judged (probe idx
+40/41, 25 pairs). `EGR_JUDGE_PER_FILE` therefore stages the failure the item
+describes rather than fixing one: probe 46/49 → **45/49** found@10, 36/49 →
+**35/49** top-1 at 1,121 → 1,028 pairs; CoREB 66/112 → **65/112** top-1 at
+4,800 → 4,692. `=2` is a null on both. Kept only as an arm switch, default off.
 
 ---
 

@@ -53,6 +53,10 @@ use crate::infer::{self, LoadRequest, LoadedModel, RuntimeKind};
 use crate::limits;
 use crate::models::registry::{self, ModelSpec};
 
+// The `stages` mode and its samplers, split out at the 35 KB cap. A child module
+// so it can use this file's corpus/tokenizer/model helpers without widening them.
+mod stages;
+
 /// Default shapes. The first seven are the brief's table; `8x640` is the
 /// dispatch test (same 5,120 tokens as `32x160`), `8x460` is ~1,800 chars and
 /// the shape the ort comparison is quoted at.
@@ -99,7 +103,7 @@ impl Row {
     }
 }
 
-/// `f2llm-bench <gates|bench> [--arm burn|ort] [--json] [--shapes r:s,r:s]`.
+/// `f2llm-bench <gates|bench|stages> [--arm burn|ort] [--json] [--shapes r:s,r:s]`.
 pub fn cli(args: impl Iterator<Item = String>) -> Result<()> {
     let mut mode: Option<String> = None;
     let mut arm = "burn".to_string();
@@ -133,11 +137,12 @@ pub fn cli(args: impl Iterator<Item = String>) -> Result<()> {
             }
         }
     }
-    let mode = mode.context("a mode is required: `gates` or `bench`")?;
+    let mode = mode.context("a mode is required: `gates`, `bench` or `stages`")?;
     match mode.as_str() {
         "gates" => gates(corpus.as_deref(), json),
         "bench" => bench(arm_kind(&arm)?, shapes.as_deref(), json),
-        other => anyhow::bail!("unknown mode {other:?}; use `gates` or `bench`"),
+        "stages" => stages::run(json),
+        other => anyhow::bail!("unknown mode {other:?}; use `gates`, `bench` or `stages`"),
     }
 }
 
@@ -660,6 +665,13 @@ fn bench(kind: RuntimeKind, shapes: Option<&str>, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Host-side breakdown of one page: what a 4-row batch costs OFF the card.
+///
+/// The runtime prints `[burn-stages]` lines when `EGR_BURN_STAGES` is set; this
+/// mode turns them on and adds the pieces the runtime cannot see (tokenisation)
+/// plus RSS at the four points that answer "what are those resident bytes?".
+/// Deliberately a handful of pages, not a sweep: the user is watching the
+/// process table.
 fn parse_shapes(raw: Option<&str>) -> Result<Vec<(usize, usize)>> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_SHAPES.to_vec());

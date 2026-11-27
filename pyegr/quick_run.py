@@ -58,6 +58,8 @@ from .quick import (
     Rerank,
     Skips,
     assemble,
+    context_mode,
+    context_text,
     judge_per_file,
     judge_per_file_cap,
     slice_words,
@@ -390,10 +392,12 @@ def _static_scores(
     model_id: str,
     dim: int,
     query: str,
-    chunks: list[QuickChunk],
+    texts: list[str],
 ) -> list[tuple[int, float]]:
     """Score every chunk, one paged embed request per 64 rows.
 
+    `texts` is already `context_text`-shaped by the caller (one builder, three
+    legs); this function must not add its own prefix or the legs drift.
     Returns `(chunk index, cosine)`. The daemon's graph output is already
     L2-normalized, so the score is a dot with the normalized query.
     """
@@ -406,10 +410,10 @@ def _static_scores(
         )
     qv = _normalize(np.asarray(qrow.vectors[0], dtype=np.float32).reshape(-1))
     scored: list[tuple[int, float]] = []
-    for start in range(0, len(chunks), STATIC_BATCH_ROWS):
-        page = chunks[start : start + STATIC_BATCH_ROWS]
+    for start in range(0, len(texts), STATIC_BATCH_ROWS):
+        page = texts[start : start + STATIC_BATCH_ROWS]
         reply = daemon.embed(
-            [c.body for c in page],
+            page,
             kind="document",
             model_id=model_id,
             runtime="ort",
@@ -460,8 +464,12 @@ def _union_order(
     return order
 
 
-def _build_fts(chunks: list[QuickChunk]) -> sqlite3.Connection:
+def _build_fts(chunks: list[QuickChunk], texts: list[str]) -> sqlite3.Connection:
     """The transient BM25 leg, in `:memory:` and discarded at exit.
+
+    `texts` is the same `context_text` string the static leg embeds, so
+    EGR_CONTEXT=path is searchable lexically too; `chunks.path` stays in the
+    attribution table and the indexed column is still `body`, as before.
 
     The schema (including the `chunks` table `lexical_hits` JOINs) and the
     `porter unicode61` tokenizer are copied from `src/quick/fts.rs`; rowids are
@@ -483,7 +491,7 @@ def _build_fts(chunks: list[QuickChunk]) -> sqlite3.Connection:
     )
     conn.executemany(
         "INSERT INTO chunks_fts(rowid, body) VALUES (?,?)",
-        [(i + 1, c.body) for i, c in enumerate(chunks)],
+        [(i + 1, text) for i, text in enumerate(texts)],
     )
     return conn
 
@@ -576,6 +584,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     if opts.detail not in _DETAIL_NAMES:
         raise CommandError(f"--detail must be paths, snippet or full (got '{opts.detail}')")
 
+    # Read `EGR_CONTEXT` before the walk: a typo is a usage error, not 10 s of
+    # census followed by one.
+    ctx_mode = context_mode()
+
     try:
         target = walk.canonical(opts.target)
     except walk.WalkError as exc:
@@ -610,6 +622,11 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
             "quick failed: no text chunks survived the read pass "
             f"({census.files} files walked, {stats.failed} failed)"
         )
+
+    # EGR_CONTEXT: ONE builder, three legs. Built once per chunk so the static
+    # embedder and the FTS5 column cannot disagree; the judge re-applies the
+    # same builder to its slice (below). `off` is the identity.
+    texts = [context_text(c.body, c.path, str(target), ctx_mode) for c in chunks]
 
     plan: Plan = plan_with(
         opts.query,
@@ -663,7 +680,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # ---- static leg -------------------------------------------------------
     t = time.perf_counter()
     try:
-        scored = _static_scores(embed_transport, potion_id, potion_dim, opts.query, chunks)
+        scored = _static_scores(embed_transport, potion_id, potion_dim, opts.query, texts)
     except DaemonError as exc:
         raise _daemon_failure(exc, doing="static filter failed") from exc
     timings = replace(timings, static=_ms_since(t))
@@ -676,7 +693,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     fts_q = fts_query(opts.query)
     bm25_hits: list[tuple[int, float]] = []
     if plan.bm25_quota > 0:
-        conn = _build_fts(chunks)
+        conn = _build_fts(chunks, texts)
         try:
             bm25_hits = lexical_hits(conn, fts_q, plan.bm25_quota)
         finally:
@@ -749,7 +766,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
                     if picked is not None:
                         second.append((order[slot], len(pairs)))
                         pairs.append((chunks[order[slot]], picked))
-            slices = [text for _chunk, text in pairs]
+            slices = [
+                context_text(text, chunk.path, str(target), ctx_mode)
+                for chunk, text in pairs
+            ]
             try:
                 if seat.kind == "hs1":
                     if judge_transport is None:

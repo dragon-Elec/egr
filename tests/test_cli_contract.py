@@ -240,12 +240,16 @@ def test_status_indexed_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert code == 0
     doc = json.loads(stdout)
     assert list(doc) == [
-        "root", "indexed", "model", "dim", "chunks", "paths",
-        "vectors", "vectors_mismatch", "daemon",
+        "root", "indexed", "model", "dim", "runtime", "runtime_recorded",
+        "chunks", "paths", "vectors", "vectors_mismatch", "daemon",
     ]
     assert doc["indexed"] is True
     assert doc["model"] == "stub-256"
     assert doc["dim"] == 8
+    # `_make_index` writes no runtime row: a pre-marker index is reported as ort
+    # WITH the flag, so a consumer can tell an assertion from an assumption.
+    assert doc["runtime"] == "ort"
+    assert doc["runtime_recorded"] is False
     assert doc["chunks"] == 2
     assert doc["paths"] == 2
     assert doc["vectors"] == "consistent"

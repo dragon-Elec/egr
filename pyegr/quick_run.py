@@ -640,7 +640,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
         embed_transport = local
     else:
         daemon = Daemon.default()
+        # Attach if one answers, else start one: the Rust front end has always
+        # done this, and `quick` on a cold machine must not be a refusal.
         try:
+            daemon.ensure_running()
             ping = daemon.ping()
         except DaemonUnavailable as exc:
             raise CommandError(

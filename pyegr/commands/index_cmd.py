@@ -85,7 +85,12 @@ def _cmd_index(
             force=force,
             no_ignore=bool(ns.no_ignore),
             backend=getattr(ns, "embedder", None) or default_embedder(),
-            runtime=getattr(ns, "infer_runtime", None),
+            # The flag, then the persisted env form. The oracle folds both into
+            # the resolved config before dispatch; this front end does not, so a
+            # reader that skipped the env would build the wrong runtime under
+            # `EGR_INFER_RUNTIME=burn egr index .`.
+            runtime=getattr(ns, "infer_runtime", None)
+            or os.environ.get("EGR_INFER_RUNTIME"),
             no_daemon=no_daemon_requested(ns),
             json_mode=json_mode,
             quiet=bool(getattr(ns, "quiet", False)),

@@ -50,8 +50,11 @@ without deleting one: the surface is the product.
   and one bounded behavioural probe per verb on the pyegr backend (argv
   presence is not implementation).
 - **Backend selection is per call.** `EGR_MCP_BACKEND` (`pyegr` | `rust`), or
-  `EGR_BIN` for the binary, else pyegr when `python -m pyegr.cli` imports. A
-  verb the selected backend cannot run raises `EgrError` with a message naming
+  `EGR_BIN` for the binary, else pyegr when `python -m pyegr.cli` imports. Since
+  2026-11-27 `./egr` IS the Python front end and the Rust binary is
+  `./oracle-egr`, so rule 3 already picks the product; `EGR_BIN` belongs to the
+  oracle, not to `egr` on PATH. A verb the selected backend cannot run raises
+  `EgrError` with a message naming
   the verb, the backend and the one that can serve it — never a
   traceback. The pyegr child runs `sys.executable -P -m pyegr.cli` with the
   checkout on `PYTHONPATH`; `-P` keeps the server's cwd from shadowing it.

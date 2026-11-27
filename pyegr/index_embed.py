@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -161,6 +161,10 @@ class Embedder(Protocol):
     via_daemon: bool
     daemon_ms: int
     truncated: int
+    #: Which runtime produced these vectors. ``"stub"`` needs no model and no
+    #: daemon, so it is not a runtime either check accepts; a real index always
+    #: says ``"ort"`` or ``"burn"``, and the marker is read back on every open.
+    runtime: str
 
     def chunk_input(self, path: str, body: str) -> str: ...
 
@@ -174,7 +178,7 @@ class StubEmbedder:
     quantize, scan) can be exercised with a fixture that never drifts.
     """
 
-    __slots__ = ("daemon_ms", "dim", "model_id", "truncated", "via_daemon")
+    __slots__ = ("daemon_ms", "dim", "model_id", "runtime", "truncated", "via_daemon")
 
     def __init__(self) -> None:
         self.model_id = f"stub-{STUB_DIM}"
@@ -182,6 +186,7 @@ class StubEmbedder:
         self.via_daemon = False
         self.daemon_ms = 0
         self.truncated = 0
+        self.runtime = "stub"
 
     def chunk_input(self, path: str, body: str) -> str:
         # The stub is a control arm: any prefix would be content it never saw.
@@ -267,12 +272,50 @@ def servable_choice(
     return None
 
 
+def _seat_available(backend: str, ping: PingReply, runtime: str) -> bool:
+    """Does this daemon advertise ``(backend, runtime)``?"""
+    return servable_choice(backend, ping, runtime) is not None
+
+
+def _resolve_seat(
+    backend: str,
+    ping: PingReply,
+    explicit: str | None,
+) -> tuple[str, str | None]:
+    """The FRESH index's runtime, and a note to print once.
+
+    Only a fresh index reaches here: an existing index's ``meta.runtime`` is
+    the authority and ``runtime_gate.effective`` has already settled it. Order:
+
+    1. an explicit ``--infer-runtime``/``EGR_INFER_RUNTIME`` wins;
+    2. else burn when the daemon advertises ``(backend, "burn")`` — the fast arm
+       (2.7x indexing at batch, ``infer/embedder_seat.rs``). The advertisement
+       requires this build to support burn AND the burn weights to be staged;
+       it does not prove the card has an adapter, so a box with no ICD fails
+       loudly at the load (one JSON object naming the adapter) instead of
+       silently writing ort vectors under a burn marker;
+    3. else ort, the only CPU seat since burn lost its CPU device.
+
+    Never returns ``None``: the request must name a runtime, or the daemon picks
+    a default this front end did not choose.
+    """
+    if explicit:
+        return explicit, None
+    if _seat_available(backend, ping, "burn"):
+        return "burn", (
+            f"indexing {backend} on burn (Vulkan); "
+            "`--infer-runtime ort` pins the CPU seat"
+        )
+    return "ort", None
+
+
 def open_embedder(
     backend: str,
     *,
     runtime: str | None,
     no_daemon: bool,
     doc_title: str,
+    note: Callable[[str], None] | None = None,
 ) -> Embedder:
     """Build the embedder this run will use, or fail naming what is missing.
 
@@ -280,6 +323,12 @@ def open_embedder(
     backend must find a daemon that advertises ``(model_id, runtime)``: the
     Rust client would spawn one, this front end has no in-process model to fall
     back to.
+
+    ``runtime`` is the SEAT the caller already decided: an explicit pin, or an
+    existing index's recorded runtime (``runtime_gate.effective``), which must
+    not be re-decided here. ``None`` means a fresh index, resolved against what
+    the daemon advertises. ``note`` receives the one stderr line that explains
+    a default; the caller owns ``--quiet`` and the injected stream.
     """
     if backend == "stub":
         return StubEmbedder()
@@ -291,7 +340,6 @@ def open_embedder(
             "a daemon (`egr serve --detach`), or use `--embedder stub`, which needs "
             "no model",
         )
-    seat = runtime or "ort"  # the index embedder stays ort (CLI.md)
     try:
         known = known_model_id(backend)
     except (IdentityError, ModelsRootError):
@@ -302,6 +350,10 @@ def open_embedder(
         known = None
     daemon = Daemon.default()
     try:
+        # `index` needs a document embedder. Attach, or start one — the Rust
+        # front end's behaviour, and the only alternative is refusing to build an
+        # index on a cold machine.
+        daemon.ensure_running(idle_s=300)
         ping = daemon.probe()
     except DaemonUnavailable as exc:
         raise CommandError(
@@ -310,6 +362,9 @@ def open_embedder(
         ) from exc
     except DaemonError as exc:
         raise CommandError(exc.message, hint=exc.hint) from exc
+    seat, seat_note = _resolve_seat(backend, ping, runtime)
+    if seat_note is not None and note is not None:
+        note(seat_note)
     chosen = servable_choice(backend, ping, seat)
     if chosen is None:
         labels = ", ".join(ping.servable_labels()) or "(none advertised)"

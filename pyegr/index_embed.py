@@ -17,9 +17,8 @@ from __future__ import annotations
 
 import math
 import os
-import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -282,27 +281,26 @@ def _resolve_seat(
     backend: str,
     ping: PingReply,
     explicit: str | None,
-    recorded: str | None,
 ) -> tuple[str, str | None]:
-    """Which runtime this index will be built with, and a note to print once.
+    """The FRESH index's runtime, and a note to print once.
 
-    Order, and each step exists for a reason:
+    Only a fresh index reaches here: an existing index's ``meta.runtime`` is
+    the authority and ``runtime_gate.effective`` has already settled it. Order:
 
     1. an explicit ``--infer-runtime``/``EGR_INFER_RUNTIME`` wins;
-    2. else the target's OWN recorded runtime, because a rebuild must not
-       silently change a vector population;
-    3. else the GPU seat, when the daemon advertises it — that is the fast arm
-       (2.57x on a real tree) and the daemon's advertisement is itself proof the
-       burn weights are staged;
-    4. else ort, which is the only CPU story now that burn has no CPU device.
+    2. else burn when the daemon advertises ``(backend, "burn")`` — the fast arm
+       (2.7x indexing at batch, ``infer/embedder_seat.rs``). The advertisement
+       requires this build to support burn AND the burn weights to be staged;
+       it does not prove the card has an adapter, so a box with no ICD fails
+       loudly at the load (one JSON object naming the adapter) instead of
+       silently writing ort vectors under a burn marker;
+    3. else ort, the only CPU seat since burn lost its CPU device.
 
     Never returns ``None``: the request must name a runtime, or the daemon picks
     a default this front end did not choose.
     """
     if explicit:
-        return str(explicit), None
-    if recorded:
-        return recorded, None
+        return explicit, None
     if _seat_available(backend, ping, "burn"):
         return "burn", (
             f"indexing {backend} on burn (Vulkan); "
@@ -317,7 +315,7 @@ def open_embedder(
     runtime: str | None,
     no_daemon: bool,
     doc_title: str,
-    recorded_runtime: str | None = None,
+    note: Callable[[str], None] | None = None,
 ) -> Embedder:
     """Build the embedder this run will use, or fail naming what is missing.
 
@@ -326,9 +324,11 @@ def open_embedder(
     Rust client would spawn one, this front end has no in-process model to fall
     back to.
 
-    ``recorded_runtime`` is the runtime an EXISTING index was built with. It is
-    honoured ahead of the GPU default so a rebuild cannot change the vector
-    population under the index's own marker.
+    ``runtime`` is the SEAT the caller already decided: an explicit pin, or an
+    existing index's recorded runtime (``runtime_gate.effective``), which must
+    not be re-decided here. ``None`` means a fresh index, resolved against what
+    the daemon advertises. ``note`` receives the one stderr line that explains
+    a default; the caller owns ``--quiet`` and the injected stream.
     """
     if backend == "stub":
         return StubEmbedder()
@@ -340,7 +340,6 @@ def open_embedder(
             "a daemon (`egr serve --detach`), or use `--embedder stub`, which needs "
             "no model",
         )
-    seat = runtime or "ort"  # provisional: replaced below once the daemon is known
     try:
         known = known_model_id(backend)
     except (IdentityError, ModelsRootError):
@@ -363,9 +362,9 @@ def open_embedder(
         ) from exc
     except DaemonError as exc:
         raise CommandError(exc.message, hint=exc.hint) from exc
-    seat, seat_note = _resolve_seat(backend, ping, runtime, recorded_runtime)
-    if seat_note is not None:
-        sys.stderr.write(f"egr: {seat_note}\n")
+    seat, seat_note = _resolve_seat(backend, ping, runtime)
+    if seat_note is not None and note is not None:
+        note(seat_note)
     chosen = servable_choice(backend, ping, seat)
     if chosen is None:
         labels = ", ".join(ping.servable_labels()) or "(none advertised)"

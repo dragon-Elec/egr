@@ -16,7 +16,7 @@ import struct
 from pathlib import Path
 from typing import Any, TextIO
 
-from .. import errors, freshness
+from .. import errors, freshness, runtime_gate
 from ..errors import CommandError
 from ..store import Store, StoreError
 
@@ -74,7 +74,9 @@ def _status_root(
             total = store.count()
             paths = _paths_with_counts(store.db)
             verdict, mismatch = _vectors_verdict(store, dim_text, total)
-            recorded_runtime = store.get_meta("runtime")
+            # Validated, not coerced: a marker saying ``runtme=burn`` is a
+            # corrupt index and the oracle fails on it (store::stored_runtime).
+            runtime = runtime_gate.parse_marker(store.get_meta("runtime"))
             stale = _staleness(store.db, err=err) if check else None
         except (StoreError, sqlite3.Error) as exc:
             raise CommandError(f"read index {root}: {exc}") from exc
@@ -85,14 +87,15 @@ def _status_root(
             "indexed": True,
             "model": model,
             "dim": _as_int(dim_text),
+            # The oracle's key ORDER, runtime immediately after dim
+            # (commands/status.rs). ``runtime_recorded: false`` means a
+            # pre-marker index, read as ort.
+            "runtime": runtime or "ort",
+            "runtime_recorded": runtime is not None,
             "chunks": total,
             "paths": len(paths),
             "vectors": verdict,
             "vectors_mismatch": mismatch,
-            # Which runtime wrote the vectors, and whether the index says so at
-            # all. ``recorded: false`` means a pre-marker index, read as ort.
-            "runtime": recorded_runtime or "ort",
-            "runtime_recorded": recorded_runtime is not None,
             "daemon": daemon,
         }
         if stale is not None:
@@ -102,6 +105,15 @@ def _status_root(
 
     out.write(f"root: {root}\n")
     out.write(f"model: {model} (dim {dim_text})\n")
+    out.write(
+        f"runtime: {runtime or 'ort'}"
+        + (
+            ""
+            if runtime is not None
+            else " (not recorded — index predates runtime recording, treated as ort)"
+        )
+        + "\n"
+    )
     out.write(f"chunks: {total} across {len(paths)} paths\n")
     if verdict == "missing":
         out.write("vectors: MISSING — rerun `egr index`\n")

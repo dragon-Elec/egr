@@ -19,7 +19,7 @@ from typing import Any, TextIO, cast
 import numpy as np
 import numpy.typing as npt
 
-from .. import ceremony, errors
+from .. import ceremony, errors, runtime_gate
 from ..ceremony import Kind
 from ..daemon import Daemon
 from ..errors import CommandError, EmptyQueryError, NotIndexedError
@@ -76,7 +76,10 @@ def _cmd_search(
     model_id, dim, db_count, index_task, index_runtime = _open_index_meta(root)
     store_open_ms = _ms_since(t_store)
 
-    runtime = _search_runtime(ns, index_runtime)
+    # The index's own runtime is the authority; a pin that contradicts it is
+    # refused here, before any daemon is touched. `runtime_gate` is the ONE
+    # place that rule lives — `index` calls the same function.
+    runtime = runtime_gate.effective(index_runtime, _runtime_pin(ns))
     _check_model_gate(model_id, dim, ns)
     query_task = ns.query_task or os.environ.get("EGR_QUERY_TASK") or "code retrieval"
     if index_task is not None and index_task != query_task:
@@ -221,33 +224,13 @@ def _search_weight(
     return clamped
 
 
-def _search_runtime(ns: argparse.Namespace, recorded: str | None) -> str:
-    """The runtime the QUERY must be embedded on: the index's own.
+def _runtime_pin(ns: argparse.Namespace) -> str | None:
+    """The explicit runtime pin, flag first then the persisted env form.
 
-    Burn-f32 and ort-int8 are ~0.95 cosine apart, so a query embedded on a
-    different runtime than the documents is a wrong answer that still looks
-    plausible. The index marker is therefore the authority; an explicit pin that
-    contradicts it is refused by name rather than served.
-
-    A legacy index has no marker and reads as ``ort``: every index built before
-    the marker existed was written by the ort seat, with the one residual that a
-    burn-built legacy index is indistinguishable.
+    The oracle applies both to one resolved config before dispatch; here the
+    two surfaces are read together at the one call site that needs them.
     """
-    within = recorded or "ort"
-    explicit = getattr(ns, "infer_runtime", None) or os.environ.get("EGR_INFER_RUNTIME")
-    if explicit:
-        pinned = str(explicit)
-        if pinned != within:
-            raise CommandError(
-                f"this index was built on runtime '{within}', but --infer-runtime "
-                f"{pinned} asks for '{pinned}': the two produce different vectors, so "
-                "a query on one cannot be compared with documents from the other",
-                hint=f"drop the pin (the index's own runtime is used), or "
-                f"`egr index --force --infer-runtime {pinned}` to rebuild it on "
-                f"'{pinned}'",
-            )
-        return pinned
-    return within
+    return getattr(ns, "infer_runtime", None) or os.environ.get("EGR_INFER_RUNTIME")
 
 
 def _open_index_meta(root: Path) -> tuple[str, int, int, str | None, str | None]:

@@ -18,39 +18,50 @@ egr [GLOBAL OPTIONS] <COMMAND> [COMMAND OPTIONS]
 | `--attention-units <N>` | `batch × max_len²` budget, >=10000. Lower = less RAM. |
 | `--max-tokens <N>` | per-text token cap, 1..=the model's positional ceiling (default 2048; `EGR_MAX_TOKENS`). A text over it is **refused**, not cut. |
 | `--allow-truncation` | opt into lossy embedding: cut over-cap text instead of refusing. Flag/env only — never a config key. |
-| `--no-daemon` | do not use a daemon (`EGR_NO_DAEMON=1` does the same). `search`/`index` then embed in-process; `quick`'s judge runs in an `egr-gpu --oneshot` child — **slower by design**: every run pays the judge's load, measured 5,628-12,752 ms of judge against 171 ms warm. |
+| `--no-daemon` | do not use a daemon (`EGR_NO_DAEMON=1` does the same in the oracle; see the env note below). `quick`'s judge runs in an `egr-gpu --oneshot` child — **slower by design**: every run pays the judge's load, measured 5,628-12,752 ms of judge against 171 ms warm. `search`/`index` refuse it by name when the work needs a real model's embed (this front end has none in process) and work when it does not (`--embedder stub`, or `--vector-weight 0`). |
 | `--infer-runtime ort\|burn` | which engine executes the forward. **The judge defaults to `burn` on Vulkan** (the `egr-gpu` binary always links the full fused+autotuned stack) when a usable adapter is found; a fresh index's embedder prefers it too (2.7× warm indexing), and an existing index keeps the runtime it recorded in `meta.runtime`. `--infer-runtime ort` pins the CPU seat back. `burn` runs inside `egr-gpu`, which `egr` execs; there is no CPU burn device (ORT owns the CPU seat), and an explicit `vulkan` with no usable adapter fails with a JSON error naming the adapter. **Not part of the index identity** — but it IS recorded, and a pin that contradicts the index is refused rather than mixed. `EGR_INFER_RUNTIME` is the env form. |
 | `--check-burn vs-ref\|vs-ort\|gemma-vs-port\|gemma-vs-ort\|gemma-bench` | numerics gate between runtimes; whole-process mode, no subcommand, executed by `egr-gpu` (the front end execs it). f2llm: `vs-ref` is the ADR-001 gate (burn vs the f32 reference in `bench/f2llm-burn/`, exits 1 below 0.999); `vs-ort` is informational (it measures the int8 export's own distance from f32). gemma: `gemma-vs-port` is the gate against the probe reference at 768, `gemma-vs-ort` the informational q8 comparison at the 256-wide MRL slice, `gemma-bench` the throughput/anchor probe. |
 
-### The Python front end (`pyegr`)
+### The front end, the daemon and the oracle
 
-`pyegr/` parses the same argv. Two flags assume a local process, and the port
-honours them differently because it has no in-process model runtime and does
-not auto-spawn a daemon (`pyegr/daemon.py`):
+`./egr` is the front end: the Python package in `pyegr/`. `./oracle-egr` is the
+same argv surface implemented in Rust, kept only to prove byte parity and
+deleted at rc1 (`docs/REMOVAL-rust.md`). `egr-gpu` is the one Rust artifact in
+the product: the inference daemon, which `serve`/`--check-burn` exec and which
+`search`/`index`/`quick` start when no daemon answers.
 
-- `--no-daemon` — **honoured** for `quick`, and it now means the same thing the
-  Rust front end means: no socket at any point. The static filter is the
-  potion table gather in Python (`pyegr/potion.py`), and the judge is one
-  `egr-gpu --oneshot` child per call (`pyegr/oneshot.py`), which answers one
-  `Score` frame and exits. The child is `EGR_GPU_BIN`, else the `egr-gpu` beside
-  the `egr` on PATH, else a refusal naming both. **Cost is the reason it is not
-  the default**, measured 2026-11-26 on `probe/corpus`, k=5, hs1 on Vulkan:
-  judge **5,281-7,084 ms** and total **5,385-7,360 ms**, because every run pays
-  the model load; the same query against a warm daemon is **197 ms** of judge,
-  **254 ms** total. The static leg pays for itself too (0.27 ms/chunk here,
-  0.67 ms/chunk on `pyegr/`) but that is ~30 ms, not seconds.
+- **Auto-spawn.** With no daemon listening, the front end runs
+  `egr-gpu serve --detach --no-warm --idle 300 --socket <path>` on the socket it
+  would have used, then polls `ping` for up to 10 s. Measured 2026-11-27 on
+  `probe/corpus`, k=3: a cold `quick` finished in **11.3 s** (the spawn plus the
+  judge's first load) and the next call attached in **0.45 s** with one daemon
+  process; the two hit lists are identical once `timings_ms` is removed. A spawn
+  that never answers is one refusal naming the socket, the child's exit code and
+  its last stderr line.
+- `--no-daemon` — **honoured** for `quick`, meaning no socket at any point. The
+  static filter is the potion table gather in Python (`pyegr/potion.py`), and
+  the judge is one `egr-gpu --oneshot` child per call (`pyegr/oneshot.py`),
+  which answers one `Score` frame and exits. The child is `EGR_GPU_BIN`, else the
+  `egr-gpu` beside the front end, else a refusal naming both. **Cost is the
+  reason it is not the default**, measured 2026-11-26 on `probe/corpus`, k=5,
+  hs1 on Vulkan: judge **5,281-7,084 ms** and total **5,385-7,360 ms**, because
+  every run pays the model load; the same query against a warm daemon is **197
+  ms** of judge, **254 ms** total. The static leg pays for itself too (0.27
+  ms/chunk here, 0.67 ms/chunk on `pyegr/`) but that is ~30 ms, not seconds.
   `--no-daemon` also works for `search` where no embed is needed — a stub index,
   or `--vector-weight 0` — and refuses by name for a real model, because the
-  one-shot child answers `Score` only and this front end has no ort. `index`
-  refuses it for the same reason: document embeds are paged and have no
-  one-shot transport.
-- `--check-burn` exits 1 naming the Rust inference lane; the numerics gate has
-  no Python runtime.
+  one-shot child answers `Score` only. `index` refuses it for the same reason:
+  document embeds are paged and have no one-shot transport.
+- `--check-burn` — the front end replaces itself with `egr-gpu` and forwards
+  argv verbatim; the gate runs there (measured 2026-11-27: `vs-ort` **20.8 s**,
+  712 MB peak, min cosine 0.937, f2llm on ort 1,580 ms against burn 15,103 ms).
 
-The env form `EGR_NO_DAEMON=1` stays the Rust front end's: honouring it here
-would turn a working `search`/`index` into a refusal for anyone who exports
-it. `--no-daemon` is the port's switch, and `--no-daemon` alone.
-Everything else in this file describes the Rust front end.
+The env form `EGR_NO_DAEMON` is read by the ORACLE and IGNORED by this front
+end. Honouring it would change a working `search`/`index` into a refusal for
+anyone who exports it, and this front end has no in-process embedder to fall
+back to; `--no-daemon` is the product's switch and the flag alone. That is a
+standing divergence from the oracle's env row, recorded here rather than
+silently reinterpreted.
 
 ## Commands
 

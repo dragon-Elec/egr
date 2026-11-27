@@ -42,6 +42,13 @@ The wrapper drives one of two front ends, chosen per call (`egr_mcp/backend.py`)
 3. Otherwise `pyegr` when `python -m pyegr.cli` imports from this checkout, else
    `rust`.
 
+Since 2026-11-27 `./egr` IS the Python front end and the Rust binary lives beside
+it as `./oracle-egr` (parity only, deleted at rc1). So rule 3 already selects the
+product, and `EGR_MCP_BACKEND=pyegr` does not need to be set: an explicit pin only
+matters when rule 2 fires (`EGR_BIN` is exported in the environment) and you want
+the port anyway. If you DO pin `EGR_MCP_BACKEND=rust`, point `EGR_BIN` at
+`./oracle-egr` — `egr` on PATH may now be a Python console script.
+
 The pyegr child is `sys.executable -P -m pyegr.cli`, given the same argv the
 binary would get, with the checkout on `PYTHONPATH`. `-P` matters: `python -m`
 otherwise puts the server's cwd first on `sys.path`, so a project that happens

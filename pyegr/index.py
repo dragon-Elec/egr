@@ -29,6 +29,7 @@ not a nicety: the wipe used to be the only stage guaranteed to complete.
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -39,7 +40,7 @@ import blake3
 import numpy as np
 import numpy.typing as npt
 
-from . import ceremony, chunker, store, walk
+from . import ceremony, chunker, runtime_gate, store, walk
 from .ceremony import Kind
 from .errors import CommandError, encode_json
 from .index_embed import Embedder, cache_salt, open_embedder, preflight
@@ -349,30 +350,42 @@ def _is_tty(stream: TextIO) -> bool:
     return bool(probe()) if callable(probe) else False
 
 
-def _recorded_runtime(root: Path) -> str | None:
-    """The runtime an EXISTING index was built with, or ``None`` for a fresh one.
+def _note_to(err: TextIO) -> Callable[[str], None]:
+    """A one-line stderr note, shaped for ``open_embedder(note=...)``."""
 
-    Read before the embedder is opened, because resolution ranks a rebuild's
-    existing population ahead of the GPU default: changing runtime on a rebuild
-    is a silent 0.95-cosine mix unless the operator asks for it with
-    ``--infer-runtime``. A legacy index has no marker and reads as ``"ort"``,
-    which is the compatibility trade (a burn-built legacy index is
-    indistinguishable and is served as ort; the commit says so).
+    def note(text: str) -> None:
+        err.write(f"egr: {text}\n")
+
+    return note
+
+
+def _read_marker(root: Path) -> str | None:
+    """The EXISTING index's ``meta.runtime``, ``None`` when it has none.
+
+    ``None`` means two different things to the caller, and both resolve the
+    same way: a pre-marker index is treated as ort (``runtime_gate.LEGACY``),
+    and so is one with no marker. A read failure PROPAGATES: an index that
+    cannot be read is not a fresh index, and guessing a runtime for it would
+    pick a population for a file nobody can inspect. ``index --force`` does not
+    call this — its park removes the old marker, so the rebuild resolves fresh.
     """
     try:
         st = store.Store.open_existing(root)
-    except (store.StoreError, OSError):
-        # A corrupt or unreadable existing index is not this function's failure:
-        # the open path that actually serves the query will report it, with the
-        # file it could not read. Swallowing it HERE cannot hide a defect.
-        return None
+    except (store.StoreError, sqlite3.Error, OSError) as exc:
+        raise CommandError(
+            f"read existing index {root / 'egr' / 'index.db'}: {exc}",
+            hint="rebuild it with `egr index --force`, or inspect it with `egr status`",
+        ) from exc
     if st is None:
         return None
     with st:
         try:
-            return st.get_meta("runtime")
-        except (store.StoreError, OSError):
-            return None
+            return runtime_gate.parse_marker(st.get_meta("runtime"))
+        except (store.StoreError, sqlite3.Error, OSError) as exc:
+            raise CommandError(
+                f"read runtime from {root / 'egr' / 'index.db'}: {exc}",
+                hint="rebuild it with `egr index --force`",
+            ) from exc
 
 
 def run(
@@ -415,12 +428,24 @@ def run(
 
     doc_title = os.environ.get("EGR_DOC_TITLE", "file")
 
+    # The runtime is decided ONCE, here, before anything is written. An existing
+    # index's marker is the authority (`runtime_gate.effective` refuses a
+    # contradicting pin with the oracle's message); only a fresh index resolves
+    # against the daemon, and only `--force` refreshes one (its park removes the
+    # old marker AND the runtime-blind embedding cache, so a rebuild cannot
+    # reuse the other population's rows).
+    seated: str | None = runtime
+    if not force:
+        marker = _read_marker(root)
+        if marker is not None or (root / "egr" / "index.db").is_file():
+            seated = runtime_gate.effective(marker, runtime)
+
     emb = open_embedder(
         backend,
-        runtime=runtime,
+        runtime=seated,
         no_daemon=no_daemon,
         doc_title=doc_title,
-        recorded_runtime=_recorded_runtime(root),
+        note=None if quiet else _note_to(err),
     )
     kind = Kind.from_model_id(emb.model_id)
     # One digest per run: every file this run writes shares it, so the skip
@@ -455,6 +480,18 @@ def run(
     chunk_total = st.count() if show_progress else 0
 
     try:
+        # Second read of the same gate, after the store is open: another process
+        # may have written a marker between `_read_marker` and here, and that
+        # race must refuse rather than append to a population this run did not
+        # choose (index.rs:141 does the same SELECT). Inside this try, so the
+        # park is restored before the refusal escapes.
+        try:
+            stored = st.get_meta("runtime")
+        except (StoreError, sqlite3.Error) as exc:
+            raise CommandError(f"read index runtime: {exc}") from exc
+        if stored is not None and emb.runtime != "stub":
+            runtime_gate.effective(stored, emb.runtime)
+
         for path in files:
             try:
                 loaded = walk.indexable(path, stats)
@@ -509,10 +546,16 @@ def run(
         query_task = os.environ.get("EGR_QUERY_TASK")
         st.set_meta("query_task", "code retrieval" if query_task is None else query_task)
         # The runtime that ACTUALLY produced these vectors, written before the
-        # vector rebuild. Burn-f32 and ort-int8 are ~0.95 cosine apart and
-        # `model_id` excludes the runtime, so a missing marker is the one way an
-        # index can hold two populations without anyone noticing.
-        st.set_meta("runtime", emb.runtime)
+        # vector rebuild (the oracle's order, index.rs:133). A crash between
+        # here and the rename leaves the marker equal to the population already
+        # in vectors.bin, because a non-force run cannot change runtime; the
+        # reverse order would leave burn vectors under no marker, which rule 3
+        # reads as ort. The stub writes nothing: it hashes text, no runtime
+        # produced these rows, and "stub" would be an unparseable marker to both
+        # this gate and the oracle (a corrupt-index refusal, and a meta-row
+        # drift against tests/fixtures/index_stub_probe.json).
+        if emb.runtime != "stub":
+            st.set_meta("runtime", emb.runtime)
 
         # `walk` is the sum of its three stretches (collect, file loop, prune),
         # NOT the span from the first to the last: the model attach and the

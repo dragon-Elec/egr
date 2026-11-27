@@ -6,13 +6,14 @@ client resolves it — ``--socket``/``EGR_SOCKET`` first, then
 ``$XDG_RUNTIME_DIR/egr/daemon.sock``, then ``/tmp/egr-<uid>/daemon.sock`` — so
 this client and the daemon cannot disagree about where to meet.
 
-**Auto-spawn is not implemented, on purpose.** The Rust client spawns a daemon
-when none listens and falls back in-process if that fails; this lane is the
-Python front end, which has no in-process model and no ``egr serve`` to hand.
-So an absent daemon is a typed :class:`DaemonUnavailable` that names the socket
-and the remedy, never a silent in-process load. `--no-daemon` is not this
-module's business: `quick` then never constructs a `Daemon` at all — the static
-filter is `pyegr/potion.py` and the judge is `pyegr/oneshot.py`.
+**Auto-spawn is opt-in through :meth:`Daemon.ensure_running`.** The Rust client
+spawns a daemon when none listens and falls back in-process if that fails; this
+front end has no in-process model, so the spawn is the whole story: one
+``egr-gpu serve --detach`` on OUR socket, then attach. A spawn that fails leaves
+a typed :class:`DaemonUnavailable` naming the socket, the child's own reason and
+the remedy, never a silent in-process load. `--no-daemon` is not this module's
+business: `quick` then never constructs a `Daemon` at all — the static filter is
+`pyegr/potion.py` and the judge is `pyegr/oneshot.py`.
 
 The socket directory is deliberately NOT created here (unlike
 ``daemon::socket::resolve``, whose callers include ``serve``): a read must not
@@ -181,8 +182,16 @@ class Daemon:
         a cold machine is a worse product than one that pays ~1 s once: the
         daemon is the anti-flood device, not an optional extra (AGENTS
         constraint 1). Spawned with ``--no-warm`` because warming costs 2-3 s
-        against a 5 s spawn budget, and with our own socket so a test or a lane
-        never lands on the developer's default one.
+        against a 5 s spawn budget, and with OUR socket so a test or a lane never
+        lands on the developer's default one.
+
+        A failed first probe is swallowed because it is the answer the spawn
+        exists to fix — that is the whole point of attach-then-start. The race
+        against another client is harmless by construction: ``serve --detach``
+        reports the existing daemon and exits 0, and a daemon inside its
+        ``bind()→listen()`` window answers ``ECONNREFUSED`` to the loser's probe
+        while the wait loop polls. If the child exits nonzero, its own stderr is
+        carried into the timeout refusal instead of being dropped.
 
         ``EGR_NO_DAEMON`` opts out and is honoured by the caller as "one-shot or
         nothing"; this method does not read it, because its name would then mean
@@ -197,7 +206,7 @@ class Daemon:
 
         gpu = resolve_gpu_binary()
         try:
-            subprocess.run(
+            spawned = subprocess.run(
                 [
                     gpu,
                     "serve",
@@ -214,6 +223,11 @@ class Daemon:
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise DaemonUnavailable(self.socket_path, f"spawn failed: {exc}") from exc
+        # Kept for the refusal below: "spawned but never answered" without the
+        # child's own words is the silent-failure shape constraint 6 forbids.
+        why = (spawned.stderr or spawned.stdout or b"").decode(
+            "utf-8", "replace"
+        ).strip()
         deadline = time.monotonic() + 10.0
         while time.monotonic() < deadline:
             try:
@@ -221,9 +235,10 @@ class Daemon:
                 return
             except DaemonUnavailable:
                 time.sleep(0.1)
-        raise DaemonUnavailable(
-            self.socket_path, "spawned but never answered within 10s"
-        )
+        reason = f"spawned but never answered within 10s (child exit {spawned.returncode})"
+        if why:
+            reason += f": {why.splitlines()[-1]}"
+        raise DaemonUnavailable(self.socket_path, reason)
 
     # -- transport ---------------------------------------------------------
 

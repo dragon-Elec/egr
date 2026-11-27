@@ -1,13 +1,16 @@
 # Installing the Python front end
 
-`pyegr` is the Python front end to egr. It parses argv, applies the ceremonies,
-walks trees, reads SQLite and scans vectors. It does not load a model: the Rust
-binary (`egr`) keeps the inference daemons and stays the oracle every parity
-test compares against.
+`pyegr` is the front end you run. It parses argv, applies the ceremonies, walks
+trees, reads SQLite and scans vectors. It does not load a model: inference lives
+in the Rust `egr-gpu` daemon, which `serve`/`--check-burn` exec and which every
+verb starts when no daemon answers. In a checkout, `./egr` is this package;
+`./oracle-egr` is the Rust implementation of the same argv, kept only as the
+parity oracle and deleted at rc1 (`docs/REMOVAL-rust.md`).
 
-The console script is named **`pyegr`**, never `egr`. `egr` on `PATH` is the Rust
-binary, and a Python `egr` would shadow it for every test that diffs the port
-against the oracle.
+The console script a venv install creates is named **`pyegr`**. The checkout
+launcher is `./egr`; `egr` on `PATH` in a venv install is still whichever
+`pyegr` entry point you installed, so a script that needs the oracle must call
+it explicitly rather than rely on PATH order.
 
 ## The two commands
 
@@ -47,18 +50,20 @@ needs a models root, described under "The wheel" below.
 
 ## The caveat: models live in the daemon
 
-Anything that needs a model connects to a unix socket and asks a running daemon:
+Anything that needs a model connects to a unix socket and asks a running daemon.
+With no daemon listening, the verb starts one first (`egr-gpu serve --detach
+--no-warm --idle 300 --socket <the socket it would have used>`) and attaches; a
+started-then-attached call is the normal cold path, measured at 11.3 s for
+`quick` on `probe/corpus` (spawn plus the judge's first load) against 0.45 s for
+the next call.
 
-```bash
-egr serve --detach          # the Rust binary; the Python front end has no serve
-```
-
-With no daemon the failure is named and actionable, not silent:
+When the spawn cannot happen at all — a wheel install with no `egr-gpu` — the
+failure is named and actionable, not silent:
 
 ```console
 $ pyegr quick 'beta line' /tmp/corpus
-{"error":{"message":"no daemon for `quick`: no daemon at /run/user/1000/egr/daemon.sock (FileNotFoundError)",
-          "hint":"start one with `egr serve --detach`, or run the Rust oracle"}}
+{"error":{"message":"cannot find `egr-gpu`: it is the inference daemon and it is a separate binary",
+          "hint":"set EGR_GPU_BIN to the built `egr-gpu`, or build it (cargo build --release --workspace)"}}
 $ echo $?
 1
 ```
@@ -178,23 +183,29 @@ listening and it reports `"running":false` deterministically.
 
 ## Run from the checkout, with nothing installed
 
-The supported shape while the project is isolated from system directories. Two
-launchers live in the repo root and pin everything that would otherwise be
-ambiguous:
+The supported shape while the project is isolated from system directories. The
+repo root carries three launchers, and they pin everything that would otherwise
+be ambiguous:
 
 ```sh
-./egr --version                 # Rust front end, weights from ./models
-./egr quick "..." <tree> --json # no install, no XDG, no ~/.local
-./egr-py --version              # Python front end, same weights
+./egr --version                 # the product: Python front end, weights from ./models
+./egr quick "..." <tree> --json # no install, no XDG, no ~/.local; spawns egr-gpu
+./oracle-egr --version          # the Rust oracle, for parity only
+./egr-py --version              # alias for ./egr, kept one release
 ```
 
-`./egr` sets `EGR_MODELS_DIR=$PWD/models` and `EGR_GPU_BIN=<target>/<profile>/egr-gpu`
-before exec, because the binary's compiled-in root can be another worktree's when a
-shared target dir is used. Point it elsewhere with `EGR_TARGET_DIR` / `EGR_PROFILE`.
+`./egr` sets `PYTHONPATH=<checkout>` (first, so another `pyegr` cannot win),
+`EGR_MODELS_DIR=<checkout>/models`, `EGR_GPU_BIN=<target>/<profile>/egr-gpu` and
+`EGR_SOCKET=<checkout>/.run/daemon.sock` before exec, because a shared target dir
+can carry another worktree's compiled-in root and the default socket is
+ambient state. Point the build elsewhere with `EGR_TARGET_DIR` / `EGR_PROFILE`;
+point the daemon elsewhere with `EGR_GPU_BIN` — the launcher honours it when
+checking that the binary exists. `./oracle-egr` pins the same three paths for
+the Rust binary.
 
-Installing into `~/.local/bin` still works (`install -m755 ...`) but is optional: the
-binary finds `egr-gpu` beside itself either way, and the launchers exist so nobody has
-to remember that.
+Installing into `~/.local/bin` still works (`install -m755 ...`) but is optional:
+the daemon is found beside the front end either way, and the launchers exist so
+nobody has to remember that.
 
 ## A frozen release beside a moving tree
 
@@ -202,7 +213,8 @@ Two launchers, two jobs:
 
 | launcher | runs | changes |
 |---|---|---|
-| `./egr` | whatever was compiled last | every build |
+| `./egr` | the Python front end in this checkout (`pyegr/`), plus whatever `egr-gpu` was compiled last | every edit to `pyegr/`; every build for the daemon |
+| `./oracle-egr` | the Rust binary compiled last | every build |
 | `releases/<version>/run` | the binaries recorded in that release's manifest | only when a release is cut |
 
 `releases/<version>/bin/` is gitignored — 218 MB of binaries do not belong in history —

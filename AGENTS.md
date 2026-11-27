@@ -547,9 +547,22 @@ backend and pins all six cores for minutes. It is the model gate, not a unit tes
 
 ## Layout
 
+**`./egr` is the Python front end (2026-11-27).** It execs `python3 -P -m pyegr`
+with the checkout on `PYTHONPATH`; `./oracle-egr` is the Rust binary, kept only
+as the byte-parity oracle and deleted at rc1 (`docs/REMOVAL-rust.md`); `./egr-py`
+is an alias kept one release. `egr-gpu` is the only Rust artifact in the product:
+`serve`/`--check-burn` exec it, and `search`/`index`/`quick` start it
+(`egr-gpu serve --detach --no-warm --idle 300 --socket <EGR_SOCKET>`) when no
+daemon answers, then poll `ping` for up to 10 s. Measured 2026-11-27 on
+`probe/corpus`, k=3: cold `quick` 11.3 s (spawn + the judge's first load), next
+call 0.45 s, one daemon, identical hits. A lane's `EGR_SOCKET` pin therefore
+decides where a spawned daemon lands — never let it be the default.
+
 Five crates plus the thin root package `egr` (split landed 2026-11-26):
 
 ```
+egr                    launcher -> python3 -P -m pyegr (the product)
+oracle-egr             launcher -> the Rust binary (parity only)
 src/main.rs            root package `egr`: dispatch (argv -> command), 19,281 B
 src/cli.rs             ... and its clap surface: Cli + Cmd enum, 9,605 B
 crates/egr-proto/      wire types + frame codec (`lib.rs`, `rows.rs`); anyhow only
@@ -560,7 +573,7 @@ crates/egr-core/       chunker, ceremony, store (`store/`), search, quick
 crates/egr-gpu/        LIB + BIN. burn/cubecl: burn_rt, gemma2_rt, gemma2_rope,
                        modernbert_scorer, safetensors, `--check-burn`; the bin
                        is `egr-gpu` (`serve`, `--oneshot`, `--check-burn`)
-pyegr/                 Python front end, ported layer by layer
+pyegr/                 the front end itself, ported layer by layer
                        (docs/MIGRATION-PYTHON.md)
 egr-mcp/               FastMCP stdio wrapper shelling out to `egr --json`
 probe/ models/ bench/  model gate, gitignored weights, banked measurements
@@ -577,6 +590,17 @@ DB and vectors are one artifact and cannot drift. `chunk_vectors(key, model_id,
 dim, vec)` caches embeddings by the blake3 of the **exact string handed to the
 embedder** (ceremony applied), so only changed chunks are re-embedded — and a
 model or ceremony change invalidates everything, by design.
+
+`meta.runtime` records which runtime wrote the vectors. Burn f32 and ort int8
+measure **~0.95 cosine apart** and `model_id` excludes the runtime, so the marker
+is the only thing stopping one `vectors.bin` from holding two populations: an
+explicit `--infer-runtime`/`EGR_INFER_RUNTIME` that contradicts it is REFUSED
+(exit 1, one JSON object naming both and both fixes) by `pyegr/runtime_gate.py`,
+the single implementation both `index` and `search` call. A pre-marker index is
+treated as `ort` and `status` reports it with `runtime_recorded: false`; a
+non-`ort`/`burn` value is a corrupt index, not a default. A rebuild cannot change
+the runtime without `--force`, whose park also drops the runtime-blind embedding
+cache. `--embedder stub` writes no marker (no runtime produced those rows).
 
 Note: `resolve()` selects `id, path, start_line, end_line, mtime, size`
 (src/store/chunks.rs:320). `src/freshness.rs` compares that stored `mtime`

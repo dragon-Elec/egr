@@ -16,9 +16,10 @@ set -e
 root=$(cd "$(dirname "$0")" && pwd)
 target=${EGR_TARGET_DIR:-/media/ray/data/scratch/egr-target}
 profile=${EGR_PROFILE:-release}
-gpu="$target/$profile/egr-gpu"
+gpu=${EGR_GPU_BIN:-$target/$profile/egr-gpu}
 [ -x "$gpu" ] || {
-  echo "egr: no egr-gpu at $gpu — run: cargo build --profile $profile --workspace" >&2
+  echo "egr: no egr-gpu at $gpu — run: cargo build --profile $profile --workspace," >&2
+  echo "     or point EGR_GPU_BIN at a built egr-gpu" >&2
   exit 1
 }
 [ -d "$root/pyegr" ] || {
@@ -29,11 +30,12 @@ mkdir -p "$root/.run" "$root/.cache"
 # 0700: the daemon refuses a socket dir another user could write (SPEC §7.0).
 chmod 700 "$root/.run" "$root/.cache" 2>/dev/null || :
 # `-P` keeps the CWD off sys.path so a stray `pyegr/` cannot shadow this checkout;
-# PYTHONPATH is what puts THIS one on the path instead.
+# PYTHONPATH is what puts THIS one on the path instead, FIRST, so a user path
+# carrying another pyegr cannot win.
 exec env \
-  PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$root" \
+  PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
-  EGR_GPU_BIN="${EGR_GPU_BIN:-$gpu}" \
+  EGR_GPU_BIN="$gpu" \
   EGR_SOCKET="${EGR_SOCKET:-$root/.run/daemon.sock}" \
   XDG_CACHE_HOME="${XDG_CACHE_HOME:-$root/.cache}" \
   python3 -P -m pyegr "$@"

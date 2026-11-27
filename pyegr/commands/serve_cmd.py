@@ -25,25 +25,53 @@ GPU_BIN_ENV = "EGR_GPU_BIN"
 GPU_BIN_NAME = "egr-gpu"
 
 
+#: Global options that consume the NEXT argv token. Without this list a
+#: value would be mistaken for the subcommand, so `egr --root /tmp serve` would
+#: stay in the Python front end and fail in argparse instead of reaching the
+#: daemon. Only options that can legally precede the subcommand are here.
+_VALUE_OPTS = frozenset(
+    {
+        "--root",
+        "--embedder",
+        "--infer-runtime",
+        "--threads",
+        "--attention-units",
+        "--max-tokens",
+        "--chunk-overlap-lines",
+        "--socket",
+        "--idle",
+    }
+)
+
+
 def wants_daemon(argv: Sequence[str]) -> bool:
     """Does this invocation belong to `egr-gpu`?
 
-    Two cases only: the `serve` subcommand, and the `--check-burn` gate. Both
-    are matched before argparse so their flags reach the daemon untouched — the
-    Rust front end forwards argv verbatim and a Python parser would reject or
-    reinterpret flags it does not know.
+    Two cases only: the `serve` subcommand, and the `--check-burn` gate, and
+    only as the FIRST POSITIONAL. `egr quick "how do I serve a file" .` is a
+    query, not a daemon request, so scanning every token for ``serve`` would
+    exec the daemon with a question. Both are matched before argparse because
+    their flags reach the daemon untouched — a Python parser that does not know
+    ``--idle`` would reject the daemon's own flag.
     """
-    for token in argv:
+    index = 0
+    while index < len(argv):
+        token = argv[index]
         if token == "--":
             return False
         if token == "serve":
             return True
         if token == "--check-burn" or token.startswith("--check-burn="):
+            # The mode follows as a separate token and is forwarded verbatim.
             return True
-        if not token.startswith("-"):
-            # The first positional decides the subcommand; anything else means
-            # this is not a daemon invocation.
-            return False
+        if token.startswith("-"):
+            if "=" not in token and token in _VALUE_OPTS:
+                index += 2  # skip the option's value
+            else:
+                index += 1
+            continue
+        # The first positional is the subcommand, and it is not a daemon verb.
+        return False
     return False
 
 

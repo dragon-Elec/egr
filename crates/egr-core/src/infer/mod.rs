@@ -38,6 +38,11 @@ use crate::limits::{self, Truncated};
 /// [`crate::provider`] — so editing anything here never recompiles SPIR-V.
 pub mod numerics;
 pub mod ort_rt;
+// The EMBEDDER seat's default and the subprocess probe behind it. Split out at
+// the 35 KB cap; `RuntimeKind::resolved_embedder` delegates here.
+mod embedder_seat;
+// `identity`/`identity_with`, split out for the same reason.
+mod identity;
 
 
 /// A requested Vulkan device on a machine with no usable adapter.
@@ -65,8 +70,8 @@ impl NoAdapter {
     /// The remedy for the JSON `hint`, carried on the error so the CLI does not
     /// mine the message for it.
     pub fn hint(&self) -> &'static str {
-        "pass --infer-runtime ort (the judge's own default when no adapter is found), \
-         or set EGR_BURN_DEVICE=flex to run burn on the CPU"
+        "pass --infer-runtime ort (the default when no adapter is found), or install a \
+         working Vulkan ICD; burn has no CPU device by design (ORT owns the CPU seat)"
     }
 }
 
@@ -181,6 +186,18 @@ impl RuntimeKind {
             }
         }
         Ok(RuntimeKind::Ort)
+    }
+
+    /// The runtime a NEW index is built with — the EMBEDDER seat's default.
+    ///
+    /// A different answer from [`Self::resolved_judge`], and deliberately so:
+    /// the judge's artifact is one process's compute, while the embedder's is
+    /// `vectors.bin`, shared history. This only decides a FRESH index; opening
+    /// one reads `meta.runtime` and treats it as the authority
+    /// (`crate::commands::runtime`). Resolution and the probe live in
+    /// [`embedder_seat`] so `infer/mod.rs` stays under the 35 KB cap.
+    pub fn resolved_embedder() -> Result<Self> {
+        embedder_seat::resolve()
     }
 }
 
@@ -629,33 +646,11 @@ pub fn load_scorer(
     })
 }
 
-/// `(model_id, dim)` for the model this process would load, resolved WITHOUT
-/// loading anything — the daemon client needs it to name a socket and open a
-/// store (SPEC §7.0).
-///
-/// One reader for both the client and `egr serve`, so the two can never
-/// disagree about which model a socket belongs to. The resolution order is the
-/// registry's: an explicit `EGR_EMBEDDER` wins, otherwise auto-detection.
-pub(crate) fn identity() -> Result<(String, u32)> {
-    use crate::models::registry;
-    if let Some(name) = std::env::var("EGR_EMBEDDER").ok() {
-        // Embedder-scoped on purpose: a JUDGE entry has an identity too (it
-        // hashes real artifacts), and letting that name pick a socket would
-        // put a cross-encoder's id where an index's `model_id` belongs.
-        let spec = registry::embedder_by_cli_name(&name).ok_or_else(|| {
-            anyhow::anyhow!(
-                "EGR_EMBEDDER must be one of: {} (got '{name}')",
-                registry::embedder_cli_names()
-            )
-        })?;
-        return (spec.identity)(spec);
-    }
-    // Auto: the stub's identity never fails and needs no artifacts, so an
-    // unindexed box still gets an answer instead of an error.
-    let runtime = RuntimeKind::resolved()?;
-    let spec = crate::models::registry::pick(runtime);
-    (spec.identity)(spec)
-}
+/// `(model_id, dim)` without loading a model, and the runtime-aware form the
+/// command layer uses. Bodies live in `infer/identity.rs` (35 KB split).
+pub(crate) use identity::identity_with;
+#[cfg(test)]
+pub(crate) use identity::identity;
 
 #[cfg(test)]
 mod tests {

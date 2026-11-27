@@ -33,8 +33,10 @@ pub(crate) fn cmd_index_dry(
     let st = store::Store::open_existing(root)?;
     // Identity without loading the model — the same call `serve` makes before it
     // binds. A dry run that loaded a 250 MB embedder to count chunks would be a
-    // dry run nobody runs on a cold box.
-    let (model_id, dim) = crate::remote::identity()?;
+    // dry run nobody runs on a cold box. The runtime here only decides which
+    // model READINESS is checked against; counts are runtime-independent, and a
+    // dry run deliberately does not probe for a GPU (no subprocess).
+    let (model_id, dim) = crate::remote::identity(crate::infer::RuntimeKind::resolved()?)?;
     let kind = ceremony::Kind::from_model_id(&model_id);
     let digest = ceremony::document_digest(kind);
     // §9.8, same refusal as the real run: reporting success for a chunk cap

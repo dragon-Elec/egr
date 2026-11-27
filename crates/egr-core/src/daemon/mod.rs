@@ -234,7 +234,7 @@ fn run_foreground(idle_s: u64, socket: Option<&Path>, quiet: bool, no_warm: bool
     // `socket::resolve`). Identity is resolved for the STARTUP model only —
     // what used to be "the" model is now merely the first one this daemon
     // loads, and only when a caller asks for it.
-    let (model_id, dim) = crate::remote::identity()
+    let (model_id, dim) = crate::remote::identity(crate::infer::RuntimeKind::resolved()?)
         .context("resolve model identity before binding (artifact missing?)")?;
     let path = socket::resolve(socket)?;
 

@@ -112,6 +112,12 @@ pub fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
         return Ok(());
     };
     let (model, dim) = st.stored_backend()?;
+    // The runtime that produced these vectors. `None` is a pre-recording index;
+    // it is reported as `ort` (the compatibility default, see
+    // `commands/runtime.rs`) WITH the `runtime_recorded` flag, so a consumer
+    // can tell an assertion from an assumption.
+    let runtime = st.stored_runtime()?;
+    let runtime_name = runtime.map(|r| r.as_str()).unwrap_or("ort");
     let total = st.count()?;
     let paths: Vec<(String, i64)> = {
         let mut stmt = st
@@ -153,10 +159,12 @@ pub fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
             None => String::new(),
         };
         println!(
-            "{{\"root\":{},\"indexed\":true,\"model\":{},\"dim\":{},\"chunks\":{},\"paths\":{},\"vectors\":{},\"vectors_mismatch\":{},\"daemon\":{daemon}{}}}",
+            "{{\"root\":{},\"indexed\":true,\"model\":{},\"dim\":{},\"runtime\":{},\"runtime_recorded\":{},\"chunks\":{},\"paths\":{},\"vectors\":{},\"vectors_mismatch\":{},\"daemon\":{daemon}{}}}",
             json_str(&root.display().to_string()),
             json_str(&model),
             dim,
+            json_str(runtime_name),
+            runtime.is_some(),
             total,
             paths.len(),
             json_str(verdict),
@@ -170,6 +178,14 @@ pub fn cmd_status(root: &Path, json: bool, check: bool) -> Result<()> {
     }
     println!("root: {}", root.display());
     println!("model: {model} (dim {dim})");
+    println!(
+        "runtime: {runtime_name}{}",
+        if runtime.is_some() {
+            String::new()
+        } else {
+            " (not recorded — index predates runtime recording, treated as ort)".to_string()
+        }
+    );
     println!("chunks: {total} across {} paths", paths.len());
     match verdict {
         "consistent" => {

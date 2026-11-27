@@ -67,7 +67,14 @@ pub fn cmd_index(
     // `Embedder` trait either way, so cache keys (blake3 of the exact text) and
     // therefore the rebuild are identical on both paths — only `timings_ms`
     // differs, with `embedder_load` = 0 when a daemon did the inference.
-    let mut emb = backend::select(None)?;
+    //
+    // The RUNTIME is resolved before the backend, and not from the environment
+    // here: an existing index's `meta.runtime` is the authority (a fresh root
+    // resolves through `resolved_embedder`). Passing it down is what keeps the
+    // daemon request and the in-process load on the same population as the
+    // vectors already in this file — see `commands/runtime.rs`.
+    let runtime = super::runtime::for_index(root, force)?;
+    let mut emb = backend::select(None, runtime)?;
     embedder_load_ms = emb.load_ms();
     let via_daemon = emb.via_daemon();
     let load = emb.load();
@@ -123,6 +130,24 @@ pub fn cmd_index(
         }
     };
     store_open_ms = t.elapsed().as_millis() as u64;
+    // Record the runtime BEFORE any vector is written. A crash between the
+    // rebuild and the meta write would otherwise leave a burn-written index
+    // with no `runtime` row, and rule 3 (commands/runtime.rs) reads a missing
+    // row as ort — the exact silent mix this marker exists to prevent. A
+    // recorded value here is either the one this run resolved or, on a plain
+    // increment, the one the index already had; asserting that is one SELECT
+    // and turns a race with another process into a refusal instead of a
+    // rewrite.
+    if let Some(recorded) = st.stored_runtime()? {
+        if recorded != runtime {
+            return Err(super::runtime::RuntimeMismatch {
+                recorded: Some(recorded),
+                requested: runtime,
+            }
+            .into());
+        }
+    }
+    st.set_meta("runtime", runtime.as_str())?;
     let t_loop = std::time::Instant::now();
     // Phase 1 progress: walking + chunking + storing. Separately reported from
     // phase 2 (embedding) because they fail differently and take different

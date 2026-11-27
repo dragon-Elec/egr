@@ -268,8 +268,13 @@ fn the_daemon_serves_static_vectors_and_lists_the_resident() {
     let (model_id, dim) = (spec.identity)(spec).expect("potion identity");
     assert_eq!(dim, POTION_DIM);
 
-    let mut remote = crate::remote::RemoteEmbedder::connect(&socket, &model_id, dim)
-        .expect("attach to the potion resident");
+    let mut remote = crate::remote::RemoteEmbedder::connect(
+        &socket,
+        &model_id,
+        dim,
+        crate::infer::RuntimeKind::Ort,
+    )
+    .expect("attach to the potion resident");
 
     let texts = gate_texts();
     let got = remote.embed_batch(&texts).expect("embed over the socket");

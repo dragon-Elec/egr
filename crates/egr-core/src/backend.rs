@@ -208,7 +208,7 @@ impl Embedder for Backend {
                     // index pays one load, not one per page, and cannot loop.
                     Err(e) if remote::is_timeout(&e) => {
                         let t = std::time::Instant::now();
-                        let mut b = build_local()?;
+                        let mut b = build_local(emb.runtime())?;
                         let out = b.embed_batch(texts)?;
                         // The load is named in the same line that names the
                         // reason: `embedder_load` was captured before this
@@ -241,7 +241,7 @@ impl Embedder for Backend {
                     // the next pages too.
                     Err(e) if remote::is_busy(&e) => {
                         let t = std::time::Instant::now();
-                        let mut b = build_local()?;
+                        let mut b = build_local(emb.runtime())?;
                         let out = b.embed_batch(texts)?;
                         eprintln!(
                             "daemon busy, running in-process for the rest of this \
@@ -290,17 +290,22 @@ pub fn socket_override(flag: Option<&std::path::Path>) -> Option<std::path::Path
     }
 }
 
-/// Pick the backend for this invocation. Never fails: an unreachable daemon is
-/// a logged fallback, not an error, because the daemon is an optimization and
+/// Pick the backend for this invocation, on a runtime the caller ALREADY
+/// resolved (`commands::runtime` owns that decision: an existing index's
+/// recorded runtime is the authority). Never fails: an unreachable daemon is a
+/// logged fallback, not an error, because the daemon is an optimization and
 /// SPEC §7.0 forbids it from making the tool less reliable.
-pub(crate) fn select(flag_socket: Option<&std::path::Path>) -> Result<Backend> {
+pub(crate) fn select(
+    flag_socket: Option<&std::path::Path>,
+    runtime: crate::infer::RuntimeKind,
+) -> Result<Backend> {
     let socket = socket_override(flag_socket);
     if remote::disabled() {
         // Explicit request: no note (the caller asked for this),
         // in-process exactly as before the daemon existed.
-        return build_local();
+        return build_local(runtime);
     }
-    match remote::connect_or_spawn(socket.as_deref()) {
+    match remote::connect_or_spawn(socket.as_deref(), runtime) {
         Ok(emb) => {
             embedder::status_line(&format!(
                 "embedder: {} (daemon {})",
@@ -328,14 +333,14 @@ pub(crate) fn select(flag_socket: Option<&std::path::Path>) -> Result<Backend> {
             } else {
                 eprintln!("daemon unavailable, running in-process: {e:#}");
             }
-            build_local()
+            build_local(runtime)
         }
     }
 }
 
-fn build_local() -> Result<Backend> {
+fn build_local(runtime: crate::infer::RuntimeKind) -> Result<Backend> {
     let t = std::time::Instant::now();
-    let (emb, load) = embedder::build_embedder()?;
+    let (emb, load) = embedder::build_embedder_with(runtime)?;
     Ok(Backend::Local {
         emb,
         load,
@@ -354,6 +359,7 @@ mod tests {
     use super::*;
     use crate::daemon::server::{self, Bound};
     use crate::embedder::STUB_DIM;
+    use crate::infer::RuntimeKind;
     use std::path::PathBuf;
     use std::time::Duration;
     fn tmp(tag: &str) -> PathBuf {
@@ -406,7 +412,7 @@ mod tests {
         let socket = dir.join("i.sock");
         let handle = stub_daemon(socket.clone());
 
-        let mut remote = select(Some(&socket)).expect("select remote");
+        let mut remote = select(Some(&socket), RuntimeKind::Ort).expect("select remote");
         assert!(remote.via_daemon(), "a listening daemon must be used");
         assert_eq!(remote.load_ms(), 0, "no model loaded in this process");
         assert_eq!(remote.load(), LoadTimings::default());
@@ -418,7 +424,7 @@ mod tests {
         let got = remote.embed_batch(&texts).unwrap();
 
         // The in-process arm, built directly so no daemon can be consulted.
-        let mut local = build_local().expect("build local");
+        let mut local = build_local(RuntimeKind::Ort).expect("build local");
         assert!(!local.via_daemon());
         let want = local.embed_batch(&texts).unwrap();
         assert_eq!(got, want, "vectors must be identical across the two paths");
@@ -445,7 +451,7 @@ mod tests {
         let dir = tmp("nodaemon");
         let socket = dir.join("n.sock");
         let handle = stub_daemon(socket.clone());
-        let b = select(Some(&socket)).unwrap();
+        let b = select(Some(&socket), RuntimeKind::Ort).unwrap();
         assert!(!b.via_daemon(), "EGR_NO_DAEMON must win over a live daemon");
         assert_eq!(b.daemon_ms(), 0);
         unsafe { std::env::remove_var("EGR_NO_DAEMON") };
@@ -479,7 +485,7 @@ mod tests {
         let blocked = dir.join("blocked");
         std::fs::write(&blocked, b"not a directory").unwrap();
         let nowhere = blocked.join("x.sock");
-        let mut b = select(Some(&nowhere)).unwrap();
+        let mut b = select(Some(&nowhere), RuntimeKind::Ort).unwrap();
         assert!(!b.via_daemon(), "an unreachable daemon must fall back");
         assert_eq!(b.daemon_ms(), 0);
         let v = b.embed_batch(&["hello".to_string()]).unwrap();
@@ -560,7 +566,7 @@ mod tests {
                 }
             }
         });
-        let mut b = select(Some(&socket)).unwrap();
+        let mut b = select(Some(&socket), RuntimeKind::Ort).unwrap();
         assert!(b.via_daemon());
         let v = b
             .embed_batch(&["hello".to_string(), "world".to_string()])

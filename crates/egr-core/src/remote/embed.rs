@@ -75,6 +75,11 @@ pub(crate) struct RemoteEmbedder {
     pub(super) socket: PathBuf,
     pub(super) model_id: String,
     pub(super) dim: u32,
+    /// The runtime this client resolved for the index it is serving. Sent on
+    /// every `Embed` and used for the attach check, because the daemon's
+    /// residency key is `(model_id, runtime)`: a burn client must never land on
+    /// an ort resident.
+    pub(super) runtime: crate::infer::RuntimeKind,
     pub(super) ceremony: Ceremony,
     /// Milliseconds spent inside socket round trips. Reported as
     /// `timings_ms.daemon` (SPEC §7.2) — the number that says the work left
@@ -119,7 +124,12 @@ impl RemoteEmbedder {
     /// A daemon that predates the `servable` field reports none, and the old
     /// equality rule applies — that is an OLD daemon, whose one model really is
     /// all it can serve, so the strict answer is the true one.
-    pub(crate) fn connect(socket: &Path, model_id: &str, dim: u32) -> Result<Self> {
+    pub(crate) fn connect(
+        socket: &Path,
+        model_id: &str,
+        dim: u32,
+        runtime: crate::infer::RuntimeKind,
+    ) -> Result<Self> {
         let mut stream = std::os::unix::net::UnixStream::connect(socket)
             .with_context(|| format!("connect {}", socket.display()))?;
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
@@ -158,7 +168,7 @@ impl RemoteEmbedder {
                     // resolved burn must not accept an ort-only entry: the
                     // daemon would have to open a second resident and this check
                     // exists to accept the model, not to promise the engine.
-                    let runtime = crate::infer::active_runtime_name();
+                    let runtime = runtime.as_str();
                     let row = servable
                         .iter()
                         .find(|s| s.model_id == model_id && s.runtime == runtime);
@@ -205,6 +215,7 @@ impl RemoteEmbedder {
             socket: socket.to_path_buf(),
             model_id: model_id.to_string(),
             dim,
+            runtime,
             ceremony: Ceremony::from_env(kind_of(model_id)),
             socket_ms: AtomicU64::new(0),
             sent: AtomicU64::new(0),
@@ -225,6 +236,13 @@ impl RemoteEmbedder {
 
     pub(crate) fn socket_path(&self) -> &Path {
         &self.socket
+    }
+
+    /// The runtime this client resolved for the index it serves. The in-process
+    /// fallback inside [`crate::backend`] MUST build with this one, or a page
+    /// that missed the daemon's deadline would land in the other vector space.
+    pub(crate) fn runtime(&self) -> crate::infer::RuntimeKind {
+        self.runtime
     }
 
     fn round_trip(&self, req: &Request, timeout: Duration) -> Result<Response> {
@@ -312,9 +330,11 @@ impl Embedder for RemoteEmbedder {
                 kind,
                 model_id: Some(self.model_id.clone()),
                 // The daemon keys residency on (model_id, runtime), so a burn
-                // client must not land on an ort resident. Resolve HERE, where
-                // the caller's `--infer-runtime` already lives.
-                runtime: Some(crate::infer::active_runtime_name().to_string()),
+                // client must not land on an ort resident. This is the runtime
+                // the INDEX resolved, not a re-read of the environment: an
+                // existing index's recorded runtime is the authority even when
+                // the env says otherwise (which the command layer refuses first).
+                runtime: Some(self.runtime.as_str().to_string()),
             },
             timeout,
         )? {

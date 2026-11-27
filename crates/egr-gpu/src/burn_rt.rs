@@ -173,9 +173,23 @@ impl LoadedModel for BurnModel {
             .unwrap_or(1)
             .max(1);
 
+        // The f32 readback is this port's HOST peak: `hidden` is
+        // [batch, max_len, HIDDEN] f32. Measured failure: a padded batch asked
+        // for 2,362,318,848 bytes and `into_data()` aborted the daemon process,
+        // killing every resident model. Refuse the shape BEFORE any allocation
+        // (`output_bytes` is pure arithmetic), and read back with
+        // `try_into_vec_as` so a device-side failure is an Err as well.
+        output_bytes(batch, max_len)?;
+
         // §2.5: the pooling index is THE silent-corruption risk in batched
         // inference. `len-1` is the last REAL token; `max_len-1` is a padding
         // position for every short row here.
+        //
+        // Stage clocks are opt-in (`EGR_BURN_STAGES=1`, used by
+        // `f2llm-bench stages`): a host-side breakdown of one page, because the
+        // card's own busy time is only part of what a 4-row batch costs.
+        let stages = std::env::var_os("EGR_BURN_STAGES").is_some();
+        let t_build = std::time::Instant::now();
         let mut ids = vec![0i64; batch * max_len];
         // `true` = real token. forward() turns this into the additive mask.
         let mut real: Vec<Vec<bool>> = vec![vec![false; max_len]; batch];
@@ -204,7 +218,9 @@ impl LoadedModel for BurnModel {
              if a real workload needs it.",
             self.model.max_seq
         );
+        let build_ms = t_build.elapsed().as_secs_f64() * 1000.0;
 
+        let t_upload = std::time::Instant::now();
         let ids_t: Tensor<2, Int> =
             Tensor::from_data(TensorData::new(ids, [batch, max_len]), &self.device);
         let mask_t: Tensor<2, Bool> = Tensor::from_data(
@@ -214,13 +230,19 @@ impl LoadedModel for BurnModel {
             ),
             &self.device,
         );
+        let upload_ms = t_upload.elapsed().as_secs_f64() * 1000.0;
 
+        let t_forward = std::time::Instant::now();
         let hidden = self.model.forward(ids_t, mask_t)?;
-        let vals: Vec<f32> = hidden
-            .into_data()
-            .try_to_vec::<f32>()
-            .map_err(|e| anyhow::anyhow!("decode burn output: {e}"))?;
+        let forward_ms = t_forward.elapsed().as_secs_f64() * 1000.0;
 
+        let t_read = std::time::Instant::now();
+        let vals: Vec<f32> = hidden
+            .try_into_vec_as::<f32>()
+            .map_err(|e| anyhow::anyhow!("decode burn output: {e}"))?;
+        let readback_ms = t_read.elapsed().as_secs_f64() * 1000.0;
+
+        let t_pool = std::time::Instant::now();
         let mut out = Vec::with_capacity(batch);
         let mut nonfinite = 0usize;
         for (row, last) in pool_idx {
@@ -237,6 +259,24 @@ impl LoadedModel for BurnModel {
             "{nonfinite} embedding(s) came back non-finite from the burn runtime — refusing to \
              write NaN into the index (SPEC §2.5). Report the chunk that triggered it."
         );
+        let pool_ms = t_pool.elapsed().as_secs_f64() * 1000.0;
+        if stages {
+            let total = build_ms + upload_ms + forward_ms + readback_ms + pool_ms;
+            // `gpu_share` is forward/total: what the card was actually busy
+            // for. On a 31M-parameter model at 4 rows it is a few percent — the
+            // rest is host-side staging, which is the observation this exists
+            // to name.
+            eprintln!(
+                "[burn-stages] batch={batch} max_len={max_len} build={build_ms:.2} \
+                 upload={upload_ms:.2} forward={forward_ms:.2} readback={readback_ms:.2} \
+                 pool={pool_ms:.2} total={total:.2} gpu_share={:.1}%",
+                if total > 0.0 {
+                    forward_ms / total * 100.0
+                } else {
+                    0.0
+                }
+            );
+        }
         Ok(BatchOutput { vectors: out })
     }
 }
@@ -592,163 +632,39 @@ fn expect1(name: &str, t: &Tensor<1>, want: [usize; 1]) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::infer::numerics;
+/// Largest f32 readback this port will allocate on the HOST.
+///
+/// 1 GiB is not a device limit: a forward whose output does not fit here is
+/// already a shape bug (the attention-unit budget caps `batch x max_len²`), and
+/// the measured failure was a 2.36 GB readback aborting the WHOLE daemon. The
+/// cap turns that into a per-request Err, which the daemon survives.
+const MAX_OUTPUT_BYTES: usize = 1 << 30;
 
-    /// Dispatch must be decided by POOLING and must name BOTH known arms when it
-    /// refuses. This runs without any artifact on disk: the unknown-pooling arm
-    /// is reached before a path is opened, so the test proves the message
-    /// without needing a 542 MB model.
-    #[test]
-    fn unknown_pooling_names_both_supported_arms() {
-        let req = LoadRequest {
-            weights: std::path::Path::new("/nonexistent/model.safetensors"),
-            model_name: "some-model",
-            dim: 8,
-            pooling: Pooling::Hash,
-            graph: crate::infer::GraphInputs {
-                position_ids: false,
-                zero_multimodal: false,
-            },
-            output: "sentence_embedding",
-        };
-        let err = BurnRuntime
-            .load(&req)
-            .err()
-            .expect("hash pooling has no burn arm");
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("LastToken") && msg.contains("Mean"),
-            "the refusal must name both known arms: {msg}"
-        );
-        assert!(
-            msg.contains("some-model"),
-            "the refusal must name the model that asked: {msg}"
-        );
-    }
-
-    /// `EGR_BURN_DEVICE` must parse both documented spellings and refuse junk —
-    /// a typo that fell back to flex would report CPU numbers as GPU numbers.
-    #[test]
-    fn burn_device_parser_is_explicit() {
-        assert_eq!(BurnDevice::parse("flex"), Some(BurnDevice::Flex));
-        assert_eq!(BurnDevice::parse(" CPU "), Some(BurnDevice::Flex));
-        assert_eq!(BurnDevice::parse("vulkan"), Some(BurnDevice::Vulkan));
-        assert_eq!(BurnDevice::parse("vulcan"), None);
-        assert_eq!(BurnDevice::parse(""), None);
-        // Asking for vulkan on a machine with no adapter must be a loud error
-        // naming the adapter, not a silent flex fallback. Gated off because on
-        // a box that HAS an adapter this would create a Vulkan device, and
-        // burn's init panics where there is none.
-        if !true {
-            let err = BurnDevice::Vulkan
-                .device()
-                .err()
-                .expect("a build with no adapter must refuse vulkan");
-            assert!(
-                format!("{err:#}").contains("Vulkan adapter"),
-                "the refusal must name the missing adapter: {err:#}"
-            );
-        }
-    }
-
-    /// ADR-001 §8 gate 1, as a test: the burn forward against the f32 reference
-    /// vectors generated by `bench/f2llm-burn/qwen3_ref.py` from the same
-    /// safetensors and the SAME token ids, so the two sides share no tokenizer
-    /// or wiring.
-    ///
-    /// Deliberately NOT `vs-ort`: measured 2026-11-17 the int8 ONNX export sits
-    /// 0.937-0.972 from f32 on this corpus, so a 0.999 tolerance against ort
-    /// would demand that a correct f32 port reproduce quantization error. The
-    /// ort comparison is reported by `egr --check-burn vs-ort`, which is
-    /// informational for exactly that reason.
-    ///
-    /// `#[ignore]` because it needs the 160 MB safetensors; it is the gate a
-    /// burn change must be run against by hand or in CI with the artifact
-    /// present.
-    #[test]
-    #[ignore = "requires models/f2llm80/model.safetensors (160 MB)"]
-    fn burn_matches_the_f32_reference() {
-        let spec = crate::models::registry::by_cli_name("f2llm").expect("f2llm");
-        let golden_path = egr_core::repo_root()
-            .join("bench/f2llm-burn/f2llm-f32-ref.json");
-        let raw = std::fs::read_to_string(&golden_path)
-            .unwrap_or_else(|e| panic!("read {}: {e}", golden_path.display()));
-        let doc = crate::proto::parse(&raw).expect("parse golden reference");
-        let arr = |k: &str| -> Vec<crate::proto::Value> {
-            doc.as_obj()
-                .and_then(|o| o.iter().find(|(n, _)| n == k).map(|(_, v)| v))
-                .and_then(|v| v.as_arr())
-                .unwrap_or_else(|| panic!("golden reference has no array `{k}`"))
-                .to_vec()
-        };
-        let golden = arr("ref");
-        let ids = arr("ids");
-        assert_eq!(golden.len(), ids.len());
-        assert!(golden.len() >= 20, "the gate wants at least 20 texts");
-
-        let rt = BurnRuntime;
-        let weights = spec
-            .weights_for(&spec.dir(), RuntimeKind::Burn)
-            .expect("burn weights for f2llm");
-        let mut model = rt
-            .load(&LoadRequest {
-                weights: &weights,
-                model_name: spec.name,
-                dim: spec.dim,
-                pooling: spec.pooling,
-                graph: spec.graph,
-                output: "last_hidden_state",
-            })
-            .expect("load f2llm through burn");
-
-        let mut worst = (0usize, f32::INFINITY);
-        for (i, cell) in golden.iter().enumerate() {
-            let want: Vec<f32> = cell
-                .as_arr()
-                .expect("golden row")
-                .iter()
-                .map(|v| v.as_f64().expect("number") as f32)
-                .collect();
-            let row_ids: Vec<u32> = ids[i]
-                .as_arr()
-                .expect("id row")
-                .iter()
-                .map(|v| v.as_f64().expect("id") as u32)
-                .collect();
-            // One forward per text: the reference is per-text, and a batch would
-            // add padding the reference does not model.
-            let n = row_ids.len();
-            let enc = tokenizers::Encoding::new(
-                row_ids,
-                vec![0; n],
-                Vec::new(),
-                Vec::new(),
-                vec![(0, 0); n],
-                Vec::new(),
-                vec![1; n],
-                Vec::new(),
-                Default::default(),
-            );
-            let out = model.embed(&[enc]).expect("forward");
-            let c = numerics::cosine(&want, &out.vectors[0]).expect("comparable");
-            if c < worst.1 {
-                worst = (i, c);
-            }
-        }
-        assert!(
-            worst.1 >= numerics::GATE_MIN_COSINE,
-            "burn vs f32 reference: min cosine {:.7} at text {} < gate {:.4}",
-            worst.1,
-            worst.0,
-            numerics::GATE_MIN_COSINE
-        );
-        eprintln!(
-            "burn vs f32: min cosine {:.7} over {} texts",
-            worst.1,
-            golden.len()
-        );
-    }
+/// Host-side readback bytes for a `[batch, max_len, HIDDEN]` f32 output.
+///
+/// Pure arithmetic, so it runs before any allocation. Overflow is an Err, never
+/// a wrap: `batch * max_len * HIDDEN * 4` with a hostile shape would otherwise
+/// pass a saturating check and allocate something small (or nothing).
+fn output_bytes(batch: usize, max_len: usize) -> Result<usize> {
+    let bytes = batch
+        .checked_mul(max_len)
+        .and_then(|n| n.checked_mul(HIDDEN))
+        .and_then(|n| n.checked_mul(std::mem::size_of::<f32>()))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "burn output shape {batch}x{max_len}x{HIDDEN} overflows usize — refusing"
+            )
+        })?;
+    anyhow::ensure!(
+        bytes <= MAX_OUTPUT_BYTES,
+        "refusing a burn forward whose f32 readback is {bytes} bytes \
+         ({batch}x{max_len}x{HIDDEN}) — cap is {MAX_OUTPUT_BYTES}. A padded batch with one \
+         long row is the usual cause (cap `batch x seq²` before the forward); lower \
+         EGR_ATTENTION_UNITS or the chunk cap."
+    );
+    Ok(bytes)
 }
+
+
+#[cfg(test)]
+mod tests;

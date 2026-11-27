@@ -25,6 +25,7 @@ pub(crate) mod fs;
 mod index;
 mod index_dry;
 mod quick;
+mod runtime;
 mod search;
 mod status;
 mod verify;
@@ -156,6 +157,13 @@ pub fn hint_from_chain(e: &anyhow::Error) -> Option<String> {
     {
         return Some(na.hint().to_string());
     }
+    // A runtime/index disagreement knows both names and both fixes, so the
+    // generic "rebuild with the current model" hint below would be wrong.
+    if let Some(mm) = e.chain().find_map(|c| {
+        c.downcast_ref::<crate::commands::runtime::RuntimeMismatch>()
+    }) {
+        return Some(mm.hint());
+    }
     // The daemon's permanent refusals already carry their remedy out of band;
     // `is_daemon_loss` also refuses to classify them transient.
     crate::daemon::residents::permanent_hint(e).map(str::to_string).or_else(|| {
@@ -174,8 +182,8 @@ pub fn default_hint(message: &str) -> String {
     } else if m.contains("no usable vulkan adapter") {
         // A missing adapter is an environment fact, and `--no-daemon` — the
         // hint this class used to get — leads into the exit-101 panic.
-        "pass --infer-runtime ort (or EGR_BURN_DEVICE=flex), or install a working \
-         Vulkan ICD"
+        "pass --infer-runtime ort, or install a working Vulkan ICD (burn has no \
+         CPU device: ORT owns the CPU seat)"
             .into()
     } else if m.contains("the daemon exited while scoring") {
         // The daemon DIED; `retry; --no-daemon` is the wrong advice (T4 §2.1:

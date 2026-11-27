@@ -192,7 +192,13 @@ pub fn cmd_search(
         // so chunking, cache keys, fusion and ranking are one code path.
         // On the remote path `embedder_load` is 0 because the load happened
         // in another process, and `daemon` carries the socket cost.
-        let built = backend::select(None)?;
+        //
+        // The runtime comes from the INDEX, not the environment alone: a query
+        // vector must live in the same space as the rows it is scored against,
+        // so an explicit pin that contradicts the recorded runtime refuses here
+        // (`RuntimeMismatch`, naming both and both fixes).
+        let runtime = super::runtime::existing(root)?;
+        let built = backend::select(None, runtime)?;
         // `load_ms()` is the constructor's own measurement (0 when remote).
         // `daemon` is filled in AFTER the embedding work, because the socket
         // round-trip counter keeps accumulating — see `Backend::daemon_ms`.

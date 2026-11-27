@@ -45,14 +45,15 @@ pub struct GlobalFlags {
     #[arg(long, global = true, value_name = "NAME")]
     pub embedder: Option<String>,
 
-    /// Which inference runtime executes the forward: ort | burn (default: ort).
-    /// The burn arm lives in the `egr-gpu` binary, which `egr` execs; there is
-    /// no build flag on the front end. Asking for burn with no usable Vulkan
-    /// adapter is a loud error naming the adapter, never a silent flex fallback
-    /// unless `EGR_BURN_DEVICE=flex` asked for the CPU arm. The runtime is NOT
-    /// part of the index's model identity: same weights and ceremony ⇒ same
-    /// `model_id`, so switching runtimes never forces a re-index (the ADR-001
-    /// §8 gates cover the numerics).
+    /// Which inference runtime executes the forward: ort | burn (default: the
+    /// index's recorded runtime; a fresh index prefers burn when this box can
+    /// run it). The burn arm lives in the `egr-gpu` binary, which `egr` execs;
+    /// there is no build flag on the front end. Asking for burn with no usable
+    /// Vulkan adapter is a loud error naming the adapter — burn has no CPU
+    /// device, ORT owns that seat. The runtime is NOT part of the index's model
+    /// identity: same weights and ceremony ⇒ same `model_id`. It IS recorded in
+    /// the index (`meta.runtime`), and a contradicting pin is refused rather
+    /// than mixed (ADR-001 §8 covers the numerics).
     #[arg(long, global = true, value_name = "RT")]
     pub infer_runtime: Option<String>,
 

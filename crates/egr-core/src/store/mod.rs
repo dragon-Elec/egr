@@ -117,6 +117,38 @@ impl Store {
         Ok((read("model")?, read("dim")?))
     }
 
+    /// The runtime the vectors in this index were produced by, or `None` for an
+    /// index built before `meta.runtime` existed.
+    ///
+    /// `None` is not "unknown runtime": every pre-recording index was written
+    /// by ort in practice (the default), so callers treat it as
+    /// [`crate::infer::RuntimeKind::Ort`] — see `commands/runtime.rs` for why
+    /// that is the compatibility choice and what residual it leaves.
+    ///
+    /// An unparseable value is a hard error, never a default: a metafile that
+    /// says `runtme=burn` is a corrupt index, and guessing ort would serve a
+    /// query vector from the wrong population.
+    pub fn stored_runtime(&self) -> Result<Option<crate::infer::RuntimeKind>> {
+        let Some(v) = self.get_meta("runtime")? else {
+            return Ok(None);
+        };
+        match crate::infer::RuntimeKind::parse_public(&v) {
+            Some(k) => Ok(Some(k)),
+            None => bail!(
+                "index meta records runtime {v:?}, which is not `ort` or `burn` \
+                 (corrupt index?) — rebuild it with `egr index --force`"
+            ),
+        }
+    }
+
+    /// The runtime an open must use: the recorded one, else `ort` for a
+    /// pre-recording index.
+    pub fn effective_runtime(&self) -> Result<crate::infer::RuntimeKind> {
+        Ok(self
+            .stored_runtime()?
+            .unwrap_or(crate::infer::RuntimeKind::Ort))
+    }
+
     /// Write one `meta` row (upsert, DB is already in a transaction-less
     /// statement here so an error propagates to the caller's `?`). Used by
     /// `index` for ceremony-side provenance — currently `query_task`, which

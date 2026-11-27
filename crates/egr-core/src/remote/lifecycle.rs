@@ -54,8 +54,8 @@ pub(crate) const SPAWN_IDLE_S: u64 = 300;
 /// socket. Everything the old body did by hand (artifact probes, the gemma
 /// two-hash identity, the MRL dim override) now lives on the registry entry's
 /// `identity` fn.
-pub(crate) fn identity() -> Result<(String, u32)> {
-    crate::infer::identity()
+pub(crate) fn identity(runtime: crate::infer::RuntimeKind) -> Result<(String, u32)> {
+    crate::infer::identity_with(runtime)
 }
 
 // ---------------------------------------------------------------------------
@@ -70,14 +70,17 @@ pub(crate) fn disabled() -> bool {
 /// Resolve the socket for the resolved backend, then connect — spawning a
 /// daemon if nothing answers. `Err` carries the reason; the caller logs it and
 /// runs in-process.
-pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteEmbedder> {
-    let (model_id, dim) = identity().context("resolve model identity")?;
+pub(crate) fn connect_or_spawn(
+    explicit_socket: Option<&Path>,
+    runtime: crate::infer::RuntimeKind,
+) -> Result<RemoteEmbedder> {
+    let (model_id, dim) = identity(runtime).context("resolve model identity")?;
     // ONE socket for every model and both runtimes: the daemon is
     // multi-model now, so the path cannot be named after one of the things it
     // serves. `model_id` still rides in the protocol and is checked per
     // request (see `daemon::socket::resolve` for why the parameter is gone).
     let socket = crate::daemon::socket::resolve(explicit_socket)?;
-    match RemoteEmbedder::connect(&socket, &model_id, dim) {
+    match RemoteEmbedder::connect(&socket, &model_id, dim, runtime) {
         Ok(c) => return Ok(c),
         Err(e) => {
             // Log at debug-clarity level: this is the normal cold path.
@@ -89,7 +92,7 @@ pub(crate) fn connect_or_spawn(explicit_socket: Option<&Path>) -> Result<RemoteE
     // Not warmed: this is a client waiting on its own query (see the note in
     // `ensure_running`).
     spawn(&socket, SPAWN_IDLE_S, false)?;
-    RemoteEmbedder::connect(&socket, &model_id, dim)
+    RemoteEmbedder::connect(&socket, &model_id, dim, runtime)
         .with_context(|| format!("daemon at {} did not come up", socket.display()))
 }
 

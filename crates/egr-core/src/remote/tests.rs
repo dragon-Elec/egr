@@ -56,7 +56,13 @@ fn remote_embed_matches_in_process_stub() {
     });
 
     let mut client =
-        RemoteEmbedder::connect(&socket, &format!("stub-{STUB_DIM}"), STUB_DIM).unwrap();
+        RemoteEmbedder::connect(
+            &socket,
+            &format!("stub-{STUB_DIM}"),
+            STUB_DIM,
+            crate::infer::RuntimeKind::Ort,
+        )
+        .unwrap();
     assert_eq!(client.dim(), STUB_DIM);
     assert_eq!(client.model_id(), format!("stub-{STUB_DIM}"));
     let texts: Vec<String> = vec!["alpha".into(), "beta gamma".into(), "héllo→漢字".into()];
@@ -75,7 +81,12 @@ fn remote_embed_matches_in_process_stub() {
 
     // A model this daemon cannot serve is still refused, by name: attaching is
     // for models the daemon advertises, not for any id at all.
-    let err = match RemoteEmbedder::connect(&socket, "stub-999", 999) {
+    let err = match RemoteEmbedder::connect(
+        &socket,
+        "stub-999",
+        999,
+        crate::infer::RuntimeKind::Ort,
+    ) {
         Ok(_) => panic!("a model the daemon does not serve must be refused"),
         Err(e) => e,
     };
@@ -121,7 +132,13 @@ fn remote_batch_preserves_order() {
         )
     });
     let mut client =
-        RemoteEmbedder::connect(&socket, &format!("stub-{STUB_DIM}"), STUB_DIM).unwrap();
+        RemoteEmbedder::connect(
+            &socket,
+            &format!("stub-{STUB_DIM}"),
+            STUB_DIM,
+            crate::infer::RuntimeKind::Ort,
+        )
+        .unwrap();
     let texts: Vec<String> = (0..crate::store::VecBatch::MAX)
         .map(|i| format!("text {i}"))
         .collect();
@@ -247,7 +264,10 @@ fn identity_of_the_stub_is_fixed() {
     let _env = crate::testlock::env();
     // SAFETY: test-local.
     unsafe { std::env::set_var("EGR_EMBEDDER", "stub") };
-    assert_eq!(identity().unwrap(), (format!("stub-{STUB_DIM}"), STUB_DIM));
+    assert_eq!(
+        identity(crate::infer::RuntimeKind::Ort).unwrap(),
+        (format!("stub-{STUB_DIM}"), STUB_DIM)
+    );
     unsafe { std::env::remove_var("EGR_EMBEDDER") };
 }
 
@@ -258,6 +278,7 @@ fn query_and_document_kinds_are_distinguished() {
         socket: PathBuf::from("/nonexistent.sock"),
         model_id: "stub-256".into(),
         dim: STUB_DIM,
+        runtime: crate::infer::RuntimeKind::Ort,
         ceremony: Ceremony::from_env(Kind::Stub),
         socket_ms: AtomicU64::new(0),
         sent: AtomicU64::new(0),
@@ -274,6 +295,7 @@ fn query_and_document_kinds_are_distinguished() {
         socket: PathBuf::from("/nonexistent.sock"),
         model_id: "f2llm-80m-q8:aa:bb".into(),
         dim: crate::f2llm::F2LLM_DIM as u32,
+        runtime: crate::infer::RuntimeKind::Ort,
         ceremony: Ceremony::from_env(Kind::F2llm),
         socket_ms: AtomicU64::new(0),
         sent: AtomicU64::new(0),
@@ -634,8 +656,9 @@ fn a_non_default_model_attaches_to_a_multi_model_daemon() {
     });
 
     let stub = format!("stub-{STUB_DIM}");
-    let mut client = RemoteEmbedder::connect(&socket, &stub, STUB_DIM)
-        .expect("a model this daemon advertises must attach, even when it is not the default");
+    let mut client =
+        RemoteEmbedder::connect(&socket, &stub, STUB_DIM, crate::infer::RuntimeKind::Ort)
+            .expect("a model this daemon advertises must attach, even when it is not the default");
     assert_eq!(client.model_id(), stub);
     let texts: Vec<String> = vec!["alpha".into(), "beta".into()];
     assert_eq!(

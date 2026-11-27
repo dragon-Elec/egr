@@ -24,6 +24,12 @@ pub fn cmd_drop(root: &Path, path: Option<&str>, all: bool, json: bool) -> Resul
     let dim: u32 = dim
         .parse()
         .with_context(|| format!("corrupt index dim {dim:?}"))?;
+    // Read the marker on this path too, but do NOT gate on it: drop never
+    // embeds, and the EGR2 rowid-map rewrite is derived from the DB, so both
+    // arms are runtime-blind. What the read buys is validation — a corrupt
+    // `runtime` row is a refusal here as it is everywhere, and the value
+    // survives the rewrite because `meta` is never touched.
+    let _runtime = st.stored_runtime()?;
     if all {
         let n = st.drop_all()?;
         store::write_vectors(&st.vec_path, dim, &[], &[], &model)?;

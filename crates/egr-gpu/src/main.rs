@@ -38,6 +38,13 @@ struct GpuCli {
     #[arg(long, global = true)]
     oneshot: bool,
 
+    /// Print the Vulkan probe verdict and exit: 0 with a usable adapter, 1 with
+    /// the reason on stderr. The front end cannot probe in-process (it links no
+    /// wgpu), so `RuntimeKind::resolved_embedder` asks this binary whether a
+    /// FRESH index can be built on burn. Hidden: a mechanism, not a user knob.
+    #[arg(long, global = true, hide = true)]
+    probe_gpu: bool,
+
     // The same global flags `egr` has, because `egr serve` forwards its argv
     // here verbatim. One definition (`egr_core::flags`), not two.
     #[command(flatten)]
@@ -87,6 +94,15 @@ fn main() -> Result<()> {
     }
     // SAFETY: single-threaded, before any model or worker thread exists.
     unsafe { cli.flags.apply_process_env() };
+
+    // The probe mode, before config resolution: it answers one question about
+    // the machine and must not be perturbed by a project's `.egr.toml`.
+    if cli.probe_gpu {
+        return match egr_gpu::gpu::probe() {
+            Ok(()) => Ok(()),
+            Err(why) => Err(anyhow::anyhow!(why)),
+        };
+    }
 
     // SETTINGS BEFORE the mode branches: a `--oneshot` child must honour
     // `--max-tokens`/`--threads`/`--infer-runtime` too, or a caller that names

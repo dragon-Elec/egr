@@ -1,18 +1,17 @@
-//! Where a burn forward runs: `flex` (pure-Rust CPU) or `vulkan` (fused GPU).
+//! Where a burn forward runs: `vulkan` (fused GPU), and nothing else.
 //!
 //! Split out of `burn_rt.rs` at the 35 KB cap, at the natural seam: this module
 //! answers "which backend", `burn_rt` answers "which decoder". Nothing here knows
 //! about pooling or tensor layouts.
 //!
-//! **`vulkan` is the default in a build that has it** (2026-11-24, the day the
-//! GPU judge became the shipped judge): the judge is 4-5x faster warm and the
-//! daemon holds ~290 MB less system RSS there, so a flex default was a banner
-//! on a feature nobody would find. `flex` remains the arm for a machine with no
-//! Vulkan adapter and the explicit CPU/null-test arm. What is NOT allowed is
-//! either one silently standing in for the other: the device is chosen by the
-//! non-panicking probe in [`crate::gpu`], announced on stderr, and an
-//! explicit `EGR_BURN_DEVICE=vulkan` on a box with no adapter is a named error
-//! (constraint 6) rather than a CPU run labelled GPU.
+//! **The shipped runtime set is exactly two: `ort` (CPU) and `burn` (Vulkan).**
+//! burn's `flex` backend is its portable/wasm-oriented CPU arm; it was the old
+//! null arm for benches, and it is gone as a selectable device — ORT owns the
+//! CPU seat, so `--infer-runtime ort` is the one CPU story and a burn request
+//! never quietly becomes a second, slower one. What is NOT allowed is a silent
+//! device choice: the device is announced on stderr, and an explicit
+//! `EGR_BURN_DEVICE=vulkan` (or an explicit burn pin) on a box with no adapter
+//! is a named [`NoAdapter`] error (constraint 6), never a CPU run labelled GPU.
 //!
 //! A value that is ever swept starts as a knob (repo rule), so this reads
 //! `EGR_BURN_DEVICE`. Env-only for now; a `--burn-device` flag can come later
@@ -26,126 +25,72 @@ use burn::tensor::Device;
 // several frames from where it is raised, so both sides must name the same one.
 pub use egr_core::infer::NoAdapter;
 
-/// Where a burn forward runs.
-///
-/// `vulkan` is the default in this binary (it always links the Vulkan stack;
-/// the probe decides whether the machine can open an adapter); `flex` is the
-/// CPU arm. A value that is ever swept starts as a knob (repo rule), so this
-/// reads `EGR_BURN_DEVICE`. Env-only for now; a `--burn-device` flag can be
-/// added later without changing this parser (the flag tier would call
-/// [`Device::parse`] and set the env `Config::apply` already resolves).
+/// Where a burn forward runs. One variant on purpose: exhaustion, not a
+/// placeholder — adding a device back means a measurement that justifies it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BurnDevice {
-    Flex,
     Vulkan,
 }
 
 impl BurnDevice {
     pub(crate) fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "flex" | "cpu" => Some(BurnDevice::Flex),
             "vulkan" | "gpu" => Some(BurnDevice::Vulkan),
             _ => None,
         }
     }
 
     /// Resolve the device for this process. A junk value is a loud error, never
-    /// a silent fallback: `EGR_BURN_DEVICE=vulcan` quietly running on flex is
-    /// how somebody benches the CPU for an afternoon and calls it a GPU number.
-    ///
-    /// UNSET resolves to the GPU when this build has it and the machine can
-    /// open one — the shipped default since 2026-11-24. The fallback to flex on
-    /// a box with no adapter is NAMED here, because the alternative (a flex
-    /// run that looks like a `--infer-runtime burn` request satisfied) is the
-    /// exact mislabel `announce` exists to prevent.
+    /// a silent fallback: `EGR_BURN_DEVICE=vulcan` quietly running somewhere
+    /// else is how somebody benches the wrong engine for an afternoon.
     pub(crate) fn from_env() -> Result<Self> {
         match std::env::var("EGR_BURN_DEVICE") {
             Err(_) => Self::default_device(),
             Ok(v) => BurnDevice::parse(&v).ok_or_else(|| {
                 anyhow::anyhow!(
-                    "EGR_BURN_DEVICE={v:?} is not a burn device — use `flex` (pure-Rust CPU) or \
-                     `vulkan` (fused GPU; needs a usable Vulkan adapter)"
+                    "EGR_BURN_DEVICE={v:?} is not a burn device — the only arm is `vulkan` \
+                     (fused GPU; needs a usable Vulkan adapter). ORT owns the CPU seat: use \
+                     `--infer-runtime ort` for a CPU run."
                 )
             }),
         }
     }
 
-    /// The unset-env default: GPU when this build has the arm and an adapter
-    /// exists, else CPU.
+    /// The unset-env default: Vulkan when the machine can open an adapter,
+    /// otherwise a hard [`NoAdapter`].
     ///
-    /// Split decided 2026-11-24 (REPORT-T4 §3.1): an EXPLICIT burn pin gets a
-    /// hard [`NoAdapter`] error — a flex run labelled GPU is the mislabel
-    /// `announce` prevents. An unpinned caller falls back to flex and says so
-    /// on stderr (`--quiet` suppresses).
+    /// There is deliberately no CPU fallback. An unpinned caller resolves its
+    /// runtime BEFORE reaching here (`RuntimeKind::resolved_judge` /
+    /// `resolved_embedder` both probe), so a burn load arriving without an
+    /// adapter is either an explicit pin — which must be told, not downgraded —
+    /// or a machine whose driver broke between the probe and the load, which
+    /// must also be told. A flex run labelled `--infer-runtime burn` is exactly
+    /// the mislabel `announce` exists to prevent.
     fn default_device() -> Result<Self> {
-        if !true {
-            return Ok(BurnDevice::Flex);
-        }
         match crate::gpu::probe() {
             Ok(()) => Ok(BurnDevice::Vulkan),
-            Err(why) => {
-                if burn_runtime_is_pinned() {
-                    // Explicit: an environment fact the caller can act on.
-                    return Err(anyhow::Error::new(NoAdapter(why)));
-                }
-                crate::embedder::status_line(&format!(
-                    "[burn] no Vulkan adapter ({why}) — using the flex CPU backend. The judge \
-                     is 4-5x slower here; fix the driver for the GPU arm, or pin \
-                     `--infer-runtime ort` to skip burn entirely."
-                ));
-                Ok(BurnDevice::Flex)
-            }
+            Err(why) => Err(anyhow::Error::new(NoAdapter(why))),
         }
     }
 
     pub(crate) fn as_str(self) -> &'static str {
         match self {
-            BurnDevice::Flex => "flex",
             BurnDevice::Vulkan => "vulkan",
         }
     }
 
     /// The backend this build will ACTUALLY run, as one stderr line, printed on
-    /// every burn session load (ADR-001 §6: no silent failures).
+    /// every burn session load (ADR-001 §6: no silent failures). stderr, never
+    /// stdout (stdout is the JSON contract, §2.10).
     ///
-    /// The trap this closes is the DEFAULT, not a bad value: a flex run with no
-    /// line saying so reads as a GPU number, and the default USED to be flex.
-    /// Measured 2026-11-17: the fused gemma bench on flex ran 201 tok/s at
-    /// 32x160, so the mislabel is not hypothetical. Since the default flipped to
-    /// Vulkan the line earns its keep the other way round — a flex line now
-    /// means "explicitly asked for, or no adapter found". stderr, never stdout
-    /// (stdout is the JSON contract, §2.10).
+    /// Fusion and autotune are unconditional `burn-wgpu` features in this
+    /// binary (`crates/egr-gpu/Cargo.toml`), so the label is a statement about
+    /// the build, not a runtime flag. It used to depend on those features
+    /// because the unfused arm printed "(fused GPU)".
     pub(crate) fn announce(self) {
-        // Fusion and autotune are unconditional `burn-wgpu` features in this
-        // binary (crates/egr-gpu/Cargo.toml), so the fused flags below are the
-        // values this build really has. The 2026-11-17 defect the labels close:
-        // the unfused arm printed "(fused GPU)" because the string was gated on
-        // a build feature every GPU build enabled.
-        let gpu = match (
-            self,
-            true,
-            true,
-            true,
-        ) {
-            (BurnDevice::Vulkan, true, false, false) => "vulkan (GPU, fusion off)".to_string(),
-            (BurnDevice::Vulkan, true, true, false) => "vulkan (fused GPU, autotune off)".to_string(),
-            (BurnDevice::Vulkan, true, false, true) => "vulkan (autotuned GPU, fusion off)".to_string(),
-            (BurnDevice::Vulkan, true, true, true) => "vulkan (fused + autotuned GPU)".to_string(),
-            (BurnDevice::Vulkan, false, _, _) => {
-                "flex CPU — EGR_BURN_DEVICE=vulkan was requested, but this binary has no \
-                 Vulkan stack; the load will fail rather than fall back"
-                    .to_string()
-            }
-            (BurnDevice::Flex, true, _, _) => {
-                "flex CPU (explicit, or no Vulkan adapter — see the line above; the GPU arm IS \
-                 compiled in)"
-                    .to_string()
-            }
-            (BurnDevice::Flex, false, _, _) => {
-                "flex CPU (no Vulkan stack in this binary)".to_string()
-            }
-        };
-        eprintln!("[burn] backend: {gpu}");
+        match self {
+            BurnDevice::Vulkan => eprintln!("[burn] backend: vulkan (fused + autotuned GPU)"),
+        }
     }
 
     /// The burn handle. `Default::default()` inside `Device::vulkan` is the
@@ -158,40 +103,24 @@ impl BurnDevice {
     /// line was the only thing a human saw above the error.
     pub(crate) fn device(self) -> Result<Device> {
         match self {
-            BurnDevice::Flex => Ok(Device::flex()),
             BurnDevice::Vulkan => {
-                {
-                    // Probe BEFORE the device exists: cubecl's init does
-                    // `.expect("Unable to acquire wgpu device")` on its own
-                    // thread, so a missing adapter is an uncatchable panic and
-                    // exit 101 with empty stdout (T4 §2.1).
-                    if let Err(why) = crate::gpu::probe() {
-                        return Err(anyhow::Error::new(NoAdapter(why)));
-                    }
-                    // The tune cache MUST be given a home before the first
-                    // device is created, or cubecl's autotuner pays for every
-                    // shape on every process start: measured 2026-11-24, a
-                    // fresh daemon's first query cost 3.84-3.88 s against 265-276 ms
-                    // steady, on top of a one-off 20.7 s the first time Mesa's
-                    // shader cache was cold too. The `persistence` feature alone
-                    // is not enough — `environment::set_root` is what decides
-                    // WHERE, and with no root the store is memory-only.
-                    init_tune_cache();
-                    Ok(Device::vulkan(Default::default()))
+                // Probe BEFORE the device exists: cubecl's init does
+                // `.expect("Unable to acquire wgpu device")` on its own
+                // thread, so a missing adapter is an uncatchable panic and
+                // exit 101 with empty stdout (T4 §2.1).
+                if let Err(why) = crate::gpu::probe() {
+                    return Err(anyhow::Error::new(NoAdapter(why)));
                 }
-                // The "backend not compiled" arm is unreachable: burn is a
-                // plain dependency of this crate.
-                #[cfg(any())]
-                {
-                    // No Vulkan stack in the binary at all, so a request for it
-                    // must fail loudly rather than fall back to CPU and produce
-                    // a "GPU" number that is really a flex number.
-                    anyhow::bail!(
-                        "EGR_BURN_DEVICE=vulkan needs a binary that links the Vulkan stack, \
-                         and this one does not. The GPU arm lives in `egr-gpu` — run the \
-                         command through `egr`, which execs it — or set EGR_BURN_DEVICE=flex."
-                    )
-                }
+                // The tune cache MUST be given a home before the first device
+                // is created, or cubecl's autotuner pays for every shape on
+                // every process start: measured 2026-11-24, a fresh daemon's
+                // first query cost 3.84-3.88 s against 265-276 ms steady, on
+                // top of a one-off 20.7 s the first time Mesa's shader cache
+                // was cold too. The `persistence` feature alone is not enough —
+                // `environment::set_root` is what decides WHERE, and with no
+                // root the store is memory-only.
+                init_tune_cache();
+                Ok(Device::vulkan(Default::default()))
             }
         }
     }
@@ -284,14 +213,3 @@ mod tune_cache {
 }
 
 use tune_cache::init as init_tune_cache;
-
-/// Did this process NAME burn (`--infer-runtime burn` / `EGR_INFER_RUNTIME=burn`)?
-///
-/// Decides hard-error vs named fallback when no adapter exists.
-/// `EGR_BURN_DEVICE=vulkan` does not ask: `device()` refuses for it.
-fn burn_runtime_is_pinned() -> bool {
-    matches!(
-        std::env::var("EGR_INFER_RUNTIME").ok().as_deref(),
-        Some(v) if v.trim().eq_ignore_ascii_case("burn")
-    )
-}

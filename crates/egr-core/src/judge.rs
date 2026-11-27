@@ -702,7 +702,10 @@ pub fn open(choice: Choice) -> Result<Box<dyn Scorer>> {
             // The SAME constructor `search`/`index` use, so the rollback's
             // ranking is byte-identical to the pre-hs1 behaviour and the
             // daemon path is reused (`truncated`, `via_daemon` come along).
-            let b = crate::backend::select(None)?;
+            // No index is involved, so the process's own runtime applies;
+            // this is NOT `resolved_embedder()` — a judge fallback must not
+            // probe a GPU to rank, and `--judge embedder` is the escape hatch.
+            let b = crate::backend::select(None, crate::infer::RuntimeKind::resolved()?)?;
             let (load, load_ms) = (b.load(), b.load_ms());
             Ok(Box::new(CosineJudge {
                 emb: Box::new(b),

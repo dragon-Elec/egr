@@ -584,10 +584,21 @@ pub(crate) fn resolved_spec(
 }
 
 pub fn build_embedder() -> Result<(Box<dyn Embedder>, LoadTimings)> {
+    build_embedder_with(crate::infer::RuntimeKind::resolved()?)
+}
+
+/// [`build_embedder`] on a runtime the caller already resolved.
+///
+/// The command layer resolves first (`commands::runtime`): an existing index's
+/// recorded runtime is the authority, and it is not always what
+/// `EGR_INFER_RUNTIME` says. Re-reading the environment here would undo that
+/// decision one frame down — the bug class this parameter exists to close.
+pub fn build_embedder_with(
+    runtime: crate::infer::RuntimeKind,
+) -> Result<(Box<dyn Embedder>, LoadTimings)> {
     use crate::infer::{RuntimeKind, open_model};
     use crate::models::{ModelSpec, registry};
 
-    let runtime = RuntimeKind::resolved()?;
     // Validate the runtime's availability BEFORE the model choice, so
     // `--infer-runtime burn` on a build without the GPU backend fails with the
     // backend message rather than a model-not-found one.

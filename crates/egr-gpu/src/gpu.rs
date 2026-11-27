@@ -38,7 +38,7 @@ static PROBE: OnceLock<Result<(), String>> = OnceLock::new();
 /// `Err` is never fatal by itself — an unpinned caller falls back to ort, and
 /// an EXPLICIT `--infer-runtime burn` turns it into the named refusal
 /// `BurnDevice::device` raises.
-pub(crate) fn probe() -> Result<(), String> {
+pub fn probe() -> Result<(), String> {
     PROBE.get_or_init(probe_uncached).clone()
 }
 

@@ -349,6 +349,32 @@ def _is_tty(stream: TextIO) -> bool:
     return bool(probe()) if callable(probe) else False
 
 
+def _recorded_runtime(root: Path) -> str | None:
+    """The runtime an EXISTING index was built with, or ``None`` for a fresh one.
+
+    Read before the embedder is opened, because resolution ranks a rebuild's
+    existing population ahead of the GPU default: changing runtime on a rebuild
+    is a silent 0.95-cosine mix unless the operator asks for it with
+    ``--infer-runtime``. A legacy index has no marker and reads as ``"ort"``,
+    which is the compatibility trade (a burn-built legacy index is
+    indistinguishable and is served as ort; the commit says so).
+    """
+    try:
+        st = store.Store.open_existing(root)
+    except (store.StoreError, OSError):
+        # A corrupt or unreadable existing index is not this function's failure:
+        # the open path that actually serves the query will report it, with the
+        # file it could not read. Swallowing it HERE cannot hide a defect.
+        return None
+    if st is None:
+        return None
+    with st:
+        try:
+            return st.get_meta("runtime")
+        except (store.StoreError, OSError):
+            return None
+
+
 def run(
     *,
     target: Path,
@@ -394,6 +420,7 @@ def run(
         runtime=runtime,
         no_daemon=no_daemon,
         doc_title=doc_title,
+        recorded_runtime=_recorded_runtime(root),
     )
     kind = Kind.from_model_id(emb.model_id)
     # One digest per run: every file this run writes shares it, so the skip
@@ -481,6 +508,11 @@ def run(
         stats.pruned = st.prune_missing_under(str(target))
         query_task = os.environ.get("EGR_QUERY_TASK")
         st.set_meta("query_task", "code retrieval" if query_task is None else query_task)
+        # The runtime that ACTUALLY produced these vectors, written before the
+        # vector rebuild. Burn-f32 and ort-int8 are ~0.95 cosine apart and
+        # `model_id` excludes the runtime, so a missing marker is the one way an
+        # index can hold two populations without anyone noticing.
+        st.set_meta("runtime", emb.runtime)
 
         # `walk` is the sum of its three stretches (collect, file loop, prune),
         # NOT the span from the first to the last: the model attach and the

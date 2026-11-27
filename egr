@@ -1,27 +1,39 @@
 #!/bin/sh
-# Run the built binary from THIS checkout — no install, no system directories.
+# egr — the product. THIS is the front end: Python, `python3 -P -m pyegr`.
 #
-# The build lands in one shared target dir so worktree lanes do not each compile
-# the dependency graph; `egr` finds `egr-gpu` beside it, but models need a root,
-# and the compiled-in one can be another worktree's. Both are pinned here.
+# The Rust binary is not this. It lives beside it as `./oracle-egr`, exists only
+# to prove byte parity, and is deleted at rc1 (docs/REMOVAL-rust.md). `egr-gpu`
+# is the one Rust artifact kept, because it is the inference daemon.
+#
+# Two paths stay ambiguous when a build lands in a shared target dir, so both are
+# pinned here rather than guessed: EGR_MODELS_DIR (the compiled-in root can be
+# another worktree's) and EGR_GPU_BIN (this front end execs it for `serve`).
 #
 # Everything that would otherwise land outside this checkout is pinned inside it:
 # the daemon socket under .run/, the CubeCL tune cache under .cache/. System
 # libraries are still used (they are not files we create); no state is.
-#
-# Override the build location with EGR_TARGET_DIR if you built somewhere else.
 set -e
 root=$(cd "$(dirname "$0")" && pwd)
 target=${EGR_TARGET_DIR:-/media/ray/data/scratch/egr-target}
 profile=${EGR_PROFILE:-release}
-bin="$target/$profile/egr"
-[ -x "$bin" ] || { echo "egr: no binary at $bin — run: cargo build --profile $profile --workspace" >&2; exit 1; }
+gpu="$target/$profile/egr-gpu"
+[ -x "$gpu" ] || {
+  echo "egr: no egr-gpu at $gpu — run: cargo build --profile $profile --workspace" >&2
+  exit 1
+}
+[ -d "$root/pyegr" ] || {
+  echo "egr: no pyegr package in $root — this launcher runs the Python front end" >&2
+  exit 1
+}
 mkdir -p "$root/.run" "$root/.cache"
 # 0700: the daemon refuses a socket dir another user could write (SPEC §7.0).
 chmod 700 "$root/.run" "$root/.cache" 2>/dev/null || :
+# `-P` keeps the CWD off sys.path so a stray `pyegr/` cannot shadow this checkout;
+# PYTHONPATH is what puts THIS one on the path instead.
 exec env \
+  PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$root" \
   EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
-  EGR_GPU_BIN="${EGR_GPU_BIN:-$target/$profile/egr-gpu}" \
+  EGR_GPU_BIN="${EGR_GPU_BIN:-$gpu}" \
   EGR_SOCKET="${EGR_SOCKET:-$root/.run/daemon.sock}" \
   XDG_CACHE_HOME="${XDG_CACHE_HOME:-$root/.cache}" \
-  "$bin" "$@"
+  python3 -P -m pyegr "$@"

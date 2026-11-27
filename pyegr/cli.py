@@ -25,6 +25,7 @@ from .commands.drop_cmd import _cmd_drop
 from .commands.index_cmd import _cmd_index
 from .commands.quick_cmd import _cmd_quick
 from .commands.search_cmd import _cmd_search
+from .commands import serve_cmd
 from .commands.shared import (
     EMBEDDER_NAMES,
     _resolve_locator,
@@ -50,7 +51,7 @@ from .errors import (
 from .identity import IdentityError
 
 
-VERSION = "egr 0.9.1"
+VERSION = "egr 0.9.2"
 
 DEFAULT_CHUNK_MAX_CHARS = 2000
 MAX_TOKEN_CEILING = 262_144
@@ -213,6 +214,14 @@ def main(
     quiet = "--quiet" in args
 
     try:
+        # `serve` and `--check-burn` belong to the inference lane. Dispatch them
+        # BEFORE parsing so their flags reach `egr-gpu` untouched: a Python
+        # parser that does not know `--idle` would reject the daemon's own flag.
+        # Only when stdout/stderr were not injected, because a test harness that
+        # captures output cannot survive an exec.
+        if stdout is None and stderr is None and serve_cmd.wants_daemon(args):
+            return serve_cmd.exec_gpu(args)
+
         parser = build_parser()
         try:
             ns = parser.parse_args(args)
@@ -223,8 +232,8 @@ def main(
         if command is None:
             if getattr(ns, "check_burn", None) is not None:
                 raise UnsupportedError(
-                    "--check-burn needs the Rust inference lane; this front end has no runtime",
-                    hint="run the oracle binary for the numerics gate",
+                    "--check-burn was not dispatched to the inference lane",
+                    hint="run `egr-gpu --check-burn`, which owns the numerics gate",
                 )
             raise MissingSubcommandError("a subcommand is required")
 

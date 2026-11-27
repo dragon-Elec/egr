@@ -37,8 +37,10 @@ def default_hint(message: str) -> str:
     if "nothing can match" in lowered:
         return "set at least one of --vector-weight / --lexical-weight above 0"
     if "no usable vulkan adapter" in lowered:
+        # burn has NO CPU device since 2026-11-27 (flex deleted); ort is the only
+        # CPU seat, so naming EGR_BURN_DEVICE would send an agent nowhere.
         return (
-            "pass --infer-runtime ort (or EGR_BURN_DEVICE=flex), or install a "
+            "pass --infer-runtime ort to embed on the CPU seat, or install a "
             "working Vulkan ICD"
         )
     if "the daemon exited while scoring" in lowered:

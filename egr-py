@@ -1,18 +1,6 @@
 #!/bin/sh
-# Run the Python front end from THIS checkout, with this checkout's weights.
+# Compatibility alias: the Python front end IS `./egr` now.
 #
-# Called `egr-py` because `pyegr/` is the package directory — a script of that
-# name would shadow the package it runs.
-set -e
-root=$(cd "$(dirname "$0")" && pwd)
-python=${EGR_PYTHON:-$root/.venv/bin/python}
-[ -x "$python" ] || python=python3
-mkdir -p "$root/.run" "$root/.cache"
-# 0700: the daemon refuses a socket dir another user could write (SPEC §7.0).
-chmod 700 "$root/.run" "$root/.cache" 2>/dev/null || :
-exec env \
-  EGR_MODELS_DIR="${EGR_MODELS_DIR:-$root/models}" \
-  EGR_SOCKET="${EGR_SOCKET:-$root/.run/daemon.sock}" \
-  XDG_CACHE_HOME="${XDG_CACHE_HOME:-$root/.cache}" \
-  PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" \
-  "$python" -m pyegr.cli "$@"
+# Kept for one release so scripts written against the rehaul's provisional name
+# keep working. Delete once nothing references it.
+exec "$(cd "$(dirname "$0")" && pwd)/egr" "$@"

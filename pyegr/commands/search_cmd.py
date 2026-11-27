@@ -73,10 +73,10 @@ def _cmd_search(
         raise NotIndexedError(f"not indexed: {root} — run `egr index <path>` first")
 
     t_store = time.perf_counter()
-    model_id, dim, db_count, index_task = _open_index_meta(root)
+    model_id, dim, db_count, index_task, index_runtime = _open_index_meta(root)
     store_open_ms = _ms_since(t_store)
 
-    runtime = _search_runtime(ns)
+    runtime = _search_runtime(ns, index_runtime)
     _check_model_gate(model_id, dim, ns)
     query_task = ns.query_task or os.environ.get("EGR_QUERY_TASK") or "code retrieval"
     if index_task is not None and index_task != query_task:
@@ -221,20 +221,37 @@ def _search_weight(
     return clamped
 
 
-def _search_runtime(ns: argparse.Namespace) -> str:
-    """The embedder's runtime name, as the Rust client resolves it.
+def _search_runtime(ns: argparse.Namespace, recorded: str | None) -> str:
+    """The runtime the QUERY must be embedded on: the index's own.
 
-    ``RuntimeKind::resolved()`` for the EMBEDDER seat is ``ort`` unless
-    ``EGR_INFER_RUNTIME`` says otherwise (an index's vectors are not
-    runtime-keyed, so that flip needs its own measurement). Residency is keyed
-    ``(model_id, runtime)``, so the request has to name it.
+    Burn-f32 and ort-int8 are ~0.95 cosine apart, so a query embedded on a
+    different runtime than the documents is a wrong answer that still looks
+    plausible. The index marker is therefore the authority; an explicit pin that
+    contradicts it is refused by name rather than served.
+
+    A legacy index has no marker and reads as ``ort``: every index built before
+    the marker existed was written by the ort seat, with the one residual that a
+    burn-built legacy index is indistinguishable.
     """
+    within = recorded or "ort"
     explicit = getattr(ns, "infer_runtime", None) or os.environ.get("EGR_INFER_RUNTIME")
-    return str(explicit) if explicit else "ort"
+    if explicit:
+        pinned = str(explicit)
+        if pinned != within:
+            raise CommandError(
+                f"this index was built on runtime '{within}', but --infer-runtime "
+                f"{pinned} asks for '{pinned}': the two produce different vectors, so "
+                "a query on one cannot be compared with documents from the other",
+                hint=f"drop the pin (the index's own runtime is used), or "
+                f"`egr index --force --infer-runtime {pinned}` to rebuild it on "
+                f"'{pinned}'",
+            )
+        return pinned
+    return within
 
 
-def _open_index_meta(root: Path) -> tuple[str, int, int, str | None]:
-    """``(model_id, dim, chunk_count, query_task)`` from the index meta.
+def _open_index_meta(root: Path) -> tuple[str, int, int, str | None, str | None]:
+    """``(model_id, dim, chunk_count, query_task, runtime)`` from the index meta.
 
     ``Store.open_existing`` is the read path (constraint 7): it never creates
     ``<root>/egr/``, and the model/dim gate is applied here instead of through
@@ -251,6 +268,7 @@ def _open_index_meta(root: Path) -> tuple[str, int, int, str | None]:
             model_id, dim_text = store.stored_backend()
             count = store.count()
             task = store.get_meta("query_task")
+            runtime = store.get_meta("runtime")
             meta = store.vec_meta()
         except (StoreError, sqlite3.Error) as exc:
             raise CommandError(f"read index {root}: {exc}") from exc
@@ -267,7 +285,7 @@ def _open_index_meta(root: Path) -> tuple[str, int, int, str | None]:
         raise CommandError(
             f"index meta dim {dim_text!r} is not a number (corrupt index?)"
         ) from exc
-    return model_id, dim, count, task
+    return model_id, dim, count, task, runtime
 
 
 def _check_model_gate(model_id: str, dim: int, ns: argparse.Namespace) -> None:
@@ -326,6 +344,10 @@ def _query_vector(
         )
     text = ceremony.query(kind, query_task, ns.query)
     daemon = Daemon.default()
+    # Spawn-then-attach, as the Rust front end does; a query embed on a cold box
+    # should cost a second, not fail. `EGR_NO_DAEMON` never reaches here (the
+    # vector leg is refused above when it is set and there is no child embedder).
+    daemon.ensure_running()
     ping = daemon.ping()
     if not ping.can_serve(model_id, runtime):
         held = ", ".join(ping.servable_labels()) or "nothing"

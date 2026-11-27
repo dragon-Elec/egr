@@ -22,6 +22,8 @@ lively-looking ``running:false``.
 
 import os
 import socket
+import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar, cast
@@ -169,6 +171,59 @@ class Daemon:
     def default(cls) -> "Daemon":
         """The endpoint this process would talk to without a ``--socket``."""
         return cls(resolve_socket())
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def ensure_running(self, *, idle_s: int = 300) -> None:
+        """Attach if a daemon answers, else start one and attach.
+
+        The Rust front end has always done this, and a front end that refuses on
+        a cold machine is a worse product than one that pays ~1 s once: the
+        daemon is the anti-flood device, not an optional extra (AGENTS
+        constraint 1). Spawned with ``--no-warm`` because warming costs 2-3 s
+        against a 5 s spawn budget, and with our own socket so a test or a lane
+        never lands on the developer's default one.
+
+        ``EGR_NO_DAEMON`` opts out and is honoured by the caller as "one-shot or
+        nothing"; this method does not read it, because its name would then mean
+        two different things.
+        """
+        try:
+            self.probe()
+            return
+        except DaemonUnavailable:
+            pass
+        from .commands.serve_cmd import resolve_gpu_binary
+
+        gpu = resolve_gpu_binary()
+        try:
+            subprocess.run(
+                [
+                    gpu,
+                    "serve",
+                    "--detach",
+                    "--no-warm",
+                    "--idle",
+                    str(idle_s),
+                    "--socket",
+                    str(self.socket_path),
+                ],
+                check=False,
+                capture_output=True,
+                timeout=20,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise DaemonUnavailable(self.socket_path, f"spawn failed: {exc}") from exc
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            try:
+                self.probe()
+                return
+            except DaemonUnavailable:
+                time.sleep(0.1)
+        raise DaemonUnavailable(
+            self.socket_path, "spawned but never answered within 10s"
+        )
 
     # -- transport ---------------------------------------------------------
 

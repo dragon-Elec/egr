@@ -74,6 +74,7 @@ def _status_root(
             total = store.count()
             paths = _paths_with_counts(store.db)
             verdict, mismatch = _vectors_verdict(store, dim_text, total)
+            recorded_runtime = store.get_meta("runtime")
             stale = _staleness(store.db, err=err) if check else None
         except (StoreError, sqlite3.Error) as exc:
             raise CommandError(f"read index {root}: {exc}") from exc
@@ -88,6 +89,10 @@ def _status_root(
             "paths": len(paths),
             "vectors": verdict,
             "vectors_mismatch": mismatch,
+            # Which runtime wrote the vectors, and whether the index says so at
+            # all. ``recorded: false`` means a pre-marker index, read as ort.
+            "runtime": recorded_runtime or "ort",
+            "runtime_recorded": recorded_runtime is not None,
             "daemon": daemon,
         }
         if stale is not None:

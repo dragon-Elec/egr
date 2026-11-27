@@ -58,6 +58,8 @@ from .quick import (
     Rerank,
     Skips,
     assemble,
+    judge_per_file,
+    judge_per_file_cap,
     slice_words,
     to_json,
 )
@@ -682,6 +684,13 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     timings = replace(timings, fts=_ms_since(t))
 
     order = _union_order(static_hits, bm25_hits, plan.union_cap)
+    # E1.5 knob: cap chunks per file in the JUDGE's input only (0/unset = the
+    # shipped union, untouched). The final --per-file cap still runs in
+    # `assemble` after scoring, so this can only remove candidates from the
+    # judge, never change the cap's meaning.
+    order = judge_per_file(
+        order, lambda i: chunks[i].path, judge_per_file_cap() if plan.rerank else 0
+    )
     slices = [slice_words(chunks[i].body, opts.slice_words) for i in order]
 
     # ---- stage 2: judge order, with the locator's ranking arms -----------

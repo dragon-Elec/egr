@@ -29,6 +29,8 @@ from pyegr.quick import (
     Skips,
     assemble,
     cap_paths,
+    judge_per_file,
+    judge_per_file_cap,
     slice_words,
     to_json,
 )
@@ -516,3 +518,65 @@ def test_live_oracle_key_order(tmp_path: Path) -> None:
     for mine, theirs in zip(doc["results"], oracle["results"], strict=False):  # type: ignore[arg-type]
         assert tuple(mine) == tuple(theirs)
         assert tuple(mine["legs"]) == tuple(theirs["legs"])
+
+
+# ---- E1.5 knob: EGR_JUDGE_PER_FILE -----------------------------------------
+
+
+def test_judge_per_file_zero_is_identity_and_keeps_todays_union() -> None:
+    """Off (0/unset) must be byte-identical, not merely equal-ranking."""
+    order = [0, 1, 2, 3, 4]
+    paths = ["a.rs", "b.rs", "a.rs", "c.rs", "b.rs"]
+    assert judge_per_file(order, paths.__getitem__, 0) == order
+
+
+def test_judge_per_file_keeps_the_first_static_chunk_per_path() -> None:
+    order = [0, 1, 2, 3, 4]
+    paths = ["a.rs", "b.rs", "a.rs", "c.rs", "b.rs"]
+    assert judge_per_file(order, paths.__getitem__, 1) == [0, 1, 3]
+    assert judge_per_file(order, paths.__getitem__, 2) == order
+
+
+def test_judge_per_file_env_defaults_to_shipped_and_rejects_drift(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("EGR_JUDGE_PER_FILE", raising=False)
+    assert judge_per_file_cap() == 0
+    monkeypatch.setenv("EGR_JUDGE_PER_FILE", "1")
+    assert judge_per_file_cap() == 1
+    monkeypatch.setenv("EGR_JUDGE_PER_FILE", "9")
+    with pytest.raises(Exception):
+        judge_per_file_cap()
+
+
+def test_judge_per_file_off_produces_the_same_envelope() -> None:
+    """The knob must not touch the shipped path: cap 0 == no call at all."""
+    chunks = [
+        QuickChunk(path="/t/a.rs", line=1, line_end=3, body="alpha beta"),
+        QuickChunk(path="/t/b.rs", line=1, line_end=2, body="gamma"),
+        QuickChunk(path="/t/a.rs", line=4, line_end=9, body="delta epsilon"),
+    ]
+    plan = plan_with("alpha", fast=False, overrides=Overrides(), n_chunks=3)
+    kwargs = dict(
+        chunks=chunks,
+        static_hits=[(1, 0.9), (2, 0.8), (3, 0.7)],
+        bm25_hits=[],
+        plan=plan,
+        fts_q="alpha",
+        k=3,
+        est_chunks=3,
+        per_file=3,
+        rerank=Rerank(
+            order=(0, 1, 2), scores={0: 1.0, 1: 0.5, 2: 0.9}, mode=MODE_RERANK,
+            judge="j", pairs=3,
+        ),
+    )
+    plain = to_json(assemble(**kwargs), query="alpha", k=3, detail="paths")
+    trimmed = judge_per_file([0, 1, 2], lambda i: chunks[i].path, 0)
+    same = to_json(
+        assemble(**{**kwargs, "rerank": Rerank(
+            order=tuple(trimmed), scores={0: 1.0, 1: 0.5, 2: 0.9}, mode=MODE_RERANK,
+            judge="j", pairs=len(trimmed))}),
+        query="alpha", k=3, detail="paths",
+    )
+    assert json.dumps(plain, sort_keys=True) == json.dumps(same, sort_keys=True)

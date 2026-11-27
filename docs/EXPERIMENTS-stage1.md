@@ -69,14 +69,27 @@ persisted.
 E1.4 is the one to reach for if time is short: no rebuild, no parser, and it
 tests the same hypothesis as Tier 2 from the other side.
 
-**E1.5 measured 2026-11-27 — the premise is false, and the arm is dead.**
-`quick` already hands every chunk in the union to the judge (`_union_order`
+**E1.5 measured 2026-11-27 — the premise is false, and the arm is dead.**`quick` already hands every chunk in the union to the judge (`_union_order`
 dedupes by chunk id only) and `cap_paths` runs *after* scoring
 (`pyegr/quick.py:356`), so `dmesg.log`'s two chunks are both judged (probe idx
 40/41, 25 pairs). `EGR_JUDGE_PER_FILE` therefore stages the failure the item
 describes rather than fixing one: probe 46/49 → **45/49** found@10, 36/49 →
 **35/49** top-1 at 1,121 → 1,028 pairs; CoREB 66/112 → **65/112** top-1 at
 4,800 → 4,692. `=2` is a null on both. Kept only as an arm switch, default off.
+
+**E1.1 measured 2026-11-27, `quick` only, `EGR_CONTEXT`.** The path is missing
+from all three legs (E0.2) and `quick` persists nothing, so this ran without a
+rebuild. `path+title` is the best arm and still does not ship: CoREB found@10
+112/120 → **115/120** (+3, all in `abbreviated`) with top-1 flat at 66/120;
+probe found@10 46/49 → **45/49** (idx 0, semantic, rank 6 → 11) with top-1
+36/49 → **37/49**. `path` alone additionally costs a CoREB top-1 (66 → 65).
+The probe lexical stratum is 24/24 in every arm, so the gain is not literal
+matching; the mechanism is the judge logit (idx 0: hs1 logit −6.72 → −8.11 with
+the static vector rank unchanged at 3) plus a small FTS IDF shift (`rs`/`lib`
+now appear in every row). Open question for the next arm: the recall gain is
+real but small and concentrated in short queries, while the top-1 cost is in
+paraphrase — prefixing only the STATIC and FTS legs, and leaving the judge
+slice raw, is the untested split.
 
 ---
 

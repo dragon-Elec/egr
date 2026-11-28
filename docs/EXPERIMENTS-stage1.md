@@ -166,6 +166,65 @@ take their chunker — our boundaries are inside the digest.
 Do not run E2.1 and E2.2 in the same arm: they are different file types but the
 same column, and one refactor bug would be attributed to the wrong one.
 
+**E2.2 measured 2026-11-28, `quick` only, `EGR_CONTEXT=breadcrumb`. A structural
+no-op on both banked corpora, so this run says nothing about headings and the
+item stays open.**
+
+| arm (legs=`static+fts`) | probe f@10 | probe top-1 | CoREB f@10 | CoREB top-1 |
+|---|---|---|---|---|
+| `off` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `breadcrumb` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `breadcrumb+path` | 46/49 | 36/49 | 113/120 | 65/120 |
+| incumbent `path+title` | 46/49 | 36/49 | 115/120 | 67/120 |
+
+Probe: all 11 sectioned files (8 `.md`, 2 `.yaml`, 1 `.conf`) are one chunk
+starting at line 1, so no heading is ABOVE any chunk and the builder is the
+identity — 50/50 envelopes byte-identical to `off`. CoREB is 900 code files
+(`.cpp/.go/.py/.java/.rb`), 120/120 identical. `breadcrumb+path` therefore
+measures the path line, not the breadcrumb: one answer enters the union (i0 →
+rank 3) and one top-1 is lost (i88 1→2), which is worse than `path` alone
+(114/114, 65/114, measured for E1.1).
+
+The walker is pinned by `tests/test_breadcrumb.py` (ATX headings outside fenced
+blocks, closing `#` stripped, setext ignored, toml dotted tables, yaml column-0
+keys, ini sections, dedupe against the body's first line) and it does engage
+when a heading is above a chunk: on a 4-chunk synthetic `guide.md` the static
+cosines of the mid-file chunks move (0.2423/0.0080 → 0.2710/0.0321) and the
+order changes, while chunk 1 is untouched because its heading is on its own
+first line. What is missing is a corpus with multi-chunk sectioned documents.
+
+**E2.5 measured 2026-11-28, `quick` only, `EGR_STATIC_IDF`: dead on CoREB, a
+wash on probe.**
+
+| arm | probe f@10 | probe top-1 | CoREB f@10 | CoREB top-1 |
+|---|---|---|---|---|
+| `off` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `idf` | 46/49 | 36/49 | 104/120 | 61/120 |
+| `sif` | 47/50 | 36/50 | 106/120 | 62/120 |
+
+CoREB is the kill, and the failure is the candidate union, not the rank: 8
+answers (`idf`) and 6 (`sif`) that the plain mean held inside the static top
+25/40 stop being candidates at all, so the denominator shrinks (112 → 104/106)
+rather than the answers sliding down the list. On the queries both arms still
+score, top-1 is 64→61 (`idf`, n=104) and 64→62 (`sif`, n=106); the union losses
+include ranks 1, 1, 2 (`idf` i6/i58/i91). Probe is flat on the common 49; `sif`
+adds one union entry (i19, absent → rank 5), the only recall it buys anywhere.
+
+Mechanism: an abbreviated code query's informative tokens ARE the frequent ones
+(`scores`, `array`, `sum`), so IDF downweights the tokens carrying the alignment
+while upweighting identifiers that appear in a single chunk. The arm answers its
+own question in the negative: reweighting the mean did not recover recall, it
+removed candidates, so "common tokens dominate the mean" is not the limiter
+these corpora expose.
+
+`off` is byte-identical (`EGR_STATIC_IDF=off` vs unset, 50/50 probe envelopes).
+The reweighted arms run the gather in-process (the daemon answers one pooled
+vector), so the 16 MB artifact is read per query: probe mean_total_ms 325 → 385
+(`idf`) / 423 (`sif`), CoREB 1450 → 1830 / 1776. A control
+(`bench/stage1/local_gather_control.py`, 3 CoREB queries) shows the local gather
+reproduces the daemon's static cosines exactly (max |Δ| 0.000e+00), so the
+losses are the weighting and not the in-process path.
+
 ---
 
 ## Tier 3 — structural, multi-day, one at a time

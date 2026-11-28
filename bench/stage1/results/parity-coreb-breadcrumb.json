@@ -1,0 +1,13 @@
+{
+ "corpus": "coreb",
+ "k": 10,
+ "a": [],
+ "b": [
+  "EGR_CONTEXT=breadcrumb",
+  "EGR_CONTEXT_LEGS=static+fts"
+ ],
+ "n_queries": 120,
+ "n_differing": 0,
+ "wall_s": 546.1,
+ "differing": []
+}

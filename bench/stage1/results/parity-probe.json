@@ -1,13 +1,14 @@
 {
  "corpus": "probe",
  "k": 40,
- "a": [],
+ "a": [
+  "EGR_HEADER=off"
+ ],
  "b": [
-  "EGR_CONTEXT=off",
-  "EGR_CONTEXT_LEGS=all"
+  "EGR_HEADER=symbol"
  ],
  "n_queries": 50,
  "n_differing": 0,
- "wall_s": 45.5,
+ "wall_s": 51.3,
  "differing": []
 }

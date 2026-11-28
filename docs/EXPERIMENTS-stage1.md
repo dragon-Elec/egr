@@ -164,6 +164,96 @@ all 170 path lists match the previous session's off arm.
 
 ## Tier 2 — one day each, tree-sitter
 
+**E2.1 measured 2026-11-28, `quick` only, `EGR_HEADER` — NULL in both phases,
+and the reason is corpus shape, not the mechanism.** The knob exists
+(`pyegr/symbol_header.py`, default `off`, committed); the gate does not clear.
+
+What the arm changes: each chunk's static+FTS text is prefixed with the
+declarations that contain it — outermost first, 4 spaces per level, the
+declaration text from the source so parameters and return types survive
+(`Nugine/astchunk` `build_contextual_text`'s layout), `symbol+imports`
+adds one `imports: a, b` line. The judge slice stays raw: E1.1 already measured
+the judge prefix costing top-1, so `EGR_HEADER` has no leg knob. Dedupe drops a
+frame whose declaration is already the chunk's first line; the header spends
+the chunker's 2,000-char cap (the body is clipped, and a header that cannot fit
+is dropped whole, so nothing is silently truncated).
+
+**The prize, counted (`bench/stage1/header_census.py`, = E0.3):**
+
+| corpus | chunks | with a header | no scope (chunk starts line 1) | deduped | no grammar | long line | parse failed |
+|---|---|---|---|---|---|---|---|
+| `probe/corpus` | 50 | **0 (0.0%)** | 11 | 9 | 23 | 7 | 0 |
+| CoREB tree | 1,090 | **132 (12.1%)** | 655 | 243 | 0 | 0 | 60 |
+
+The probe corpus cannot answer this question: its largest code file is **16
+lines**, every file is one chunk starting at line 1, so no chunk ever begins
+mid-scope and the header is the identity on all 50 queries (pinned: 0/50 path
+lists differ). CoREB is the only measurable corpus, and on it 132/1090 chunks
+(12.1%) are reachable, inside 36/120 queries that have a relevant doc with a
+header-bearing chunk. `ruby` was added as a 7th grammar only because it is
+176/900 CoREB files; without it 20% of the corpus would read as `no_grammar`.
+
+**Phase A (shipped constraints, k=10, unions 25-40):**
+
+| arm | probe f@10 | probe top-1 | CoREB f@10 | CoREB top-1 |
+|---|---|---|---|---|
+| `EGR_HEADER=off` | 46/49 | 36/49 | 112/112 | 66/112 |
+| `symbol` | 46/49 | 36/49 | 112/112 | 66/112 |
+| `symbol+imports` | 46/49 | 36/49 | 112/112 | 66/112 |
+
+Not a dead pipeline: on CoREB `symbol` changes **10/120 top-10 path lists**
+(order churn, zero rank changes), and `symbol+imports` changes 10/120 with 3/120
+differing from `symbol`. The header IS in the ranking; no answer crosses a
+gate boundary. `symbol` and `symbol+imports` are indistinguishable (0 rank
+changes either way), so the imports question is a null on both corpora.
+
+**Phase B (union uncapped: `--static-depth 200 --union-cap 200`; the CLI refuses
+`>200` — "above 200 the union grows without the rerank's 28-slot design
+budget").** 200 candidates per query cost 24,000 judge pairs instead of 4,800
+and 2,083 ms instead of ~1,624 ms on one query (1.28×), so this was cheap to run
+in full:
+
+| arm | probe f@10 | probe top-1 | CoREB f@10 | CoREB top-1 |
+|---|---|---|---|---|
+| `off` | 46/50 | 36/50 | 117/117 | 66/117 |
+| `symbol` | 46/50 | 36/50 | 117/117 | 66/117 |
+| `symbol+imports` | 46/50 | 36/50 | 117/117 | 66/117 |
+
+The widened union recovers 5 CoREB answers as candidates (112 → 117 scored) and
+moves nothing else — with the header on, still 117/117 and 66/117. **The 40-slot
+cap was not hiding a gain.**
+
+**Composed with the shipped context shape** (`EGR_CONTEXT=path+title
+EGR_CONTEXT_LEGS=static+fts`, CoREB): `off` 115/115 found, 67/115 top-1;
+`symbol` **113/113 found, 67/113 top-1** — two answers (i0, i95) leave the
+candidate set entirely and four ranks move. The symbol header *costs* recall on
+top of path+title, which is the same shape E1.1 measured for `all` (a second
+prefix stacking on a boundary query).
+
+**Cost:** parsing 900 files per query (once per file, not per chunk) adds
+~225 ms to the CoREB mean (1,625 → 1,850 ms, 1.14×); `EGR_HEADER=off` never
+imports tree-sitter, so the shipped path is unchanged.
+
+**Byte identity:** `EGR_HEADER=off` is 50/50 probe and 120/120 CoREB envelopes
+identical to the unset arm (`timings_ms` removed), and this session's `off` arm
+reproduces the previous session's `legs-off` arm 0/120 path-list drift
+(`bench/stage1/results/parity-{probe,coreb}.{json}`, `hdr-off-*`).
+
+**Verdict: null, keep `off`.** The mechanism works and is observable, but a
+header only changes 12% of CoREB chunks and 0% of probe chunks, and at 12% it
+neither adds nor removes an answer until it is composed under a path prefix,
+where it removes two. The next arm that could move this number is a corpus or a
+chunker change that puts more chunks mid-scope (E2.4 merge, or a shorter chunk
+target), not a header variant — do not retry `EGR_HEADER` on these 170 queries.
+
+**Format contradiction, named:** this doc's row and the reference note say to
+transcribe astchunk's `'''`-fenced block, while the assembly spec for this arm
+says the text is `[path] [title] [scope chain] [body]`. Implemented without the
+fence so it composes with `EGR_CONTEXT` (a fence around only part of the prefix
+reads as two headers). The transferable facts were kept: 4 spaces per level,
+declaration text not a bare name, outermost first. A fenced variant needs its
+own arm, not an assumption.
+
 Dependency: `tree-sitter` + `tree-sitter-language-pack` (prebuilt wheels). No AST
 engine of our own. Take the formatter logic from `Nugine/astchunk`
 (`ContextualFormatter`) and `yilinjz/astchunk` (`chunk_expansion`); do **not**
@@ -171,7 +261,7 @@ take their chunker — our boundaries are inside the digest.
 
 | id | change | evidence | rebuild | gate |
 |---|---|---|---|---|
-| **E2.1** | Scope chain per code chunk: walk `node.parent` to scope nodes, include **parameters**, include **imports** for methods, dedupe when the chunk already starts at the declaration. | strong for the mechanism (cAST/astchunk, code-chunk); the header alone is unmeasured in any paper | yes | found@10 +1 to +3 on CoREB (the cAST delta, adapted); top-1 not down |
+| **E2.1** | Scope chain per code chunk: walk `node.parent` to scope nodes, include **parameters**, include **imports** for methods, dedupe when the chunk already starts at the declaration. | strong for the mechanism (cAST/astchunk, code-chunk); the header alone is unmeasured in any paper | yes | found@10 +1 to +3 on CoREB (the cAST delta, adapted); top-1 not down — **measured 2026-11-28: NULL in Phase A and Phase B; probe has 0 headerable chunks. See below.** |
 | **E2.2** | Markdown breadcrumb `doc > h1 > h2` into the same column. | strong (MRR@5 +11.7% on the answerable subset; 86.9% of top-1 results change) | yes | same bar as E2.1 |
 | **E2.3** | Section path for `.toml`/`.yaml`/`.ini`. | weak (mechanism; nobody measured config) | yes | same bar, lower priority |
 | **E2.4** | Merge adjacent small sibling nodes before cutting (fixes 31-line fragmentation). | strong (cAST: merge is half the algorithm) | yes | found@10 up at fewer chunks per file |

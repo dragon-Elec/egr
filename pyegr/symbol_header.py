@@ -165,9 +165,11 @@ def _grammar(module: str, ext: str) -> Any | None:
         # This wheel ships two grammars and no plain `language()`.
         fn = getattr(mod, "language_tsx", None) if ext == "tsx" else None
         fn = fn or getattr(mod, "language_typescript", None)
-        return None if fn is None else tree_sitter.Language(fn())
+        # ty picks the deprecated `int` overload because the wheels' capsule
+        # return type is untyped; the runtime value IS a PyCapsule (checked).
+        return None if fn is None else tree_sitter.Language(fn())  # ty: ignore[deprecated]
     fn = getattr(mod, "language", None)
-    return None if fn is None else tree_sitter.Language(fn())
+    return None if fn is None else tree_sitter.Language(fn())  # ty: ignore[deprecated]
 
 
 def _squash(raw: bytes) -> str:

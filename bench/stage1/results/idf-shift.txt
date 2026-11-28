@@ -1,0 +1,51 @@
+== off: rows=50 mean_words/row=50.5
+  maxUnavailable   rows= 1 top_bm25=4.6232 (chunk 21)
+  localStorage     rows= 6 top_bm25=2.9045 (chunk 7)
+  workstation      rows= 2 top_bm25=5.4634 (chunk 28)
+  backoff          rows= 1 top_bm25=4.1881 (chunk 38)
+
+# PREFIX LENGTH at fixed row count
+
+== path depth=1: rows=50 mean_words/row=51.5
+  maxUnavailable   rows= 1 top_bm25=4.5832 delta=-0.87% (chunk 21)
+  localStorage     rows= 6 top_bm25=2.9232 delta=+0.64% (chunk 7)
+  workstation      rows= 2 top_bm25=5.4833 delta=+0.36% (chunk 28)
+  backoff          rows= 1 top_bm25=4.168 delta=-0.48% (chunk 38)
+
+== path depth=2: rows=50 mean_words/row=51.5
+  maxUnavailable   rows= 1 top_bm25=4.5694 delta=-1.16% (chunk 21)
+  localStorage     rows= 6 top_bm25=2.929 delta=+0.84% (chunk 7)
+  workstation      rows= 2 top_bm25=5.4888 delta=+0.46% (chunk 28)
+  backoff          rows= 1 top_bm25=4.1603 delta=-0.66% (chunk 38)
+
+== path depth=4: rows=50 mean_words/row=51.5
+  maxUnavailable   rows= 1 top_bm25=4.543 delta=-1.73% (chunk 21)
+  localStorage     rows= 6 top_bm25=2.9404 delta=+1.24% (chunk 7)
+  workstation      rows= 2 top_bm25=5.4995 delta=+0.66% (chunk 28)
+  backoff          rows= 1 top_bm25=4.1453 delta=-1.02% (chunk 38)
+
+# ROW COUNT at fixed prefix (depth=2)
+
+== off, 2x rows: rows=100 mean_words/row=50.5
+  maxUnavailable   rows= 2 top_bm25=4.8576 delta=+5.07% (chunk 21)
+  localStorage     rows=12 top_bm25=2.9552 delta=+1.75% (chunk 7)
+  workstation      rows= 4 top_bm25=5.648 delta=+3.38% (chunk 28)
+  backoff          rows= 2 top_bm25=4.4005 delta=+5.07% (chunk 38)
+
+== path depth=2, 2x rows: rows=100 mean_words/row=51.5
+  maxUnavailable   rows= 2 top_bm25=4.8011 delta=+3.85% (chunk 21)
+  localStorage     rows=12 top_bm25=2.9802 delta=+2.61% (chunk 7)
+  workstation      rows= 4 top_bm25=5.6743 delta=+3.86% (chunk 28)
+  backoff          rows= 2 top_bm25=4.3712 delta=+4.37% (chunk 38)
+
+== off, 4x rows: rows=200 mean_words/row=50.5
+  maxUnavailable   rows= 4 top_bm25=4.9935 delta=+8.01% (chunk 21)
+  localStorage     rows=24 top_bm25=2.9815 delta=+2.65% (chunk 7)
+  workstation      rows= 8 top_bm25=5.7486 delta=+5.22% (chunk 28)
+  backoff          rows= 4 top_bm25=4.5236 delta=+8.01% (chunk 38)
+
+== path depth=2, 4x rows: rows=200 mean_words/row=51.5
+  maxUnavailable   rows= 4 top_bm25=4.9355 delta=+6.76% (chunk 21)
+  localStorage     rows=24 top_bm25=3.0066 delta=+3.52% (chunk 7)
+  workstation      rows= 8 top_bm25=5.7753 delta=+5.71% (chunk 28)
+  backoff          rows= 4 top_bm25=4.4935 delta=+7.29% (chunk 38)

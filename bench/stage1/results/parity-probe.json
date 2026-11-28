@@ -1,0 +1,13 @@
+{
+ "corpus": "probe",
+ "k": 40,
+ "a": [],
+ "b": [
+  "EGR_CONTEXT=off",
+  "EGR_CONTEXT_LEGS=all"
+ ],
+ "n_queries": 50,
+ "n_differing": 0,
+ "wall_s": 45.5,
+ "differing": []
+}

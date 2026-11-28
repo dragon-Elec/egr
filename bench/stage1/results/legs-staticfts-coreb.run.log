@@ -1,0 +1,53 @@
+# arm legs-staticfts-coreb: coreb, 120 queries, k_exec=10, knobs={'EGR_CONTEXT': 'path+title', 'EGR_CONTEXT_LEGS': 'static+fts'}, socket=/tmp/opencode/stage1/d.sock
+# residents: [{'model_id': 'hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48', 'runtime': 'burn'}, {'model_id': 'potion-code-16m-v2:9f9d8b828c83ebf9:a2be905deafed528', 'runtime': 'ort'}]
+# dry run idx=0 rank=3 total_ms=1306 via_daemon=True
+
+=== legs-staticfts-coreb (coreb) ===
+{
+ "n_scored": 115,
+ "n_total": 120,
+ "found@10": "115/115",
+ "found@10_rate": 1.0,
+ "top-1": "67/115",
+ "top-1_rate": 0.5826,
+ "top-3": "97/115",
+ "mrr": 0.7281,
+ "n_failed": 0,
+ "n_ranked": 115,
+ "unranked_idx": [
+  32,
+  74,
+  77,
+  81,
+  94
+ ],
+ "via_daemon": 120,
+ "n_runs": 120,
+ "mean_wall_s": 2.029,
+ "mean_total_ms": 1417.9,
+ "judge_pairs_total": 4800,
+ "nondeterministic_idx": [],
+ "by_stratum": {
+  "abbreviated": {
+   "n_scored": 90,
+   "n_total": 95,
+   "found@10": "90/90",
+   "found@10_rate": 1.0,
+   "top-1": "57/90",
+   "top-1_rate": 0.6333,
+   "top-3": "80/90",
+   "mrr": 0.7665
+  },
+  "full_description": {
+   "n_scored": 25,
+   "n_total": 25,
+   "found@10": "25/25",
+   "found@10_rate": 1.0,
+   "top-1": "10/25",
+   "top-1_rate": 0.4,
+   "top-3": "17/25",
+   "mrr": 0.59
+  }
+ }
+}
+wrote /media/ray/data/scratch/egr-stage1/bench/stage1/results/legs-staticfts-coreb.json

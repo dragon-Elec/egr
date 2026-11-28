@@ -42,6 +42,16 @@ Gate protocol (used by every item unless stated):
 E0.3 needs a parser, so it borrows E2.1's tree-sitter dependency in dry-run mode.
 That is the only ordering exception in this table.
 
+**E0.2 measured 2026-11-27, `quick` only: the path is absent from all three legs.**
+Static embeds `c.body` alone (`pyegr/quick_run.py:412`); FTS5 indexes one `body`
+column (`:472`, `:485`) while `path` lives in the sibling `chunks` table used for
+attribution; the judge slice is `slice_words(chunks[i].body)` (`:694`) and the
+hs1 carrier is one `query` plus documents (`pyegr/wire.py:124-130`). The
+`--judge embedder` arm is the only one that passes a path, and its title is the
+constant `EGR_DOC_TITLE` (default `"file"`), not the candidate's. So E1.1 is
+unclaimed in every leg, and on `quick` it needs no rebuild because nothing is
+persisted.
+
 ---
 
 ## Tier 1 — hours, no parser, no new dependency
@@ -73,6 +83,82 @@ The file path is absent from **all three** legs of `quick`:
 
 That makes **E1.1 the first arm to run**, and on `quick` it needs no rebuild at
 all: nothing is persisted, so the text can change per call.
+
+**E1.5 measured 2026-11-27 — the premise is false, and the arm is dead.**`quick` already hands every chunk in the union to the judge (`_union_order`
+dedupes by chunk id only) and `cap_paths` runs *after* scoring
+(`pyegr/quick.py:356`), so `dmesg.log`'s two chunks are both judged (probe idx
+40/41, 25 pairs). `EGR_JUDGE_PER_FILE` therefore stages the failure the item
+describes rather than fixing one: probe 46/49 → **45/49** found@10, 36/49 →
+**35/49** top-1 at 1,121 → 1,028 pairs; CoREB 66/112 → **65/112** top-1 at
+4,800 → 4,692. `=2` is a null on both. Kept only as an arm switch, default off.
+
+**E1.1 measured 2026-11-27, `quick` only, `EGR_CONTEXT`.** The path is missing
+from all three legs (E0.2) and `quick` persists nothing, so this ran without a
+rebuild. `path+title` is the best arm and still does not ship: CoREB found@10
+112/120 → **115/120** (+3, all in `abbreviated`) with top-1 flat at 66/120;
+probe found@10 46/49 → **45/49** (idx 0, semantic, rank 6 → 11) with top-1
+36/49 → **37/49**. `path` alone additionally costs a CoREB top-1 (66 → 65).
+The probe lexical stratum is 24/24 in every arm, so the gain is not literal
+matching; the mechanism is the judge logit (idx 0: hs1 logit −6.72 → −8.11 with
+the static vector rank unchanged at 3) plus a small FTS IDF shift (`rs`/`lib`
+now appear in every row). Open question for the next arm: the recall gain is
+real but small and concentrated in short queries, while the top-1 cost is in
+paraphrase — prefixing only the STATIC and FTS legs, and leaving the judge
+slice raw, is the untested split.
+
+**E1.1 split measured 2026-11-28, `EGR_CONTEXT_LEGS` (`path+title` in every
+row).** The split answers the open question: **the CoREB recall gain is the
+STATIC leg's alone, and static+fts clears both gates.**
+
+| legs | probe f@10 | probe top-1 | CoREB f@10 | CoREB top-1 |
+|---|---|---|---|---|
+| `off` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `static` | 46/49 | 36/49 | 115/120 | **67/120** |
+| `fts` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `static+fts` | 46/49 | 36/49 | 115/120 | **67/120** |
+| `all` | **45/49** | 37/49 | 115/120 | 66/120 |
+| `judge` (probe only, diagnostic) | 46/49 | 37/49 | — | — |
+
+Ship shape: `EGR_CONTEXT=path+title EGR_CONTEXT_LEGS=static+fts` — probe gate
+(≥46 and ≥36) and CoREB gate (≥112 and ≥66) both clear. `all` fails the probe
+found gate by one, so it cannot ship.
+
+**Which leg carries the recall: `static`.** `fts` alone reproduces **0** of the
++3 (0/50 and 0/120 path lists differ). So the gain is not the IDF shift and
+E2.5 (IDF/SIF weighting) is **not** the cheaper route to it; the mechanism is
+the static embedding seeing the directory and file name. The FTS leg is
+measured-neutral on both corpora (identical path lists to `static` on all 170
+queries) and is kept because it makes a path token searchable at all (`lib`:
+0 → 10 rows, `lib/retry.rs` first for `retry`).
+
+**The IDF shift, quantified.** A df=1 content token loses bm25 in proportion
+to the prefix's token count: `maxUnavailable` −0.87% / −1.16% / −1.73% at 1 / 2
+/ 4 path components (`backoff` −0.48…−1.02%, same monotone shape); tokens with
+df 2-6 gain slightly (`workstation` +0.36…+0.66%, `localStorage`
++0.64…+1.24%), because average row length grows while their df does not. The
+relative shift is **constant** as rows double (50 → 100 → 200 rows: −1.16% each
+at depth 2), so it scales with prefix length and NOT with path count.
+`bench/stage1/idf_shift.py` is the harness; `bench/stage1/results/idf-shift.txt`
+the output.
+
+CoREB moves (`static+fts` vs off): +3 recall i0 None→3, i59 None→4, i95
+None→2; +1 top-1 i37 2→1; costs i43 2→3, i54 2→3, i104 3→4, none crossing a
+gate. Strata: `abbreviated` 88/56 → 90/57, `full_description` 24/10 → 25/10.
+The `all` arm loses two `full_description` top-1 (i106 1→2, i117 1→2), which
+is where its 67 → 66 comes from.
+
+Probe down-moves: `static`/`static+fts` rerank i9 20→21 and i42 6→7 (still
+found, neither top-1). `all` moves the judge on 10 semantic queries for net +1
+top-1 and loses i41 (dmesg) at 9→11; `judge` alone puts it at 10, and `all`'s
+static-cosine shuffle inserts `lib/queue.rs` ahead of it. So the probe found
+loss is the two prefixes stacking on a 10/11 boundary query, not either leg
+alone. **The crossing query is not stable across sessions** — the previous
+round lost idx 0 at 6→11, today idx 0 is 6→9 and the loss is i41 — so judge
+the arm on the aggregate gate, not on a recalled single query.
+
+`off` is byte-identical: 50/50 probe and 120/120 CoREB envelopes match the
+unset arm with `timings_ms` removed (`bench/stage1/envelope_parity.py`), and
+all 170 path lists match the previous session's off arm.
 
 ---
 

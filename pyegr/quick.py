@@ -23,10 +23,27 @@ score (judge logit/cosine, or the static cosine under `--fast`).
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from .budget import projected_seconds
+# `EGR_CONTEXT` / `EGR_CONTEXT_LEGS`: the builder and its per-leg plan live in
+# their own module (the two knobs outgrew this file's 35 KB cap). Re-exported
+# because these names were public here before the split.
+from .context_text import (  # noqa: F401
+    CONTEXT_ENV,
+    CONTEXT_LEGS_ENV,
+    CONTEXT_LEGS_MODES,
+    CONTEXT_MODES,
+    CONTEXT_PATH_MAX,
+    ContextPlan,
+    context_legs,
+    context_mode,
+    context_plan,
+    context_text,
+)
+from .errors import CommandError
 from .render import parse_detail
 from .route import LEXICAL_STATES, Plan, lexical_state, words_of
 from .search import FusedHit, fts_tokens, rrf_weighted
@@ -280,6 +297,67 @@ def cap_paths(
             # backfilled duplicate is the bug this exists to fix).
             suppressed += 1
     return kept, suppressed
+
+
+#: `EGR_JUDGE_PER_FILE` -- the arm knob for E1.5. NOT a shipped default:
+#: unset means the union reaches the judge unfiltered, which is today.
+JUDGE_PER_FILE_ENV = "EGR_JUDGE_PER_FILE"
+JUDGE_PER_FILE_MAX = 3
+
+
+def judge_per_file_cap() -> int:
+    """Read `EGR_JUDGE_PER_FILE`: chunks per file allowed into the JUDGE only.
+
+    `0` (and unset) is the shipped behaviour and must stay byte-identical: the
+    union is deduped by CHUNK id, never by file, so `dmesg.log`'s two chunks are
+    both judged today (measured 2026-11-27). The E1.5 brief assumed one chunk
+    per file reached the judge -- it does not; `cap_paths` runs after scoring
+    (`assemble`), so a `1` here STAGES the brief's failure instead of fixing it.
+    Kept because that arm is the measurement of what multi-chunk input is worth.
+
+    A value outside 0..3 is a usage error, never a silent clamp.
+    """
+    raw = os.environ.get(JUDGE_PER_FILE_ENV, "").strip()
+    if not raw:
+        return 0
+    try:
+        cap = int(raw)
+    except ValueError:
+        raise CommandError(
+            f"{JUDGE_PER_FILE_ENV} must be an integer 0..{JUDGE_PER_FILE_MAX}, got {raw!r}",
+            hint=f"unset it, or set {JUDGE_PER_FILE_ENV}=1 to cap the judge at one chunk per file",
+        ) from None
+    if cap < 0 or cap > JUDGE_PER_FILE_MAX:
+        raise CommandError(
+            f"{JUDGE_PER_FILE_ENV} must be 0..{JUDGE_PER_FILE_MAX}, got {cap}",
+            hint="0/unset keeps today's union; 1..3 cap the judge's chunks per file",
+        )
+    return cap
+
+
+def judge_per_file(
+    order: Sequence[int], path_of: Callable[[int], str | None], cap: int
+) -> list[int]:
+    """Keep at most `cap` chunks per path, in candidate order (`cap == 0` = identity).
+
+    The survivor is the FIRST occurrence, i.e. the best static chunk -- exactly
+    the pick the E1.5 brief describes. Falls out of the union order, so no score
+    is recomputed and the judge's own ranking still decides between survivors.
+    """
+    if cap == 0:
+        return list(order)
+    per_path: dict[str, int] = {}
+    kept: list[int] = []
+    for idx in order:
+        path = path_of(idx)
+        if path is None:
+            kept.append(idx)
+            continue
+        seen = per_path.get(path, 0)
+        if seen < cap:
+            per_path[path] = seen + 1
+            kept.append(idx)
+    return kept
 
 
 def assemble(

@@ -1,0 +1,101 @@
+arm=legs-fts-probe corpus=probe tree=/media/ray/data/scratch/egr-stage1/probe/corpus knobs={"EGR_CONTEXT": "path+title", "EGR_CONTEXT_LEGS": "fts"} socket=/tmp/opencode/stage1/d.sock
+--- i=0 rep=0 rc=0 wall=0.447s
+
+--- i=1 rep=0 rc=0 wall=0.4s
+
+--- i=2 rep=0 rc=0 wall=0.439s
+
+--- i=3 rep=0 rc=0 wall=0.437s
+
+--- i=4 rep=0 rc=0 wall=0.452s
+
+--- i=5 rep=0 rc=0 wall=0.456s
+
+--- i=6 rep=0 rc=0 wall=0.595s
+
+--- i=7 rep=0 rc=0 wall=0.478s
+
+--- i=8 rep=0 rc=0 wall=0.439s
+
+--- i=9 rep=0 rc=0 wall=0.449s
+
+--- i=10 rep=0 rc=0 wall=0.405s
+
+--- i=11 rep=0 rc=0 wall=0.521s
+
+--- i=12 rep=0 rc=0 wall=0.477s
+
+--- i=13 rep=0 rc=0 wall=0.682s
+
+--- i=14 rep=0 rc=0 wall=0.451s
+
+--- i=15 rep=0 rc=0 wall=0.394s
+
+--- i=16 rep=0 rc=0 wall=0.588s
+
+--- i=17 rep=0 rc=0 wall=0.594s
+
+--- i=18 rep=0 rc=0 wall=0.455s
+
+--- i=19 rep=0 rc=0 wall=0.419s
+
+--- i=20 rep=0 rc=0 wall=0.335s
+
+--- i=21 rep=0 rc=0 wall=0.322s
+
+--- i=22 rep=0 rc=0 wall=0.297s
+
+--- i=23 rep=0 rc=0 wall=0.352s
+
+--- i=24 rep=0 rc=0 wall=0.415s
+
+--- i=25 rep=0 rc=0 wall=0.363s
+
+--- i=26 rep=0 rc=0 wall=0.381s
+
+--- i=27 rep=0 rc=0 wall=0.339s
+
+--- i=28 rep=0 rc=0 wall=0.387s
+
+--- i=29 rep=0 rc=0 wall=0.355s
+
+--- i=30 rep=0 rc=0 wall=0.398s
+
+--- i=31 rep=0 rc=0 wall=0.418s
+
+--- i=32 rep=0 rc=0 wall=0.526s
+
+--- i=33 rep=0 rc=0 wall=0.54s
+
+--- i=34 rep=0 rc=0 wall=0.401s
+
+--- i=35 rep=0 rc=0 wall=0.599s
+
+--- i=36 rep=0 rc=0 wall=0.353s
+
+--- i=37 rep=0 rc=0 wall=0.408s
+
+--- i=38 rep=0 rc=0 wall=0.444s
+
+--- i=39 rep=0 rc=0 wall=0.604s
+
+--- i=40 rep=0 rc=0 wall=0.496s
+
+--- i=41 rep=0 rc=0 wall=0.468s
+
+--- i=42 rep=0 rc=0 wall=0.455s
+
+--- i=43 rep=0 rc=0 wall=0.433s
+
+--- i=44 rep=0 rc=0 wall=0.457s
+
+--- i=45 rep=0 rc=0 wall=0.679s
+
+--- i=46 rep=0 rc=0 wall=0.454s
+
+--- i=47 rep=0 rc=0 wall=0.434s
+
+--- i=48 rep=0 rc=0 wall=0.402s
+
+--- i=49 rep=0 rc=0 wall=0.615s
+

@@ -203,7 +203,7 @@ def test_static_leg_pages_at_64_rows() -> None:
         "potion-code-16m-v2:x:y",
         4,
         "q",
-        chunks,
+        [c.body for c in chunks],
     )
     assert len(scored) == 900
     kinds = [call[1] for call in daemon.calls]

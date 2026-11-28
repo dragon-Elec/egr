@@ -44,6 +44,7 @@ from . import ceremony, locator as locator_mod, walk
 from .budget import Refusal
 from .ceremony import Kind
 from .chunker import chunk
+from .context_text import context_plan, leg_texts
 from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
 from .errors import CommandError
 from .identity import IdentityError, model_id_for
@@ -58,6 +59,8 @@ from .quick import (
     Rerank,
     Skips,
     assemble,
+    judge_per_file,
+    judge_per_file_cap,
     slice_words,
     to_json,
 )
@@ -388,10 +391,12 @@ def _static_scores(
     model_id: str,
     dim: int,
     query: str,
-    chunks: list[QuickChunk],
+    texts: list[str],
 ) -> list[tuple[int, float]]:
     """Score every chunk, one paged embed request per 64 rows.
 
+    `texts` is already `context_text`-shaped by the caller (one builder, three
+    legs); this function must not add its own prefix or the legs drift.
     Returns `(chunk index, cosine)`. The daemon's graph output is already
     L2-normalized, so the score is a dot with the normalized query.
     """
@@ -404,10 +409,10 @@ def _static_scores(
         )
     qv = _normalize(np.asarray(qrow.vectors[0], dtype=np.float32).reshape(-1))
     scored: list[tuple[int, float]] = []
-    for start in range(0, len(chunks), STATIC_BATCH_ROWS):
-        page = chunks[start : start + STATIC_BATCH_ROWS]
+    for start in range(0, len(texts), STATIC_BATCH_ROWS):
+        page = texts[start : start + STATIC_BATCH_ROWS]
         reply = daemon.embed(
-            [c.body for c in page],
+            page,
             kind="document",
             model_id=model_id,
             runtime="ort",
@@ -458,8 +463,12 @@ def _union_order(
     return order
 
 
-def _build_fts(chunks: list[QuickChunk]) -> sqlite3.Connection:
+def _build_fts(chunks: list[QuickChunk], texts: list[str]) -> sqlite3.Connection:
     """The transient BM25 leg, in `:memory:` and discarded at exit.
+
+    `texts` is the same `context_text` string the static leg embeds, so
+    EGR_CONTEXT=path is searchable lexically too; `chunks.path` stays in the
+    attribution table and the indexed column is still `body`, as before.
 
     The schema (including the `chunks` table `lexical_hits` JOINs) and the
     `porter unicode61` tokenizer are copied from `src/quick/fts.rs`; rowids are
@@ -481,7 +490,7 @@ def _build_fts(chunks: list[QuickChunk]) -> sqlite3.Connection:
     )
     conn.executemany(
         "INSERT INTO chunks_fts(rowid, body) VALUES (?,?)",
-        [(i + 1, c.body) for i, c in enumerate(chunks)],
+        [(i + 1, text) for i, text in enumerate(texts)],
     )
     return conn
 
@@ -574,6 +583,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     if opts.detail not in _DETAIL_NAMES:
         raise CommandError(f"--detail must be paths, snippet or full (got '{opts.detail}')")
 
+    # Read both context knobs before the walk: a typo is a usage error, not
+    # 10 s of census followed by one.
+    ctx = context_plan()
+
     try:
         target = walk.canonical(opts.target)
     except walk.WalkError as exc:
@@ -608,6 +621,13 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
             "quick failed: no text chunks survived the read pass "
             f"({census.files} files walked, {stats.failed} failed)"
         )
+
+    # EGR_CONTEXT/EGR_CONTEXT_LEGS: ONE builder, per-leg. The static embedder
+    # and the FTS5 column share the list when both legs carry the prefix; the
+    # judge re-applies the same builder to its SLICE (below), never to the body
+    # before slicing. `off` is the identity on every leg.
+    root = str(target)
+    static_texts, fts_texts = leg_texts(ctx, chunks, root)
 
     plan: Plan = plan_with(
         opts.query,
@@ -661,7 +681,9 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # ---- static leg -------------------------------------------------------
     t = time.perf_counter()
     try:
-        scored = _static_scores(embed_transport, potion_id, potion_dim, opts.query, chunks)
+        scored = _static_scores(
+            embed_transport, potion_id, potion_dim, opts.query, static_texts
+        )
     except DaemonError as exc:
         raise _daemon_failure(exc, doing="static filter failed") from exc
     timings = replace(timings, static=_ms_since(t))
@@ -674,7 +696,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     fts_q = fts_query(opts.query)
     bm25_hits: list[tuple[int, float]] = []
     if plan.bm25_quota > 0:
-        conn = _build_fts(chunks)
+        conn = _build_fts(chunks, fts_texts)
         try:
             bm25_hits = lexical_hits(conn, fts_q, plan.bm25_quota)
         finally:
@@ -682,6 +704,13 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     timings = replace(timings, fts=_ms_since(t))
 
     order = _union_order(static_hits, bm25_hits, plan.union_cap)
+    # E1.5 knob: cap chunks per file in the JUDGE's input only (0/unset = the
+    # shipped union, untouched). The final --per-file cap still runs in
+    # `assemble` after scoring, so this can only remove candidates from the
+    # judge, never change the cap's meaning.
+    order = judge_per_file(
+        order, lambda i: chunks[i].path, judge_per_file_cap() if plan.rerank else 0
+    )
     slices = [slice_words(chunks[i].body, opts.slice_words) for i in order]
 
     # ---- stage 2: judge order, with the locator's ranking arms -----------
@@ -740,7 +769,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
                     if picked is not None:
                         second.append((order[slot], len(pairs)))
                         pairs.append((chunks[order[slot]], picked))
-            slices = [text for _chunk, text in pairs]
+            slices = [
+                ctx.text("judge", text, chunk.path, root)
+                for chunk, text in pairs
+            ]
             try:
                 if seat.kind == "hs1":
                     if judge_transport is None:

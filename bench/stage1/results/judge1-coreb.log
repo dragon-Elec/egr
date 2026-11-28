@@ -1,0 +1,241 @@
+arm=judge1-coreb corpus=coreb tree=/tmp/opencode/stage1/coreb-tree knobs={"EGR_JUDGE_PER_FILE": "1"} socket=/tmp/opencode/stage1/d.sock
+--- i=0 rep=0 rc=0 wall=1.757s
+
+--- i=1 rep=0 rc=0 wall=1.574s
+
+--- i=2 rep=0 rc=0 wall=1.652s
+
+--- i=3 rep=0 rc=0 wall=1.678s
+
+--- i=4 rep=0 rc=0 wall=1.793s
+
+--- i=5 rep=0 rc=0 wall=1.973s
+
+--- i=6 rep=0 rc=0 wall=1.767s
+
+--- i=7 rep=0 rc=0 wall=1.838s
+
+--- i=8 rep=0 rc=0 wall=1.661s
+
+--- i=9 rep=0 rc=0 wall=2.059s
+
+--- i=10 rep=0 rc=0 wall=1.829s
+
+--- i=11 rep=0 rc=0 wall=1.508s
+
+--- i=12 rep=0 rc=0 wall=1.824s
+
+--- i=13 rep=0 rc=0 wall=1.665s
+
+--- i=14 rep=0 rc=0 wall=1.709s
+
+--- i=15 rep=0 rc=0 wall=1.779s
+
+--- i=16 rep=0 rc=0 wall=1.523s
+
+--- i=17 rep=0 rc=0 wall=1.883s
+
+--- i=18 rep=0 rc=0 wall=1.758s
+
+--- i=19 rep=0 rc=0 wall=1.588s
+
+--- i=20 rep=0 rc=0 wall=1.667s
+
+--- i=21 rep=0 rc=0 wall=1.746s
+
+--- i=22 rep=0 rc=0 wall=1.46s
+
+--- i=23 rep=0 rc=0 wall=1.989s
+
+--- i=24 rep=0 rc=0 wall=1.454s
+
+--- i=25 rep=0 rc=0 wall=1.411s
+
+--- i=26 rep=0 rc=0 wall=1.521s
+
+--- i=27 rep=0 rc=0 wall=1.791s
+
+--- i=28 rep=0 rc=0 wall=1.4s
+
+--- i=29 rep=0 rc=0 wall=1.523s
+
+--- i=30 rep=0 rc=0 wall=1.69s
+
+--- i=31 rep=0 rc=0 wall=1.603s
+
+--- i=32 rep=0 rc=0 wall=1.806s
+
+--- i=33 rep=0 rc=0 wall=1.571s
+
+--- i=34 rep=0 rc=0 wall=1.448s
+
+--- i=35 rep=0 rc=0 wall=1.558s
+
+--- i=36 rep=0 rc=0 wall=1.797s
+
+--- i=37 rep=0 rc=0 wall=1.481s
+
+--- i=38 rep=0 rc=0 wall=1.55s
+
+--- i=39 rep=0 rc=0 wall=1.889s
+
+--- i=40 rep=0 rc=0 wall=1.767s
+
+--- i=41 rep=0 rc=0 wall=1.299s
+
+--- i=42 rep=0 rc=0 wall=1.572s
+
+--- i=43 rep=0 rc=0 wall=1.764s
+
+--- i=44 rep=0 rc=0 wall=1.873s
+
+--- i=45 rep=0 rc=0 wall=1.864s
+
+--- i=46 rep=0 rc=0 wall=1.418s
+
+--- i=47 rep=0 rc=0 wall=1.613s
+
+--- i=48 rep=0 rc=0 wall=1.757s
+
+--- i=49 rep=0 rc=0 wall=1.91s
+
+--- i=50 rep=0 rc=0 wall=1.506s
+
+--- i=51 rep=0 rc=0 wall=1.589s
+
+--- i=52 rep=0 rc=0 wall=1.738s
+
+--- i=53 rep=0 rc=0 wall=1.672s
+
+--- i=54 rep=0 rc=0 wall=1.828s
+
+--- i=55 rep=0 rc=0 wall=1.39s
+
+--- i=56 rep=0 rc=0 wall=1.493s
+
+--- i=57 rep=0 rc=0 wall=1.405s
+
+--- i=58 rep=0 rc=0 wall=1.566s
+
+--- i=59 rep=0 rc=0 wall=1.91s
+
+--- i=60 rep=0 rc=0 wall=1.923s
+
+--- i=61 rep=0 rc=0 wall=1.475s
+
+--- i=62 rep=0 rc=0 wall=1.661s
+
+--- i=63 rep=0 rc=0 wall=1.679s
+
+--- i=64 rep=0 rc=0 wall=1.99s
+
+--- i=65 rep=0 rc=0 wall=1.384s
+
+--- i=66 rep=0 rc=0 wall=1.452s
+
+--- i=67 rep=0 rc=0 wall=1.871s
+
+--- i=68 rep=0 rc=0 wall=1.972s
+
+--- i=69 rep=0 rc=0 wall=1.792s
+
+--- i=70 rep=0 rc=0 wall=1.457s
+
+--- i=71 rep=0 rc=0 wall=1.765s
+
+--- i=72 rep=0 rc=0 wall=2.078s
+
+--- i=73 rep=0 rc=0 wall=1.589s
+
+--- i=74 rep=0 rc=0 wall=1.576s
+
+--- i=75 rep=0 rc=0 wall=1.52s
+
+--- i=76 rep=0 rc=0 wall=1.634s
+
+--- i=77 rep=0 rc=0 wall=1.842s
+
+--- i=78 rep=0 rc=0 wall=1.499s
+
+--- i=79 rep=0 rc=0 wall=1.421s
+
+--- i=80 rep=0 rc=0 wall=1.772s
+
+--- i=81 rep=0 rc=0 wall=1.7s
+
+--- i=82 rep=0 rc=0 wall=1.913s
+
+--- i=83 rep=0 rc=0 wall=1.666s
+
+--- i=84 rep=0 rc=0 wall=1.465s
+
+--- i=85 rep=0 rc=0 wall=1.544s
+
+--- i=86 rep=0 rc=0 wall=1.504s
+
+--- i=87 rep=0 rc=0 wall=1.78s
+
+--- i=88 rep=0 rc=0 wall=2.055s
+
+--- i=89 rep=0 rc=0 wall=2.075s
+
+--- i=90 rep=0 rc=0 wall=1.79s
+
+--- i=91 rep=0 rc=0 wall=1.741s
+
+--- i=92 rep=0 rc=0 wall=1.75s
+
+--- i=93 rep=0 rc=0 wall=1.85s
+
+--- i=94 rep=0 rc=0 wall=1.723s
+
+--- i=95 rep=0 rc=0 wall=2.531s
+
+--- i=96 rep=0 rc=0 wall=3.011s
+
+--- i=97 rep=0 rc=0 wall=4.267s
+
+--- i=98 rep=0 rc=0 wall=2.896s
+
+--- i=99 rep=0 rc=0 wall=4.389s
+
+--- i=100 rep=0 rc=0 wall=4.74s
+
+--- i=101 rep=0 rc=0 wall=2.954s
+
+--- i=102 rep=0 rc=0 wall=2.674s
+
+--- i=103 rep=0 rc=0 wall=3.085s
+
+--- i=104 rep=0 rc=0 wall=5.334s
+
+--- i=105 rep=0 rc=0 wall=3.345s
+
+--- i=106 rep=0 rc=0 wall=1.936s
+
+--- i=107 rep=0 rc=0 wall=2.996s
+
+--- i=108 rep=0 rc=0 wall=2.431s
+
+--- i=109 rep=0 rc=0 wall=2.03s
+
+--- i=110 rep=0 rc=0 wall=3.454s
+
+--- i=111 rep=0 rc=0 wall=2.537s
+
+--- i=112 rep=0 rc=0 wall=4.091s
+
+--- i=113 rep=0 rc=0 wall=2.742s
+
+--- i=114 rep=0 rc=0 wall=2.956s
+
+--- i=115 rep=0 rc=0 wall=2.854s
+
+--- i=116 rep=0 rc=0 wall=2.794s
+
+--- i=117 rep=0 rc=0 wall=1.9s
+
+--- i=118 rep=0 rc=0 wall=2.72s
+
+--- i=119 rep=0 rc=0 wall=2.013s
+

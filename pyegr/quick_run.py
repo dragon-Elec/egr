@@ -38,7 +38,6 @@ from pathlib import Path
 from typing import Protocol, TextIO
 
 import numpy as np
-import numpy.typing as npt
 
 from . import ceremony, locator as locator_mod, walk
 from .breadcrumb import NO_HEADINGS, breadcrumb_for
@@ -67,8 +66,15 @@ from .quick import (
 )
 from .route import UNION_CAP, Overrides, Plan, plan_with
 from .search import fts_query, lexical_hits
-from .static_idf import StaticIdfEmbedder, static_idf_mode
-from .wire import EmbedKind, EmbedReply, PingReply, ScoreReply
+from .static_idf import static_idf_mode
+from .static_leg import (
+    EmbedTransport,
+    dot as _dot,
+    normalize as _normalize,
+    score as _static_scores,
+    transport as _static_transport,
+)
+from .wire import PingReply, ScoreReply
 
 #: The static filter's registry prefix lives with its local implementation;
 #: the daemon advertises the model under the same name (`Role::Static`).
@@ -76,8 +82,6 @@ from .wire import EmbedKind, EmbedReply, PingReply, ScoreReply
 HS1_PREFIX = "hs-rerank-1"
 #: `potion::POTION_BATCH_ROWS`: rows per forward. Paging at the DAEMON is what
 #: turns 900 chunks into 15 round trips instead of 900.
-STATIC_BATCH_ROWS = 64
-
 _DETAIL_NAMES = ("paths", "snippet", "full")
 
 
@@ -127,24 +131,6 @@ class JudgeSeat:
     name: str
 
 
-class EmbedTransport(Protocol):
-    """The one daemon call the static leg needs.
-
-    Narrower than `Daemon` so a test can page-count without a socket; `Daemon`
-    satisfies it structurally.
-    """
-
-    def embed(
-        self,
-        texts: tuple[str, ...] | list[str],
-        *,
-        kind: EmbedKind = "document",
-        model_id: str | None = None,
-        runtime: str | None = None,
-        timeout: float | None = None,
-    ) -> EmbedReply: ...
-
-
 class ScoreTransport(Protocol):
     """The one daemon call the hs1 judge needs (same reason as above)."""
 
@@ -175,30 +161,6 @@ def _refused(exc: Refusal) -> CommandError:
 
 def _daemon_failure(exc: DaemonError, *, doing: str) -> CommandError:
     return CommandError(f"{doing}: {exc.message}", hint=exc.hint)
-
-
-def _normalize(v: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
-    """Unit-normalize with SEQUENTIAL f32 accumulation (`slice::normalize`)."""
-    acc = np.float32(0.0)
-    for x in v:
-        acc = np.float32(acc + np.float32(x * x))
-    norm = np.float32(np.sqrt(acc))
-    if norm > 0.0:
-        return (v / norm).astype(np.float32, copy=False)
-    return v
-
-
-def _dot(a: npt.NDArray[np.float32], b: npt.NDArray[np.float32]) -> float:
-    """`slice::dot`: sequential f32 multiply-accumulate, not a BLAS dot."""
-    if a.shape[0] != b.shape[0]:
-        raise DaemonProtocol(
-            f"vector width mismatch {a.shape[0]} != {b.shape[0]}",
-            hint="the daemon answered a mixed-width vector; restart it and retry",
-        )
-    acc = np.float32(0.0)
-    for x, y in zip(a, b):
-        acc = np.float32(acc + np.float32(np.float32(x) * np.float32(y)))
-    return float(acc)
 
 
 # ---------------------------------------------------------------------------
@@ -388,54 +350,6 @@ def _retain(
                 )
             )
     return chunks, stats
-
-
-def _static_scores(
-    daemon: EmbedTransport,
-    model_id: str,
-    dim: int,
-    query: str,
-    texts: list[str],
-) -> list[tuple[int, float]]:
-    """Score every chunk, one paged embed request per 64 rows.
-
-    `texts` is already `context_text`-shaped by the caller (one builder, three
-    legs); this function must not add its own prefix or the legs drift.
-    Returns `(chunk index, cosine)`. The daemon's graph output is already
-    L2-normalized, so the score is a dot with the normalized query.
-    """
-    qrow = daemon.embed([query], kind="query", model_id=model_id, runtime="ort")
-    if qrow.truncated:
-        raise CommandError(
-            f"the static filter cut the query at its token cap "
-            f"({qrow.truncated} text) — refusing to rank a shortened query",
-            hint="shorten the query, or run the Rust oracle",
-        )
-    qv = _normalize(np.asarray(qrow.vectors[0], dtype=np.float32).reshape(-1))
-    scored: list[tuple[int, float]] = []
-    for start in range(0, len(texts), STATIC_BATCH_ROWS):
-        page = texts[start : start + STATIC_BATCH_ROWS]
-        reply = daemon.embed(
-            page,
-            kind="document",
-            model_id=model_id,
-            runtime="ort",
-        )
-        if reply.truncated:
-            raise CommandError(
-                f"the static filter cut {reply.truncated} chunk(s) at a token "
-                f"cap — potion has no cap, so this daemon is misconfigured",
-                hint="restart the daemon from the potion-capable binary",
-            )
-        if reply.dim != dim:
-            raise DaemonProtocol(
-                f"daemon answered dim {reply.dim}, expected {dim} for {model_id}",
-                hint="stop the daemon (`egr serve --stop`) and retry",
-            )
-        for slot, row in enumerate(reply.vectors):
-            v = np.asarray(row, dtype=np.float32).reshape(-1)
-            scored.append((start + slot, _dot(v, qv)))
-    return scored
 
 
 def _union_order(
@@ -683,11 +597,9 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
         embed_transport = daemon
         judge_transport = daemon
 
-    # EGR_STATIC_IDF pools HERE: one pooled vector per request comes back from
-    # the daemon. Its potion id/dim describe this same 256-dim artifact.
-    static_transport = embed_transport
-    if idf_mode != "off":
-        static_transport = StaticIdfEmbedder.build(static_texts, idf_mode)
+    # EGR_STATIC_IDF pools in-process when on: the daemon answers one pooled
+    # vector, so it cannot reweight the tokens behind it. Off returns the daemon.
+    static_transport = _static_transport(idf_mode, embed_transport, static_texts)
     t = time.perf_counter()
     try:
         scored = _static_scores(

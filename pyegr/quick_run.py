@@ -44,8 +44,9 @@ from . import ceremony, locator as locator_mod, walk
 from .breadcrumb import NO_HEADINGS, breadcrumb_for
 from .budget import Refusal
 from .ceremony import Kind
-from .chunker import chunk
+from .chunker import chunk_max_chars
 from .context_text import context_plan, leg_texts
+from .symbol_header import header_mode
 from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
 from .errors import CommandError
 from .identity import IdentityError, model_id_for
@@ -65,6 +66,7 @@ from .quick import (
     slice_words,
     to_json,
 )
+from .retain import retain
 from .route import UNION_CAP, Overrides, Plan, plan_with
 from .search import fts_query, lexical_hits
 from .static_idf import StaticIdfEmbedder, static_idf_mode
@@ -365,31 +367,6 @@ def _judge_seat(
 # ---------------------------------------------------------------------------
 
 
-def _retain(
-    target: Path, opts: RunOptions, *, breadcrumbs: bool = False
-) -> tuple[list[QuickChunk], walk.FileStats]:
-    """Pass 2: walk, read, chunk, and count every skip exactly once."""
-    stats = walk.FileStats()
-    chunks: list[QuickChunk] = []
-    for path in walk.collect_files(target, target, stats, opts.no_ignore):
-        loaded = walk.indexable(path, stats)
-        if loaded is None:
-            continue
-        text, _meta = loaded
-        heads = breadcrumb_for(str(path), text) if breadcrumbs else NO_HEADINGS
-        for c in chunk(text):
-            chunks.append(
-                QuickChunk(
-                    path=str(path),
-                    line=c.start_line,
-                    line_end=c.end_line,
-                    body=c.text,
-                    breadcrumb=heads.at(c.start_line),
-                )
-            )
-    return chunks, stats
-
-
 def _static_scores(
     daemon: EmbedTransport,
     model_id: str,
@@ -591,6 +568,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # 10 s of census followed by one.
     ctx = context_plan()
     idf_mode = static_idf_mode()
+    hdr = header_mode()
 
     try:
         target = walk.canonical(opts.target)
@@ -619,7 +597,9 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
 
     # ---- pass 2: retain + chunk ------------------------------------------
     t = time.perf_counter()
-    chunks, stats = _retain(target, opts, breadcrumbs=ctx.mode.startswith("breadcrumb"))
+    chunks, stats = retain(
+        target, opts, hdr, breadcrumbs=ctx.mode.startswith("breadcrumb")
+    )
     timings = replace(timings, walk=_ms_since(t))
     if not chunks:
         raise CommandError(
@@ -632,7 +612,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # judge re-applies the same builder to its SLICE (below), never to the body
     # before slicing. `off` is the identity on every leg.
     root = str(target)
-    static_texts, fts_texts = leg_texts(ctx, chunks, root)
+    headers = [c.header for c in chunks] if hdr != "off" else None
+    static_texts, fts_texts = leg_texts(
+        ctx, chunks, root, headers, chunk_max_chars() if hdr != "off" else None
+    )
 
     plan: Plan = plan_with(
         opts.query,

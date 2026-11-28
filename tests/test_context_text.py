@@ -147,3 +147,40 @@ def test_leg_texts_judge_only_leaves_both_retrieval_legs_raw() -> None:
     assert static == ["alpha", "beta"]
     assert fts is static
 
+
+
+def test_header_sits_between_the_context_lines_and_the_body() -> None:
+    plan = ContextPlan(mode="path+title", legs="all")
+    static, _ = leg_texts(
+        plan, CHUNKS, "/r", ["class A:\n    def b():", ""], cap=None
+    )
+    assert static[0] == "lib/retry.rs\nretry\nclass A:\n    def b():\nalpha"
+    assert static[1] == "src/app.rs\napp\nbeta"
+
+
+def test_header_applies_even_when_context_is_off() -> None:
+    static, fts = leg_texts(
+        ContextPlan(mode="off", legs="all"), CHUNKS, "/r", ["class A:", ""]
+    )
+    assert static[0] == "class A:\nalpha"
+    assert fts is static
+
+
+def test_header_spends_the_chunk_cap_and_clips_the_body() -> None:
+    body = "x" * 100
+    chunks = [_Chunk(body, "/r/a.py")]
+    static, _ = leg_texts(
+        ContextPlan(mode="off", legs="all"), chunks, "/r", ["h" * 40], cap=100
+    )
+    assert len(static[0]) == 100
+    assert static[0].startswith("h" * 40 + "\n")
+    assert static[0].endswith("xxx")
+
+
+def test_a_header_that_cannot_fit_is_dropped_not_the_body() -> None:
+    body = "y" * 90
+    chunks = [_Chunk(body, "/r/a.py")]
+    static, _ = leg_texts(
+        ContextPlan(mode="off", legs="all"), chunks, "/r", ["h" * 200], cap=100
+    )
+    assert static[0] == body

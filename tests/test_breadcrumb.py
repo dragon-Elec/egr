@@ -124,14 +124,22 @@ def test_block_dedupes_a_heading_the_body_already_starts_with() -> None:
 
 def test_context_breadcrumb_matches_the_reference_format() -> None:
     got = context_text(
-        "body", "/r/docs/INSTALL.md", "/r", "breadcrumb", ("Install", "From source")
+        "body",
+        "/r/docs/INSTALL.md",
+        "/r",
+        "breadcrumb",
+        breadcrumb=("Install", "From source"),
     )
     assert got == "'''\nInstall\n    From source\n'''\nbody"
 
 
 def test_context_breadcrumb_path_puts_the_relative_path_first() -> None:
     got = context_text(
-        "body", "/r/docs/INSTALL.md", "/r", "breadcrumb+path", ("Install",)
+        "body",
+        "/r/docs/INSTALL.md",
+        "/r",
+        "breadcrumb+path",
+        breadcrumb=("Install",),
     )
     assert got == "'''\ndocs/INSTALL.md\nInstall\n'''\nbody"
 

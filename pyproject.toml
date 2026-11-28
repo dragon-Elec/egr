@@ -15,12 +15,30 @@ requires-python = ">=3.12"
 #   pathspec — .gitignore/.ignore semantics; hand-rolling that is a bug farm
 #   tokenizers — potion's WordPiece for the `--locator` arms; a hand-rolled
 #              tokenizer would drift from the table it indexes
+#   tree-sitter* — `EGR_HEADER`'s scope chain (E2.1). Grammar WHEELS, not the
+#              `tree-sitter-language-pack` bundle: the pack is a 2.5 MB shim that
+#              Downloads each grammar on first use, and that download times out on
+#              this box (measured 2026-11-28: `DownloadError ... timeout: global`
+#              after 60 s, empty cache). The per-language wheels are 94-316 KB
+#              each, ship the compiled grammar, and work offline. `ruby` is not
+#              in E2.1's list but is 176/900 CoREB files.
+#   Only imported when `EGR_HEADER` is not `off`, so the shipped path pays nothing.
 dependencies = [
     "numpy>=2.0",
     "blake3>=1.0",
     "pydantic>=2.0",
     "pathspec>=0.12",
     "tokenizers>=0.22",
+    "tree-sitter>=0.25",
+    "tree-sitter-python>=0.25",
+    "tree-sitter-rust>=0.24",
+    "tree-sitter-javascript>=0.25",
+    "tree-sitter-typescript>=0.23",
+    "tree-sitter-go>=0.25",
+    "tree-sitter-java>=0.23",
+    "tree-sitter-c>=0.24",
+    "tree-sitter-cpp>=0.23",
+    "tree-sitter-ruby>=0.23",
 ]
 
 [project.optional-dependencies]

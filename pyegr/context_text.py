@@ -1,19 +1,26 @@
-"""`EGR_CONTEXT` and `EGR_CONTEXT_LEGS`: the prefix a `quick` leg may carry.
+"""`EGR_CONTEXT`, `EGR_CONTEXT_LEGS` and `EGR_HEADER`: the prefix a `quick` leg may carry.
 
-`EGR_CONTEXT` decides the TEXT (`off` | `path` | `path+title`) and
-`EGR_CONTEXT_LEGS` decides WHICH legs get it (`all` | `static` | `fts` |
-`static+fts` | `judge`). Two knobs because the last round measured one
-mechanism per leg: the path line shifts FTS5's IDF (every row grows `lib`/`rs`)
-and it moves the hs1 logit on a chunk whose static rank did not change. A split
-arm can therefore keep one effect and drop the other; `all` is today's
-behaviour and the default.
+Three knobs, one builder:
+
+- `EGR_CONTEXT` decides the TEXT: `off` | `path` | `path+title` | `breadcrumb` |
+  `breadcrumb+path`.
+- `EGR_CONTEXT_LEGS` decides WHICH legs get it: `all` | `static` | `fts` |
+  `static+fts` | `judge`.
+- `EGR_HEADER` adds the tree-sitter scope chain (`symbol` | `symbol+imports`),
+  which rides the two retrieval legs only.
+
+Why the legs are separable: the last rounds measured one mechanism per leg. The
+path line moves the static embedding (three CoREB answers entered the union),
+while on a chunk whose static rank did not change it moved the hs1 logit the
+wrong way. A split arm keeps one effect and drops the other; `all` is the
+default and reproduces the un-split behaviour.
 
 One builder (`context_text`) so the static embedder, the FTS5 column and the
-judge slice cannot drift. `quick` persists nothing, so neither knob moves an
+judge slice cannot drift. `quick` persists nothing, so no knob here moves an
 index digest; `index`/`search` need their own arm.
 
-Extracted from `pyegr/quick.py` when `EGR_CONTEXT_LEGS` pushed that file to its
-35 KB cap: the assembly layer re-exports these names, so the public surface of
+Extracted from `pyegr/quick.py` when the leg split pushed that file to its 35 KB
+cap: the assembly layer re-exports these names, so the public surface of
 `pyegr.quick` is unchanged.
 """
 
@@ -51,6 +58,9 @@ _LEG_SETS: dict[str, frozenset[str]] = {
     "judge": frozenset(("judge",)),
 }
 
+#: Modes whose prefix is the fenced heading block rather than plain path lines.
+_BREADCRUMB_MODES = ("breadcrumb", "breadcrumb+path")
+
 
 def context_mode() -> str:
     """Read `EGR_CONTEXT`. Bad values are usage errors, before the walk."""
@@ -81,41 +91,82 @@ def context_legs() -> str:
     return raw
 
 
+def _rel_path(path: str, root: str) -> str:
+    """ROOT-RELATIVE path, last two components past `CONTEXT_PATH_MAX`.
+
+    Never absolute: a deep checkout (`/media/ray/data/scratch/...`) would spend
+    chunk tokens on directories that mean nothing to the query.
+    """
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    if len(rel) > CONTEXT_PATH_MAX:
+        rel = "/".join(rel.split("/")[-2:])
+    return rel
+
+
 def context_text(
     body: str,
     path: str,
     root: str,
     mode: str,
+    header: str = "",
+    cap: int | None = None,
     breadcrumb: tuple[str, ...] = (),
 ) -> str:
     """THE builder for leg input: `body` with the context prefix for `mode`.
 
-    One function so the static embedder, the FTS5 rows and the judge slice
-    cannot drift. The prefix is the ROOT-RELATIVE path, never the absolute one
-    (a deep checkout would spend chunk tokens on `/media/ray/data/scratch/...`).
-    `off` returns `body` itself, so the shipped path is byte-identical.
+    Plain modes emit `[path] [title] [header lines] [body]`; the breadcrumb
+    modes emit astchunk's fenced block instead. `off` with no header returns
+    `body` itself, so the shipped path is byte-identical.
 
-    `breadcrumb*` modes need the heading path ABOVE the chunk, which only the
-    walker knows; a caller that omits it gets the path line alone (or the empty
-    header, for bare `breadcrumb`), never a guess.
+    `breadcrumb` modes and `EGR_HEADER` are REFUSED together: composing them
+    measured worse than either alone on CoREB (115 -> 113 found@10), and a fence
+    around only part of the prefix reads as two headers.
+
+    `cap` bounds the COMPOSED text against the chunker's char cap: the header
+    spends the same chars the chunker already spent, so the body is clipped
+    rather than the total outgrowing the cap (astchunk and code-chunk both
+    overflow it; see `bench/stage1/NOTES-refs.md`). If the prefix alone fills
+    the cap the header is dropped and the body kept whole.
     """
-    if mode == "off":
+    if header and mode in _BREADCRUMB_MODES:
+        raise CommandError(
+            f"EGR_CONTEXT={mode} cannot carry an EGR_HEADER scope chain",
+            hint="use EGR_CONTEXT=path+title with EGR_HEADER=symbol, or drop one: "
+            "the fenced breadcrumb and the plain scope chain were measured to "
+            "interfere (CoREB 115 -> 113 found@10)",
+        )
+
+    if mode in _BREADCRUMB_MODES:
+        path_line = _rel_path(path, root) if mode == "breadcrumb+path" else None
+        prefix = block(breadcrumb, path_line, body)
+        if not prefix:
+            return body
+        if cap is not None and len(prefix) + len(body) > cap:
+            return prefix + body[: max(0, cap - len(prefix))]
+        return prefix + body
+
+    lines: list[str] = []
+    if mode != "off":
+        lines.append(_rel_path(path, root))
+        if mode == "path+title":
+            lines.append(Path(path).stem)
+    header_lines = header.split("\n") if header else []
+    lines.extend(header_lines)
+    if not lines:
         return body
-    rel = os.path.relpath(path, root).replace(os.sep, "/")
-    if len(rel) > CONTEXT_PATH_MAX:
-        rel = "/".join(rel.split("/")[-2:])
-    if mode in ("breadcrumb", "breadcrumb+path"):
-        path_line = rel if mode == "breadcrumb+path" else None
-        return block(breadcrumb, path_line, body) + body
-    lines = [rel]
-    if mode == "path+title":
-        lines.append(Path(path).stem)
-    return "\n".join(lines) + "\n" + body
+    prefix = "\n".join(lines) + "\n"
+    if cap is not None and header_lines and len(prefix) + len(body) > cap:
+        room = cap - len(prefix)
+        if room <= 0:
+            keep = [_rel_path(path, root)] if mode != "off" else []
+            return ("\n".join(keep) + "\n" if keep else "") + body
+        return prefix + body[:room]
+    return prefix + body
 
 
 @dataclass(frozen=True, slots=True)
 class ContextPlan:
-    """The two knobs resolved once per run, queried per leg.
+    """The two `EGR_CONTEXT` knobs resolved once per run, queried per leg.
 
     The judge leg is applied to the SLICE (`prefix + slice_words(body, 110)`),
     never to the body before slicing: slicing the prefixed text would let the
@@ -140,7 +191,7 @@ class ContextPlan:
         """`body` with the prefix iff `leg` is enabled; the identity otherwise."""
         if not self.enabled(leg):
             return body
-        return context_text(body, path, root, self.mode, breadcrumb)
+        return context_text(body, path, root, self.mode, breadcrumb=breadcrumb)
 
 
 def context_plan() -> ContextPlan:
@@ -148,12 +199,30 @@ def context_plan() -> ContextPlan:
     return ContextPlan(mode=context_mode(), legs=context_legs())
 
 
+def leg_text(
+    plan: ContextPlan,
+    leg: str,
+    body: str,
+    path: str,
+    root: str,
+    header: str = "",
+    cap: int | None = None,
+    breadcrumb: tuple[str, ...] = (),
+) -> str:
+    """One retrieval leg's text: `[path] [title]` iff the leg carries context,
+    then `header` (unconditional -- `EGR_HEADER` has its own leg set), then body."""
+    mode = plan.mode if plan.enabled(leg) else "off"
+    return context_text(body, path, root, mode, header, cap, breadcrumb)
+
+
 class TextSource(Protocol):
     """What `leg_texts` needs of a chunk: the raw body and its absolute path.
 
     Read-only properties, because `QuickChunk` is a frozen dataclass and a
-    writable-attribute protocol would reject it. `breadcrumb` is the heading
-    path above the chunk, empty for a file whose suffix carries no headings.
+    writable-attribute protocol would reject it. The two enrichments are
+    OPTIONAL and read structurally (`getattr`): `breadcrumb` (heading path above
+    the chunk) and `header` (the `EGR_HEADER` scope chain). A caller that
+    supplies `headers=` explicitly need not carry either field.
     """
 
     @property
@@ -162,12 +231,13 @@ class TextSource(Protocol):
     @property
     def path(self) -> str: ...
 
-    @property
-    def breadcrumb(self) -> tuple[str, ...]: ...
-
 
 def leg_texts(
-    plan: ContextPlan, chunks: Sequence[TextSource], root: str
+    plan: ContextPlan,
+    chunks: Sequence[TextSource],
+    root: str,
+    headers: Sequence[str] | None = None,
+    cap: int | None = None,
 ) -> tuple[list[str], list[str]]:
     """The static and FTS5 inputs, built once, in leg order.
 
@@ -175,8 +245,29 @@ def leg_texts(
     so the two legs cannot disagree and the corpus is not held twice. The judge
     is NOT built here: its input is a slice, and prefixing before slicing would
     let the path line spend the 110-word budget (`prefix + slice_words(body)`).
+
+    `headers[i]` is chunk `i`'s `EGR_HEADER` chain; omitting it reads the chain
+    off the chunk. Headers ride BOTH retrieval legs only: `EGR_HEADER` has no
+    leg knob, because the judge cost is already known and does not need
+    re-measuring.
     """
-    static = [plan.text("static", c.body, c.path, root, c.breadcrumb) for c in chunks]
+    def chain(i: int) -> str:
+        if headers is not None:
+            return headers[i] if i < len(headers) else ""
+        # `getattr` because the protocol is structural: a caller that supplies
+        # `headers=` explicitly need not carry the field at all.
+        return getattr(chunks[i], "header", "")
+
+    def crumb(i: int) -> tuple[str, ...]:
+        return getattr(chunks[i], "breadcrumb", ())
+
+    static = [
+        leg_text(plan, "static", c.body, c.path, root, chain(i), cap, crumb(i))
+        for i, c in enumerate(chunks)
+    ]
     if plan.enabled("static") == plan.enabled("fts"):
         return static, static
-    return static, [plan.text("fts", c.body, c.path, root, c.breadcrumb) for c in chunks]
+    return static, [
+        leg_text(plan, "fts", c.body, c.path, root, chain(i), cap, crumb(i))
+        for i, c in enumerate(chunks)
+    ]

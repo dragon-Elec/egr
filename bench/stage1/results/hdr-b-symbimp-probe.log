@@ -1,0 +1,101 @@
+arm=hdr-b-symbimp-probe corpus=probe tree=/media/ray/data/scratch/egr-ts/probe/corpus knobs={"EGR_HEADER": "symbol+imports"} socket=/tmp/opencode/ts/d.sock
+--- i=0 rep=0 rc=0 wall=0.84s
+
+--- i=1 rep=0 rc=0 wall=0.842s
+
+--- i=2 rep=0 rc=0 wall=0.849s
+
+--- i=3 rep=0 rc=0 wall=0.897s
+
+--- i=4 rep=0 rc=0 wall=0.858s
+
+--- i=5 rep=0 rc=0 wall=0.826s
+
+--- i=6 rep=0 rc=0 wall=0.811s
+
+--- i=7 rep=0 rc=0 wall=0.832s
+
+--- i=8 rep=0 rc=0 wall=0.807s
+
+--- i=9 rep=0 rc=0 wall=0.835s
+
+--- i=10 rep=0 rc=0 wall=0.827s
+
+--- i=11 rep=0 rc=0 wall=0.79s
+
+--- i=12 rep=0 rc=0 wall=0.802s
+
+--- i=13 rep=0 rc=0 wall=0.799s
+
+--- i=14 rep=0 rc=0 wall=0.821s
+
+--- i=15 rep=0 rc=0 wall=0.809s
+
+--- i=16 rep=0 rc=0 wall=0.802s
+
+--- i=17 rep=0 rc=0 wall=0.832s
+
+--- i=18 rep=0 rc=0 wall=0.821s
+
+--- i=19 rep=0 rc=0 wall=0.8s
+
+--- i=20 rep=0 rc=0 wall=0.783s
+
+--- i=21 rep=0 rc=0 wall=0.778s
+
+--- i=22 rep=0 rc=0 wall=0.803s
+
+--- i=23 rep=0 rc=0 wall=0.769s
+
+--- i=24 rep=0 rc=0 wall=0.819s
+
+--- i=25 rep=0 rc=0 wall=0.796s
+
+--- i=26 rep=0 rc=0 wall=0.763s
+
+--- i=27 rep=0 rc=0 wall=0.778s
+
+--- i=28 rep=0 rc=0 wall=0.784s
+
+--- i=29 rep=0 rc=0 wall=0.778s
+
+--- i=30 rep=0 rc=0 wall=0.825s
+
+--- i=31 rep=0 rc=0 wall=0.833s
+
+--- i=32 rep=0 rc=0 wall=0.801s
+
+--- i=33 rep=0 rc=0 wall=0.804s
+
+--- i=34 rep=0 rc=0 wall=0.772s
+
+--- i=35 rep=0 rc=0 wall=0.783s
+
+--- i=36 rep=0 rc=0 wall=0.786s
+
+--- i=37 rep=0 rc=0 wall=0.77s
+
+--- i=38 rep=0 rc=0 wall=0.781s
+
+--- i=39 rep=0 rc=0 wall=0.762s
+
+--- i=40 rep=0 rc=0 wall=0.814s
+
+--- i=41 rep=0 rc=0 wall=0.832s
+
+--- i=42 rep=0 rc=0 wall=0.832s
+
+--- i=43 rep=0 rc=0 wall=0.835s
+
+--- i=44 rep=0 rc=0 wall=0.802s
+
+--- i=45 rep=0 rc=0 wall=0.835s
+
+--- i=46 rep=0 rc=0 wall=0.778s
+
+--- i=47 rep=0 rc=0 wall=0.796s
+
+--- i=48 rep=0 rc=0 wall=0.778s
+
+--- i=49 rep=0 rc=0 wall=0.768s
+

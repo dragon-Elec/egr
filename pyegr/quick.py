@@ -112,6 +112,9 @@ class QuickChunk:
     #: `EGR_CONTEXT=breadcrumb*` is the only reader, so the shipped path pays
     #: nothing (no scan, no memory).
     breadcrumb: tuple[str, ...] = ()
+    #: `EGR_HEADER` scope chain for this chunk, empty when `off` or unreachable.
+    #: Carried here (not recomputed per leg) so static and FTS cannot disagree.
+    header: str = ""
 
 
 @dataclass(frozen=True, slots=True)

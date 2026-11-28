@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from pyegr.context_text import (
+    DUMMY_CONTEXT,
     ContextPlan,
     context_legs,
     context_mode,
@@ -59,6 +60,21 @@ def test_context_bad_mode_is_a_usage_error(monkeypatch: pytest.MonkeyPatch) -> N
         context_mode()
     monkeypatch.setenv("EGR_CONTEXT", "path")
     assert context_mode() == "path"
+
+
+def test_context_dummy_is_one_constant_line_for_every_chunk() -> None:
+    a = context_text("alpha", "/r/a.rs", "/r", "dummy")
+    b = context_text("beta", "/r/deep/nested/b.md", "/r", "dummy")
+    assert a == DUMMY_CONTEXT + "\nalpha"
+    assert b == DUMMY_CONTEXT + "\nbeta"
+    # The control: the prefix says nothing about WHICH chunk it is on.
+    assert a.split("\n")[0] == b.split("\n")[0]
+    assert "a.rs" not in a and "b.md" not in a
+
+
+def test_context_dummy_is_accepted_by_the_knob(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EGR_CONTEXT", "dummy")
+    assert context_mode() == "dummy"
 
 
 # ---- EGR_CONTEXT_LEGS: which legs ----------------------------------------

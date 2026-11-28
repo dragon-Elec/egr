@@ -31,7 +31,22 @@ from .errors import CommandError
 #: `EGR_CONTEXT` -- the text every enabled `quick` leg sees. Unset/`off` is the
 #: shipped behaviour and must stay byte-identical.
 CONTEXT_ENV = "EGR_CONTEXT"
-CONTEXT_MODES = ("off", "path", "path+title", "breadcrumb", "breadcrumb+path")
+CONTEXT_MODES = (
+    "off",
+    "path",
+    "path+title",
+    "breadcrumb",
+    "breadcrumb+path",
+    "dummy",
+)
+#: `EGR_CONTEXT=dummy`: one fixed line, the same for every chunk, carrying no
+#: file's path or title. Sized and shaped like the real prefix on purpose (19
+#: potion tokens against `path+title`'s 22-24 on CoREB) so the arm asks "does ANY
+#: constant prefix of this size reproduce the rescues", not "does a one-token
+#: nudge". A control, never a shipped mode.
+DUMMY_CONTEXT = (
+    "context/context_context_000000_00000/context_context_000000_00000.context"
+)
 #: `EGR_CONTEXT_LEGS` -- which legs take the prefix when `EGR_CONTEXT` is not
 #: `off`. `all` is the default and reproduces the shipped arm exactly.
 CONTEXT_LEGS_ENV = "EGR_CONTEXT_LEGS"
@@ -101,6 +116,8 @@ def context_text(
     """
     if mode == "off":
         return body
+    if mode == "dummy":
+        return DUMMY_CONTEXT + "\n" + body
     rel = os.path.relpath(path, root).replace(os.sep, "/")
     if len(rel) > CONTEXT_PATH_MAX:
         rel = "/".join(rel.split("/")[-2:])

@@ -29,7 +29,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SOCKET = "/tmp/opencode/stage1/d.sock"
+SOCKET = os.environ.get("EGR_SOCKET", "/tmp/opencode/stage1/d.sock")
 DETAIL = "snippet"
 #: The probe denominator needs rank >= 40 to tell "ranked 31" from "not a
 #: candidate"; CoREB's gate is top-10 as banked.

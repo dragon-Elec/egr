@@ -43,8 +43,9 @@ import numpy.typing as npt
 from . import ceremony, locator as locator_mod, walk
 from .budget import Refusal
 from .ceremony import Kind
-from .chunker import chunk
+from .chunker import chunk, chunk_max_chars
 from .context_text import context_plan, leg_texts
+from .symbol_header import FileScopes, header_mode
 from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
 from .errors import CommandError
 from .identity import IdentityError, model_id_for
@@ -364,9 +365,14 @@ def _judge_seat(
 
 
 def _retain(
-    target: Path, opts: RunOptions
+    target: Path, opts: RunOptions, header: str = "off"
 ) -> tuple[list[QuickChunk], walk.FileStats]:
-    """Pass 2: walk, read, chunk, and count every skip exactly once."""
+    """Pass 2: walk, read, chunk, and count every skip exactly once.
+
+    `header` is the resolved `EGR_HEADER` mode. The tree is parsed ONCE per file
+    and each chunk's chain is taken from its start line, so a 900-file corpus
+    pays one parse per file, not one per chunk. `off` never imports tree-sitter.
+    """
     stats = walk.FileStats()
     chunks: list[QuickChunk] = []
     for path in walk.collect_files(target, target, stats, opts.no_ignore):
@@ -374,13 +380,19 @@ def _retain(
         if loaded is None:
             continue
         text, _meta = loaded
+        scopes = FileScopes.open(text, str(path))[0] if header != "off" else None
+        imports = header == "symbol+imports"
         for c in chunk(text):
+            chain = ""
+            if scopes is not None:
+                chain = scopes.chain(c.start_line, c.text, imports=imports).text
             chunks.append(
                 QuickChunk(
                     path=str(path),
                     line=c.start_line,
                     line_end=c.end_line,
                     body=c.text,
+                    header=chain,
                 )
             )
     return chunks, stats
@@ -586,6 +598,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # Read both context knobs before the walk: a typo is a usage error, not
     # 10 s of census followed by one.
     ctx = context_plan()
+    hdr = header_mode()
 
     try:
         target = walk.canonical(opts.target)
@@ -614,7 +627,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
 
     # ---- pass 2: retain + chunk ------------------------------------------
     t = time.perf_counter()
-    chunks, stats = _retain(target, opts)
+    chunks, stats = _retain(target, opts, hdr)
     timings = replace(timings, walk=_ms_since(t))
     if not chunks:
         raise CommandError(
@@ -627,7 +640,10 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # judge re-applies the same builder to its SLICE (below), never to the body
     # before slicing. `off` is the identity on every leg.
     root = str(target)
-    static_texts, fts_texts = leg_texts(ctx, chunks, root)
+    headers = [c.header for c in chunks] if hdr != "off" else None
+    static_texts, fts_texts = leg_texts(
+        ctx, chunks, root, headers, chunk_max_chars() if hdr != "off" else None
+    )
 
     plan: Plan = plan_with(
         opts.query,

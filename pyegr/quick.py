@@ -107,6 +107,9 @@ class QuickChunk:
     line: int
     line_end: int
     body: str
+    #: `EGR_HEADER` scope chain for this chunk, empty when `off` or unreachable.
+    #: Carried here (not recomputed per leg) so static and FTS cannot disagree.
+    header: str = ""
 
 
 @dataclass(frozen=True, slots=True)

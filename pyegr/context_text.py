@@ -80,23 +80,59 @@ def context_legs() -> str:
     return raw
 
 
-def context_text(body: str, path: str, root: str, mode: str) -> str:
-    """THE builder for leg input: `body` with the context prefix for `mode`.
+def _context_lines(path: str, root: str, mode: str) -> list[str]:
+    """The `EGR_CONTEXT` prefix lines for one file, `[]` for `off`.
 
-    One function so the static embedder, the FTS5 rows and the judge slice
-    cannot drift. The prefix is the ROOT-RELATIVE path, never the absolute one
-    (a deep checkout would spend chunk tokens on `/media/ray/data/scratch/...`).
-    `off` returns `body` itself, so the shipped path is byte-identical.
+    ROOT-RELATIVE, never absolute (a deep checkout would spend chunk tokens on
+    `/media/ray/data/scratch/...`). A path over `CONTEXT_PATH_MAX` keeps its
+    last two components.
     """
     if mode == "off":
-        return body
+        return []
     rel = os.path.relpath(path, root).replace(os.sep, "/")
     if len(rel) > CONTEXT_PATH_MAX:
         rel = "/".join(rel.split("/")[-2:])
     lines = [rel]
     if mode == "path+title":
         lines.append(Path(path).stem)
-    return "\n".join(lines) + "\n" + body
+    return lines
+
+
+def context_text(
+    body: str,
+    path: str,
+    root: str,
+    mode: str,
+    header: str = "",
+    cap: int | None = None,
+) -> str:
+    """THE builder for leg input: `body` with the context prefix for `mode`.
+
+    One function so the static embedder, the FTS5 rows and the judge slice
+    cannot drift. Order is `[path] [title] [header lines] [body]`: the
+    `EGR_HEADER` scope chain goes inside the same prefix so a leg cannot carry
+    one and not the other. `off` with no header returns `body` itself, so the
+    shipped path is byte-identical.
+
+    `cap` bounds the COMPOSED text against the chunker's char cap: the header
+    spends the same 2000 chars the chunker already spent, so the body is
+    clipped rather than the total outgrowing the cap (astchunk and code-chunk
+    both overflow it; see `bench/stage1/NOTES-refs.md`). If the prefix alone
+    fills the cap the header is dropped and the body kept whole.
+    """
+    lines = _context_lines(path, root, mode)
+    header_lines = header.split("\n") if header else []
+    lines.extend(header_lines)
+    if not lines:
+        return body
+    prefix = "\n".join(lines) + "\n"
+    if cap is not None and header_lines and len(prefix) + len(body) > cap:
+        room = cap - len(prefix)
+        if room <= 0:
+            keep = _context_lines(path, root, mode)
+            return ("\n".join(keep) + "\n" if keep else "") + body
+        return prefix + body[:room]
+    return prefix + body
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,8 +152,20 @@ class ContextPlan:
         return self.mode != "off" and leg in _LEG_SETS[self.legs]
 
     def text(self, leg: str, body: str, path: str, root: str) -> str:
-        """`body` with the prefix iff `leg` is enabled; the identity otherwise."""
+        """`body` with the EGR_CONTEXT prefix iff `leg` is enabled.
+
+        The judge calls this for its SLICE; `EGR_HEADER` never rides here, so a
+        header line cannot spend the judge's 110-word budget.
+        """
         return context_text(body, path, root, self.mode) if self.enabled(leg) else body
+
+
+def leg_text(plan: ContextPlan, leg: str, body: str, path: str, root: str,
+             header: str = "", cap: int | None = None) -> str:
+    """One retrieval leg's text: `[path] [title]` iff the leg carries context,
+    then `header` (unconditional — `EGR_HEADER` has its own leg set), then body."""
+    mode = plan.mode if plan.enabled(leg) else "off"
+    return context_text(body, path, root, mode, header, cap)
 
 
 def context_plan() -> ContextPlan:
@@ -140,7 +188,11 @@ class TextSource(Protocol):
 
 
 def leg_texts(
-    plan: ContextPlan, chunks: Sequence[TextSource], root: str
+    plan: ContextPlan,
+    chunks: Sequence[TextSource],
+    root: str,
+    headers: Sequence[str] | None = None,
+    cap: int | None = None,
 ) -> tuple[list[str], list[str]]:
     """The static and FTS5 inputs, built once, in leg order.
 
@@ -148,8 +200,21 @@ def leg_texts(
     so the two legs cannot disagree and the corpus is not held twice. The judge
     is NOT built here: its input is a slice, and prefixing before slicing would
     let the path line spend the 110-word budget (`prefix + slice_words(body)`).
+
+    `headers[i]` is chunk `i`'s `EGR_HEADER` chain (empty when the knob is off).
+    Headers ride BOTH retrieval legs only: `EGR_HEADER` has no leg knob, because
+    the judge cost is already known from E1.1 and does not need re-measuring.
     """
-    static = [plan.text("static", c.body, c.path, root) for c in chunks]
+    have_header = bool(headers) and any(headers)
+    static = [
+        leg_text(plan, "static", c.body, c.path, root,
+                 headers[i] if have_header and headers else "", cap)
+        for i, c in enumerate(chunks)
+    ]
     if plan.enabled("static") == plan.enabled("fts"):
         return static, static
-    return static, [plan.text("fts", c.body, c.path, root) for c in chunks]
+    return static, [
+        leg_text(plan, "fts", c.body, c.path, root,
+                 headers[i] if have_header and headers else "", cap)
+        for i, c in enumerate(chunks)
+    ]

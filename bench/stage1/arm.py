@@ -168,6 +168,9 @@ def main() -> int:
     ap.add_argument("--corpus", choices=("probe", "coreb"), required=True)
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--knob", action="append", default=[], metavar="KEY=VALUE")
+    ap.add_argument("--arg", action="append", default=[], metavar="FLAG",
+                    help="extra argv after the fixed template, e.g. --arg --static-depth "
+                         "--arg 500")
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--binary", default=str(ROOT / "egr"))
     ap.add_argument("--socket", default=os.environ.get("EGR_SOCKET",
@@ -223,7 +226,7 @@ def main() -> int:
 
     def argv_for(query: str) -> list[str]:
         return [args.binary, "quick", query, tree, "--json", "--k", str(k_exec),
-                "--detail", DETAIL]
+                "--detail", DETAIL, *args.arg]
 
     print(f"# arm {args.name}: {args.corpus}, {len(work)} queries, k_exec={k_exec}, "
           f"knobs={knobs or '{}'}, socket={args.socket}", flush=True)
@@ -310,7 +313,7 @@ def main() -> int:
         "tree": tree,
         "argv": {"binary": args.binary,
                  "template": ["quick", "<query>", tree, "--json", "--k", str(k_exec),
-                              "--detail", DETAIL]},
+                              "--detail", DETAIL, *args.arg]},
         "knobs": knobs,
         "env": {"manifest": manifest, "manifest_hash": mhash,
                 "residents_at_start": residents},

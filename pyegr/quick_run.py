@@ -67,6 +67,7 @@ from .quick import (
 )
 from .route import UNION_CAP, Overrides, Plan, plan_with
 from .search import fts_query, lexical_hits
+from .static_idf import StaticIdfEmbedder, static_idf_mode
 from .wire import EmbedKind, EmbedReply, PingReply, ScoreReply
 
 #: The static filter's registry prefix lives with its local implementation;
@@ -589,6 +590,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # Read both context knobs before the walk: a typo is a usage error, not
     # 10 s of census followed by one.
     ctx = context_plan()
+    idf_mode = static_idf_mode()
 
     try:
         target = walk.canonical(opts.target)
@@ -681,10 +683,15 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
         embed_transport = daemon
         judge_transport = daemon
 
+    # EGR_STATIC_IDF pools HERE: one pooled vector per request comes back from
+    # the daemon. Its potion id/dim describe this same 256-dim artifact.
+    static_transport = embed_transport
+    if idf_mode != "off":
+        static_transport = StaticIdfEmbedder.build(static_texts, idf_mode)
     t = time.perf_counter()
     try:
         scored = _static_scores(
-            embed_transport, potion_id, potion_dim, opts.query, static_texts
+            static_transport, potion_id, potion_dim, opts.query, static_texts
         )
     except DaemonError as exc:
         raise _daemon_failure(exc, doing="static filter failed") from exc

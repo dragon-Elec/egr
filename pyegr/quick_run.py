@@ -41,6 +41,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import ceremony, locator as locator_mod, walk
+from .breadcrumb import NO_HEADINGS, breadcrumb_for
 from .budget import Refusal
 from .ceremony import Kind
 from .chunker import chunk
@@ -364,7 +365,7 @@ def _judge_seat(
 
 
 def _retain(
-    target: Path, opts: RunOptions
+    target: Path, opts: RunOptions, *, breadcrumbs: bool = False
 ) -> tuple[list[QuickChunk], walk.FileStats]:
     """Pass 2: walk, read, chunk, and count every skip exactly once."""
     stats = walk.FileStats()
@@ -374,6 +375,7 @@ def _retain(
         if loaded is None:
             continue
         text, _meta = loaded
+        heads = breadcrumb_for(str(path), text) if breadcrumbs else NO_HEADINGS
         for c in chunk(text):
             chunks.append(
                 QuickChunk(
@@ -381,6 +383,7 @@ def _retain(
                     line=c.start_line,
                     line_end=c.end_line,
                     body=c.text,
+                    breadcrumb=heads.at(c.start_line),
                 )
             )
     return chunks, stats
@@ -614,7 +617,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
 
     # ---- pass 2: retain + chunk ------------------------------------------
     t = time.perf_counter()
-    chunks, stats = _retain(target, opts)
+    chunks, stats = _retain(target, opts, breadcrumbs=ctx.mode.startswith("breadcrumb"))
     timings = replace(timings, walk=_ms_since(t))
     if not chunks:
         raise CommandError(
@@ -678,7 +681,6 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
         embed_transport = daemon
         judge_transport = daemon
 
-    # ---- static leg -------------------------------------------------------
     t = time.perf_counter()
     try:
         scored = _static_scores(

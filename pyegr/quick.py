@@ -107,6 +107,11 @@ class QuickChunk:
     line: int
     line_end: int
     body: str
+    #: ATX heading path ABOVE the chunk (markdown) or its section (toml/ini/yaml),
+    #: from `breadcrumb.breadcrumb_for`. Empty unless the walker asked for it:
+    #: `EGR_CONTEXT=breadcrumb*` is the only reader, so the shipped path pays
+    #: nothing (no scan, no memory).
+    breadcrumb: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -91,6 +91,60 @@ real but small and concentrated in short queries, while the top-1 cost is in
 paraphrase — prefixing only the STATIC and FTS legs, and leaving the judge
 slice raw, is the untested split.
 
+**E1.1 split measured 2026-11-28, `EGR_CONTEXT_LEGS` (`path+title` in every
+row).** The split answers the open question: **the CoREB recall gain is the
+STATIC leg's alone, and static+fts clears both gates.**
+
+| legs | probe f@10 | probe top-1 | CoREB f@10 | CoREB top-1 |
+|---|---|---|---|---|
+| `off` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `static` | 46/49 | 36/49 | 115/120 | **67/120** |
+| `fts` | 46/49 | 36/49 | 112/120 | 66/120 |
+| `static+fts` | 46/49 | 36/49 | 115/120 | **67/120** |
+| `all` | **45/49** | 37/49 | 115/120 | 66/120 |
+| `judge` (probe only, diagnostic) | 46/49 | 37/49 | — | — |
+
+Ship shape: `EGR_CONTEXT=path+title EGR_CONTEXT_LEGS=static+fts` — probe gate
+(≥46 and ≥36) and CoREB gate (≥112 and ≥66) both clear. `all` fails the probe
+found gate by one, so it cannot ship.
+
+**Which leg carries the recall: `static`.** `fts` alone reproduces **0** of the
++3 (0/50 and 0/120 path lists differ). So the gain is not the IDF shift and
+E2.5 (IDF/SIF weighting) is **not** the cheaper route to it; the mechanism is
+the static embedding seeing the directory and file name. The FTS leg is
+measured-neutral on both corpora (identical path lists to `static` on all 170
+queries) and is kept because it makes a path token searchable at all (`lib`:
+0 → 10 rows, `lib/retry.rs` first for `retry`).
+
+**The IDF shift, quantified.** A df=1 content token loses bm25 in proportion
+to the prefix's token count: `maxUnavailable` −0.87% / −1.16% / −1.73% at 1 / 2
+/ 4 path components (`backoff` −0.48…−1.02%, same monotone shape); tokens with
+df 2-6 gain slightly (`workstation` +0.36…+0.66%, `localStorage`
++0.64…+1.24%), because average row length grows while their df does not. The
+relative shift is **constant** as rows double (50 → 100 → 200 rows: −1.16% each
+at depth 2), so it scales with prefix length and NOT with path count.
+`bench/stage1/idf_shift.py` is the harness; `bench/stage1/results/idf-shift.txt`
+the output.
+
+CoREB moves (`static+fts` vs off): +3 recall i0 None→3, i59 None→4, i95
+None→2; +1 top-1 i37 2→1; costs i43 2→3, i54 2→3, i104 3→4, none crossing a
+gate. Strata: `abbreviated` 88/56 → 90/57, `full_description` 24/10 → 25/10.
+The `all` arm loses two `full_description` top-1 (i106 1→2, i117 1→2), which
+is where its 67 → 66 comes from.
+
+Probe down-moves: `static`/`static+fts` rerank i9 20→21 and i42 6→7 (still
+found, neither top-1). `all` moves the judge on 10 semantic queries for net +1
+top-1 and loses i41 (dmesg) at 9→11; `judge` alone puts it at 10, and `all`'s
+static-cosine shuffle inserts `lib/queue.rs` ahead of it. So the probe found
+loss is the two prefixes stacking on a 10/11 boundary query, not either leg
+alone. **The crossing query is not stable across sessions** — the previous
+round lost idx 0 at 6→11, today idx 0 is 6→9 and the loss is i41 — so judge
+the arm on the aggregate gate, not on a recalled single query.
+
+`off` is byte-identical: 50/50 probe and 120/120 CoREB envelopes match the
+unset arm with `timings_ms` removed (`bench/stage1/envelope_parity.py`), and
+all 170 path lists match the previous session's off arm.
+
 ---
 
 ## Tier 2 — one day each, tree-sitter

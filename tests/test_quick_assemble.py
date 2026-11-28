@@ -29,8 +29,6 @@ from pyegr.quick import (
     Skips,
     assemble,
     cap_paths,
-    context_mode,
-    context_text,
     judge_per_file,
     judge_per_file_cap,
     slice_words,
@@ -559,7 +557,7 @@ def test_judge_per_file_off_produces_the_same_envelope() -> None:
         QuickChunk(path="/t/a.rs", line=4, line_end=9, body="delta epsilon"),
     ]
     plan = plan_with("alpha", fast=False, overrides=Overrides(), n_chunks=3)
-    kwargs = dict(
+    kwargs: dict[str, Any] = dict(
         chunks=chunks,
         static_hits=[(1, 0.9), (2, 0.8), (3, 0.7)],
         bm25_hits=[],
@@ -575,45 +573,9 @@ def test_judge_per_file_off_produces_the_same_envelope() -> None:
     )
     plain = to_json(assemble(**kwargs), query="alpha", k=3, detail="paths")
     trimmed = judge_per_file([0, 1, 2], lambda i: chunks[i].path, 0)
-    same = to_json(
-        assemble(**{**kwargs, "rerank": Rerank(
-            order=tuple(trimmed), scores={0: 1.0, 1: 0.5, 2: 0.9}, mode=MODE_RERANK,
-            judge="j", pairs=len(trimmed))}),
-        query="alpha", k=3, detail="paths",
+    kwargs["rerank"] = Rerank(
+        order=tuple(trimmed), scores={0: 1.0, 1: 0.5, 2: 0.9}, mode=MODE_RERANK,
+        judge="j", pairs=len(trimmed),
     )
+    same = to_json(assemble(**kwargs), query="alpha", k=3, detail="paths")
     assert json.dumps(plain, sort_keys=True) == json.dumps(same, sort_keys=True)
-
-
-# ---- E1.1 knob: EGR_CONTEXT ------------------------------------------------
-
-
-def test_context_off_is_the_identity() -> None:
-    body = "pub fn retry() {}\nsecond line"
-    assert context_text(body, "/r/lib/retry.rs", "/r", "off") == body
-
-
-def test_context_path_is_root_relative_one_line() -> None:
-    assert context_text("body", "/r/lib/retry.rs", "/r", "path") == "lib/retry.rs\nbody"
-
-
-def test_context_path_and_title_adds_the_stem() -> None:
-    assert (
-        context_text("body", "/r/lib/retry.rs", "/r", "path+title")
-        == "lib/retry.rs\nretry\nbody"
-    )
-
-
-def test_context_path_truncates_above_sixty_chars_to_two_components() -> None:
-    deep = "/r/" + "d" * 40 + "/" + "e" * 40 + "/lib/retry.rs"
-    got = context_text("body", deep, "/r", "path")
-    assert got == "lib/retry.rs\nbody"
-    short = "/r/" + "d" * 20 + "/retry.rs"
-    assert context_text("body", short, "/r", "path") == "d" * 20 + "/retry.rs\nbody"
-
-
-def test_context_bad_mode_is_a_usage_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("EGR_CONTEXT", "paths")
-    with pytest.raises(Exception):
-        context_mode()
-    monkeypatch.setenv("EGR_CONTEXT", "path")
-    assert context_mode() == "path"

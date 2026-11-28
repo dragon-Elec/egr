@@ -44,6 +44,7 @@ from . import ceremony, locator as locator_mod, walk
 from .budget import Refusal
 from .ceremony import Kind
 from .chunker import chunk
+from .context_text import context_plan, leg_texts
 from .daemon import Daemon, DaemonError, DaemonProtocol, DaemonUnavailable
 from .errors import CommandError
 from .identity import IdentityError, model_id_for
@@ -58,8 +59,6 @@ from .quick import (
     Rerank,
     Skips,
     assemble,
-    context_mode,
-    context_text,
     judge_per_file,
     judge_per_file_cap,
     slice_words,
@@ -584,9 +583,9 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     if opts.detail not in _DETAIL_NAMES:
         raise CommandError(f"--detail must be paths, snippet or full (got '{opts.detail}')")
 
-    # Read `EGR_CONTEXT` before the walk: a typo is a usage error, not 10 s of
-    # census followed by one.
-    ctx_mode = context_mode()
+    # Read both context knobs before the walk: a typo is a usage error, not
+    # 10 s of census followed by one.
+    ctx = context_plan()
 
     try:
         target = walk.canonical(opts.target)
@@ -623,10 +622,12 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
             f"({census.files} files walked, {stats.failed} failed)"
         )
 
-    # EGR_CONTEXT: ONE builder, three legs. Built once per chunk so the static
-    # embedder and the FTS5 column cannot disagree; the judge re-applies the
-    # same builder to its slice (below). `off` is the identity.
-    texts = [context_text(c.body, c.path, str(target), ctx_mode) for c in chunks]
+    # EGR_CONTEXT/EGR_CONTEXT_LEGS: ONE builder, per-leg. The static embedder
+    # and the FTS5 column share the list when both legs carry the prefix; the
+    # judge re-applies the same builder to its SLICE (below), never to the body
+    # before slicing. `off` is the identity on every leg.
+    root = str(target)
+    static_texts, fts_texts = leg_texts(ctx, chunks, root)
 
     plan: Plan = plan_with(
         opts.query,
@@ -680,7 +681,9 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # ---- static leg -------------------------------------------------------
     t = time.perf_counter()
     try:
-        scored = _static_scores(embed_transport, potion_id, potion_dim, opts.query, texts)
+        scored = _static_scores(
+            embed_transport, potion_id, potion_dim, opts.query, static_texts
+        )
     except DaemonError as exc:
         raise _daemon_failure(exc, doing="static filter failed") from exc
     timings = replace(timings, static=_ms_since(t))
@@ -693,7 +696,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     fts_q = fts_query(opts.query)
     bm25_hits: list[tuple[int, float]] = []
     if plan.bm25_quota > 0:
-        conn = _build_fts(chunks, texts)
+        conn = _build_fts(chunks, fts_texts)
         try:
             bm25_hits = lexical_hits(conn, fts_q, plan.bm25_quota)
         finally:
@@ -767,7 +770,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
                         second.append((order[slot], len(pairs)))
                         pairs.append((chunks[order[slot]], picked))
             slices = [
-                context_text(text, chunk.path, str(target), ctx_mode)
+                ctx.text("judge", text, chunk.path, root)
                 for chunk, text in pairs
             ]
             try:

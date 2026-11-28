@@ -26,9 +26,23 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from .budget import projected_seconds
+# `EGR_CONTEXT` / `EGR_CONTEXT_LEGS`: the builder and its per-leg plan live in
+# their own module (the two knobs outgrew this file's 35 KB cap). Re-exported
+# because these names were public here before the split.
+from .context_text import (  # noqa: F401
+    CONTEXT_ENV,
+    CONTEXT_LEGS_ENV,
+    CONTEXT_LEGS_MODES,
+    CONTEXT_MODES,
+    CONTEXT_PATH_MAX,
+    ContextPlan,
+    context_legs,
+    context_mode,
+    context_plan,
+    context_text,
+)
 from .errors import CommandError
 from .render import parse_detail
 from .route import LEXICAL_STATES, Plan, lexical_state, words_of
@@ -344,50 +358,6 @@ def judge_per_file(
             per_path[path] = seen + 1
             kept.append(idx)
     return kept
-
-
-#: `EGR_CONTEXT` -- the global text every `quick` leg sees. Unset/`off` is the
-#: shipped behaviour and must stay byte-identical; `quick` persists nothing, so
-#: this moves no index digest. `index`/`search` need their own arm, not this one.
-CONTEXT_ENV = "EGR_CONTEXT"
-CONTEXT_MODES = ("off", "path", "path+title")
-#: Above this many characters the path line keeps only its last two components
-#: (`a/b/very/deep/file.rs` -> `deep/file.rs`). 60 is where a deep tree's
-#: directories start spending the judge's 110-word slice on themselves.
-CONTEXT_PATH_MAX = 60
-
-
-def context_mode() -> str:
-    """Read `EGR_CONTEXT`: `off` | `path` | `path+title`. Bad values are usage errors."""
-    raw = os.environ.get(CONTEXT_ENV, "").strip()
-    if not raw:
-        return "off"
-    if raw not in CONTEXT_MODES:
-        raise CommandError(
-            f"{CONTEXT_ENV} must be one of {', '.join(CONTEXT_MODES)}, got {raw!r}",
-            hint="leave it unset for today's output, or set EGR_CONTEXT=path "
-            "(or path+title) to prepend that line to the static, FTS and judge text",
-        )
-    return raw
-
-
-def context_text(body: str, path: str, root: str, mode: str) -> str:
-    """THE builder for leg input: `body` with the context prefix for `mode`.
-
-    One function so the static embedder, the FTS5 rows and the judge slice
-    cannot drift. The prefix is the ROOT-RELATIVE path, never the absolute one
-    (a deep checkout would spend chunk tokens on `/media/ray/data/scratch/...`).
-    `off` returns `body` itself, so the shipped path is byte-identical.
-    """
-    if mode == "off":
-        return body
-    rel = os.path.relpath(path, root).replace(os.sep, "/")
-    if len(rel) > CONTEXT_PATH_MAX:
-        rel = "/".join(rel.split("/")[-2:])
-    lines = [rel]
-    if mode == "path+title":
-        lines.append(Path(path).stem)
-    return "\n".join(lines) + "\n" + body
 
 
 def assemble(

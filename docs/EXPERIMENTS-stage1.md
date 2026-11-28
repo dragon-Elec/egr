@@ -52,12 +52,27 @@ That is the only ordering exception in this table.
 | **E1.2** | Add a `header` column; concatenate `header \|\| body` at embed time; FTS5 indexes both. Body untouched. | strong (headers help dense **and** BM25) | yes, but a no-op until headers exist — verify byte-identical output first | must be a verified no-op |
 | **E1.3** | Reserve 15-40 tokens of header budget inside the 2,000-char cap. | medium (both implementations warn expansion happens *after* the limit; our models truncate silently at 2,016) | no | preflight refuses instead of truncating |
 | **E1.4** | Query-side title injection: put the candidate's own title chain into the query for that candidate only. | weak (named but **untested** in 2608.00824) | **no** | found@10 up with zero rebuild — cheapest A/B on the list |
-| **E1.5** | Judge several chunks per file, then cut back to the cap after scoring. | medium (documented failure: the static pick took `dmesg.log`'s boot chunk over the answer chunk) | no | top-1 up at equal judge pairs paid, or found@10 up |
+| **E1.5** | Judge several chunks per file, then cut back to the cap after scoring. | ~~medium~~ **measured 2026-11-27: premise false** | no | **DEAD** — the current tree already sends an unlimited number of chunks per file to the judge (`judge_per_file` defaults to 0, `pyegr/quick_run.py:691`). Capping it at 1 costs 1 found + 1 top-1 on probe and 1 top-1 on CoREB. Measured: 46/49 → 45/49, 36/49 → 35/49, for −93 pairs. |
 | **E1.6** | `--no-header` arm switch on every verb. | — | no | required so an A/B runs on one binary instead of two builds |
 | **E1.7** | Re-test the BM25 quota for sentence queries, only if E1.1 changes the indexed text. | medium (measured identical on CoREB **before** context injection) | no | any gain at all; likely still null |
 
-E1.4 is the one to reach for if time is short: no rebuild, no parser, and it
-tests the same hypothesis as Tier 2 from the other side.
+E1.4 is blocked structurally, not by choice: the judge takes **one query per**
+batch (`pyegr/quick_run.py:514`, `ScoreRequest.query` at `pyegr/wire.py:124`), so
+per-candidate query text would mean N single-pair calls — a different cost shape
+and a confounded metric. Parked until the wire carries a per-candidate string.
+
+### Measured scope (E0.2, 2026-11-27)
+
+The file path is absent from **all three** legs of `quick`:
+
+| leg | site | text |
+|---|---|---|
+| static | `pyegr/quick_run.py:412` | `[c.body for c in page]` |
+| FTS5 | `pyegr/quick_run.py:485` | `INSERT INTO chunks_fts(rowid, body) … c.body` |
+| judge | `pyegr/quick_run.py:694` | `slice_words(chunks[i].body, …)` |
+
+That makes **E1.1 the first arm to run**, and on `quick` it needs no rebuild at
+all: nothing is persisted, so the text can change per call.
 
 ---
 
@@ -100,6 +115,59 @@ same column, and one refactor bug would be attributed to the wrong one.
 | **E4.1** | Own code-tuned static model (distil / train). | the static class has a ceiling; mean pooling is order-blind at any size. Only worth it after E2.5 tells us pooling is the limiter. |
 | **E4.2** | LLM-written chunk summaries (doc2query-style). | $1 per million tokens, 8% of code rejected by the free endpoint's content filter, and its gain is ~1 point beside a dense embedder plus reranker. |
 | **E4.3** | Bigger embedder (f2llm-160M). | 2× index time for a code row already 10 points ahead. Separate decision, not stage 1. |
+
+---
+
+## How an arm runs — no rebuild, no replica
+
+Every item above is measured by driving **the product itself** (`./egr`, the
+Python front end) with one knob flipped, not by writing a second pipeline beside
+it. Three rules make that possible, and they are binding:
+
+1. **Implementation language is Python.** An arm is an edit to `pyegr/` plus
+   `pytest`; that is seconds. Rust is used only when a measured hot path cannot
+   meet its budget in Python, and never for the experiment scaffolding.
+2. **One knob per arm.** The knob is an env var while unproven and a documented
+   flag only once it ships. A knob that changes embedded text must enter the
+   digest, or the cache serves stale vectors and the arm measures nothing.
+3. **The arm is scored by the same gate as the product.** `found@10` and `top-1`
+   against committed expected paths and CoREB qrels. No LLM annotator — see
+   Appendix C.3.
+
+### Knobs this list needs
+
+| knob | values | scope | digest |
+|---|---|---|---|
+| `EGR_CONTEXT` | `off`, `path`, `path+title` | static text and FTS5 text | yes |
+| `EGR_HEADER` | `off`, `symbol`, `breadcrumb`, `both` | `header` column | yes |
+| `EGR_HEADER_PARAMS` | `0`, `1` | symbol header | yes |
+| `EGR_HEADER_IMPORTS` | `0`, `1` | symbol header | yes |
+| `EGR_MERGE_SIBLINGS` | `0`, `1` | chunk boundaries | yes (boundaries move) |
+| `EGR_JUDGE_PER_FILE` | `1`..`3` | judge candidate set | no |
+| `EGR_QUERY_TITLE` | `0`, `1` | query build | no |
+| `EGR_STATIC_IDF` | `0`, `1` | static pooling | yes |
+
+The first six are text-shape knobs and therefore rebuild-gated. The last two
+change no stored byte and can be flipped per call, which is why **E1.4** and
+**E1.5** are the cheapest experiments on the list and are attempted first.
+
+### The driver
+
+One script, `bench/stage1/arm.py`, Python, no compile:
+
+```
+arm.py --arm NAME --corpus probe|coreb [--knob EGR_HEADER=symbol] --k 10
+```
+
+It runs the queries through `./egr quick --json` (and `./egr search` where the
+index path is the subject), scores against the committed labels, and writes one
+JSON per arm under `bench/stage1/results/`. Two arms are comparable only if the
+script ran them in the same session, because the GPU embedder makes timing and
+residency path-dependent.
+
+Nothing in this list requires a Rust change. The one place Rust might earn its
+way back is tree-sitter throughput on a large tree, and that is measured only
+after E2.1 exists in Python and only if E0.3 shows the parse is the bottleneck.
 
 ---
 

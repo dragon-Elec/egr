@@ -257,6 +257,37 @@ after E2.1 exists in Python and only if E0.3 shows the parse is the bottleneck.
 
 ---
 
+## Two phases, and why the second one exists
+
+**Phase A — shipped constraints.** Every item runs at the settings the product
+uses today: union capped at 40, judge slice 110 words, per-file unlimited, the
+2000-char chunk cap. Fast triage, and a fair comparison against the baseline.
+
+**Phase B — idea-native settings.** Every idea is re-run with the constraint that
+would otherwise hide it removed. An idea that fails in Phase A may simply be
+measured through a keyhole: a text change cannot win a query whose answer sits
+at rank 45 of a 40-slot union, and a chunk-content change cannot win when the
+judge reads 110 words of it.
+
+| idea family | constraint to release in Phase B | why |
+|---|---|---|
+| text shape (headers, breadcrumbs, path) | **union uncapped** (or 500) | the effect is pool membership; a cap hides it by construction |
+| chunk content (slicing, merging, summaries) | **judge reads the whole chunk**, and `EGR_JUDGE_PER_FILE=0` | a 110-word window truncates the thing under test |
+| ordering (cap, per-file, fusion) | judge present, k swept 5/10/20 | it is a ranking idea, not a recall idea |
+| static scoring (IDF, pooling) | **judge absent**, full corpus, rank-based metric | isolates stage 1 from the judge's noise |
+| boundary work (merge, snap) | **chunk cap raised** (4000) | the idea is about unit size; the cap pre-decides it |
+
+Phase B reports the **rank** of the answer, not only `found@10`, because rank
+moves continuously and a 6-place improvement that found@10 cannot see becomes
+visible. At n=1,123 the resolution is +-1-2 queries; at n=120 it is +-4, which is
+why Phase A results are triage and Phase B is the verdict.
+
+A Phase A failure is not deleted: it is re-run in Phase B before the item is
+called dead. Only items whose mechanism the code forbids (E1.4, one query per
+judge batch) skip Phase B.
+
+---
+
 ## Appendix A — dead, with the reason
 
 | idea | killed by |

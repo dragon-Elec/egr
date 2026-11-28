@@ -113,11 +113,12 @@ def test_context_plan_reads_both_knobs(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class _Chunk:
-    __slots__ = ("body", "path")
+    __slots__ = ("body", "path", "breadcrumb")
 
-    def __init__(self, body: str, path: str) -> None:
+    def __init__(self, body: str, path: str, breadcrumb: tuple[str, ...] = ()) -> None:
         self.body = body
         self.path = path
+        self.breadcrumb = breadcrumb
 
 
 CHUNKS = [_Chunk("alpha", "/r/lib/retry.rs"), _Chunk("beta", "/r/src/app.rs")]

@@ -1,0 +1,12 @@
+{
+ "corpus": "probe",
+ "k": 40,
+ "a": [],
+ "b": [
+  "EGR_STATIC_IDF=off"
+ ],
+ "n_queries": 50,
+ "n_differing": 0,
+ "wall_s": 57.1,
+ "differing": []
+}

@@ -1,0 +1,101 @@
+arm=e25-sif-probe corpus=probe tree=/media/ray/data/scratch/egr-stage1/probe/corpus knobs={"EGR_STATIC_IDF": "sif"} socket=/tmp/opencode/stage1/d.sock
+--- i=0 rep=0 rc=0 wall=0.789s
+
+--- i=1 rep=0 rc=0 wall=0.644s
+
+--- i=2 rep=0 rc=0 wall=0.581s
+
+--- i=3 rep=0 rc=0 wall=0.696s
+
+--- i=4 rep=0 rc=0 wall=0.675s
+
+--- i=5 rep=0 rc=0 wall=0.614s
+
+--- i=6 rep=0 rc=0 wall=0.953s
+
+--- i=7 rep=0 rc=0 wall=0.637s
+
+--- i=8 rep=0 rc=0 wall=0.768s
+
+--- i=9 rep=0 rc=0 wall=0.543s
+
+--- i=10 rep=0 rc=0 wall=0.551s
+
+--- i=11 rep=0 rc=0 wall=0.704s
+
+--- i=12 rep=0 rc=0 wall=0.652s
+
+--- i=13 rep=0 rc=0 wall=0.788s
+
+--- i=14 rep=0 rc=0 wall=0.601s
+
+--- i=15 rep=0 rc=0 wall=0.741s
+
+--- i=16 rep=0 rc=0 wall=0.835s
+
+--- i=17 rep=0 rc=0 wall=0.655s
+
+--- i=18 rep=0 rc=0 wall=0.589s
+
+--- i=19 rep=0 rc=0 wall=0.637s
+
+--- i=20 rep=0 rc=0 wall=0.634s
+
+--- i=21 rep=0 rc=0 wall=0.539s
+
+--- i=22 rep=0 rc=0 wall=0.395s
+
+--- i=23 rep=0 rc=0 wall=0.436s
+
+--- i=24 rep=0 rc=0 wall=0.499s
+
+--- i=25 rep=0 rc=0 wall=0.534s
+
+--- i=26 rep=0 rc=0 wall=0.534s
+
+--- i=27 rep=0 rc=0 wall=0.678s
+
+--- i=28 rep=0 rc=0 wall=0.688s
+
+--- i=29 rep=0 rc=0 wall=0.597s
+
+--- i=30 rep=0 rc=0 wall=0.465s
+
+--- i=31 rep=0 rc=0 wall=0.68s
+
+--- i=32 rep=0 rc=0 wall=0.698s
+
+--- i=33 rep=0 rc=0 wall=0.869s
+
+--- i=34 rep=0 rc=0 wall=0.958s
+
+--- i=35 rep=0 rc=0 wall=0.915s
+
+--- i=36 rep=0 rc=0 wall=0.455s
+
+--- i=37 rep=0 rc=0 wall=0.525s
+
+--- i=38 rep=0 rc=0 wall=0.537s
+
+--- i=39 rep=0 rc=0 wall=0.687s
+
+--- i=40 rep=0 rc=0 wall=0.679s
+
+--- i=41 rep=0 rc=0 wall=0.618s
+
+--- i=42 rep=0 rc=0 wall=0.665s
+
+--- i=43 rep=0 rc=0 wall=0.599s
+
+--- i=44 rep=0 rc=0 wall=0.599s
+
+--- i=45 rep=0 rc=0 wall=0.603s
+
+--- i=46 rep=0 rc=0 wall=0.529s
+
+--- i=47 rep=0 rc=0 wall=0.529s
+
+--- i=48 rep=0 rc=0 wall=0.545s
+
+--- i=49 rep=0 rc=0 wall=0.607s
+

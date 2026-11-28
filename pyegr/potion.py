@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
+import numpy.typing as npt
 
 from . import locator
 from .errors import CommandError
@@ -70,9 +71,14 @@ class LocalStaticEmbedder:
         self.model_id = model_id
         self.dim = int(table.raw.shape[1])
 
-    @classmethod
-    def open(cls, directory: Path | None = None) -> "LocalStaticEmbedder":
-        """Load the artifact, refusing by name when it is not staged."""
+    @staticmethod
+    def load(directory: Path | None = None) -> tuple[locator.MaxSimTable, "Tokenizer"]:
+        """Load the artifact, refusing by name when it is not staged.
+
+        Split out of `open` so `EGR_STATIC_IDF` can build a weighting embedder
+        over the SAME table and tokenizer instead of parsing the 16 MB export
+        twice or duplicating this refusal.
+        """
         base = directory if directory is not None else locator.default_potion_dir()
         for name in ("model_int8.onnx", "tok_onnx.json"):
             if not (base / name).is_file():
@@ -84,7 +90,44 @@ class LocalStaticEmbedder:
                 )
         table = locator.MaxSimTable.open(base / "model_int8.onnx")
         tokenizer = locator.load_tokenizer(base / "tok_onnx.json")
+        return table, tokenizer
+
+    @classmethod
+    def open(cls, directory: Path | None = None) -> "LocalStaticEmbedder":
+        """Load the artifact, refusing by name when it is not staged."""
+        table, tokenizer = cls.load(directory)
         return cls(table, tokenizer)
+
+    def token_ids(self, text: str) -> npt.NDArray[np.int64]:
+        """The artifact's token ids for one text, with the range guard.
+
+        An id past the table means the tokenizer and the weights are not the
+        same artifact. Zeroing it (what `MaxSimTable.rows` does for the locator,
+        where a stray id only spoils one window) would make every `quick` score
+        quietly wrong instead.
+        """
+        ids = np.asarray(
+            self._tokenizer.encode(text, add_special_tokens=False).ids,
+            dtype=np.int64,
+        )
+        if ids.size and int(ids.max()) >= self._table.raw.shape[0]:
+            raise CommandError(
+                f"potion token id {int(ids.max())} is past the {self._table.raw.shape[0]}-row "
+                "table — the tokenizer and the weights disagree",
+                hint="re-stage models/potion/ from the pinned SHA256SUMS",
+            )
+        return ids
+
+    def dequantize(self, ids: npt.NDArray[np.int64]) -> npt.NDArray[np.float32]:
+        """Rows for `ids`, dequantized exactly as `DequantizeLinear` does.
+
+        Cast BEFORE the subtract, or u8 - u8 wraps (measured max_abs_diff 0.636
+        in the locator's gate).
+        """
+        vals = self._table.raw[ids].astype(np.float32)
+        vals -= self._table.zero
+        vals *= self._table.scale
+        return vals
 
     def embed(
         self,
@@ -112,28 +155,10 @@ class LocalStaticEmbedder:
         # Same tokenization the graph sees: the shipped tokenizer is WordPiece
         # with an empty special-token template (`potion.rs` trap 2), and
         # `load_tokenizer` cleared truncation (`trap 1`).
-        ids = np.asarray(
-            self._tokenizer.encode(text, add_special_tokens=False).ids,
-            dtype=np.int64,
-        )
+        ids = self.token_ids(text)
         if ids.size == 0:
             return (0.0,) * self.dim
-        if int(ids.max()) >= self._table.raw.shape[0]:
-            # An id past the table means the tokenizer and the weights are not
-            # the same artifact. Zeroing it (what `MaxSimTable.rows` does for
-            # the locator, where a stray id only spoils one window) would make
-            # every `quick` score quietly wrong instead.
-            raise CommandError(
-                f"potion token id {int(ids.max())} is past the {self._table.raw.shape[0]}-row "
-                "table — the tokenizer and the weights disagree",
-                hint="re-stage models/potion/ from the pinned SHA256SUMS",
-            )
-        # Dequantize exactly as `DequantizeLinear` does: cast BEFORE the
-        # subtract, or u8 - u8 wraps (measured max_abs_diff 0.636 in the
-        # locator's gate).
-        vals = self._table.raw[ids].astype(np.float32)
-        vals -= self._table.zero
-        vals *= self._table.scale
+        vals = self.dequantize(ids)
         # Masked ReduceSum over the token axis, then Div by the REAL token count
         # (padding is absent: one text at a time).
         total = vals.sum(axis=0, dtype=np.float64)

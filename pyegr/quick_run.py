@@ -41,6 +41,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import ceremony, locator as locator_mod, walk
+from .breadcrumb import NO_HEADINGS, breadcrumb_for
 from .budget import Refusal
 from .ceremony import Kind
 from .chunker import chunk
@@ -66,6 +67,7 @@ from .quick import (
 )
 from .route import UNION_CAP, Overrides, Plan, plan_with
 from .search import fts_query, lexical_hits
+from .static_idf import StaticIdfEmbedder, static_idf_mode
 from .wire import EmbedKind, EmbedReply, PingReply, ScoreReply
 
 #: The static filter's registry prefix lives with its local implementation;
@@ -364,7 +366,7 @@ def _judge_seat(
 
 
 def _retain(
-    target: Path, opts: RunOptions
+    target: Path, opts: RunOptions, *, breadcrumbs: bool = False
 ) -> tuple[list[QuickChunk], walk.FileStats]:
     """Pass 2: walk, read, chunk, and count every skip exactly once."""
     stats = walk.FileStats()
@@ -374,6 +376,7 @@ def _retain(
         if loaded is None:
             continue
         text, _meta = loaded
+        heads = breadcrumb_for(str(path), text) if breadcrumbs else NO_HEADINGS
         for c in chunk(text):
             chunks.append(
                 QuickChunk(
@@ -381,6 +384,7 @@ def _retain(
                     line=c.start_line,
                     line_end=c.end_line,
                     body=c.text,
+                    breadcrumb=heads.at(c.start_line),
                 )
             )
     return chunks, stats
@@ -586,6 +590,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
     # Read both context knobs before the walk: a typo is a usage error, not
     # 10 s of census followed by one.
     ctx = context_plan()
+    idf_mode = static_idf_mode()
 
     try:
         target = walk.canonical(opts.target)
@@ -614,7 +619,7 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
 
     # ---- pass 2: retain + chunk ------------------------------------------
     t = time.perf_counter()
-    chunks, stats = _retain(target, opts)
+    chunks, stats = _retain(target, opts, breadcrumbs=ctx.mode.startswith("breadcrumb"))
     timings = replace(timings, walk=_ms_since(t))
     if not chunks:
         raise CommandError(
@@ -678,11 +683,15 @@ def run(opts: RunOptions, *, err: TextIO) -> dict[str, object]:
         embed_transport = daemon
         judge_transport = daemon
 
-    # ---- static leg -------------------------------------------------------
+    # EGR_STATIC_IDF pools HERE: one pooled vector per request comes back from
+    # the daemon. Its potion id/dim describe this same 256-dim artifact.
+    static_transport = embed_transport
+    if idf_mode != "off":
+        static_transport = StaticIdfEmbedder.build(static_texts, idf_mode)
     t = time.perf_counter()
     try:
         scored = _static_scores(
-            embed_transport, potion_id, potion_dim, opts.query, static_texts
+            static_transport, potion_id, potion_dim, opts.query, static_texts
         )
     except DaemonError as exc:
         raise _daemon_failure(exc, doing="static filter failed") from exc

@@ -1,0 +1,2432 @@
+{
+ "name": "e22-breadcrumb-staticfts-probe",
+ "corpus": "probe",
+ "k": 10,
+ "k_exec": 40,
+ "detail": "snippet",
+ "tree": "/media/ray/data/scratch/egr-stage1/probe/corpus",
+ "argv": {
+  "binary": "/media/ray/data/scratch/egr-stage1/egr",
+  "template": [
+   "quick",
+   "<query>",
+   "/media/ray/data/scratch/egr-stage1/probe/corpus",
+   "--json",
+   "--k",
+   "40",
+   "--detail",
+   "snippet"
+  ]
+ },
+ "knobs": {
+  "EGR_CONTEXT": "breadcrumb",
+  "EGR_CONTEXT_LEGS": "static+fts"
+ },
+ "env": {
+  "manifest": {
+   "EGR_CONTEXT": "breadcrumb",
+   "EGR_CONTEXT_LEGS": "static+fts",
+   "EGR_SOCKET": "/tmp/opencode/stage1/d.sock"
+  },
+  "manifest_hash": "3e1d1b17a394dd6d",
+  "residents_at_start": [
+   {
+    "model_id": "f2llm-80m-q8:0353bb5e2d78444a:ce977380530921bc",
+    "runtime": "ort"
+   },
+   {
+    "model_id": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+    "runtime": "burn"
+   },
+   {
+    "model_id": "potion-code-16m-v2:9f9d8b828c83ebf9:a2be905deafed528",
+    "runtime": "ort"
+   },
+   {
+    "model_id": "stub-256",
+    "runtime": "ort"
+   }
+  ]
+ },
+ "git": {
+  "commit": "f401585",
+  "dirty": true
+ },
+ "started": "2026-11-28T11:45:46+0530",
+ "summary": {
+  "n_scored": 49,
+  "n_total": 50,
+  "found@10": "46/49",
+  "found@10_rate": 0.9388,
+  "top-1": "36/49",
+  "top-1_rate": 0.7347,
+  "top-3": "41/49",
+  "mrr": 0.8029,
+  "n_failed": 0,
+  "n_ranked": 49,
+  "unranked_idx": [
+   19
+  ],
+  "via_daemon": 50,
+  "n_runs": 50,
+  "mean_wall_s": 0.546,
+  "mean_total_ms": 327.4,
+  "judge_pairs_total": 1121,
+  "nondeterministic_idx": [],
+  "by_stratum": {
+   "lexical": {
+    "n_scored": 24,
+    "n_total": 24,
+    "found@10": "24/24",
+    "found@10_rate": 1.0,
+    "top-1": "24/24",
+    "top-1_rate": 1.0,
+    "top-3": "24/24",
+    "mrr": 1.0
+   },
+   "semantic": {
+    "n_scored": 25,
+    "n_total": 26,
+    "found@10": "22/25",
+    "found@10_rate": 0.88,
+    "top-1": "12/25",
+    "top-1_rate": 0.48,
+    "top-3": "17/25",
+    "mrr": 0.6136
+   }
+  }
+ },
+ "failures": [],
+ "queries": [
+  {
+   "i": 0,
+   "query": "swapping a temporary ticket for permanent keys",
+   "stratum": "semantic",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "rank": 6,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.44
+   ],
+   "total_ms": [
+    261
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 1,
+   "query": "keeping a session alive without asking the person to sign in again",
+   "stratum": "semantic",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "rank": 2,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs"
+   ],
+   "wall_s": [
+    0.471
+   ],
+   "total_ms": [
+    206
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 2,
+   "query": "the control users press to hand off authentication to another service",
+   "stratum": "semantic",
+   "targets": [
+    "login_page.ts"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt"
+   ],
+   "wall_s": [
+    0.492
+   ],
+   "total_ms": [
+    234
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 3,
+   "query": "chopping an overgrown record into safe segments keeping symbols intact",
+   "stratum": "semantic",
+   "targets": [
+    "chunker.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log"
+   ],
+   "wall_s": [
+    0.622
+   ],
+   "total_ms": [
+    381
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 4,
+   "query": "why measuring by raw octets is wrong for foreign alphabets",
+   "stratum": "semantic",
+   "targets": [
+    "chunker.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.419
+   ],
+   "total_ms": [
+    233
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 5,
+   "query": "linking stored coordinates to their originating records",
+   "stratum": "semantic",
+   "targets": [
+    "store.rs"
+   ],
+   "rank": 2,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log"
+   ],
+   "wall_s": [
+    0.504
+   ],
+   "total_ms": [
+    265
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 6,
+   "query": "how do complementary orderings of answers cooperate",
+   "stratum": "semantic",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.632
+   ],
+   "total_ms": [
+    415
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 7,
+   "query": "shrinking a numeric list while its separations stay meaningful",
+   "stratum": "semantic",
+   "targets": [
+    "embeddings.md"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.614
+   ],
+   "total_ms": [
+    383
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 8,
+   "query": "where to start when the site is failing",
+   "stratum": "semantic",
+   "targets": [
+    "runbook.md"
+   ],
+   "rank": 2,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.441
+   ],
+   "total_ms": [
+    240
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 9,
+   "query": "after uploading, how do we know the change took effect",
+   "stratum": "semantic",
+   "targets": [
+    "deploy.sh"
+   ],
+   "rank": 20,
+   "found": false,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.562
+   ],
+   "total_ms": [
+    328
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 10,
+   "query": "what keeps ailing pods from being sent traffic until they answer",
+   "stratum": "semantic",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "rank": 8,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs"
+   ],
+   "wall_s": [
+    0.506
+   ],
+   "total_ms": [
+    242
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 11,
+   "query": "things i need to restock in the pantry",
+   "stratum": "semantic",
+   "targets": [
+    "shopping.txt"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log"
+   ],
+   "wall_s": [
+    0.665
+   ],
+   "total_ms": [
+    418
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 12,
+   "query": "baking instructions for a sweet dessert",
+   "stratum": "semantic",
+   "targets": [
+    "recipe.md"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md"
+   ],
+   "wall_s": [
+    0.508
+   ],
+   "total_ms": [
+    333
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 13,
+   "query": "numbers showing processor load over time",
+   "stratum": "semantic",
+   "targets": [
+    "metrics.csv"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.692
+   ],
+   "total_ms": [
+    476
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 14,
+   "query": "record of a meltdown with clocks on every line",
+   "stratum": "semantic",
+   "targets": [
+    "app.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.648
+   ],
+   "total_ms": [
+    410
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 15,
+   "query": "pulling headlines and anchors from a remote site",
+   "stratum": "semantic",
+   "targets": [
+    "scraper.py"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs"
+   ],
+   "wall_s": [
+    0.438
+   ],
+   "total_ms": [
+    208
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 16,
+   "query": "where selected items persist between visits",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "rank": 4,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md"
+   ],
+   "wall_s": [
+    0.675
+   ],
+   "total_ms": [
+    435
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 17,
+   "query": "preventing a burst of keystrokes from spamming the other machine",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "rank": 14,
+   "found": false,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt"
+   ],
+   "wall_s": [
+    1.044
+   ],
+   "total_ms": [
+    813
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 18,
+   "query": "repeating a failed network call with increasing pause",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js",
+    "lib/retry.rs"
+   ],
+   "rank": 3,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.55
+   ],
+   "total_ms": [
+    253
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 19,
+   "query": "how is the amount of everything added up",
+   "stratum": "semantic",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "rank": null,
+   "found": false,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log"
+   ],
+   "wall_s": [
+    0.447
+   ],
+   "total_ms": [
+    236
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 20,
+   "query": "access_token refresh_token",
+   "stratum": "lexical",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs"
+   ],
+   "wall_s": [
+    0.415
+   ],
+   "total_ms": [
+    187
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 21,
+   "query": "token_endpoint grant_type",
+   "stratum": "lexical",
+   "targets": [
+    "auth_server.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh"
+   ],
+   "wall_s": [
+    0.441
+   ],
+   "total_ms": [
+    243
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 22,
+   "query": "maxUnavailable maxSurge",
+   "stratum": "lexical",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv"
+   ],
+   "wall_s": [
+    0.333
+   ],
+   "total_ms": [
+    138
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 23,
+   "query": "livenessProbe healthz",
+   "stratum": "lexical",
+   "targets": [
+    "k8s.yaml"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs"
+   ],
+   "wall_s": [
+    0.331
+   ],
+   "total_ms": [
+    174
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 24,
+   "query": "kubectl rollout status",
+   "stratum": "lexical",
+   "targets": [
+    "deploy.sh"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.44
+   ],
+   "total_ms": [
+    216
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 25,
+   "query": "docker push registry.example.com",
+   "stratum": "lexical",
+   "targets": [
+    "deploy.sh"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs"
+   ],
+   "wall_s": [
+    0.415
+   ],
+   "total_ms": [
+    214
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 26,
+   "query": "reciprocal rank fusion",
+   "stratum": "lexical",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs"
+   ],
+   "wall_s": [
+    0.425
+   ],
+   "total_ms": [
+    228
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 27,
+   "query": "HashMap total_cmp",
+   "stratum": "lexical",
+   "targets": [
+    "hybrid_search.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log"
+   ],
+   "wall_s": [
+    0.476
+   ],
+   "total_ms": [
+    288
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 28,
+   "query": "is_char_boundary",
+   "stratum": "lexical",
+   "targets": [
+    "chunker.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log"
+   ],
+   "wall_s": [
+    0.461
+   ],
+   "total_ms": [
+    310
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 29,
+   "query": "max_chars",
+   "stratum": "lexical",
+   "targets": [
+    "chunker.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md"
+   ],
+   "wall_s": [
+    0.361
+   ],
+   "total_ms": [
+    170
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 30,
+   "query": "EGR2 calibration scales",
+   "stratum": "lexical",
+   "targets": [
+    "store.rs"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs"
+   ],
+   "wall_s": [
+    0.45
+   ],
+   "total_ms": [
+    225
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    16
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 31,
+   "query": "Matryoshka leading coordinates",
+   "stratum": "lexical",
+   "targets": [
+    "embeddings.md"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md"
+   ],
+   "wall_s": [
+    0.476
+   ],
+   "total_ms": [
+    260
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 32,
+   "query": "BeautifulSoup html.parser",
+   "stratum": "lexical",
+   "targets": [
+    "scraper.py"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt"
+   ],
+   "wall_s": [
+    0.872
+   ],
+   "total_ms": [
+    688
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 33,
+   "query": "localStorage basket",
+   "stratum": "lexical",
+   "targets": [
+    "bundle.min.js"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs"
+   ],
+   "wall_s": [
+    0.624
+   ],
+   "total_ms": [
+    424
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 34,
+   "query": "dark chocolate bar",
+   "stratum": "lexical",
+   "targets": [
+    "shopping.txt"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md"
+   ],
+   "wall_s": [
+    0.47
+   ],
+   "total_ms": [
+    246
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 35,
+   "query": "180 C 35 minutes",
+   "stratum": "lexical",
+   "targets": [
+    "recipe.md"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh"
+   ],
+   "wall_s": [
+    0.913
+   ],
+   "total_ms": [
+    714
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 36,
+   "query": "rss_mb latency_ms",
+   "stratum": "lexical",
+   "targets": [
+    "metrics.csv"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md"
+   ],
+   "wall_s": [
+    0.387
+   ],
+   "total_ms": [
+    179
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 37,
+   "query": "queue depth saturated",
+   "stratum": "lexical",
+   "targets": [
+    "app.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh"
+   ],
+   "wall_s": [
+    0.445
+   ],
+   "total_ms": [
+    241
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 38,
+   "query": "on-call incident severity",
+   "stratum": "lexical",
+   "targets": [
+    "runbook.md"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs"
+   ],
+   "wall_s": [
+    0.474
+   ],
+   "total_ms": [
+    273
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 39,
+   "query": "signin onclick",
+   "stratum": "lexical",
+   "targets": [
+    "login_page.ts"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/slugify.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs"
+   ],
+   "wall_s": [
+    1.081
+   ],
+   "total_ms": [
+    887
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 40,
+   "query": "which peripheral kept dropping and coming back",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "rank": 15,
+   "found": false,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.519
+   ],
+   "total_ms": [
+    273
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 41,
+   "query": "the machine punished a heavy compilation by terminating it",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "rank": 9,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/html_escape.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.557
+   ],
+   "total_ms": [
+    306
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 42,
+   "query": "the disk turned unwritable following metadata damage",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "rank": 6,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt"
+   ],
+   "wall_s": [
+    0.484
+   ],
+   "total_ms": [
+    262
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 43,
+   "query": "repeated rejected logins using well-known account names from a single origin",
+   "stratum": "semantic",
+   "targets": [
+    "syslog.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/csv_export.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.633
+   ],
+   "total_ms": [
+    353
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 44,
+   "query": "background dump finished and how big was it",
+   "stratum": "semantic",
+   "targets": [
+    "app.log"
+   ],
+   "rank": 2,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/slug_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/login_page.ts",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs"
+   ],
+   "wall_s": [
+    0.505
+   ],
+   "total_ms": [
+    262
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 45,
+   "query": "excessive heat triggered an emergency halt",
+   "stratum": "semantic",
+   "targets": [
+    "dmesg.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/cache_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/style.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs"
+   ],
+   "wall_s": [
+    0.742
+   ],
+   "total_ms": [
+    488
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 46,
+   "query": "Out of memory: Killed process",
+   "stratum": "lexical",
+   "targets": [
+    "dmesg.log",
+    "syslog.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/queue.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/cache.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/queue_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/embeddings.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/hybrid_search.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/scraper.py",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/shopping.txt",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.662
+   ],
+   "total_ms": [
+    441
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 47,
+   "query": "Failed password for invalid user",
+   "stratum": "lexical",
+   "targets": [
+    "syslog.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/tests/ratelimit_test.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/sales.tsv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.409
+   ],
+   "total_ms": [
+    242
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 48,
+   "query": "device descriptor read/64",
+   "stratum": "lexical",
+   "targets": [
+    "dmesg.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/metrics.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/config.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/dates.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/k8s.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/deploy.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/store.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/chunker.rs"
+   ],
+   "wall_s": [
+    0.454
+   ],
+   "total_ms": [
+    224
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    15
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  },
+  {
+   "i": 49,
+   "query": "Call Trace",
+   "stratum": "lexical",
+   "targets": [
+    "dmesg.log"
+   ],
+   "rank": 1,
+   "found": true,
+   "paths": [
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/dmesg.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/runbook.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/bundle.min.js",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/json_rpc.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/retry.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/nginx.conf",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/users.csv",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/app.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/alerts.yaml",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/logs/syslog.log",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/lib/ratelimit.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/data/notes.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/onboarding.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/ops/backup.sh",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/api.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/docs/faq.md",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/auth_server.rs",
+    "/media/ray/data/scratch/egr-stage1/probe/corpus/recipe.md"
+   ],
+   "wall_s": [
+    0.667
+   ],
+   "total_ms": [
+    446
+   ],
+   "via_daemon": [
+    true
+   ],
+   "judge_pairs": [
+    25
+   ],
+   "judge": "hs-rerank-1:a5006232513cce4a:01e0f0d31015fa48",
+   "mode": "static+rerank"
+  }
+ ]
+}
